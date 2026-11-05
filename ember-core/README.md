@@ -20,7 +20,7 @@ rules without the kernel knowing they exist.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-core" % "1.0.3"
+libraryDependencies += "com.anjunar" %% "scalajs-ember-core" % "1.0.4"
 ```
 
 ## Document model

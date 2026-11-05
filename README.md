@@ -5,7 +5,7 @@ hydrated editor in the browser; there is no `contenteditable` command layer unde
 
 | Version | Platform | Scala | License |
 | --- | --- | --- | --- |
-| 1.0.3 | Scala.js | 3.3 | MIT |
+| 1.0.4 | Scala.js | 3.3 | MIT |
 
 Documentation: [English](https://docs.anjunar.com/en/scalajs-ember) · [Deutsch](https://docs.anjunar.com/de/scalajs-ember)
 Website: [English](https://anjunar.com/en/scalajs-ember) · [Deutsch](https://anjunar.com/de/scalajs-ember)
@@ -24,10 +24,10 @@ addSbtPlugin("org.scala-js" % "sbt-scalajs" % "1.22.0")
 enablePlugins(ScalaJSPlugin)
 
 libraryDependencies ++= Seq(
-  "com.anjunar" %% "scalajs-ember-core"      % "1.0.3",
-  "com.anjunar" %% "scalajs-ember-rich-text" % "1.0.3",
-  "com.anjunar" %% "scalajs-ember-html"      % "1.0.3",
-  "com.anjunar" %% "scalajs-ember-ui"        % "1.0.3"
+  "com.anjunar" %% "scalajs-ember-core"      % "1.0.4",
+  "com.anjunar" %% "scalajs-ember-rich-text" % "1.0.4",
+  "com.anjunar" %% "scalajs-ember-html"      % "1.0.4",
+  "com.anjunar" %% "scalajs-ember-ui"        % "1.0.4"
 )
 ```
 
@@ -159,7 +159,7 @@ build gate.
 
 `ember-core`, `ember-rich-text`, `ember-history`, `ember-json`, `ember-html` and `ember-markdown` are headless – no
 DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`, `ember-code-highlighting`, `ember-browser`,
-`ember-browser-support`, `ember-toolbar`, `ember-integration` and `ember-demo` depend on `scalajs-ui-core` (1.0.6),
+`ember-browser-support`, `ember-toolbar`, `ember-integration` and `ember-demo` depend on `scalajs-ui-core` (1.1.6),
 the last two also on `scalajs-ui-viewport`. The boundary lint blocks `scalajs-ui` as a whole and reopens exactly
 `scalajs-ui-core`, so an accidental `ui-forms` or `ui-viewport` import fails the build.
 

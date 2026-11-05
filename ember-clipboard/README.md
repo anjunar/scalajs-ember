@@ -20,7 +20,7 @@ and drag APIs. The module knows neither the concrete standard adapters nor forms
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-clipboard" % "1.0.3"
+libraryDependencies += "com.anjunar" %% "scalajs-ember-clipboard" % "1.0.4"
 ```
 
 ## Wiring it up
