@@ -5,7 +5,7 @@ import ember.editor.core.*
 import ember.editor.html.*
 import ember.editor.ui.*
 import ember.editor.richtext.*
-import ui.core.render.SsrCursor
+import com.anjunar.scalaee.ui.ssr.SsrRoot
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
@@ -118,7 +118,7 @@ final class CodeProjectionSpec extends AnyFlatSpec with Matchers {
     // §15.1: "Ein typwechselnder Node unter gleicher ID ist eine explizite View-Ersetzung."
     // `<p>` wird nicht zu `<pre>`, indem man Attribute schreibt.
     val editor = open()
-    val cursor = new SsrCursor()
+    val cursor = new SsrRoot()
     val view   = DocumentView.mount(editor, cursor, CodeSupport.views)
     val before = view.componentFor(NodeId("p0"))
 
@@ -140,7 +140,7 @@ final class CodeProjectionSpec extends AnyFlatSpec with Matchers {
       ): Unit
     }
 
-    val cursor    = new SsrCursor()
+    val cursor    = new SsrRoot()
     val view      = DocumentView.mount(editor, cursor, CodeSupport.views)
     val untouched = view.componentFor(NodeId("p1"))
 
@@ -156,7 +156,7 @@ final class CodeProjectionSpec extends AnyFlatSpec with Matchers {
     val editor = open()
     toCode(editor, CodeInfo.empty)
 
-    val cursor = new SsrCursor()
+    val cursor = new SsrRoot()
     val view   = DocumentView.mount(editor, cursor, CodeSupport.views)
     val before = view.componentFor(NodeId("p0"))
 
@@ -171,7 +171,7 @@ final class CodeProjectionSpec extends AnyFlatSpec with Matchers {
     val editor = open()
     toCode(editor, CodeInfo.of("scala"))
 
-    val cursor = new SsrCursor()
+    val cursor = new SsrRoot()
     DocumentView.mount(editor, cursor, CodeSupport.views, RenderProfile.Content)
 
     cursor.collectHtml() shouldBe html(editor)

@@ -1,11 +1,13 @@
 package ember.editor.demo
 
 import ember.editor.core.EditorError
-import ui.core.component.{AbstractComponent, Runtime}
-import ui.core.layout.{Button, TextComponent}
-import ui.core.render.{Cursor, DomNodes}
-import ui.core.state.Property
+import com.anjunar.scalaee.ui.component.Runtime
+import com.anjunar.scalaee.ui.html.{Button, TextComponent}
+import com.anjunar.scalaee.ui.browser.DomNodes
+import com.anjunar.scalaee.property.Property
 import org.scalajs.dom
+import com.anjunar.scalaee.ui.browser.Rendering
+import com.anjunar.scalaee.ui.html.ElementComponent
 
 /** Ordinary UI content mounted directly by Viewport.WindowConf.
   *
@@ -20,50 +22,50 @@ final class DemoDialogForm(
     close: () => Unit,
     description: String = "",
     choices: Map[String, Vector[(String, String)]] = Map.empty
-) extends AbstractComponent {
+) extends ElementComponent {
   val tagName                                = "form"
   private val error                          = Property("")
-  private var inputs                         = Vector.empty[AbstractComponent]
+  private var inputs                         = Vector.empty[ElementComponent]
   private var cancelButton: Button           = null
-  override def compose(cursor: Cursor): Unit = {
+  override def compose(): Unit = {
     addClass("demo-dialog")
     setAttribute("role", "dialog")
     setAttribute("aria-label", title)
-    if (description.nonEmpty) Runtime.mount(TextComponent(description), cursor, Some(this))
+    if (description.nonEmpty) Runtime.mount(TextComponent(description), this)
     inputs = fields.map { (caption, initial) =>
-      var input: AbstractComponent = null
-      val label                    = new AbstractComponent {
+      var input: ElementComponent  = null
+      val label                    = new ElementComponent {
         val tagName                                = "label"
-        override def compose(cursor: Cursor): Unit = {
-          Runtime.mount(TextComponent(caption), cursor, Some(this))
+        override def compose(): Unit = {
+          Runtime.mount(TextComponent(caption), this)
           input = choices.get(caption) match {
             case Some(options) => choice(options, initial)
             case None          =>
-              new AbstractComponent {
+              new ElementComponent {
                 val tagName                                = "input"
-                override def compose(cursor: Cursor): Unit = {
+                override def compose(): Unit = {
                   setAttribute("type", "text")
                   setAttribute("value", initial)
                 }
               }
           }
-          Runtime.mount(input, cursor, Some(this))
+          Runtime.mount(input, this)
         }
       }
-      Runtime.mount(label, cursor, Some(this))
+      Runtime.mount(label, this)
       input
     }
-    val status = new AbstractComponent {
+    val status = new ElementComponent {
       val tagName                                = "p"
-      override def compose(cursor: Cursor): Unit = {
+      override def compose(): Unit = {
         setAttribute("role", "alert")
-        Runtime.mount(TextComponent.bind(error), cursor, Some(this))
+        Runtime.mount(TextComponent.bind(error), this)
       }
     }
-    Runtime.mount(status, cursor, Some(this))
+    Runtime.mount(status, this)
     def button(label: String, kind: String)(action: => Unit): Unit = {
       val control = new Button()
-      Runtime.mount(control, cursor, Some(this))
+      Runtime.mount(control, this)
       control.label(label)
       control.buttonType(kind)
       if (label == "Abbrechen") cancelButton = control
@@ -81,23 +83,23 @@ final class DemoDialogForm(
       }
     }
   }
-  private def choice(options: Vector[(String, String)], initial: String): AbstractComponent =
-    new AbstractComponent {
+  private def choice(options: Vector[(String, String)], initial: String): ElementComponent =
+    new ElementComponent {
       val tagName                                = "select"
-      override def compose(cursor: Cursor): Unit =
+      override def compose(): Unit =
         options.foreach { (value, text) =>
-          val option = new AbstractComponent {
+          val option = new ElementComponent {
             val tagName                                = "option"
-            override def compose(cursor: Cursor): Unit = {
+            override def compose(): Unit = {
               setAttribute("value", value)
               if (value == initial) setAttribute("selected", "")
-              Runtime.mount(TextComponent(text), cursor, Some(this))
+              Runtime.mount(TextComponent(text), this)
             }
           }
-          Runtime.mount(option, cursor, Some(this))
+          Runtime.mount(option, this)
         }
     }
-  override def afterCompose(cursor: Cursor): Unit = if (cursor.isBrowser)
+  override def afterCompose(): Unit = if (Rendering.isBrowser(using this))
     inputs.headOption
       .orElse(Option(cancelButton))
       .foreach(input => DomNodes.raw(input.host).asInstanceOf[dom.HTMLElement].focus())

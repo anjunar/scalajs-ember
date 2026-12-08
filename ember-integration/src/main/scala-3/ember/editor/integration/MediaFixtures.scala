@@ -14,14 +14,16 @@ import ember.editor.code.*
 import ember.editor.standard.*
 import ember.editor.json.DocumentJson
 import ember.editor.ui.DocumentView
-import ui.core.render.{DomCursor, SsrCursor}
-import ui.core.component.Runtime
+import com.anjunar.scalaee.ui.ssr.SsrRoot
+import com.anjunar.scalaee.ui.component.Runtime
 import org.scalajs.dom
 import scala.scalajs.js
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
 import scala.concurrent.{Future, Promise}
 import scala.concurrent.ExecutionContext.Implicits.global
 import scala.util.control.NonFatal
+import com.anjunar.scalaee.ui.ssr.UiServer
+import com.anjunar.scalaee.ui.browser.DomRoot
 
 @JSExportTopLevel("mediaFixtures")
 object MediaFixtures:
@@ -94,8 +96,8 @@ object MediaFixtures:
     binding.enterSource()
     binding.editDraft(source)
     val view   = new EditorFieldView(binding, session, ImageSupport.views, "Inhalt")
-    val cursor = new SsrCursor()
-    Runtime.mount(view, cursor)
+    val cursor = new SsrRoot()
+    Runtime.mountRoot(view, cursor, UiServer.environment())
     val html = cursor.collectHtml()
     Runtime.unmount(view)
     session.dispose()
@@ -123,7 +125,7 @@ object MediaFixtures:
     )
     val session = EditorSession.create(initial, extensions, extensions.sessionConfig()).toOption.get
     val binding = new EditorFormBinding(session, formField)
-    val view    = DocumentView.mount(session, DomCursor.root(host), ImageSupport.views)
+    val view    = DocumentView.mount(session, new DomRoot(host), ImageSupport.views)
     val selection = SelectionPort.attachTo(session, view, host)
     val input     = BrowserInputController.attachTo(
       session,

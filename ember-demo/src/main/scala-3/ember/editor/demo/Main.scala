@@ -1,10 +1,13 @@
 package ember.editor.demo
 
-import ui.core.component.Runtime
-import ui.core.render.{DomCursor, HydratingCursor, SsrCursor}
+import com.anjunar.scalaee.ui.component.Runtime
+import com.anjunar.scalaee.ui.ssr.SsrRoot
 import org.scalajs.dom
 
 import scala.scalajs.js.annotation.JSExportTopLevel
+import com.anjunar.scalaee.ui.ssr.UiServer
+import com.anjunar.scalaee.ui.browser.HydratingRoot
+import com.anjunar.scalaee.ui.browser.UiBrowser
 
 /** Demo entry points.
   *
@@ -19,8 +22,8 @@ object Main:
 
   @JSExportTopLevel("renderForSsr")
   def renderForSsr(): String =
-    val cursor = new SsrCursor()
-    val app    = Runtime.mount(new DemoApp, cursor)
+    val cursor = new SsrRoot()
+    val app    = Runtime.mountRoot(new DemoApp, cursor, UiServer.environment())
     try cursor.collectHtml()
     finally Runtime.unmount(app)
 
@@ -33,12 +36,12 @@ object Main:
     val app = new DemoApp
     if root.childElementCount > 0 then
       val serverRoot = root.firstElementChild
-      val cursor     = HydratingCursor.root(root)
-      Runtime.mount(app, cursor): Unit
+      val cursor     = new HydratingRoot(root)
+      Runtime.mountRoot(app, cursor, UiBrowser.environment()): Unit
       cursor.completeHydration()
       if root.firstElementChild ne serverRoot then
         throw new IllegalStateException("Die Hydration hat den serverseitigen App-Host ersetzt.")
       root.setAttribute("data-rendering", "hydrated")
     else
-      Runtime.mount(app, DomCursor.root(root)): Unit
+      UiBrowser.render(root)(app): Unit
       root.setAttribute("data-rendering", "client")

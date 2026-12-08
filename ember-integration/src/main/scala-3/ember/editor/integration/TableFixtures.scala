@@ -11,10 +11,10 @@ import ember.editor.richtext.*
 import ember.editor.standard.TableSupport
 import ember.editor.table.*
 import ember.editor.ui.DocumentView
-import ui.core.render.DomCursor
 import org.scalajs.dom
 
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
+import com.anjunar.scalaee.ui.browser.DomRoot
 
 /** Tables in a real browser (X01).
   *
@@ -97,7 +97,7 @@ object TableFixtures:
 
     view = DocumentView.mount(
       session,
-      DomCursor.root(container),
+      new DomRoot(container),
       TableSupport.views,
       RenderProfile.Editor
     )

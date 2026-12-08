@@ -20,7 +20,7 @@ rules without the kernel knowing they exist.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-core" % "1.0.4"
+libraryDependencies += "com.anjunar" %% "scalajs-ember-core" % "2.0.0"
 ```
 
 ## Document model
@@ -168,7 +168,7 @@ container, an atom and a mark, all defined outside the kernel's package).
 The kernel has no `org.scalajs.dom`, no UI dependency, and no forms/viewport import — enforced
 as a build gate, not a style guideline. `boundaryCheck` in [`build.sbt`](../build.sbt) checks, on
 every compile: project dependencies against an allowlist (empty, for the kernel), resolved
-artifacts against a blocklist (`scalajs-dom`, `scalajs-ui`, `scalajs-lexical`), and imports
+artifacts against a blocklist (`scalajs-dom`, `scala-ee-ui`, `scalajs-ui`, `scalajs-lexical`), and imports
 against forbidden package prefixes — including modules that build on the kernel later
 (`ember.editor.ui`, `.browser`, `.forms`, `.toolbar`, `.html`, `.markdown`, `.json`). Violations
 fail the build before compilation:

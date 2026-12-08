@@ -5,7 +5,7 @@ import ember.editor.html.*
 import ember.editor.ui.*
 import ember.editor.list.*
 import ember.editor.richtext.*
-import ui.core.render.SsrCursor
+import com.anjunar.scalaee.ui.ssr.SsrRoot
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
@@ -134,7 +134,7 @@ final class ListProjectionSpec extends AnyFlatSpec with Matchers {
     // §15.1: "Move erhaelt Node-Identitaet." Wrapping is a move, so the paragraph that ends up
     // inside the item is the one that was there -- and a caret in it would survive.
     val (editor, _) = open()
-    val cursor      = new SsrCursor()
+    val cursor      = new SsrRoot()
     val view        = DocumentView.mount(editor, cursor, ListSupport.views)
     val before      = view.componentFor(NodeId("p0"))
 
@@ -146,7 +146,7 @@ final class ListProjectionSpec extends AnyFlatSpec with Matchers {
 
   it should "keep the text run too" in {
     val (editor, _) = open()
-    val cursor      = new SsrCursor()
+    val cursor      = new SsrRoot()
     val view        = DocumentView.mount(editor, cursor, ListSupport.views)
     val before      = view.componentFor(NodeId("t0"))
 
@@ -170,7 +170,7 @@ final class ListProjectionSpec extends AnyFlatSpec with Matchers {
     edit(editor)(_.select(RangeSelection.caret(Point.textBefore(NodeId("t1"), 0))): Unit)
     editor.dispatch(ListCommands.ToggleList, ListKind.Unordered): Unit
 
-    val cursor = new SsrCursor()
+    val cursor = new SsrRoot()
     val view   = DocumentView.mount(editor, cursor, ListSupport.views)
     val before = view.componentFor(NodeId("t1"))
 
@@ -185,7 +185,7 @@ final class ListProjectionSpec extends AnyFlatSpec with Matchers {
     val (editor, _) = open()
     bullets(editor)
 
-    val cursor = new SsrCursor()
+    val cursor = new SsrRoot()
     DocumentView.mount(editor, cursor, ListSupport.views, RenderProfile.Content)
 
     cursor.collectHtml() shouldBe html(editor)

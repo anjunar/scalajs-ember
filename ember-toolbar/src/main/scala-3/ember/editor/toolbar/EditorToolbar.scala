@@ -3,11 +3,13 @@ package ember.editor.toolbar
 import ember.editor.core.*
 import ember.editor.browser.*
 import org.scalajs.dom
-import ui.core.component.{AbstractComponent, Runtime}
-import ui.core.render.{Cursor, DomNodes}
-import ui.core.layout.TextComponent
-import ui.core.state.{Disposable, Property}
+import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
+import com.anjunar.scalaee.ui.browser.DomNodes
+import com.anjunar.scalaee.ui.html.TextComponent
+import com.anjunar.scalaee.property.{Subscription, Property}
 import scala.scalajs.js
+import com.anjunar.scalaee.ui.browser.Rendering
+import com.anjunar.scalaee.ui.html.ElementComponent
 
 /** Composable toolbar with one Tab stop, arrow navigation and native button activation.
   *
@@ -25,7 +27,7 @@ final class EditorToolbar(
     groups: Vector[ToolbarGroup] = Vector.empty,
     // Lets a caller distinguish an instance for its own CSS, e.g. FloatingToolbar's positioning.
     extraClasses: Vector[String] = Vector.empty
-) extends AbstractComponent:
+) extends ElementComponent:
   import EditorToolbar.RibbonMobileQuery
   val tagName         = "div"
   private val message = Property("")
@@ -33,7 +35,7 @@ final class EditorToolbar(
   private var current = 0
   // Parallel to `buttons`: the owning ribbon group's index, or -1 outside ribbon mode.
   private var buttonGroup     = Vector.empty[Int]
-  private var ribbonSections  = Vector.empty[(AbstractComponent, AbstractComponent)]
+  private var ribbonSections  = Vector.empty[(ElementComponent, ElementComponent)]
   private var ribbonMobile    = false
   private var ribbonOpenGroup = 0
 
@@ -51,20 +53,19 @@ final class EditorToolbar(
       caption.setAttribute("aria-expanded", expanded.toString)
     }
 
-  override def compose(cursor: Cursor): Unit =
+  override def compose(): Unit =
     setAttribute("role", "toolbar")
     setAttribute("aria-label", name)
     addClass("ember-toolbar")
     extraClasses.foreach(addClass)
     def mountButtons(
         items: Vector[ToolbarAction],
-        cursor: Cursor,
         owner: AbstractComponent,
         groupIndex: Int = -1
     ): Unit =
       items.foreach { action =>
         val button = new CommandButton(action)
-        Runtime.mount(button, cursor, Some(owner))
+        Runtime.mount(button, owner)
         button.buttonType("button")
         action.icon match
           case Some(iconName) =>
@@ -118,32 +119,32 @@ final class EditorToolbar(
         buttons :+= button
         buttonGroup :+= groupIndex
       }
-    if groups.isEmpty then mountButtons(actions, cursor, this)
+    if groups.isEmpty then mountButtons(actions, this)
     else
       addClass("ember-toolbar--ribbon")
       val visibleGroups = groups.filter(_.actions.nonEmpty)
       visibleGroups.zipWithIndex.foreach { (group, groupIndex) =>
-        val section = new AbstractComponent:
+        val section = new ElementComponent:
           val tagName                                = "div"
-          override def compose(cursor: Cursor): Unit =
+          override def compose(): Unit =
             addClass("ember-ribbon-group")
             setAttribute("role", "group")
             setAttribute("aria-label", group.label)
-            val caption = new AbstractComponent:
+            val caption = new ElementComponent:
               val tagName                                = "button"
-              override def compose(cursor: Cursor): Unit =
+              override def compose(): Unit =
                 addClass("ember-ribbon-group__caption")
                 setAttribute("type", "button")
                 setAttribute("aria-expanded", "true")
-                Runtime.mount(new TextComponent(group.label), cursor, Some(this))
-                val chevron = new AbstractComponent:
+                Runtime.mount(new TextComponent(group.label), this)
+                val chevron = new ElementComponent:
                   val tagName                                = "span"
-                  override def compose(cursor: Cursor): Unit =
+                  override def compose(): Unit =
                     addClass("material-icons")
                     addClass("ember-ribbon-group__chevron")
                     setAttribute("aria-hidden", "true")
-                    Runtime.mount(new TextComponent("expand_more"), cursor, Some(this))
-                Runtime.mount(chevron, cursor, Some(this))
+                    Runtime.mount(new TextComponent("expand_more"), this)
+                Runtime.mount(chevron, this)
                 // Only a live disclosure below RibbonMobileQuery; a no-op above it, where every
                 // section stays open (see `applyRibbonCollapse`).
                 onHandler("click") { _ =>
@@ -151,38 +152,38 @@ final class EditorToolbar(
                     ribbonOpenGroup = groupIndex
                     applyRibbonCollapse()
                 }
-            Runtime.mount(caption, cursor, Some(this))
-            val controls = new AbstractComponent:
+            Runtime.mount(caption, this)
+            val controls = new ElementComponent:
               val tagName                                = "div"
-              override def compose(cursor: Cursor): Unit =
+              override def compose(): Unit =
                 addClass("ember-ribbon-group__controls")
-                mountButtons(group.actions, cursor, this, groupIndex)
-            Runtime.mount(controls, cursor, Some(this))
+                mountButtons(group.actions, this, groupIndex)
+            Runtime.mount(controls, this)
             ribbonSections :+= (caption -> controls)
-        Runtime.mount(section, cursor, Some(this))
+        Runtime.mount(section, this)
       }
       // SSR has no window/matchMedia; it renders the desktop-open markup, and a real browser
       // corrects it to the actual viewport once mounted (during hydration or a fresh mount).
-      if cursor.isBrowser then
+      if Rendering.isBrowser(using this) then
         val media = dom.window.matchMedia(RibbonMobileQuery)
         ribbonMobile = media.matches
         val onRibbonMediaChange: js.Function1[dom.Event, Unit] = _ =>
           ribbonMobile = media.matches
           applyRibbonCollapse()
         media.addEventListener("change", onRibbonMediaChange)
-        addDisposable(Disposable(media.removeEventListener("change", onRibbonMediaChange)))
+        own(Subscription.onClose(media.removeEventListener("change", onRibbonMediaChange)))
       applyRibbonCollapse()
-    val status = new AbstractComponent:
+    val status = new ElementComponent:
       val tagName                                = "span"
-      override def compose(cursor: Cursor): Unit =
+      override def compose(): Unit =
         setAttribute("role", "status")
         setAttribute("aria-live", "polite")
         setAttribute("aria-atomic", "true")
         addClass("ember-toolbar-status")
-        Runtime.mount(TextComponent.bind(message), cursor, Some(this))
-    Runtime.mount(status, cursor, Some(this))
+        Runtime.mount(TextComponent.bind(message), this)
+    Runtime.mount(status, this)
     val listener = session.onCommit(_ => refresh())
-    addDisposable(Disposable(listener.dispose()))
+    own(Subscription.onClose(listener.dispose()))
     refresh()
 
   /** Call after application-owned mode/availability changes as well as session commits. */

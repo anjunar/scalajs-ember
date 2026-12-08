@@ -2,9 +2,9 @@ package ember.editor.browser
 
 import ember.editor.core.*
 import ember.editor.ui.DocumentView
-import ui.core.render.{DomNodes, HostMutationGuard}
-import ui.core.state.Disposable
-import ui.core.render.HostNode
+import com.anjunar.scalaee.ui.browser.{DomNodes, HostMutationGuard}
+import com.anjunar.scalaee.property.Subscription
+import com.anjunar.scalaee.ui.component.HostNode
 
 /** The write barrier around a running composition.
   *
@@ -31,7 +31,7 @@ import ui.core.render.HostNode
   */
 final class ProjectionWriteGuard(view: DocumentView, scope: BrowserScope):
 
-  private var leases = Vector.empty[Disposable]
+  private var leases = Vector.empty[Subscription]
 
   def isActive: Boolean = leases.nonEmpty
 
@@ -57,8 +57,8 @@ final class ProjectionWriteGuard(view: DocumentView, scope: BrowserScope):
     * included, happens after this.
     */
   def release(): Unit =
-    leases.foreach(_.dispose())
+    leases.foreach(_.close())
     leases = Vector.empty
 
   private def hostOf(node: NodeId): Option[HostNode] =
-    view.componentFor(node).filter(_.isBound).map(_.host)
+    view.componentFor(node).filter(_.isBound).flatMap(_.hostNodeOption)

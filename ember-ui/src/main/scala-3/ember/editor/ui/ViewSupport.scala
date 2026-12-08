@@ -2,9 +2,10 @@ package ember.editor.ui
 
 import ember.editor.core.*
 import ember.editor.html.*
-import ui.core.component.{AbstractComponent, Runtime}
-import ui.core.layout.TextComponent
-import ui.core.render.{Cursor, DomNodes, HostElement, HostNode}
+import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
+import com.anjunar.scalaee.ui.html.TextComponent
+import com.anjunar.scalaee.ui.browser.{DomNodes, HostElement}
+import com.anjunar.scalaee.ui.component.HostNode
 
 /** Registry der Adapter. Heterogen, mit dem Deskriptor als Typzeugen. */
 final class ViewSupport private (val views: Vector[NodeView[?]]):

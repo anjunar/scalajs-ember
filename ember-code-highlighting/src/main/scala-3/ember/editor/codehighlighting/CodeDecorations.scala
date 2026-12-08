@@ -4,7 +4,7 @@ import ember.editor.code.CodeBlockNode
 import ember.editor.core.*
 import ember.editor.ui.{DocumentView, TextRunElement}
 import org.scalajs.dom
-import ui.core.render.DomNodes
+import com.anjunar.scalaee.ui.browser.DomNodes
 
 import scala.collection.mutable
 import scala.scalajs.js
@@ -118,7 +118,7 @@ final class CodeDecorations private (
     frame = None
 
   private def windowOfView: Option[js.Dynamic] =
-    Option(view.root).flatMap(root => DomNodes.option(root.host)).flatMap(HighlightApi.windowOf)
+    Option(view.root).flatMap(_.hostNodeOption).flatMap(DomNodes.option).flatMap(HighlightApi.windowOf)
 
   // ---------------------------------------------------------------------------------------
   // Painting

@@ -28,7 +28,7 @@ test('manual report exports operator observations and the actual linked build wi
   // Compare bytes, without reading or searching generated JavaScript as source.
   const linkedHash = createHash('sha256').update(await readFile(new URL('../../../target/ember-browser-tests/main.js', import.meta.url))).digest('hex')
   expect(trace.build.integrationSha256).toBe(linkedHash)
-  expect(trace.build.uiCore).toContain('com.anjunar:scalajs-ui-core_')
+  expect(trace.build.uiCore).toContain('com.anjunar:scala-ee-ui-core_')
   expect(Date.parse(trace.stoppedAt)).toBeGreaterThanOrEqual(Date.parse(trace.startedAt))
   expect(trace.events.some(event => event.modelText?.includes('abc'))).toBe(true)
   await expect(page.getByLabel('Trace-JSON zum Kopieren')).toHaveValue(JSON.stringify(trace, null, 2))

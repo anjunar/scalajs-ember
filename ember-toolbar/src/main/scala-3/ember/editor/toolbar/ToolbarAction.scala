@@ -1,7 +1,7 @@
 package ember.editor.toolbar
 
 import ember.editor.core.*
-import ui.core.layout.Button
+import com.anjunar.scalaee.ui.html.Button
 
 /** A typed command is closed over at construction; no string dispatch registry.
   *

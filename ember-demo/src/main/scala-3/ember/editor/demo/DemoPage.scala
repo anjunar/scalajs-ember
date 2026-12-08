@@ -11,20 +11,22 @@ import ember.editor.toolbar.*
 import ember.editor.ui.DocumentView
 import org.scalajs.dom
 import scala.scalajs.js
-import ui.core.component.{AbstractComponent, Runtime}
-import ui.core.dsl.ClassDsl.{classes, classIf}
-import ui.core.dsl.DslLayer
-import ui.core.dsl.EventDsl.onClick
-import ui.core.layout.Button.button
-import ui.core.layout.Condition.when
-import ui.core.layout.Div.div
-import ui.core.layout.TextComponent.text
-import ui.core.render.{Cursor, DomNodes}
-import ui.core.state.Property
-import ui.core.layout.TextComponent
-import ui.core.state.Disposable
+import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
+import com.anjunar.scalaee.ui.html.ClassDsl.{classes, classIf}
+import com.anjunar.scalaee.ui.dsl.DslLayer
+import com.anjunar.scalaee.ui.html.EventDsl.onClick
+import com.anjunar.scalaee.ui.html.Button.button
+import com.anjunar.scalaee.ui.statement.when
+import com.anjunar.scalaee.ui.html.Div.div
+import com.anjunar.scalaee.ui.html.TextComponent.text
+import com.anjunar.scalaee.ui.browser.DomNodes
+import com.anjunar.scalaee.property.Property
+import com.anjunar.scalaee.ui.html.TextComponent
+import com.anjunar.scalaee.property.Subscription
+import com.anjunar.scalaee.ui.browser.Rendering
+import com.anjunar.scalaee.ui.html.ElementComponent
 
-final class DemoPage(editor: DemoSession) extends AbstractComponent:
+final class DemoPage(editor: DemoSession) extends ElementComponent:
   val tagName                                       = "main"
   private val inspect                               = Property(false)
   private val panel                                 = Property("Markdown")
@@ -46,18 +48,17 @@ final class DemoPage(editor: DemoSession) extends AbstractComponent:
   private def available =
     input != null && input.mode == EditorMode.Editable && input.state == ControllerState.Ready
 
-  override def compose(cursor: Cursor): Unit =
+  override def compose(): Unit =
     addClass("demo-page")
-    DslLayer.render(this, cursor) {
+    DslLayer.render(this) {
       div {
         classes = Seq("demo-intro")
         div { classes = Seq("eyebrow"); text(editor.example.eyebrow) {} }
-        val title = new AbstractComponent:
+        val title = new ElementComponent:
           val tagName                                = "h1"
-          override def compose(cursor: Cursor): Unit = Runtime.mount(
+          override def compose(): Unit = Runtime.mount(
             new TextComponent(editor.example.title),
-            cursor,
-            Some(this)
+            this
           ): Unit
         DslLayer.child(title) {}
         div { classes = Seq("demo-description"); text(editor.example.description) {} }
@@ -77,10 +78,10 @@ final class DemoPage(editor: DemoSession) extends AbstractComponent:
                 mode.setAttribute("aria-pressed", readOnly.get.toString)
                 mode.label(if readOnly.get then "Bearbeiten" else "Lesemodus")
               modeLabel()
-              mode.addDisposable(readOnly.observe(_ => modeLabel()))
+              mode.own(readOnly.observe(_ => modeLabel()))
               val toggle = button("Quellansicht") { onClick(_ => inspect.set(!inspect.get)) }
               toggle.setAttribute("aria-expanded", "false")
-              toggle.addDisposable(
+              toggle.own(
                 inspect.observe(value => toggle.setAttribute("aria-expanded", value.toString))
               )
             }
@@ -91,13 +92,8 @@ final class DemoPage(editor: DemoSession) extends AbstractComponent:
             classes = Seq("editor-paper")
             val host = div { classes = Seq("editor-surface") }
             host.setAttribute("aria-label", "Dokument bearbeiten")
-            view = DocumentView.mount(
-              editor.session,
-              Runtime.contentCursor(host),
-              TableSupport.views,
-              parent = Some(host)
-            )
-            if cursor.isBrowser then
+            view = DocumentView.mountChild(editor.session, host, TableSupport.views)
+            if Rendering.isBrowser(using this) then
               val element = DomNodes.raw(host.host).asInstanceOf[dom.HTMLElement]
               selection = SelectionPort.detached(editor.session, view, element)
               input = BrowserInputController.detached(
@@ -115,7 +111,7 @@ final class DemoPage(editor: DemoSession) extends AbstractComponent:
               )
               editor.compositions.bind(input)
               val historyBinding = HistoryBindings.groupCompositions(input, editor.history)
-              addDisposable(Disposable(historyBinding.dispose()))
+              own(Subscription.onClose(historyBinding.dispose()))
               val codec = new ClipboardCodec(
                 "ember-demo/1",
                 editor.session.document.schema,
@@ -135,10 +131,10 @@ final class DemoPage(editor: DemoSession) extends AbstractComponent:
             dialogs = new DemoDialogs(editor, selection, () => available, DemoPage.this)
             val groups = DemoRibbon.groups(editor, () => available, dialogs, selection)
             ribbon = new EditorToolbar(editor.session, selection, Vector.empty, groups = groups)
-            Runtime.mount(ribbon, Runtime.contentCursor(toolbarHost), Some(toolbarHost))
+            Runtime.mount(ribbon, toolbarHost)
             menu = new MenuToolbar(editor.session, selection, groups)
-            Runtime.mount(menu, Runtime.contentCursor(menuHost), Some(menuHost))
-            if cursor.isBrowser then
+            Runtime.mount(menu, menuHost)
+            if Rendering.isBrowser(using this) then
               // Selection formatting: bold/italic/inline-code plus the link dialog -- the small,
               // fixed set a selection popup conventionally offers, not the whole ribbon.
               val floatingActions =
@@ -149,7 +145,7 @@ final class DemoPage(editor: DemoSession) extends AbstractComponent:
                     .toVector
               floating =
                 new FloatingToolbar(editor.session, selection, floatingActions, dom.document.body)
-            addDisposable(readOnly.observe { value =>
+            own(readOnly.observe { value =>
               dialogs.close()
               if input != null then
                 input.setMode(if value then EditorMode.ReadOnly else EditorMode.Editable)
@@ -161,14 +157,14 @@ final class DemoPage(editor: DemoSession) extends AbstractComponent:
                 ribbon.refresh()
                 menu.refresh()
               }
-              addDisposable(Disposable(composition.dispose()))
+              own(Subscription.onClose(composition.dispose()))
               val outcomes = input.onOutcome {
                 case InputOutcome.Refused(_, reason) => notice.set(reason.toString)
                 case InputOutcome.Unimported(reason) => notice.set(reason.toString)
                 case _                               => ()
               }
-              addDisposable(Disposable(outcomes.dispose()))
-              cursor.afterHydration { () =>
+              own(Subscription.onClose(outcomes.dispose()))
+              Rendering.afterHydration {
                 selection.attach()
                 input.attach()
                 // Colours are view state and write no DOM, but they paint on the text nodes the
@@ -177,7 +173,7 @@ final class DemoPage(editor: DemoSession) extends AbstractComponent:
                 cellSelection = TableSelectionView.attach(editor.session, view, selection)
                 ribbon.refresh()
                 menu.refresh()
-              }
+              }(using this)
           }
           div {
             classes = Seq("editor-status")
@@ -197,7 +193,7 @@ final class DemoPage(editor: DemoSession) extends AbstractComponent:
                   onClick(_ => panel.set(label))
                 }
                 tab.setAttribute("aria-pressed", (panel.get == label).toString)
-                tab.addDisposable(
+                tab.own(
                   panel.observe(value =>
                     tab.setAttribute("aria-pressed", (value == label).toString)
                   )
@@ -262,10 +258,10 @@ final class DemoPage(editor: DemoSession) extends AbstractComponent:
           case "Baum" => editor.outline
           case _      => editor.markdown)
     refresh()
-    addDisposable(panel.observe(_ => refresh()))
-    addDisposable(inspect.observe(_ => refresh()))
+    own(panel.observe(_ => refresh()))
+    own(inspect.observe(_ => refresh()))
     val commits = editor.session.onCommit(_ => refresh())
-    addDisposable(Disposable(commits.dispose()))
+    own(Subscription.onClose(commits.dispose()))
 
   private def download(value: String, extension: String, mime: String): Unit =
     val url = dom.URL.createObjectURL(
@@ -282,7 +278,7 @@ final class DemoPage(editor: DemoSession) extends AbstractComponent:
     anchor.remove()
     scala.scalajs.js.timers.setTimeout(1000)(dom.URL.revokeObjectURL(url))
 
-  override def dispose(): Unit =
+  override protected def onDispose(): Unit =
     if floating != null then floating.dispose()
     if dialogs != null then dialogs.dispose()
     if clipboard != null then clipboard.dispose()
@@ -292,4 +288,3 @@ final class DemoPage(editor: DemoSession) extends AbstractComponent:
     editor.compositions.release()
     if selection != null then selection.dispose()
     if view != null then view.dispose()
-    super.dispose()

@@ -128,12 +128,24 @@ test.describe('Runtime.move im echten Browser', () => {
     expect(await page.locator('#runtime-root').count()).toBe(0)
   })
 
+  test('verschiebt auch einen Textknoten', async ({ page }) => {
+    // scalajs-ui 1.x wies Text- und virtuelle Wurzeln ab. Scala EE UI verschiebt jede montierte
+    // Komponente mit ihren Knoten (dort 6.5, Tier 0 "a virtual component moves its nodes in
+    // order"); der Editor selbst verschiebt nach wie vor nur Elementkomponenten (KeyedChildren).
+    await open(page)
+
+    const error = await page.evaluate(() => window.runtime.attempt('text'))
+
+    expect(error).toBe('')
+    expect(await page.evaluate(() => document.getElementById('movable').textContent)).toBe('')
+    expect(await page.evaluate(() => document.getElementById('right').textContent)).toBe('A😀BC')
+  })
+
   test.describe('abgewiesene Operationen', () => {
-    // §15.1: Zyklen, Text- und virtuelle Wurzeln werden abgewiesen -- und zwar vor jeder
-    // Mutation. Dass danach nichts kaputt ist, prueft jeweils der DOM-Vergleich.
+    // §15.1: Zyklen und montierte Wurzeln werden abgewiesen -- und zwar vor jeder Mutation.
+    // Dass danach nichts kaputt ist, prueft jeweils der DOM-Vergleich.
     for (const [action, description] of [
       ['cycle', 'ein Abschnitt in eines seiner eigenen Kinder'],
-      ['text', 'ein Textknoten statt einer Elementkomponente'],
       ['root', 'eine montierte Wurzel'],
       ['index', 'eine Position ausserhalb der Kindliste'],
     ]) {

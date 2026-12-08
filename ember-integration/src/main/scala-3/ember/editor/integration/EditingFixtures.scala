@@ -10,10 +10,10 @@ import ember.editor.ui.{DocumentView, ViewSupport}
 import ember.editor.list.ListExtension
 import ember.editor.richtext.*
 import ember.editor.standard.RichTextSupport
-import ui.core.render.DomCursor
 import org.scalajs.dom
 
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
+import com.anjunar.scalaee.ui.browser.DomRoot
 
 /** Typing, in a real browser (P22).
   *
@@ -111,7 +111,7 @@ object EditingFixtures:
     // The composition log survives `dispose`, so a test can read what dispose reported. It is
     // reset here instead.
     compositions = Vector.empty
-    view = DocumentView.mount(session, DomCursor.root(container), views, RenderProfile.Editor)
+    view = DocumentView.mount(session, new DomRoot(container), views, RenderProfile.Editor)
     port = SelectionPort.attachTo(session, view, container)
 
     controller = BrowserInputController.attachTo(

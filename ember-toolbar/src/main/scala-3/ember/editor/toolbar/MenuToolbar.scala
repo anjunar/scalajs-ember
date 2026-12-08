@@ -3,11 +3,13 @@ package ember.editor.toolbar
 import ember.editor.core.*
 import ember.editor.browser.*
 import org.scalajs.dom
-import ui.core.component.{AbstractComponent, Runtime}
-import ui.core.render.{Cursor, DomNodes}
-import ui.core.layout.{Button, TextComponent}
-import ui.core.state.{Disposable, Property}
+import com.anjunar.scalaee.ui.component.Runtime
+import com.anjunar.scalaee.ui.browser.DomNodes
+import com.anjunar.scalaee.ui.html.{Button, TextComponent}
+import com.anjunar.scalaee.property.{Subscription, Property}
 import scala.scalajs.js
+import com.anjunar.scalaee.ui.browser.Rendering
+import com.anjunar.scalaee.ui.html.ElementComponent
 
 /** A classic dropdown menu bar: one trigger per [[ToolbarGroup]], each opening a menu listing that
   * group's actions by their full label (and icon, where set). Exactly one menu is open at a time --
@@ -21,12 +23,12 @@ final class MenuToolbar(
     selection: SelectionPort,
     groups: Vector[ToolbarGroup],
     name: String = "Menü"
-) extends AbstractComponent:
+) extends ElementComponent:
   val tagName         = "div"
   private val message = Property("")
 
   private var triggers    = Vector.empty[TriggerButton]
-  private var dropdowns   = Vector.empty[AbstractComponent]
+  private var dropdowns   = Vector.empty[ElementComponent]
   private var items       = Vector.empty[Vector[MenuItemButton]]
   private var current     = 0  // roving tabindex among triggers
   private var openGroup   = -1 // which dropdown is open, -1 = none
@@ -84,7 +86,7 @@ final class MenuToolbar(
         item.setAttribute("tabindex", if index == currentItem && !item.disabled then "0" else "-1")
       }
 
-  override def compose(cursor: Cursor): Unit =
+  override def compose(): Unit =
     setAttribute("role", "menubar")
     setAttribute("aria-label", name)
     addClass("ember-toolbar")
@@ -92,13 +94,13 @@ final class MenuToolbar(
 
     val visibleGroups = groups.filter(_.actions.nonEmpty)
     visibleGroups.zipWithIndex.foreach { (group, groupIndex) =>
-      val menu = new AbstractComponent:
+      val menu = new ElementComponent:
         val tagName                                = "div"
-        override def compose(cursor: Cursor): Unit =
+        override def compose(): Unit =
           addClass("ember-menu")
 
           val trigger = new TriggerButton(group)
-          Runtime.mount(trigger, cursor, Some(this))
+          Runtime.mount(trigger, this)
           trigger.buttonType("button")
           trigger.label(group.label)
           trigger.setAttribute("role", "menuitem")
@@ -157,9 +159,9 @@ final class MenuToolbar(
           }
           triggers :+= trigger
 
-          val dropdown = new AbstractComponent:
+          val dropdown = new ElementComponent:
             val tagName                                = "div"
-            override def compose(cursor: Cursor): Unit =
+            override def compose(): Unit =
               addClass("ember-menu__dropdown")
               setAttribute("role", "menu")
               setAttribute("aria-label", group.label)
@@ -167,7 +169,7 @@ final class MenuToolbar(
               var groupItems = Vector.empty[MenuItemButton]
               group.actions.foreach { action =>
                 val item = new MenuItemButton(action)
-                Runtime.mount(item, cursor, Some(this))
+                Runtime.mount(item, this)
                 item.setAttribute("title", action.label)
                 item.setAttribute("data-command", action.id)
                 item.onHandler("mousedown") { event =>
@@ -230,22 +232,22 @@ final class MenuToolbar(
                 groupItems :+= item
               }
               items :+= groupItems
-          Runtime.mount(dropdown, cursor, Some(this))
+          Runtime.mount(dropdown, this)
           dropdowns :+= dropdown
-      Runtime.mount(menu, cursor, Some(this))
+      Runtime.mount(menu, this)
     }
 
-    val status = new AbstractComponent:
+    val status = new ElementComponent:
       val tagName                                = "span"
-      override def compose(cursor: Cursor): Unit =
+      override def compose(): Unit =
         setAttribute("role", "status")
         setAttribute("aria-live", "polite")
         setAttribute("aria-atomic", "true")
         addClass("ember-toolbar-status")
-        Runtime.mount(TextComponent.bind(message), cursor, Some(this))
-    Runtime.mount(status, cursor, Some(this))
+        Runtime.mount(TextComponent.bind(message), this)
+    Runtime.mount(status, this)
 
-    if cursor.isBrowser then
+    if Rendering.isBrowser(using this) then
       val onDocumentMouseDown: js.Function1[dom.Event, Unit] = event =>
         if openGroup >= 0 then
           val target = event.asInstanceOf[dom.MouseEvent].target
@@ -255,10 +257,10 @@ final class MenuToolbar(
               .exists(_.asInstanceOf[dom.Node].contains(target.asInstanceOf[dom.Node]))
           if !inside then close(returnFocus = false)
       dom.document.addEventListener("mousedown", onDocumentMouseDown)
-      addDisposable(Disposable(dom.document.removeEventListener("mousedown", onDocumentMouseDown)))
+      own(Subscription.onClose(dom.document.removeEventListener("mousedown", onDocumentMouseDown)))
 
     val listener = session.onCommit(_ => refresh())
-    addDisposable(Disposable(listener.dispose()))
+    own(Subscription.onClose(listener.dispose()))
     updateTriggerTabStops()
     refresh()
 

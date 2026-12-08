@@ -6,7 +6,7 @@ An optional accessible command toolbar plus native Link/Image editing dialogs.
 | --- | --- |
 | sbt ID / artifact | `scalajs-ember-toolbar` |
 | Scala package | `ember.editor.toolbar` |
-| Production dependencies | `scalajs-ember-core`, `scalajs-ember-rich-text`, `scalajs-ember-history`, `scalajs-ember-link`, `scalajs-ember-image`, `scalajs-ember-clipboard`, `scalajs-ember-ui`, `scalajs-ember-browser`, `com.anjunar:scalajs-ui-core` |
+| Production dependencies | `scalajs-ember-core`, `scalajs-ember-rich-text`, `scalajs-ember-history`, `scalajs-ember-link`, `scalajs-ember-image`, `scalajs-ember-clipboard`, `scalajs-ember-ui`, `scalajs-ember-browser`, `com.anjunar:scala-ee-ui-browser` |
 
 ## Overview
 
@@ -14,13 +14,13 @@ The module consumes typed core commands; document changes only ever run through 
 [`ember-core`](../ember-core/README.md), [`ember-ui`](../ember-ui/README.md),
 [`ember-browser`](../ember-browser/README.md) and [`ember-forms`](../ember-forms/README.md) do not
 need this module — there is no back-edge and no additional UI runtime. Components use the
-published `scalajs-ui-core`; a native `<dialog>` handles modality and background inertness, with
+published Scala EE UI (`scala-ee-ui-browser`); a native `<dialog>` handles modality and background inertness, with
 Tab wrapped at both dialog edges and Escape handled explicitly.
 
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-toolbar" % "1.0.4"
+libraryDependencies += "com.anjunar" %% "scalajs-ember-toolbar" % "2.0.0"
 ```
 
 ## Assembling a toolbar

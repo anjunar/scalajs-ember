@@ -7,23 +7,23 @@ import ember.editor.html.{HtmlAttribute, RenderProfile}
 import ember.editor.ui.{DocumentView, NodeView, ViewSupport}
 import ember.editor.richtext.*
 import ember.editor.standard.ImageSupport
-import ui.core.component.{AbstractComponent, Runtime}
-import ui.core.dsl.DslLayer
-import ui.core.layout.TextArea.textArea
-import ui.core.render.{Cursor, DomCursor}
+import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
+import com.anjunar.scalaee.ui.dsl.DslLayer
+import com.anjunar.scalaee.ui.html.TextArea.textArea
 import org.scalajs.dom
 
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
+import com.anjunar.scalaee.ui.html.ElementComponent
 
 /** The component for [[WidgetNode]]: an element with a native control inside it. */
-private final class WidgetComponent(node: WidgetNode) extends AbstractComponent:
+private final class WidgetComponent(node: WidgetNode) extends ElementComponent:
 
   val tagName = "span"
 
-  override def compose(cursor: Cursor): Unit =
+  override def compose(): Unit =
     host.setAttribute("data-ember-node", node.id.value)
     host.setAttribute("data-widget", "")
-    DslLayer.render(this, cursor) {
+    DslLayer.render(this) {
       val area = textArea(node.label) {}
       area.setAttribute("data-widget-input", "")
       // Out of the tab order. §22 wants atomic media reachable by keyboard, but that is the

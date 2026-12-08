@@ -8,13 +8,16 @@ import ember.editor.link.LinkUrlPolicy
 import ember.editor.markdown.*
 import ember.editor.richtext.*
 import ember.editor.standard.{MarkdownSupports, ParagraphSupport, RichTextSupport}
-import ui.core.component.Runtime
-import ui.core.render.{DomCursor, HydratingCursor, SsrCursor}
+import com.anjunar.scalaee.ui.component.Runtime
+import com.anjunar.scalaee.ui.ssr.SsrRoot
 import org.scalajs.dom
 
 import scala.scalajs.js
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
 import ember.editor.forms.IntentOutcome
+import com.anjunar.scalaee.ui.ssr.UiServer
+import com.anjunar.scalaee.ui.browser.UiBrowser
+import com.anjunar.scalaee.ui.browser.HydratingRoot
 
 /** The form field, driven from a test (P19b).
   *
@@ -88,10 +91,10 @@ object FormFixtures:
     val field   = newField()
     val session = newSession(field, source)
     val binding = new EditorFormBinding(session, field)
-    val cursor  = new SsrCursor()
+    val cursor  = new SsrRoot()
     val view    = new EditorFieldView(binding, session, views, "Inhalt")
 
-    Runtime.mount(view, cursor)
+    Runtime.mountRoot(view, cursor, UiServer.environment())
     val html = cursor.collectHtml()
     Runtime.unmount(view)
     session.dispose()
@@ -126,7 +129,7 @@ object FormFixtures:
       if reject then IntentPolicy.Reject else IntentPolicy.Defer
     )
     view = new EditorFieldView(binding, session, views, "Inhalt", Some(semantics))
-    Runtime.mount(view, DomCursor.root(container)): Unit
+    UiBrowser.render(container)(view): Unit
     // Der Browserpfad ist die '''Aktivierung''' aus §16 -- erst danach verschwindet die Textarea.
     view.activate()
 
@@ -219,8 +222,8 @@ object FormFixtures:
     binding = new EditorFormBinding(session, field)
     view = new EditorFieldView(binding, session, views, "Inhalt", Some(semantics))
 
-    val cursor = HydratingCursor.root(container)
-    Runtime.mount(view, cursor): Unit
+    val cursor = new HydratingRoot(container)
+    Runtime.mountRoot(view, cursor, UiBrowser.environment()): Unit
     cursor.completeHydration()
     hydrated = true
 

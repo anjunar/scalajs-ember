@@ -2,9 +2,7 @@ package ember.editor.ui
 
 import ember.editor.core.*
 import ember.editor.html.RenderProfile
-import ui.core.component.{AbstractComponent, Runtime}
-import ui.core.render.Cursor
-import ui.core.statement.KeyedChildren
+import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
 
 import scala.collection.mutable
 
@@ -21,11 +19,12 @@ import scala.collection.mutable
   *
   * ==Warum KeyedChildren==
   *
-  * Jeder Container bekommt eine [[KeyedChildren]]-Gruppe, gekeyt auf [[NodeId]]. Damit ist die
-  * Reihenfolgeabstimmung nicht selbst geschrieben, sondern getesteter Code aus `ui-core`, und ein
-  * Knoten, dessen Wert gleich geblieben ist, wird gar nicht erst angefasst. Ein Wechsel des
+  * Jeder Container bekommt eine [[KeyedChildren]]-Gruppe, gekeyt auf [[NodeId]]. Die
+  * Reihenfolgeabstimmung macht dabei die Runtime (`Runtime.reorderChildren`), und ein Knoten,
+  * dessen Wert gleich geblieben ist, wird gar nicht erst angefasst. Ein Wechsel des
   * Elternknotens laeuft ueber `transferTo`, damit beide Schluesselindizes konsistent bleiben
-  * (UI_CORE_INTEGRATION.md).
+  * (UI_CORE_INTEGRATION.md). Die Gruppe ist die von scalajs-ui 1.1.x; Scala EE UI hat nur die
+  * gekeyte `foreach`, deshalb haelt ember sie selbst.
   *
   * ==Der Aufbau ist eine einzige Rekursion==
   *
@@ -72,14 +71,12 @@ final class DocumentProjection private[ui] (
 
   def size: Int = components.size
 
-  /** Baut die erste Ansicht auf. */
-  private[ui] def mount(
-      document: Document,
-      cursor: Cursor,
-      parent: Option[AbstractComponent]
-  ): AbstractComponent =
+  /** Baut die erste Ansicht auf. `place` montiert die Wurzel: als Wurzel eines Baums oder unter einer Komponente.
+    * Was 1.x der Cursor sagte, sagt jetzt der Ort, an dem montiert wird.
+    */
+  private[ui] def mount(document: Document)(place: AbstractComponent => AbstractComponent): AbstractComponent =
     current = document
-    rootComponent = Runtime.mount(build(document.root), cursor, parent)
+    rootComponent = place(build(document.root))
     rootComponent
 
   private[ui] def unmount(): Unit =

@@ -11,12 +11,12 @@ import ember.editor.list.ListExtension
 import ember.editor.richtext.*
 import ember.editor.standard.CodeSupport
 import ember.editor.ui.DocumentView
-import ui.core.render.DomCursor
 import org.scalajs.dom
 
 import scala.collection.mutable
 import scala.scalajs.js
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
+import com.anjunar.scalaee.ui.browser.DomRoot
 
 /** Syntax highlighting in a real browser (X02).
   *
@@ -95,7 +95,7 @@ object HighlightFixtures:
     val view: DocumentView =
       DocumentView.mount(
         session,
-        DomCursor.root(container),
+        new DomRoot(container),
         CodeSupport.views,
         RenderProfile.Editor
       )

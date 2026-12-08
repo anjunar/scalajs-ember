@@ -5,8 +5,8 @@ A standalone Scala.js showcase application for the Ember editor, structured like
 published** — an application, not a library.
 
 The demo links the **local Ember modules** directly; it needs neither a checkout of the neighbor
-repository nor a prior release of Ember. Only `scalajs-ui-core` and `scalajs-ui-viewport` are
-resolved as published Maven artifacts.
+repository nor a prior release of Ember. Only Scala EE UI (`scala-ee-ui-browser`, `scala-ee-ui-ssr`,
+`scala-ee-ui-browser-viewport`) is resolved as published Maven artifacts.
 
 ## Running it
 

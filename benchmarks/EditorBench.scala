@@ -8,12 +8,13 @@ import ember.editor.forms.*
 import ember.editor.standard.*
 import ember.editor.ui.*
 import ember.editor.html.RenderProfile
-import ui.core.component.AbstractComponent
-import ui.core.render.{DomCursor, DomNodes}
-import ui.core.state.Disposable
+import com.anjunar.scalaee.ui.component.AbstractComponent
+import com.anjunar.scalaee.ui.browser.DomNodes
+import com.anjunar.scalaee.property.{Subscription as Disposable}
 import org.scalajs.dom
 import scala.scalajs.js
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
+import com.anjunar.scalaee.ui.browser.DomRoot
 
 /** Deterministic corpora and measurements; never part of a published editor artifact. */
 @JSExportTopLevel("editorBench")
@@ -81,7 +82,7 @@ object EditorBench:
       def create(node: N, profile: RenderProfile): AbstractComponent =
         created += 1
         val component = delegate.create(node, profile)
-        component.addDisposable(Disposable { disposed += 1 })
+        component.own(Disposable.onClose { disposed += 1 })
         component
       def accepts(component: AbstractComponent, node: N, profile: RenderProfile): Boolean =
         delegate.accepts(component, node, profile)
@@ -89,7 +90,7 @@ object EditorBench:
         delegate.update(component, node, profile)
     def mount(host: dom.Element): Unit =
       val support = ViewSupport.of(ImageSupport.views.views.map(v => counted(v))*)
-      view = Some(DocumentView.mount(session, DomCursor.root(host), support))
+      view = Some(DocumentView.mount(session, new DomRoot(host), support))
       projections = view.get.onProjected(_ => projected :+= now() - started)
     def step(i: Int): Double =
       started = now()
@@ -170,7 +171,7 @@ object EditorBench:
     val f        = current.get
     val view     = f.view.get
     val first    = f.session.document.childrenOf(f.document.rootId).head
-    val old      = DomNodes.raw(view.componentFor(first).get.host)
+    val old      = view.componentFor(first).flatMap(_.hostNodeOption).map(DomNodes.raw).get
     val mounts   = f.created
     val unmounts = f.disposed
     val start    = now()
@@ -182,7 +183,7 @@ object EditorBench:
       .get
     js.Dynamic.literal(
       elapsedMs = now() - start,
-      identity = (old eq DomNodes.raw(view.componentFor(first).get.host)),
+      identity = (old eq view.componentFor(first).flatMap(_.hostNodeOption).map(DomNodes.raw).get),
       mounts = f.created - mounts,
       unmounts = f.disposed - unmounts
     )

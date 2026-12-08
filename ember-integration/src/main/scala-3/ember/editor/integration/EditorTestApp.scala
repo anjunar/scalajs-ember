@@ -2,12 +2,14 @@ package ember.editor.integration
 
 import ember.editor.core.*
 import ember.editor.richtext.*
-import ui.core.component.{AbstractComponent, Runtime}
-import ui.core.layout.TextComponent
-import ui.core.render.{Cursor, DomCursor, DomNodes}
+import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
+import com.anjunar.scalaee.ui.html.TextComponent
+import com.anjunar.scalaee.ui.browser.DomNodes
 import org.scalajs.dom
 
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
+import com.anjunar.scalaee.ui.browser.UiBrowser
+import com.anjunar.scalaee.ui.html.ElementComponent
 
 /** Die Test-App der Browser-Harness. Nur fuer Tests, niemals publiziert.
   *
@@ -45,18 +47,18 @@ import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
 object EditorTestApp:
 
   /** Ein Block als UI-Komponente: ein `p` mit genau einem Textknoten. */
-  private final class Block(initial: String) extends AbstractComponent:
+  private final class Block(initial: String) extends ElementComponent:
     val tagName = "p"
     val text    = new TextComponent(initial)
 
-    override def compose(cursor: Cursor): Unit =
+    override def compose(): Unit =
       host.setAttribute("data-block", "")
-      Runtime.mount(text, cursor, Some(this))
+      Runtime.mount(text, this)
 
-  private final class Surface extends AbstractComponent:
+  private final class Surface extends ElementComponent:
     val tagName = "div"
 
-    override def compose(cursor: Cursor): Unit =
+    override def compose(): Unit =
       host.setAttribute("id", "surface")
       // Fokussierbar ohne contenteditable: der Browser soll den Container erreichen koennen,
       // aber nichts an ihm veraendern.
@@ -98,7 +100,7 @@ object EditorTestApp:
 
     session.update(_.setSelection(RichText.caretAtStart(session.document))): Unit
 
-    surface = Runtime.mount(new Surface, DomCursor.root(container))
+    surface = UiBrowser.render(container)(new Surface)
     render()
 
     commits = session.onCommit(_ => render())
@@ -237,7 +239,7 @@ object EditorTestApp:
           .childrenOf(blockId)
           .map(id => document.node(id).collect { case text: TextNode => text.text }.getOrElse(""))
           .mkString
-        Runtime.mount(new Block(content), Runtime.contentCursor(surface), Some(surface))
+        Runtime.mount(new Block(content), surface)
       }
     renderCount += 1
 

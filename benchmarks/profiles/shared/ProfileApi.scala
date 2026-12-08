@@ -5,9 +5,9 @@ import ember.editor.ui.*
 import ember.editor.browser.*
 import ember.editor.browsersupport.*
 import org.scalajs.dom
-import ui.core.render.DomCursor
 import scala.scalajs.js
 import scala.scalajs.js.annotation.JSExport
+import com.anjunar.scalaee.ui.browser.DomRoot
 
 /** Identical harness operations for three independently linked application entry points. */
 class ProfileApi(
@@ -30,7 +30,7 @@ class ProfileApi(
     val editor =
       EditorSession.create(decode(source), resolved, resolved.sessionConfig()).toOption.get
     session = Some(editor)
-    view = Some(DocumentView.mount(editor, DomCursor.root(host), views))
+    view = Some(DocumentView.mount(editor, new DomRoot(host), views))
     selection = Some(SelectionPort.attachTo(editor, view.get, host))
     input = Some(BrowserInputController.attachTo(editor, view.get, selection.get, bindings, keys))
   @JSExport def value(): String                = encode(session.get.document)

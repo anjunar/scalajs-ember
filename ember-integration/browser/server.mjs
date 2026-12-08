@@ -36,6 +36,15 @@ window.ready = true
 </script>
 </body></html>`
 
+// UI8: the editor control of ember-control on the page scalajs-ui 1.1.7's editor fixture had. Its stylesheet is the
+// framework's component CSS (`@anjunar/scalajs-ui`), whose markup the control keeps; the icons are the application's
+// font, as there.
+const editorHtml = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/ui-css/index.css"><style>@font-face {font-family: 'Material Icons'; src: url('/material.ttf')} .scalajs-ui-editor__surface {min-height: 6rem}</style></head><body><div id="root"></div><script type="module">
+import { editorFixtures } from '/main.js'
+window.fixtures = editorFixtures
+window.ready = true
+</script></body></html>`
+
 // Das Modul im Serverprozess laden, um damit zu rendern. Genau das, was §15.2 zusichert -- ein
 // Import darf weder `window` noch `document` lesen --, und ohne diese Zusicherung gaebe es
 // kein serverseitig gerendertes Feld zum Absenden.
@@ -125,7 +134,7 @@ const server = createServer(async (request, response) => {
     response.end(JSON.stringify({ capturedAt: new Date().toISOString(), integrationSha256,
       revision: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim(),
       dirty: !!execFileSync('git', ['status', '--porcelain'], { cwd: root, encoding: 'utf8' }).trim(),
-      uiCore: metadata?.compileModules.find(module => module.startsWith('com.anjunar:scalajs-ui-core_')) ?? null }))
+      uiCore: metadata?.compileModules.find(module => module.startsWith('com.anjunar:scala-ee-ui-core_')) ?? null }))
     return
   }
   if (path === '/acceptance-trace.mjs') {
@@ -171,6 +180,26 @@ const server = createServer(async (request, response) => {
     const fields = new URLSearchParams(await readBody(request))
     response.setHeader('Content-Type', 'text/html; charset=utf-8')
     response.end(submittedPage(fields))
+    return
+  }
+
+  if (path === '/editor') {
+    response.setHeader('Content-Type', 'text/html; charset=utf-8')
+    response.end(editorHtml)
+    return
+  }
+  if (/^\/ui-css\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.css$/.test(path)) {
+    response.setHeader('Content-Type', 'text/css; charset=utf-8')
+    try {
+      response.end(await readFile(new URL('node_modules/@anjunar/scalajs-ui/' + path.slice('/ui-css/'.length), import.meta.url)))
+    } catch {
+      response.writeHead(404).end()
+    }
+    return
+  }
+  if (path === '/material.ttf') {
+    response.setHeader('Content-Type', 'font/ttf')
+    response.end(await readFile(new URL('material.ttf', import.meta.url)))
     return
   }
 

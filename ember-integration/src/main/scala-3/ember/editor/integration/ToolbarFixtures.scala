@@ -17,8 +17,9 @@ import scala.scalajs.js
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
 import scala.concurrent.{Future, Promise}
 import scala.concurrent.ExecutionContext.Implicits.global
-import ui.core.component.Runtime
-import ui.core.render.DomCursor
+import com.anjunar.scalaee.ui.component.Runtime
+import com.anjunar.scalaee.ui.browser.DomRoot
+import com.anjunar.scalaee.ui.browser.UiBrowser
 
 /** A separate, usable P27 page, also driven by the browser accessibility tests. */
 @JSExportTopLevel("toolbarFixtures")
@@ -60,7 +61,7 @@ object ToolbarFixtures:
       )
     )
     val session = EditorSession.create(initial, extensions, extensions.sessionConfig()).toOption.get
-    val view    = DocumentView.mount(session, DomCursor.root(editor), ImageSupport.views)
+    val view    = DocumentView.mount(session, new DomRoot(editor), ImageSupport.views)
     val selection = SelectionPort.attachTo(session, view, editor)
     val input     = BrowserInputController.attachTo(
       session,
@@ -201,7 +202,7 @@ object ToolbarFixtures:
       )
     )
     toolbar = new EditorToolbar(session, selection, actions)
-    Runtime.mount(toolbar, DomCursor.root(bar))
+    UiBrowser.render(bar)(toolbar)
     val composition     = input.onComposition(_ => toolbar.refresh())
     def dispose(): Unit =
       host.dispose()

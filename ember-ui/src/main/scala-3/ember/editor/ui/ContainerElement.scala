@@ -2,11 +2,13 @@ package ember.editor.ui
 
 import ember.editor.core.*
 import ember.editor.html.*
-import ui.core.component.{AbstractComponent, Runtime}
-import ui.core.layout.TextComponent
-import ui.core.render.{Cursor, DomNodes, HostElement, HostNode}
+import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
+import com.anjunar.scalaee.ui.html.TextComponent
+import com.anjunar.scalaee.ui.browser.{DomNodes, HostElement}
+import com.anjunar.scalaee.ui.component.HostNode
+import com.anjunar.scalaee.ui.html.ElementComponent
 
-/** Ein Container: seine Kinder haelt eine [[ui.core.statement.KeyedChildren]]-Gruppe.
+/** Ein Container: seine Kinder haelt eine [[KeyedChildren]]-Gruppe.
   *
   * Die Gruppe haengt die Projektion vor dem Mount ein ([[attach]]), montiert wird sie hier --
   * waehrend `compose`, also im selben Durchgang wie der Container selbst. Ein Nachtragen hinterher
@@ -18,7 +20,7 @@ final class ContainerElement(tagName: String, val editingTextBlock: Boolean = fa
 
   private var group: Option[AbstractComponent]     = None
   private var tags                                 = Vector.empty[String]
-  private var contentOwner: AbstractComponent      = null
+  private var contentOwner: ElementComponent       = null
   private var caretPlaceholder: AbstractComponent  = null
   private var needsCaretPlaceholder: () => Boolean = () => false
 
@@ -33,7 +35,7 @@ final class ContainerElement(tagName: String, val editingTextBlock: Boolean = fa
         if caretPlaceholder == null then
           val owner = if contentOwner == null then this else contentOwner
           caretPlaceholder =
-            Runtime.mount(new CaretPlaceholder(), Runtime.contentCursor(owner), Some(owner))
+            Runtime.mount(new CaretPlaceholder(), owner)
       else if caretPlaceholder != null then
         Runtime.unmount(caretPlaceholder)
         caretPlaceholder = null
@@ -62,8 +64,8 @@ final class ContainerElement(tagName: String, val editingTextBlock: Boolean = fa
     */
   def contentHost: HostElement = if contentOwner == null then host else contentOwner.host
 
-  override def compose(cursor: Cursor): Unit =
-    super.compose(cursor)
+  override def compose(): Unit =
+    super.compose()
     if editingTextBlock then host.setAttribute("style", "white-space: pre-wrap")
     group.foreach { children =>
       // Wie ein `foldRight`, behaelt aber den innersten Wrapper. Den kennt sonst niemand
@@ -75,6 +77,6 @@ final class ContainerElement(tagName: String, val editingTextBlock: Boolean = fa
         if contentOwner == null then contentOwner = wrapper
         nested = wrapper
       }
-      Runtime.mount(nested, cursor, Some(this)): Unit
+      Runtime.mount(nested, this): Unit
     }
     refreshCaretPlaceholder()

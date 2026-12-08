@@ -4,10 +4,11 @@ import ember.editor.core.*
 import ember.editor.browser.*
 import org.scalajs.dom
 import scala.scalajs.js
-import ui.core.component.{AbstractComponent, Runtime}
-import ui.core.render.{Cursor, DomCursor, DomNodes}
-import ui.core.layout.{Button, TextComponent}
-import ui.core.state.Property
+import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
+import com.anjunar.scalaee.ui.browser.DomNodes
+import com.anjunar.scalaee.ui.html.{Button, TextComponent}
+import com.anjunar.scalaee.property.Property
+import com.anjunar.scalaee.ui.browser.UiBrowser
 
 /** Owns exactly one mounted dialog, including its return-focus context. */
 final class EditorDialogHost(
@@ -40,7 +41,7 @@ final class EditorDialogHost(
           ),
           () => close(restore = true)
         )
-        Runtime.mount(dialog, DomCursor.root(container))
+        UiBrowser.render(container)(dialog)
         opened = Some((dialog, target, previous, wasEditor))
         DomNodes.raw(dialog.host).asInstanceOf[js.Dynamic].showModal()
       }

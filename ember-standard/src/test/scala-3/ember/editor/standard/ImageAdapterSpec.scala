@@ -6,7 +6,7 @@ import ember.editor.image.*
 import ember.editor.ui.*
 import ember.editor.json.*
 import ember.editor.richtext.*
-import ui.core.render.SsrCursor
+import com.anjunar.scalaee.ui.ssr.SsrRoot
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
@@ -116,7 +116,7 @@ final class ImageAdapterSpec extends AnyFlatSpec with Matchers {
 
   "The rendering" should "be the same through a session and through renderToHtml" in {
     val editor = open(picture())
-    val cursor = new SsrCursor()
+    val cursor = new SsrRoot()
     DocumentView.mount(editor, cursor, ImageSupport.views, RenderProfile.Content)
 
     cursor.collectHtml() shouldBe html(editor)

@@ -4,10 +4,11 @@ import ember.editor.core.*
 import ember.editor.html.*
 import ember.editor.ui.*
 import ember.editor.markdown.*
-import ui.core.component.Runtime
-import ui.core.render.SsrCursor
+import com.anjunar.scalaee.ui.component.Runtime
+import com.anjunar.scalaee.ui.ssr.SsrRoot
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
+import com.anjunar.scalaee.ui.ssr.UiServer
 
 /** The field as it arrives without JavaScript (P19b, §16).
   *
@@ -85,10 +86,10 @@ final class EditorFieldViewSpec extends AnyFlatSpec with Matchers {
     val installed = field
     val session   = open(installed, text)
     val binding   = new EditorFormBinding(session, installed)
-    val cursor    = new SsrCursor()
+    val cursor    = new SsrRoot()
     val view      = new EditorFieldView(binding, session, views, "Inhalt")
 
-    Runtime.mount(view, cursor)
+    Runtime.mountRoot(view, cursor, UiServer.environment())
     (cursor.collectHtml(), view, binding)
 
   // ---------------------------------------------------------------------------------------
@@ -174,15 +175,15 @@ final class EditorFieldViewSpec extends AnyFlatSpec with Matchers {
     val installed = field
     val session   = open(installed, "Hallo")
     val binding   = new EditorFormBinding(session, installed)
-    val cursor    = new SsrCursor()
+    val cursor    = new SsrRoot()
     val view      = new EditorFieldView(binding, session, views, "Inhalt")
 
-    Runtime.mount(view, cursor)
+    Runtime.mountRoot(view, cursor, UiServer.environment())
     view.activate()
 
-    val second = new SsrCursor()
+    val second = new SsrRoot()
     val again  = new EditorFieldView(binding, session, views, "Inhalt")
-    Runtime.mount(again, second)
+    Runtime.mountRoot(again, second, UiServer.environment())
     again.activate()
     (second.collectHtml(), again, binding)
 
@@ -190,14 +191,14 @@ final class EditorFieldViewSpec extends AnyFlatSpec with Matchers {
     val installed = field
     val session   = open(installed, "Hallo")
     val binding   = new EditorFormBinding(session, installed)
-    val cursor    = new SsrCursor()
+    val cursor    = new SsrRoot()
     val view      = new EditorFieldView(binding, session, views, "Inhalt")
 
-    Runtime.mount(view, cursor)
+    Runtime.mountRoot(view, cursor, UiServer.environment())
     view.enterSource(): Unit
 
-    val second = new SsrCursor()
+    val second = new SsrRoot()
     val again  = new EditorFieldView(binding, session, views, "Inhalt")
-    Runtime.mount(again, second)
+    Runtime.mountRoot(again, second, UiServer.environment())
     (second.collectHtml(), again, binding)
 }

@@ -1,11 +1,12 @@
 package ember.editor.integration
 
-import ui.core.component.{AbstractComponent, Runtime}
-import ui.core.layout.TextComponent
-import ui.core.render.{Cursor, DomCursor}
+import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
+import com.anjunar.scalaee.ui.html.TextComponent
 import org.scalajs.dom
 
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
+import com.anjunar.scalaee.ui.browser.UiBrowser
+import com.anjunar.scalaee.ui.html.ElementComponent
 
 /** Fixtures fuer die UI-Runtime-Vertraege, auf denen P09 aufbaut. Nur fuer Tests.
   *
@@ -36,21 +37,20 @@ import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
 @JSExportTopLevel("runtimeFixtures")
 object RuntimeFixtures:
 
-  private final class Box(val tagName: String, id: String) extends AbstractComponent:
-    override def compose(cursor: Cursor): Unit = host.setAttribute("id", id)
+  private final class Box(val tagName: String, id: String) extends ElementComponent:
+    override def compose(): Unit = host.setAttribute("id", id)
 
-  private final class Label(initial: String, id: String) extends AbstractComponent:
+  private final class Label(initial: String, id: String) extends ElementComponent:
     val tagName   = "p"
     val text      = new TextComponent(initial)
     var disposals = 0
 
-    override def compose(cursor: Cursor): Unit =
+    override def compose(): Unit =
       host.setAttribute("id", id)
-      Runtime.mount(text, cursor, Some(this))
+      Runtime.mount(text, this)
 
-    override def dispose(): Unit =
+    override protected def onDispose(): Unit =
       disposals += 1
-      super.dispose()
 
   private var root: Box      = null
   private var left: Box      = null
@@ -59,7 +59,7 @@ object RuntimeFixtures:
 
   @JSExport
   def mount(container: dom.Element): Unit =
-    root = Runtime.mount(new Box("div", "runtime-root"), DomCursor.root(container))
+    root = UiBrowser.render(container)(new Box("div", "runtime-root"))
     left = child(root, new Box("section", "left"))
     right = child(root, new Box("section", "right"))
     movable = child(left, new Label("A😀BC", "movable"))
@@ -70,7 +70,7 @@ object RuntimeFixtures:
     root = null
 
   private def child[C <: AbstractComponent](owner: AbstractComponent, value: C): C =
-    Runtime.mount(value, Runtime.contentCursor(owner), Some(owner))
+    Runtime.mount(value, owner)
 
   // -----------------------------------------------------------------------------------------
   // Text
@@ -123,7 +123,7 @@ object RuntimeFixtures:
 
   /** Fuehrt eine unzulaessige Operation aus und liefert die Fehlerklasse, oder `""`.
     *
-    * §15.1: Zyklen, virtuelle Wurzeln und Text-Wurzeln werden abgewiesen -- und zwar '''vor'''
+    * §15.1: Zyklen und montierte Wurzeln werden abgewiesen -- und zwar '''vor'''
     * jeder Mutation. Dass danach nichts kaputt ist, prueft der Testtreiber am DOM.
     */
   @JSExport
@@ -132,7 +132,7 @@ object RuntimeFixtures:
       action match
         // Ein Abschnitt in eines seiner eigenen Kinder.
         case "cycle" => Runtime.move(left, movable, 0)
-        // Ein Textknoten ist keine physische Elementkomponente.
+        // Ein Textknoten: scalajs-ui 1.x wies ihn ab, Scala EE UI verschiebt ihn (move.spec).
         case "text" => Runtime.move(movable.text, right, 0)
         // Eine montierte Wurzel hat keinen Parent.
         case "root" => Runtime.move(root, right, 0)

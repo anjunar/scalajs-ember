@@ -2,7 +2,7 @@ package ember.editor.browser
 
 import ember.editor.core.*
 import ember.editor.ui.{ContainerElement, DocumentView, TextRunElement}
-import ui.core.render.DomNodes
+import com.anjunar.scalaee.ui.browser.DomNodes
 import org.scalajs.dom
 
 /** Why a position could not be mapped. */

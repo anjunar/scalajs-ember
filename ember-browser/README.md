@@ -8,7 +8,7 @@ running text composition unharmed, even if that means not writing to it for a wh
 | --- | --- |
 | sbt ID / artifact | `scalajs-ember-browser` |
 | Scala package | `ember.editor.browser` |
-| Production dependencies | `scalajs-ember-core`, `scalajs-ember-rich-text`, `scalajs-ember-html`, `scalajs-ember-ui`, `com.anjunar:scalajs-ui-core` |
+| Production dependencies | `scalajs-ember-core`, `scalajs-ember-rich-text`, `scalajs-ember-html`, `scalajs-ember-ui`, `com.anjunar:scala-ee-ui-browser` |
 
 ## Overview
 
@@ -29,7 +29,7 @@ what the editor additionally knows about it.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-browser" % "1.0.4"
+libraryDependencies += "com.anjunar" %% "scalajs-ember-browser" % "2.0.0"
 ```
 
 ## Capturing before claiming

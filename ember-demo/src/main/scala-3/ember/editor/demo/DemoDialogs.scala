@@ -8,9 +8,9 @@ import ember.editor.image.*
 import ember.editor.link.Links
 import ember.editor.toolbar.*
 import org.scalajs.dom
-import ui.core.component.AbstractComponent
-import ui.core.dsl.DslLayer
-import ui.viewport.Viewport
+import com.anjunar.scalaee.ui.component.AbstractComponent
+import com.anjunar.scalaee.ui.dsl.DslLayer
+import com.anjunar.scalaee.ui.viewport.Viewport
 
 /** Demo-specific forms, directly hosted in the application's UI Viewport. */
 final class DemoDialogs(

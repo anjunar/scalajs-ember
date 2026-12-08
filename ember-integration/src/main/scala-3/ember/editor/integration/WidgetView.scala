@@ -7,10 +7,9 @@ import ember.editor.html.{HtmlAttribute, RenderProfile}
 import ember.editor.ui.{DocumentView, NodeView, ViewSupport}
 import ember.editor.richtext.*
 import ember.editor.standard.ImageSupport
-import ui.core.component.{AbstractComponent, Runtime}
-import ui.core.dsl.DslLayer
-import ui.core.layout.TextArea.textArea
-import ui.core.render.{Cursor, DomCursor}
+import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
+import com.anjunar.scalaee.ui.dsl.DslLayer
+import com.anjunar.scalaee.ui.html.TextArea.textArea
 import org.scalajs.dom
 
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}

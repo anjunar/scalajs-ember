@@ -3,10 +3,11 @@ package ember.editor.toolbar
 import ember.editor.core.*
 import ember.editor.browser.*
 import org.scalajs.dom
-import ui.core.component.Runtime
-import ui.core.render.{DomCursor, DomNodes}
+import com.anjunar.scalaee.ui.component.Runtime
+import com.anjunar.scalaee.ui.browser.DomNodes
 
 import scala.scalajs.js
+import com.anjunar.scalaee.ui.browser.UiBrowser
 
 /** A small toolbar that follows the current text selection, the way Medium or Notion's does.
   *
@@ -61,7 +62,7 @@ final class FloatingToolbar(
         name,
         extraClasses = Vector("ember-floating-toolbar")
       )
-      Runtime.mount(fresh, DomCursor.root(container))
+      UiBrowser.render(container)(fresh)
       panel = Some(fresh)
       val handler: js.Function1[dom.Event, Unit] = _ =>
         currentRange().foreach(r =>

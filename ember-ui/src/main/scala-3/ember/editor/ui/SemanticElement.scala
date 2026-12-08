@@ -2,9 +2,11 @@ package ember.editor.ui
 
 import ember.editor.core.*
 import ember.editor.html.*
-import ui.core.component.{AbstractComponent, Runtime}
-import ui.core.layout.TextComponent
-import ui.core.render.{Cursor, DomNodes, HostElement, HostNode}
+import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
+import com.anjunar.scalaee.ui.html.TextComponent
+import com.anjunar.scalaee.ui.browser.{DomNodes, HostElement}
+import com.anjunar.scalaee.ui.component.HostNode
+import com.anjunar.scalaee.ui.html.ElementComponent
 
 /** Eine UI-Komponente mit semantischem Tag und Attributen.
   *
@@ -12,11 +14,11 @@ import ui.core.render.{Cursor, DomNodes, HostElement, HostNode}
   * -- und bekommt damit auch keine unbeschraenkten DOM-Schreibrechte (§15.1): er beschreibt Tag und
   * Attribute, das Schreiben besorgt diese Komponente.
   */
-abstract class SemanticElement(val tagName: String) extends AbstractComponent:
+abstract class SemanticElement(val tagName: String) extends ElementComponent:
 
   private var applied = Vector.empty[HtmlAttribute]
 
-  override def compose(cursor: Cursor): Unit = write(applied)
+  override def compose(): Unit = write(applied)
 
   /** Fuehrt die Attribute nach. Unveraenderte werden nicht erneut geschrieben. */
   def setAttributes(next: Vector[HtmlAttribute]): Unit =

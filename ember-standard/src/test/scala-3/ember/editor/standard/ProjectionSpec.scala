@@ -5,9 +5,9 @@ import ember.editor.html.*
 import ember.editor.ui.*
 import ember.editor.richtext.*
 import ember.editor.richtext.StandardMarks.Strong
-import ui.core.component.AbstractComponent
-import ui.core.layout.TextComponent
-import ui.core.render.SsrCursor
+import com.anjunar.scalaee.ui.component.AbstractComponent
+import com.anjunar.scalaee.ui.html.TextComponent
+import com.anjunar.scalaee.ui.ssr.SsrRoot
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
@@ -49,8 +49,8 @@ final class ProjectionSpec extends AnyFlatSpec with Matchers {
       .getOrElse(fail("Sitzung nicht erzeugbar"))
     (editor, generator)
 
-  private def mounted(editor: EditorSession): (DocumentView, SsrCursor) =
-    val cursor = new SsrCursor()
+  private def mounted(editor: EditorSession): (DocumentView, SsrRoot) =
+    val cursor = new SsrRoot()
     (DocumentView.mount(editor, cursor, RichTextSupport.views), cursor)
 
   private def id(value: String): NodeId = NodeId(value)
@@ -213,7 +213,7 @@ final class ProjectionSpec extends AnyFlatSpec with Matchers {
     val counting = ViewSupport.of(
       ParagraphSupport.views.views.map(spyOn(_, touched))*
     )
-    val cursor = new SsrCursor()
+    val cursor = new SsrRoot()
     DocumentView.mount(editor, cursor, counting)
     touched.clear()
 
@@ -385,7 +385,7 @@ final class ProjectionSpec extends AnyFlatSpec with Matchers {
     // Der Vergleich, den P08 noch schuldig blieb: derselbe Testfall, beide Wege. Er ist hier
     // trivial gruen, und genau das ist die Aussage -- es gibt nur eine Beschreibung.
     val (editor, _) = open("Hallo", "Welt")
-    val cursor      = new SsrCursor()
+    val cursor      = new SsrRoot()
     DocumentView.mount(editor, cursor, ParagraphSupport.views, RenderProfile.Content)
 
     val direct = DocumentView.renderToHtml(editor.document, ParagraphSupport.views)

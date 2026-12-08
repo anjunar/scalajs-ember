@@ -2,10 +2,11 @@ package ember.editor.ui
 
 import ember.editor.core.*
 import ember.editor.html.*
-import ui.core.component.{AbstractComponent, Runtime}
-import ui.core.render.{Cursor, SsrCursor}
+import com.anjunar.scalaee.ui.browser.{RenderRoot, UiBrowser}
+import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime, UiEnvironment}
+import com.anjunar.scalaee.ui.ssr.{SsrRoot, UiServer}
 
-/** Die Dokumentansicht: haengt eine Sitzung an einen UI-Cursor.
+/** Die Dokumentansicht: haengt eine Sitzung an einen Ort im UI-Baum.
   *
   * ==Commit und Projektion sind zwei Zeitpunkte==
   *
@@ -16,8 +17,8 @@ import ui.core.render.{Cursor, SsrCursor}
   *
   * ==Derselbe Weg fuer SSR und Browser==
   *
-  * [[mount]] nimmt einen beliebigen `Cursor`. Mit einem `DomCursor` entsteht die Editierflaeche,
-  * mit einem `SsrCursor` die serverseitige Ausgabe -- aus derselben [[HtmlSemantics]] und demselben
+  * [[mount]] nimmt eine beliebige Wurzel. Mit einer `DomRoot` entsteht die Editierflaeche,
+  * mit einer `SsrRoot` die serverseitige Ausgabe -- aus derselben [[HtmlSemantics]] und demselben
   * Code. Dass beide dasselbe liefern, ist damit keine Absprache zwischen zwei Implementierungen,
   * sondern eine Tautologie.
   */
@@ -96,8 +97,8 @@ final class DocumentView private (
       listeners = Vector.empty
       rootComponent = null
 
-  private def mountInto(cursor: Cursor, parent: Option[AbstractComponent]): Unit =
-    rootComponent = projection.mount(session.document, cursor, parent)
+  private def mountInto(place: AbstractComponent => AbstractComponent): Unit =
+    rootComponent = projection.mount(session.document)(place)
     shown = session.state.revision
     commits = session.onCommit { commit =>
       if !disposedFlag then
@@ -120,24 +121,37 @@ final class DocumentView private (
 
 object DocumentView:
 
-  /** Haengt eine Sitzung an einen Cursor. */
-  /** Haengt eine Sitzung an einen Cursor.
+  /** Haengt eine Sitzung als Wurzel eines eigenen Baums an `root`.
     *
-    * `parent` ist die Komponente, der die Ansicht gehoert. Ohne Angabe ist die Wurzel der Ansicht
-    * selbst eine Wurzel -- richtig fuer eine Editierflaeche, die den Baum allein ausmacht, und fuer
-    * SSR. Steht sie dagegen in einer groesseren Anwendung, gehoert sie deren Komponente: dann
-    * raeumt ein `Runtime.unmount` dort auch die Ansicht ab, und [[DocumentView.dispose]] bleibt
-    * trotzdem gefahrlos.
+    * Eine `DomRoot` um ein Element ist die Editierflaeche, die den Baum allein ausmacht; eine
+    * `SsrRoot` die serverseitige Ausgabe, die `root.collectHtml()` danach liest. Die Umgebung ist
+    * die des Browsers, wie die von `UiBrowser.render`.
     */
   def mount(
       session: EditorSession,
-      cursor: Cursor,
+      root: RenderRoot,
       views: ViewSupport,
       profile: RenderProfile = RenderProfile.Editor,
-      parent: Option[AbstractComponent] = None
+      environment: UiEnvironment = UiBrowser.environment()
   ): DocumentView =
     val view = new DocumentView(session, new DocumentProjection(views, profile))
-    view.mountInto(cursor, parent)
+    view.mountInto(Runtime.mountRoot(_, root, environment))
+    view
+
+  /** Haengt eine Sitzung unter `parent`, an dessen Ende.
+    *
+    * Steht die Ansicht in einer groesseren Anwendung, gehoert sie deren Komponente: dann raeumt ein
+    * `Runtime.unmount` dort auch die Ansicht ab, und [[DocumentView.dispose]] bleibt trotzdem
+    * gefahrlos. Wo ihre Knoten stehen, folgt aus dem Baum; 1.x gab dafuer einen Cursor mit.
+    */
+  def mountChild(
+      session: EditorSession,
+      parent: AbstractComponent,
+      views: ViewSupport,
+      profile: RenderProfile = RenderProfile.Editor
+  ): DocumentView =
+    val view = new DocumentView(session, new DocumentProjection(views, profile))
+    view.mountInto(Runtime.mount(_, parent))
     view
 
   /** Rendert ein Dokument einmalig als HTML -- ohne Browser, ohne Sitzung.
@@ -158,8 +172,8 @@ object DocumentView:
       views: ViewSupport,
       profile: RenderProfile = RenderProfile.Content
   ): String =
-    val cursor     = new SsrCursor()
+    val root       = new SsrRoot()
     val projection = new DocumentProjection(views, profile)
-    val mounted    = projection.mount(document, cursor, None)
-    try cursor.collectHtml()
+    val mounted    = projection.mount(document)(Runtime.mountRoot(_, root, UiServer.environment()))
+    try root.collectHtml()
     finally Runtime.unmount(mounted)

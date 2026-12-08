@@ -4,10 +4,11 @@ import ember.editor.core.*
 import ember.editor.browser.*
 import org.scalajs.dom
 import scala.scalajs.js
-import ui.core.component.{AbstractComponent, Runtime}
-import ui.core.render.{Cursor, DomCursor, DomNodes}
-import ui.core.layout.{Button, TextComponent}
-import ui.core.state.Property
+import com.anjunar.scalaee.ui.component.Runtime
+import com.anjunar.scalaee.ui.browser.DomNodes
+import com.anjunar.scalaee.ui.html.{Button, TextComponent}
+import com.anjunar.scalaee.property.Property
+import com.anjunar.scalaee.ui.html.ElementComponent
 
 /** Native modal semantics, rendered through the same UI runtime as every other view. */
 private[toolbar] final class EditorDialog(
@@ -16,47 +17,47 @@ private[toolbar] final class EditorDialog(
     submit: Vector[String] => Either[EditorError, Unit],
     extra: Option[(String, Vector[String] => Either[EditorError, Unit])],
     closed: () => Unit
-) extends AbstractComponent:
+) extends ElementComponent:
   val tagName         = "dialog"
   private val error   = Property("")
-  private var inputs  = Vector.empty[AbstractComponent]
+  private var inputs  = Vector.empty[ElementComponent]
   private var closing = false
 
-  override def compose(cursor: Cursor): Unit =
+  override def compose(): Unit =
     addClass("ember-dialog")
     setAttribute("aria-label", title)
-    val heading = new AbstractComponent:
+    val heading = new ElementComponent:
       val tagName                                = "h2"
-      override def compose(cursor: Cursor): Unit =
-        Runtime.mount(TextComponent(title), cursor, Some(this))
-    Runtime.mount(heading, cursor, Some(this))
-    val form = new AbstractComponent:
+      override def compose(): Unit =
+        Runtime.mount(TextComponent(title), this)
+    Runtime.mount(heading, this)
+    val form = new ElementComponent:
       val tagName                                = "form"
-      override def compose(cursor: Cursor): Unit =
+      override def compose(): Unit =
         inputs = fields.map { (label, initial) =>
-          var input: AbstractComponent = null
-          val field                    = new AbstractComponent:
+          var input: ElementComponent  = null
+          val field                    = new ElementComponent:
             val tagName                                = "label"
-            override def compose(cursor: Cursor): Unit =
-              Runtime.mount(TextComponent(label), cursor, Some(this))
-              input = new AbstractComponent:
+            override def compose(): Unit =
+              Runtime.mount(TextComponent(label), this)
+              input = new ElementComponent:
                 val tagName                                = "input"
-                override def compose(cursor: Cursor): Unit =
+                override def compose(): Unit =
                   setAttribute("type", "text")
                   setAttribute("value", initial)
-              Runtime.mount(input, cursor, Some(this))
-          Runtime.mount(field, cursor, Some(this))
+              Runtime.mount(input, this)
+          Runtime.mount(field, this)
           input
         }
-        val status = new AbstractComponent:
+        val status = new ElementComponent:
           val tagName                                = "p"
-          override def compose(cursor: Cursor): Unit =
+          override def compose(): Unit =
             setAttribute("role", "alert")
-            Runtime.mount(TextComponent.bind(error), cursor, Some(this))
-        Runtime.mount(status, cursor, Some(this))
+            Runtime.mount(TextComponent.bind(error), this)
+        Runtime.mount(status, this)
         def button(label: String, kind: String)(click: => Unit): Unit =
           val b = new Button()
-          Runtime.mount(b, cursor, Some(this))
+          Runtime.mount(b, this)
           b.label(label)
           b.buttonType(kind)
           if kind == "button" then b.onClickHandler(_ => click)
@@ -69,7 +70,7 @@ private[toolbar] final class EditorDialog(
           event.preventDefault()
           applyResult(submit(values))
         }
-    Runtime.mount(form, cursor, Some(this))
+    Runtime.mount(form, this)
     onHandler("cancel") { event => event.preventDefault(); finish() }
     onHandler("close") { _ => finish() }
     onHandler("keydown") { event =>

@@ -4,7 +4,7 @@ import ember.editor.code.CodeBlockNode
 import ember.editor.core.*
 import ember.editor.ui.{DocumentView, TextRunElement}
 import org.scalajs.dom
-import ui.core.render.DomNodes
+import com.anjunar.scalaee.ui.browser.DomNodes
 
 import scala.collection.mutable
 import scala.scalajs.js

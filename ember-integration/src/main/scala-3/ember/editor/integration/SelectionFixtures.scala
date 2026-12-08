@@ -7,13 +7,13 @@ import ember.editor.html.{HtmlAttribute, RenderProfile}
 import ember.editor.ui.{DocumentView, NodeView, ViewSupport}
 import ember.editor.richtext.*
 import ember.editor.standard.ImageSupport
-import ui.core.component.{AbstractComponent, Runtime}
-import ui.core.dsl.DslLayer
-import ui.core.layout.TextArea.textArea
-import ui.core.render.{Cursor, DomCursor}
+import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
+import com.anjunar.scalaee.ui.dsl.DslLayer
+import com.anjunar.scalaee.ui.html.TextArea.textArea
 import org.scalajs.dom
 
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
+import com.anjunar.scalaee.ui.browser.DomRoot
 
 /** Selection and focus in a real engine (P21).
   *
@@ -102,7 +102,7 @@ object SelectionFixtures:
     container.setAttribute("contenteditable", "true")
     host = container
 
-    view = DocumentView.mount(session, DomCursor.root(container), views, RenderProfile.Editor)
+    view = DocumentView.mount(session, new DomRoot(container), views, RenderProfile.Editor)
 
     port = SelectionPort.attachTo(session, view, container)
     port.onImport(_ => imports += 1): Unit
@@ -141,7 +141,7 @@ object SelectionFixtures:
     container.setAttribute("contenteditable", "true")
     neighbourHost = container
     neighbourView =
-      DocumentView.mount(neighbourSession, DomCursor.root(container), views, RenderProfile.Editor)
+      DocumentView.mount(neighbourSession, new DomRoot(container), views, RenderProfile.Editor)
     neighbourPort = SelectionPort.attachTo(neighbourSession, neighbourView, container)
 
   @JSExport

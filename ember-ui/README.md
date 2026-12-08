@@ -7,19 +7,19 @@ tree. The one published module that knows UI.
 | --- | --- |
 | sbt ID / artifact | `scalajs-ember-ui` |
 | Scala package | `ember.editor.ui` |
-| Production dependencies | `scalajs-ember-core`, `scalajs-ember-html`, `com.anjunar:scalajs-ui-core` |
+| Production dependencies | `scalajs-ember-core`, `scalajs-ember-html`, `com.anjunar:scala-ee-ui-browser`, `com.anjunar:scala-ee-ui-ssr` |
 
 ## Overview
 
-`ui-core` is consumed as a published Maven Central artifact. This is enforced strictly: the
-dependency boundary lint blocklists `scalajs-ui` as a whole and reopens exactly
-`scalajs-ui-core` through an explicit allowlist entry — an accidental `ui-forms` or `ui-viewport`
-import fails the build with a clear message rather than slipping through.
+Scala EE UI is consumed as published Maven Central artifacts. This is enforced strictly: the
+dependency boundary lint blocklists `scala-ee-ui` (and the old `scalajs-ui`) as a whole and reopens
+exactly its core, browser and server modules through an explicit allowlist — an accidental forms or
+viewport import fails the build with a clear message rather than slipping through.
 
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-ui" % "1.0.4"
+libraryDependencies += "com.anjunar" %% "scalajs-ember-ui" % "2.0.0"
 ```
 
 ## Quick start

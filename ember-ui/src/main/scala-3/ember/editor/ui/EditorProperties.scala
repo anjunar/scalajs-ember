@@ -1,7 +1,7 @@
 package ember.editor.ui
 
 import ember.editor.core.*
-import ui.core.state.{Disposable, Property, ReadOnlyProperty}
+import com.anjunar.scalaee.property.{Subscription, Property, ReadOnlyProperty}
 
 /** Adapter zwischen Sitzungszustand und UI-Properties.
   *
@@ -25,19 +25,19 @@ object EditorProperties:
     */
   def derived[A](session: EditorSession)(
       read: EditorState => A
-  ): (ReadOnlyProperty[A], Disposable) =
+  ): (ReadOnlyProperty[A], Subscription) =
     val property = Property(read(session.state))
     val commits  = session.onCommit(commit => property.set(read(commit.current)))
-    (property, Disposable(() => commits.dispose()))
+    (property, Subscription.onClose(commits.dispose()))
 
   /** Der aktuelle Dokumentstand als Property. */
-  def document(session: EditorSession): (ReadOnlyProperty[Document], Disposable) =
+  def document(session: EditorSession): (ReadOnlyProperty[Document], Subscription) =
     derived(session)(_.document)
 
   /** Die aktuelle Auswahl als Property. */
-  def selection(session: EditorSession): (ReadOnlyProperty[Option[Selection]], Disposable) =
+  def selection(session: EditorSession): (ReadOnlyProperty[Option[Selection]], Subscription) =
     derived(session)(_.selection)
 
   /** Die Sitzungsrevision als Property. Steigt auch bei reinen Auswahlaenderungen (§9). */
-  def revision(session: EditorSession): (ReadOnlyProperty[Long], Disposable) =
+  def revision(session: EditorSession): (ReadOnlyProperty[Long], Subscription) =
     derived(session)(_.revision.value)

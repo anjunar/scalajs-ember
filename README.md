@@ -5,7 +5,11 @@ hydrated editor in the browser; there is no `contenteditable` command layer unde
 
 | Version | Platform | Scala | License |
 | --- | --- | --- | --- |
-| 1.0.4 | Scala.js | 3.3 | MIT |
+| 2.0.0 | Scala.js | 3.9 | MIT |
+
+2.0 renders through [Scala EE UI](https://github.com/anjunar/scala-ee-ui) 1.0 instead of `scalajs-ui` 1.1, and takes
+in the editor as a form control (`scalajs-ember-control`, formerly `scalajs-ui-editor`). See
+[Moving from 1.x](#moving-from-1x).
 
 Documentation: [English](https://docs.anjunar.com/en/scalajs-ember) · [Deutsch](https://docs.anjunar.com/de/scalajs-ember)
 Website: [English](https://anjunar.com/en/scalajs-ember) · [Deutsch](https://anjunar.com/de/scalajs-ember)
@@ -17,18 +21,24 @@ Modules are published one by one. A minimal rich-text editor needs the kernel, t
 contract and the view. Enable Scala.js in `project/plugins.sbt`:
 
 ```scala
-addSbtPlugin("org.scala-js" % "sbt-scalajs" % "1.22.0")
+addSbtPlugin("org.scala-js" % "sbt-scalajs" % "1.23.0")
 ```
 
 ```scala
 enablePlugins(ScalaJSPlugin)
 
 libraryDependencies ++= Seq(
-  "com.anjunar" %% "scalajs-ember-core"      % "1.0.4",
-  "com.anjunar" %% "scalajs-ember-rich-text" % "1.0.4",
-  "com.anjunar" %% "scalajs-ember-html"      % "1.0.4",
-  "com.anjunar" %% "scalajs-ember-ui"        % "1.0.4"
+  "com.anjunar" %% "scalajs-ember-core"      % "2.0.0",
+  "com.anjunar" %% "scalajs-ember-rich-text" % "2.0.0",
+  "com.anjunar" %% "scalajs-ember-html"      % "2.0.0",
+  "com.anjunar" %% "scalajs-ember-ui"        % "2.0.0"
 )
+```
+
+The whole editor as a field of a Scala EE UI form, with Markdown as its value, is one module:
+
+```scala
+libraryDependencies += "com.anjunar" %% "scalajs-ember-control" % "2.0.0"
 ```
 
 ## First example
@@ -40,7 +50,7 @@ import ember.editor.core.*
 import ember.editor.richtext.*
 import ember.editor.standard.ParagraphSupport
 import ember.editor.ui.DocumentView
-import ui.core.render.DomCursor
+import com.anjunar.scalaee.ui.browser.DomRoot
 import org.scalajs.dom
 
 val generator = NodeIdGenerator.sequential()
@@ -48,7 +58,7 @@ val resolved  = ExtensionResolver.resolve(Vector(RichText(generator))).getOrElse
 val document  = RichText.emptyDocument(resolved.schema, generator).getOrElse(sys.error("document"))
 val session   = EditorSession.create(document, resolved, resolved.sessionConfig()).getOrElse(sys.error("session"))
 
-val view = DocumentView.mount(session, DomCursor.root(dom.document.getElementById("root")), ParagraphSupport.views)
+val view = DocumentView.mount(session, new DomRoot(dom.document.getElementById("root")), ParagraphSupport.views)
 
 session.update(_.setSelection(RichText.caretAtStart(session.document)))
 session.dispatch(RichText.InsertText, "Hello, Ember")
@@ -117,10 +127,10 @@ editable.
 
 ## Limits
 
-- Scala.js only. The headless modules run in a plain Node process on the server; the view needs the browser or the
-  Scala.js UI runtime's SSR.
+- Scala.js only. The headless modules run in a plain Node process on the server; the view needs the browser or
+  Scala EE UI's server render (`scala-ee-ui-ssr`).
 - Ember has no renderer, VDOM or scheduler of its own. The view layer is built on
-  [`scalajs-ui-core`](https://github.com/anjunar/scalajs-ui).
+  [Scala EE UI](https://github.com/anjunar/scala-ee-ui) (`scala-ee-ui-browser`).
 - Underline, strikethrough, image dimensions and media IDs have no CommonMark form. Under `LossPolicy.Strict` the
   Markdown export fails; under `AllowLossy` each loss is reported in `EncodedMarkdown.losses`, never dropped silently.
 - The stored JSON is the document only: no selection, history or revision.
@@ -146,7 +156,7 @@ build gate.
 | [`ember-json`](ember-json/README.md) | `json` | core | Versioned JSON wire format, schema migration |
 | [`ember-html`](ember-html/README.md) | `html` | core | Semantic HTML contract, fragment import/export |
 | [`ember-markdown`](ember-markdown/README.md) | `markdown` | core | CommonMark 0.31.2 parser, writer, source maps |
-| [`ember-ui`](ember-ui/README.md) | `ui` | core, html, `scalajs-ui-core` | Keyed document projection onto the UI runtime |
+| [`ember-ui`](ember-ui/README.md) | `ui` | core, html, `scala-ee-ui-browser`, `scala-ee-ui-ssr` | Keyed document projection onto the UI runtime |
 | [`ember-browser`](ember-browser/README.md) | `browser` | core, rich-text, html, ui | Hydration, selection mapping, input pipeline |
 | [`ember-browser-support`](ember-browser-support/README.md) | `browsersupport` | browser + feature modules | Concrete keyboard/input bindings per feature |
 | [`ember-clipboard`](ember-clipboard/README.md) | `clipboard` | core, rich-text, json, html, browser | Copy/cut/paste and structured drag-and-drop |
@@ -154,14 +164,32 @@ build gate.
 | [`ember-forms`](ember-forms/README.md) | `forms` | core, markdown, json, html, ui, browser, image, clipboard | The editor as a form field, with a no-JS fallback |
 | [`ember-toolbar`](ember-toolbar/README.md) | `toolbar` | core, rich-text, history, link, image, clipboard, ui, browser | Optional accessible command toolbar and dialogs |
 | [`ember-standard`](ember-standard/README.md) | `standard` | nearly everything | The one place node types and renderers meet |
-| [`ember-demo`](ember-demo/README.md) | `demo` | most modules + `scalajs-ui-viewport` | Runnable showcase application, not published |
+| [`ember-control`](ember-control/README.md) | `control` | browser-support, standard, toolbar, forms, table, code-highlighting, `scala-ee-ui-browser-forms`, `scala-ee-ui-browser-viewport` | The editor as a form control of Scala EE UI, Markdown as its value |
+| [`ember-demo`](ember-demo/README.md) | `demo` | most modules + `scala-ee-ui-browser-viewport` | Runnable showcase application, not published |
 | [`ember-integration`](ember-integration/README.md) | `integration` | every module | Real-browser test harness, not published |
 
 `ember-core`, `ember-rich-text`, `ember-history`, `ember-json`, `ember-html` and `ember-markdown` are headless – no
 DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`, `ember-code-highlighting`, `ember-browser`,
-`ember-browser-support`, `ember-toolbar`, `ember-integration` and `ember-demo` depend on `scalajs-ui-core` (1.1.6),
-the last two also on `scalajs-ui-viewport`. The boundary lint blocks `scalajs-ui` as a whole and reopens exactly
-`scalajs-ui-core`, so an accidental `ui-forms` or `ui-viewport` import fails the build.
+`ember-browser-support`, `ember-toolbar`, `ember-control`, `ember-integration` and `ember-demo` depend on Scala EE UI
+(1.0: `scala-ee-ui-browser` and `scala-ee-ui-ssr`), the last three also on its forms or viewport modules. The boundary
+lint blocks `scala-ee-ui` (and the old `scalajs-ui`) as a whole and reopens exactly the core, browser and server
+modules, so an accidental forms or viewport import below `ember-control` fails the build.
+
+## Moving from 1.x
+
+2.0 changes the view layer, not the engine: the document model, transactions, formats and commands are the same.
+
+- **The UI runtime.** 1.x rendered through `scalajs-ui-core` 1.1; 2.0 through Scala EE UI 1.0. A view is mounted on
+  a render root instead of a cursor (`DocumentView.mount(session, new DomRoot(element), views)`, or `mountChild`
+  under a parent component), and `renderToHtml` renders on Scala EE UI's server environment.
+- **The editor control.** `scalajs-ui` 1.1.7's editor (`scalajs-ui-editor`, package `ui.editor`) moved here as
+  `scalajs-ember-control`, package `ember.editor.control`. Its DSL stays.
+- **Migrating code.** Scala EE UI's Scalafix rules (`"com.anjunar" %% "scala-ee-ui-rules"`, rule `ScalaEeUi`) move
+  `scalajs-ui` 1.1 code, editor imports included, to Scala EE UI and to this module; their guide lists what is left
+  to do by hand
+  ([migrating-from-scalajs-ui.md](https://github.com/anjunar/scala-ee-ui/blob/master/docs/guide/migrating-from-scalajs-ui.md)).
+- **Build.** Scala 3.9 and Scala.js 1.23. A form over a model binds through the model's description, so an
+  application using `scalajs-ember-control` with typed forms also enables `sbt-scala-ee-reflection`.
 
 ## Development
 

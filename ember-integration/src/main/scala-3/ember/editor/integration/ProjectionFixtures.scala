@@ -5,10 +5,10 @@ import ember.editor.html.RenderProfile
 import ember.editor.ui.DocumentView
 import ember.editor.richtext.*
 import ember.editor.standard.ParagraphSupport
-import ui.core.render.DomCursor
 import org.scalajs.dom
 
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
+import com.anjunar.scalaee.ui.browser.DomRoot
 
 /** Fixtures fuer die keyed [[DocumentView]] aus P09. Nur fuer Tests, niemals publiziert.
   *
@@ -81,7 +81,7 @@ object ProjectionFixtures:
 
     view = DocumentView.mount(
       session,
-      DomCursor.root(container),
+      new DomRoot(container),
       ParagraphSupport.views,
       RenderProfile.Editor
     )

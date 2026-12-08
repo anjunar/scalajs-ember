@@ -2,9 +2,10 @@ package ember.editor.ui
 
 import ember.editor.core.*
 import ember.editor.html.*
-import ui.core.component.{AbstractComponent, Runtime}
-import ui.core.layout.TextComponent
-import ui.core.render.{Cursor, DomNodes, HostElement, HostNode}
+import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
+import com.anjunar.scalaee.ui.html.TextComponent
+import com.anjunar.scalaee.ui.browser.{DomNodes, HostElement}
+import com.anjunar.scalaee.ui.component.HostNode
 
 /** Ein Textlauf mit stabilem Wrapper (§15.1).
   *
@@ -21,9 +22,9 @@ final class TextRunElement(tagName: String) extends SemanticElement(tagName):
   private var tags                     = Vector.empty[String]
   private var chain: AbstractComponent = null
 
-  override def compose(cursor: Cursor): Unit =
-    super.compose(cursor)
-    chain = Runtime.mount(build(), cursor, Some(this))
+  override def compose(): Unit =
+    super.compose()
+    chain = Runtime.mount(build(), this)
 
   def setText(value: String): Unit =
     ensureTextHost()
@@ -90,7 +91,7 @@ final class TextRunElement(tagName: String) extends SemanticElement(tagName):
       if chain != null then Runtime.unmount(chain)
       host.clearChildren()
       content = new TextComponent(value)
-      chain = Runtime.mount(build(), Runtime.contentCursor(this), Some(this))
+      chain = Runtime.mount(build(), this)
     else content.setText(value)
 
   private def build(): AbstractComponent =
@@ -100,4 +101,4 @@ final class TextRunElement(tagName: String) extends SemanticElement(tagName):
     val carried = content.getText
     if chain != null then Runtime.unmount(chain)
     content = new TextComponent(carried)
-    chain = Runtime.mount(build(), Runtime.contentCursor(this), Some(this))
+    chain = Runtime.mount(build(), this)

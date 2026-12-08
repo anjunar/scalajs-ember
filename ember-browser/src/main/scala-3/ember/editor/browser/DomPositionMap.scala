@@ -2,7 +2,7 @@ package ember.editor.browser
 
 import ember.editor.core.*
 import ember.editor.ui.{ContainerElement, DocumentView, TextRunElement}
-import ui.core.render.DomNodes
+import com.anjunar.scalaee.ui.browser.DomNodes
 import org.scalajs.dom
 
 /** The explicit mapping table between model points and DOM positions (§11).
@@ -173,7 +173,7 @@ final class DomPositionMap(view: DocumentView, scope: BrowserScope):
       case Some(component) =>
         if !component.isBound then Left(PositionProblem.NotProjected(id))
         else
-          DomNodes.option(component.host).flatMap(DomKinds.asElement) match
+          component.hostNodeOption.flatMap(DomNodes.option).flatMap(DomKinds.asElement) match
             case Some(element) if scope.contains(element) => Right(element)
             case _                                        => Left(PositionProblem.NotProjected(id))
 

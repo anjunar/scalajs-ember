@@ -2,9 +2,11 @@ package ember.editor.ui
 
 import ember.editor.core.*
 import ember.editor.html.*
-import ui.core.component.{AbstractComponent, Runtime}
-import ui.core.layout.TextComponent
-import ui.core.render.{Cursor, DomNodes, HostElement, HostNode}
+import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
+import com.anjunar.scalaee.ui.html.TextComponent
+import com.anjunar.scalaee.ui.browser.{DomNodes, HostElement}
+import com.anjunar.scalaee.ui.component.HostNode
+import com.anjunar.scalaee.ui.html.ElementComponent
 
 /** One tag that only describes: a mark around a text run, or `<code>` inside a `<pre>`.
   *
@@ -12,6 +14,6 @@ import ui.core.render.{Cursor, DomNodes, HostElement, HostNode}
   * node -- they have no ID, and nothing outside their chain ever needs to find them again.
   */
 private final class MarkElement(val tagName: String, inner: AbstractComponent)
-    extends AbstractComponent:
+    extends ElementComponent:
 
-  override def compose(cursor: Cursor): Unit = Runtime.mount(inner, cursor, Some(this)): Unit
+  override def compose(): Unit = Runtime.mount(inner, this): Unit

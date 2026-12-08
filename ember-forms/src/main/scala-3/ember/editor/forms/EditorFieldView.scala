@@ -4,17 +4,18 @@ import ember.editor.browser.*
 import ember.editor.core.*
 import ember.editor.html.{HtmlSupport, RenderProfile}
 import ember.editor.ui.{DocumentView, ViewSupport}
-import ui.core.component.{AbstractComponent, HydrationBoundary}
-import ui.core.render.HostElement
+import com.anjunar.scalaee.ui.component.AbstractComponent
+import com.anjunar.scalaee.ui.browser.HydrationBoundary
+import com.anjunar.scalaee.ui.browser.HostElement
 import org.scalajs.dom
-import ui.core.dsl.AttributeDsl.setAttribute
-import ui.core.dsl.DslLayer
-import ui.core.layout.Div.div
-import ui.core.layout.TextArea
-import ui.core.layout.TextArea.textArea
-import ui.core.render.Cursor
-import ui.core.component.Runtime
-import ui.core.render.DomNodes
+import com.anjunar.scalaee.ui.html.AttributeDsl.setAttribute
+import com.anjunar.scalaee.ui.dsl.DslLayer
+import com.anjunar.scalaee.ui.html.Div.div
+import com.anjunar.scalaee.ui.html.TextArea
+import com.anjunar.scalaee.ui.html.TextArea.textArea
+import com.anjunar.scalaee.ui.component.Runtime
+import com.anjunar.scalaee.ui.browser.DomNodes
+import com.anjunar.scalaee.ui.html.ElementComponent
 
 /** The editable field as a component: a preview and exactly one named textarea.
   *
@@ -52,7 +53,7 @@ final class EditorFieldView(
     views: ViewSupport,
     label: String,
     semantics: Option[HtmlSupport] = None
-) extends AbstractComponent:
+) extends ElementComponent:
 
   val tagName = "section"
 
@@ -73,10 +74,10 @@ final class EditorFieldView(
   /** The textarea, once composed. For a caller that drives focus or selection. */
   def sourceControl: TextArea = source
 
-  override def compose(cursor: Cursor): Unit =
+  override def compose(): Unit =
     setAttribute("data-editor-field", binding.fieldName)
 
-    DslLayer.render(this, cursor) {
+    DslLayer.render(this) {
       // Die Textarea zuerst und ausserhalb der Boundary. §17.3: "Der Fallback liegt
       // ausserhalb der austauschbaren Rich-View-Boundary und bleibt bei deren Fehler erhalten."
       // Laege sie darin, naehme ein fehlgeschlagener Claim sie mit -- samt dem, was der
@@ -87,8 +88,8 @@ final class EditorFieldView(
       source.setDefaultValue(binding.submitValue)
 
       // Die Vorschau steckt in einer HydrationBoundary. Sie ist die austauschbare Haelfte:
-      // scheitert der Claim, baut ui-core NUR SIE neu auf und nimmt dabei die schon
-      // registrierten Cursor und die noch offenen Hydration-Callbacks dieses Versuchs mit
+      // scheitert der Claim, baut Scala EE UI NUR SIE neu auf und verwirft dabei die noch
+      // offenen Hydration-Callbacks dieses Versuchs
       // (§17, letzter Absatz).
       val wrapper = new HydrationBoundary[HydrationSnapshot](
         "div",
@@ -98,24 +99,22 @@ final class EditorFieldView(
           claimed = false
           lastFailure = Some(error.getMessage)
       )((inner: AbstractComponent) ?=>
-        (isolated: Cursor) ?=>
-          // Ein zweiter Versuch laeuft durch denselben Block. Die Runtime hat die Komponenten
-          // des ersten schon abgeraeumt -- die Ansicht darum herum haelt aber noch ihr
-          // Commit-Abonnement, und das zeigte danach auf einen Baum, den es nicht mehr gibt.
-          if preview != null then preview.dispose()
+        // Ein zweiter Versuch laeuft durch denselben Block. Die Runtime hat die Komponenten
+        // des ersten schon abgeraeumt -- die Ansicht darum herum haelt aber noch ihr
+        // Commit-Abonnement, und das zeigte danach auf einen Baum, den es nicht mehr gibt.
+        if preview != null then preview.dispose()
 
-          inner.setAttribute("data-editor-preview", "")
-          // Die Vorschau traegt keinen Formularnamen und ist im Source-Modus readonly (§16).
-          inner.setAttribute("role", "document")
-
-          // Der isolierte Cursor der Boundary, nicht `Runtime.contentCursor(inner)`:
-          // `withHydrationBoundary` uebergibt ihm den gesamten verbleibenden Bereich und laesst
-          // den eigenen Cursor der Komponente leer zurueck. Ueber den zu hydrieren hiesse, an
-          // einer Stelle weiterzulesen, die die Boundary gerade abgegeben hat.
-          preview = DocumentView.mount(session, isolated, views, parent = Some(inner))
+        // Die Boundary selbst ist der Elternteil: sie liest den Bereich ihres Hosts in ihrer
+        // eigenen Hydration-Sitzung, und ein Kind darunter liest dort weiter.
+        preview = DocumentView.mountChild(session, inner, views)
       )
 
-      Runtime.mount(wrapper, summon[Cursor], Some(this)): Unit
+      Runtime.mount(wrapper, this): Unit
+      // Das Element der Boundary bleibt bei einem Neuaufbau stehen, nur ihr Inhalt wird neu
+      // gebaut: die Attribute gehoeren darum einmal an das Element, nicht in den Block.
+      wrapper.setAttribute("data-editor-preview", "")
+      // Die Vorschau traegt keinen Formularnamen und ist im Source-Modus readonly (§16).
+      wrapper.setAttribute("role", "document")
       boundary = wrapper
     }
 
@@ -291,6 +290,5 @@ final class EditorFieldView(
         if binding.mode == FieldMode.Source then "source" else if activated then "rich" else "nojs"
       )
 
-  override def dispose(): Unit =
+  override protected def onDispose(): Unit =
     if preview != null then preview.dispose()
-    super.dispose()

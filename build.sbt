@@ -1,9 +1,10 @@
 import org.scalajs.linker.interface.{ESVersion, ModuleKind}
 import org.scalajs.sbtplugin.ScalaJSPlugin
 
-version      := "1.0.4"
+version      := "2.0.0-SNAPSHOT"
 organization := "com.anjunar"
-scalaVersion := "3.3.8"
+scalaVersion := "3.9.0"
+ThisBuild / scalafixDependencies += "com.anjunar" %% "scala-ee-ui-rules" % "1.0.0"
 
 // Avoids locked inter-project jars on Windows when the persistent sbt server is used.
 // Fuer die Meta-Build gilt dasselbe eine Ebene hoeher, siehe project/build.sbt.
@@ -112,12 +113,20 @@ lazy val publishSettings = Seq(
 // Konsumenten sind `ember-ui`, `ember-integration` und `ember-demo`. Fuer `ember-ui` war die
 // Publish-Regel aus §6 schon vorher gewahrt (der POM nannte das veroeffentlichte Artefakt);
 // jetzt ist sie es ohne Fussnote. `ember-core` und `ember-rich-text` bleiben headless (§7).
+// Scala EE UI (UI8, the port of scalajs-ui 1.1.x): the browser module for the components and the DOM, and the server
+// module for a render without a browser, which 1.x had in ui-core as `SsrCursor`. Scala EE Property comes with them.
+lazy val scalaEeUiV = sys.props.getOrElse("ember.scalaEeUi.version", "1.0.0")
+
 lazy val uiCoreSettings = Seq(
-  // A uniquely versioned local candidate can be verified without replacing the
-  // released artifact. CI/default consumers use 1.1.6.
-  libraryDependencies += "com.anjunar" %% "scalajs-ui-core" %
-    sys.props.getOrElse("ember.uiCore.version", "1.1.6")
+  libraryDependencies ++= Seq(
+    "com.anjunar" %% "scala-ee-ui-browser" % scalaEeUiV,
+    "com.anjunar" %% "scala-ee-ui-ssr"     % scalaEeUiV
+  )
 )
+
+// The modules that may know the UI: Scala EE UI's core, browser and server modules, matched with the `_` that ends
+// an artifact's name, so that a further module of it is not allowed by its prefix.
+lazy val uiModules = Seq("scala-ee-ui-core_", "scala-ee-ui-browser_", "scala-ee-ui-ssr_")
 
 // Grenze aus Architektur §7 als Compile-Gate.
 //
@@ -170,7 +179,7 @@ editorMetadata         := Def.uncached {
 // Artefakte, die in keinem Editor-Modul etwas zu suchen haben. Die Editor-Module sind
 // allesamt headless oder haengen hoechstens an ui-core -- `scalajs-lexical` gehoert zum
 // abzuloesenden Prototyp im Nachbar-Repo (Architektur §25).
-lazy val forbiddenArtifacts = Seq("scalajs-ui", "scalajs-lexical")
+lazy val forbiddenArtifacts = Seq("scalajs-ui", "scalajs-lexical", "scala-ee-ui")
 
 // Pakete, die kein Modul unterhalb der UI-Schicht importieren darf.
 lazy val forbiddenJfxImports =
@@ -182,7 +191,9 @@ lazy val forbiddenJfxImports =
     "ui.viewport",
     "ui.router",
     "ui.json",
-    "ui.bridge"
+    "ui.bridge",
+    "com.anjunar.scalaee.ui",
+    "com.anjunar.scalaee.property"
   )
 
 /** Der Grenz-Lint fuer ein Modul.
@@ -234,7 +245,13 @@ def boundarySettings(
 // Module, die auf dem Kern aufbauen, duerfen nicht zurueck in die Schichten ueber ihnen
 // greifen. Diese Pakete existieren teilweise noch nicht; die Regel steht trotzdem.
 lazy val forbiddenUpwardImports =
-  Seq("ember.editor.ui", "ember.editor.browser", "ember.editor.forms", "ember.editor.toolbar")
+  Seq(
+    "ember.editor.ui",
+    "ember.editor.browser",
+    "ember.editor.forms",
+    "ember.editor.toolbar",
+    "ember.editor.control"
+  )
 
 lazy val emberCore = Project(id = "scalajs-ember-core", base = file("ember-core"))
   .enablePlugins(ScalaJSPlugin)
@@ -410,7 +427,7 @@ lazy val emberCodeHighlighting =
             "ember.editor.json",
             "ember.editor.standard"
           ),
-        allowedModules = Seq("scalajs-ui-core")
+        allowedModules = uiModules
       )
     )
 
@@ -531,7 +548,7 @@ lazy val emberBrowser =
         // `forms` und `ui` -- die liegen darueber (§6).
         forbiddenImports = forbiddenUpwardImports
           .filterNot(name => name == "ember.editor.ui" || name == "ember.editor.browser"),
-        allowedModules = Seq("scalajs-ui-core")
+        allowedModules = uiModules
       )
     )
 
@@ -581,7 +598,7 @@ lazy val emberBrowserSupport =
         ),
         forbiddenImports = forbiddenUpwardImports
           .filterNot(name => name == "ember.editor.ui" || name == "ember.editor.browser"),
-        allowedModules = Seq("scalajs-ui-core")
+        allowedModules = uiModules
       )
     )
 
@@ -611,7 +628,7 @@ lazy val emberClipboard =
         ),
         forbiddenImports =
           Seq("ember.editor.forms", "ember.editor.standard", "ember.editor.toolbar"),
-        allowedModules = Seq("scalajs-ui-core")
+        allowedModules = uiModules
       )
     )
 
@@ -656,7 +673,7 @@ lazy val emberForms =
         // (eine DocumentView) und aktiviert sie per Hydration (P20). `ui` bleibt verboten.
         forbiddenImports = forbiddenUpwardImports
           .filterNot(name => name == "ember.editor.ui" || name == "ember.editor.browser"),
-        allowedModules = Seq("scalajs-ui-core")
+        allowedModules = uiModules
       )
     )
 
@@ -753,7 +770,7 @@ lazy val emberUi =
       boundarySettings(
         allowedProjects = Seq("scalajs-ember-core", "scalajs-ember-html"),
         forbiddenImports = forbiddenUpwardImports,
-        allowedModules = Seq("scalajs-ui-core")
+        allowedModules = uiModules
       )
     )
 
@@ -809,7 +826,7 @@ lazy val emberStandard =
         // `ember.editor.ui` fehlt hier mit Absicht: `standard` liegt in §6 *ueber* dem
         // UI-Modul und ist gerade der Ort, an dem NodeViews entstehen.
         forbiddenImports = forbiddenUpwardImports.filterNot(_ == "ember.editor.ui"),
-        allowedModules = Seq("scalajs-ui-core")
+        allowedModules = uiModules
       )
     )
 
@@ -850,7 +867,63 @@ lazy val emberToolbar =
           "scalajs-ember-browser"
         ),
         forbiddenImports = Seq("ember.editor.forms", "ui.forms", "ui.control", "ui.viewport"),
-        allowedModules = Seq("scalajs-ui-core")
+        allowedModules = uiModules
+      )
+    )
+
+// The editor as a form control of Scala EE UI: scalajs-ui 1.1.7's `scalajs-ui-editor` (`ui.editor`), which moved here
+// as scalajs-ui 2.0 decided (its Q-U5, ADR-U09), as the module that adapts ember to the framework's forms. Its value is
+// Markdown; the server renders it read-only as Markdown's HTML, or editable as a textarea the browser enhances.
+lazy val emberControl =
+  Project(id = "scalajs-ember-control", base = file("ember-control"))
+    .enablePlugins(ScalaJSPlugin)
+    // The suites' form model is marked @reflect; the plug-in lists the described classes of the test program.
+    .enablePlugins(ScalaEeReflectionPlugin)
+    .dependsOn(
+      emberBrowserSupport,
+      emberStandard,
+      emberToolbar,
+      emberForms,
+      emberTable,
+      emberCodeHighlighting
+    )
+    .settings(
+      name        := "scalajs-ember-control",
+      moduleName  := "scalajs-ember-control",
+      reflectionScope := ReflectionScope.Annotated,
+      description := "The Ember editor as a form control of Scala EE UI, with Markdown as its value.",
+      libraryDependencies ++= Seq(
+        "com.anjunar" %% "scala-ee-ui-browser-forms"    % scalaEeUiV,
+        "com.anjunar" %% "scala-ee-ui-browser-viewport" % scalaEeUiV,
+        // Test nodes and a test root on Node.js: a render root of its own cannot be written outside the framework.
+        "com.anjunar" %% "scala-ee-ui-browser-testkit"  % scalaEeUiV % Test
+      )
+    )
+    .settings(testSettings)
+    .settings(domSettings)
+    .settings(uiCoreSettings)
+    .settings(commonJsSettings)
+    .settings(publishSettings)
+    // The topmost library: it may import every module below it, and the framework's forms and viewport.
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "scalajs-ember-browser-support",
+          "scalajs-ember-standard",
+          "scalajs-ember-toolbar",
+          "scalajs-ember-forms",
+          "scalajs-ember-table",
+          "scalajs-ember-code-highlighting"
+        ),
+        forbiddenImports = Seq.empty,
+        allowedModules = uiModules ++ Seq(
+          "scala-ee-ui-forms_",
+          "scala-ee-ui-browser-forms_",
+          "scala-ee-ui-browser-controls_",
+          "scala-ee-ui-browser-viewport_",
+          // Its suites only.
+          "scala-ee-ui-browser-testkit_"
+        )
       )
     )
 
@@ -871,7 +944,8 @@ lazy val emberIntegration =
       emberToolbar,
       emberStandard,
       emberCodeHighlighting,
-      emberTable
+      emberTable,
+      emberControl
     )
     .settings(
       name                            := "scalajs-ember-integration",
@@ -914,16 +988,24 @@ lazy val emberIntegration =
           "scalajs-ember-history",
           "scalajs-ember-image",
           "scalajs-ember-code-highlighting",
-          "scalajs-ember-table"
+          "scalajs-ember-table",
+          "scalajs-ember-control"
         ),
         // Wie bei `standard` fehlt `ember.editor.ui` mit Absicht: der Harness haengt an der
         // Projektion, das ist seit P09 sein Zweck. Seit P19b faehrt er ausserdem das
         // Formularfeld -- der Harness liegt ueber allen Modulen, nicht unter ihnen.
         forbiddenImports = forbiddenUpwardImports.filterNot(name =>
           name == "ember.editor.ui" || name == "ember.editor.forms" ||
-            name == "ember.editor.browser" || name == "ember.editor.toolbar"
+            name == "ember.editor.browser" || name == "ember.editor.toolbar" ||
+            name == "ember.editor.control"
         ),
-        allowedModules = Seq("scalajs-ui-core")
+        // The editor control's fixture (UI8) brings the framework's forms and viewport.
+        allowedModules = uiModules ++ Seq(
+          "scala-ee-ui-forms_",
+          "scala-ee-ui-browser-forms_",
+          "scala-ee-ui-browser-controls_",
+          "scala-ee-ui-browser-viewport_"
+        )
       )
     )
 
@@ -961,7 +1043,7 @@ lazy val emberDemo =
       description                          := "Runnable demo of the Ember editor. Never published.",
       scalaJSUseMainModuleInitializer      := false,
       publish / skip                       := true,
-      libraryDependencies += "com.anjunar" %% "scalajs-ui-viewport" % "1.1.6",
+      libraryDependencies += "com.anjunar" %% "scala-ee-ui-browser-viewport" % scalaEeUiV,
       // Der Dev-Server liest genau hier. `fastLinkJS` fuer die Schleife, `fullLinkJS` fuer
       // einen Blick auf die tatsaechlich ausgelieferte Groesse.
       Compile / fastLinkJS / scalaJSLinkerOutputDirectory :=
@@ -999,7 +1081,7 @@ lazy val emberDemo =
           .filterNot(name =>
             name == "ember.editor.ui" || name == "ember.editor.browser" || name == "ember.editor.toolbar"
           ),
-        allowedModules = Seq("scalajs-ui-core", "scalajs-ui-viewport")
+        allowedModules = uiModules :+ "scala-ee-ui-browser-viewport_"
       )
     )
 
@@ -1049,6 +1131,7 @@ lazy val root = Project(id = "scalajs-ember-root", base = file("."))
     emberBrowserSupport,
     emberForms,
     emberToolbar,
+    emberControl,
     editorTextProfile,
     editorMarkdownProfile,
     editorStandardProfile,

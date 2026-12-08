@@ -5,7 +5,7 @@ import ember.editor.html.*
 import ember.editor.ui.*
 import ember.editor.link.*
 import ember.editor.richtext.*
-import ui.core.render.SsrCursor
+import com.anjunar.scalaee.ui.ssr.SsrRoot
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
@@ -150,7 +150,7 @@ final class LinkProjectionSpec extends AnyFlatSpec with Matchers {
     // §15.1: "Move erhaelt Node-Identitaet." Der Lauf zieht in den Link, er wird nicht neu
     // gebaut -- ein Caret darin ueberlebte.
     val editor = open()
-    val cursor = new SsrCursor()
+    val cursor = new SsrRoot()
     val view   = DocumentView.mount(editor, cursor, LinkSupport.views)
 
     edit(editor)(
@@ -174,7 +174,7 @@ final class LinkProjectionSpec extends AnyFlatSpec with Matchers {
     )
     editor.dispatch(LinkCommands.SetLink, LinkTarget(policy.unsafe("https://example.com"))): Unit
 
-    val cursor = new SsrCursor()
+    val cursor = new SsrRoot()
     val view   = DocumentView.mount(editor, cursor, LinkSupport.views)
     val before = view.componentFor(NodeId("t0"))
 
@@ -190,7 +190,7 @@ final class LinkProjectionSpec extends AnyFlatSpec with Matchers {
     val editor = open()
     link(editor, "https://example.com")
 
-    val cursor = new SsrCursor()
+    val cursor = new SsrRoot()
     DocumentView.mount(editor, cursor, LinkSupport.views, RenderProfile.Content)
 
     cursor.collectHtml() shouldBe html(editor)

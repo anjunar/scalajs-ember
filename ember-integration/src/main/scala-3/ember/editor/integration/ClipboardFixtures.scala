@@ -12,10 +12,10 @@ import ember.editor.code.*
 import ember.editor.image.*
 import ember.editor.standard.*
 import ember.editor.ui.{DocumentView, ViewSupport}
-import ui.core.render.DomCursor
 import org.scalajs.dom
 import scala.scalajs.js
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
+import com.anjunar.scalaee.ui.browser.DomRoot
 
 /** Browser fixtures use the actual clipboard/drop event adapters. Exported model reads are
   * assertions; copy/cut/paste itself is driven through browser events.
@@ -77,7 +77,7 @@ object ClipboardFixtures:
     )
     val view = DocumentView.mount(
       session,
-      DomCursor.root(host),
+      new DomRoot(host),
       ViewSupport.of(WidgetView) ++ ImageSupport.views
     )
     val port  = SelectionPort.attachTo(session, view, host)

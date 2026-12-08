@@ -2,33 +2,34 @@ package ember.editor.demo
 
 import org.scalajs.dom
 import scala.scalajs.js
-import ui.core.component.AbstractComponent
-import ui.core.dsl.ClassDsl.{classes, classIf}
-import ui.core.dsl.DslLayer
-import ui.core.dsl.EventDsl.onClick
-import ui.core.layout.Anchor.*
-import ui.core.layout.Button.button
-import ui.core.layout.Condition.when
-import ui.core.layout.Div.div
-import ui.core.layout.TextComponent.text
-import ui.core.render.Cursor
-import ui.core.state.Property
-import ui.viewport.Viewport.viewport
-import ui.core.state.Disposable
+import com.anjunar.scalaee.ui.component.AbstractComponent
+import com.anjunar.scalaee.ui.html.ClassDsl.{classes, classIf}
+import com.anjunar.scalaee.ui.dsl.DslLayer
+import com.anjunar.scalaee.ui.html.EventDsl.onClick
+import com.anjunar.scalaee.ui.html.Anchor.*
+import com.anjunar.scalaee.ui.html.Button.button
+import com.anjunar.scalaee.ui.statement.when
+import com.anjunar.scalaee.ui.html.Div.div
+import com.anjunar.scalaee.ui.html.TextComponent.text
+import com.anjunar.scalaee.property.Property
+import com.anjunar.scalaee.ui.viewport.Viewport.viewport
+import com.anjunar.scalaee.property.Subscription
+import com.anjunar.scalaee.ui.browser.Rendering
+import com.anjunar.scalaee.ui.html.ElementComponent
 
 /** Showcase shell. Example sessions survive navigation; the browser adapters follow the active
   * page.
   */
-final class DemoApp extends AbstractComponent:
+final class DemoApp extends ElementComponent:
   val tagName         = "div"
   private val editors = DemoExample.all.map(example => example.id -> new DemoSession(example)).toMap
   private val active  = Property("article")
   private val dark    = Property(false)
   private var browserActivated = false
 
-  override def compose(cursor: Cursor): Unit =
+  override def compose(): Unit =
     addClass("demo-app")
-    DslLayer.render(this, cursor) {
+    DslLayer.render(this) {
       viewport {
         div {
           classes = Seq("demo-shell")
@@ -57,7 +58,7 @@ final class DemoApp extends AbstractComponent:
                   entry.setAttribute("aria-current", "page")
                 else entry.removeAttribute("aria-current")
                 mark()
-                entry.addDisposable(active.observe(_ => mark()))
+                entry.own(active.observe(_ => mark()))
               }
             }
             div {
@@ -95,7 +96,7 @@ final class DemoApp extends AbstractComponent:
         }
       }
     }
-    if cursor.isBrowser then cursor.afterHydration(() => activateBrowser())
+    if Rendering.isBrowser(using this) then Rendering.afterHydration(activateBrowser())(using this)
 
   private def activateBrowser(): Unit =
     if !browserActivated then
@@ -109,16 +110,15 @@ final class DemoApp extends AbstractComponent:
           if dark.get then "dark" else "light"
         )
       theme()
-      addDisposable(dark.observe(_ => theme()))
+      own(dark.observe(_ => theme()))
       val navigate: js.Function1[dom.Event, Unit] = _ =>
         val id = dom.window.location.hash.stripPrefix("#")
         if editors.contains(id) then active.set(id)
       dom.window.addEventListener("hashchange", navigate)
-      addDisposable(
-        Disposable(dom.window.removeEventListener("hashchange", navigate))
+      own(
+        Subscription.onClose(dom.window.removeEventListener("hashchange", navigate))
       )
 
-  override def dispose(): Unit =
-    // Unmount the view/controller trees before disposing their long-lived sessions.
-    super.dispose()
+  // Runs after the view/controller trees are disposed, before the long-lived sessions are (6.5).
+  override protected def onDispose(): Unit =
     editors.values.foreach(_.dispose())

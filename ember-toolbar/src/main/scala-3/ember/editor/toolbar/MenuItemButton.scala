@@ -3,11 +3,12 @@ package ember.editor.toolbar
 import ember.editor.core.*
 import ember.editor.browser.*
 import org.scalajs.dom
-import ui.core.component.{AbstractComponent, Runtime}
-import ui.core.render.{Cursor, DomNodes}
-import ui.core.layout.{Button, TextComponent}
-import ui.core.state.{Disposable, Property}
+import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
+import com.anjunar.scalaee.ui.browser.DomNodes
+import com.anjunar.scalaee.ui.html.{Button, TextComponent}
+import com.anjunar.scalaee.property.{Subscription, Property}
 import scala.scalajs.js
+import com.anjunar.scalaee.ui.html.ElementComponent
 
 /** Deliberately a plain [[AbstractComponent]], not [[Button]]: unlike `Button`'s single managed
   * `label`, a menu item mounts an icon *and* text, and both must be mounted from inside this
@@ -15,24 +16,24 @@ import scala.scalajs.js
   * (`EditorToolbar.scala`) -- rather than from the outside after `Runtime.mount` has already
   * returned, which does not register them as this component's children at all.
   */
-private final class MenuItemButton(val action: ToolbarAction) extends AbstractComponent:
+private final class MenuItemButton(val action: ToolbarAction) extends ElementComponent:
   val tagName           = "button"
   var disabled: Boolean = false
 
-  override def compose(cursor: Cursor): Unit =
+  override def compose(): Unit =
     setAttribute("type", "button")
     addClass("ember-menu__item")
     action.icon.foreach { iconName =>
-      val icon = new AbstractComponent:
+      val icon = new ElementComponent:
         val tagName                                = "span"
-        override def compose(cursor: Cursor): Unit =
+        override def compose(): Unit =
           addClass("material-icons")
           addClass("ember-menu__icon")
           setAttribute("aria-hidden", "true")
-          Runtime.mount(new TextComponent(iconName), cursor, Some(this))
-      Runtime.mount(icon, cursor, Some(this))
+          Runtime.mount(new TextComponent(iconName), this)
+      Runtime.mount(icon, this)
     }
-    Runtime.mount(new TextComponent(action.label), cursor, Some(this))
+    Runtime.mount(new TextComponent(action.label), this)
 
   def refresh(): Unit =
     val current = action.state()

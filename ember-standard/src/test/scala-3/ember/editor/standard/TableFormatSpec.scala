@@ -11,7 +11,7 @@ import ember.editor.markdown.*
 import ember.editor.richtext.*
 import ember.editor.table.*
 import ember.editor.ui.*
-import ui.core.render.SsrCursor
+import com.anjunar.scalaee.ui.ssr.SsrRoot
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
@@ -103,7 +103,7 @@ final class TableFormatSpec extends AnyFlatSpec with Matchers {
   it should "carry node ids in the editor profile and project through a session" in {
     val session =
       EditorSession.create(document, resolved, resolved.sessionConfig()).getOrElse(fail("session"))
-    val cursor = new SsrCursor()
+    val cursor = new SsrRoot()
     DocumentView.mount(session, cursor, TableSupport.views, RenderProfile.Editor)
 
     cursor.collectHtml() should include("data-ember-node=\"b\"")
