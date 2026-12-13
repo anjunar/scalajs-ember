@@ -1,7 +1,7 @@
 import org.scalajs.linker.interface.{ESVersion, ModuleKind}
 import org.scalajs.sbtplugin.ScalaJSPlugin
 
-version      := "2.0.0-SNAPSHOT"
+version      := "2.0.0"
 organization := "com.anjunar"
 scalaVersion := "3.9.0"
 ThisBuild / scalafixDependencies += "com.anjunar" %% "scala-ee-ui-rules" % "1.1.0"
