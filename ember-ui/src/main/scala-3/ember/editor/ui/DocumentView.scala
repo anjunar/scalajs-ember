@@ -17,10 +17,10 @@ import com.anjunar.scalaee.ui.ssr.{SsrRoot, UiServer}
   *
   * ==Derselbe Weg fuer SSR und Browser==
   *
-  * [[mount]] nimmt eine beliebige Wurzel. Mit einer `DomRoot` entsteht die Editierflaeche,
-  * mit einer `SsrRoot` die serverseitige Ausgabe -- aus derselben [[HtmlSemantics]] und demselben
-  * Code. Dass beide dasselbe liefern, ist damit keine Absprache zwischen zwei Implementierungen,
-  * sondern eine Tautologie.
+  * [[mount]] nimmt eine beliebige Wurzel. Mit einer `DomRoot` entsteht die Editierflaeche, mit
+  * einer `SsrRoot` die serverseitige Ausgabe -- aus derselben [[HtmlSemantics]] und demselben Code.
+  * Dass beide dasselbe liefern, ist damit keine Absprache zwischen zwei Implementierungen, sondern
+  * eine Tautologie.
   */
 final class DocumentView private (
     session: EditorSession,

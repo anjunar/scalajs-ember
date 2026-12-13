@@ -25,6 +25,11 @@ test('editor defaults to English without an I18n provider', async ({ page }) => 
 });
 
 test('clicking an existing image edits its metadata without inserting another image', async ({ page }) => {
+  // An image that exists: WebKit lays a missing one out with no size at times, and then there is nothing to click.
+  await page.route('**/media/example.png', route => route.fulfill({
+    contentType: 'image/svg+xml',
+    body: '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="40"><rect width="80" height="40"/></svg>',
+  }));
   await mount(page);
   const surface = page.getByRole('textbox', { name: 'body' });
   await surface.click();

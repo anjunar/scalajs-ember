@@ -167,7 +167,8 @@ final class Editor private[control] (
             text(computed {
               val status = mediaStatusProperty()
               status.error.getOrElse(
-                if (status.pending > 0) labels.runtime.translate(EditorMessages.uploading(status.pending))
+                if (status.pending > 0)
+                  labels.runtime.translate(EditorMessages.uploading(status.pending))
                 else ""
               )
             }) {}

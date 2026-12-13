@@ -55,7 +55,7 @@ final class DemoPage(editor: DemoSession) extends ElementComponent:
         classes = Seq("demo-intro")
         div { classes = Seq("eyebrow"); text(editor.example.eyebrow) {} }
         val title = new ElementComponent:
-          val tagName                                = "h1"
+          val tagName                  = "h1"
           override def compose(): Unit = Runtime.mount(
             new TextComponent(editor.example.title),
             this

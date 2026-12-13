@@ -25,7 +25,7 @@ private final class MenuItemButton(val action: ToolbarAction) extends ElementCom
     addClass("ember-menu__item")
     action.icon.foreach { iconName =>
       val icon = new ElementComponent:
-        val tagName                                = "span"
+        val tagName                  = "span"
         override def compose(): Unit =
           addClass("material-icons")
           addClass("ember-menu__icon")

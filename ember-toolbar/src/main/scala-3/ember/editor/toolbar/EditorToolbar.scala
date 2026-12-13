@@ -125,20 +125,20 @@ final class EditorToolbar(
       val visibleGroups = groups.filter(_.actions.nonEmpty)
       visibleGroups.zipWithIndex.foreach { (group, groupIndex) =>
         val section = new ElementComponent:
-          val tagName                                = "div"
+          val tagName                  = "div"
           override def compose(): Unit =
             addClass("ember-ribbon-group")
             setAttribute("role", "group")
             setAttribute("aria-label", group.label)
             val caption = new ElementComponent:
-              val tagName                                = "button"
+              val tagName                  = "button"
               override def compose(): Unit =
                 addClass("ember-ribbon-group__caption")
                 setAttribute("type", "button")
                 setAttribute("aria-expanded", "true")
                 Runtime.mount(new TextComponent(group.label), this)
                 val chevron = new ElementComponent:
-                  val tagName                                = "span"
+                  val tagName                  = "span"
                   override def compose(): Unit =
                     addClass("material-icons")
                     addClass("ember-ribbon-group__chevron")
@@ -154,7 +154,7 @@ final class EditorToolbar(
                 }
             Runtime.mount(caption, this)
             val controls = new ElementComponent:
-              val tagName                                = "div"
+              val tagName                  = "div"
               override def compose(): Unit =
                 addClass("ember-ribbon-group__controls")
                 mountButtons(group.actions, this, groupIndex)
@@ -174,7 +174,7 @@ final class EditorToolbar(
         own(Subscription.onClose(media.removeEventListener("change", onRibbonMediaChange)))
       applyRibbonCollapse()
     val status = new ElementComponent:
-      val tagName                                = "span"
+      val tagName                  = "span"
       override def compose(): Unit =
         setAttribute("role", "status")
         setAttribute("aria-live", "polite")

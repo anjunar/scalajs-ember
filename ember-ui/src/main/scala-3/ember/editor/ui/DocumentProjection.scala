@@ -21,8 +21,8 @@ import scala.collection.mutable
   *
   * Jeder Container bekommt eine [[KeyedChildren]]-Gruppe, gekeyt auf [[NodeId]]. Die
   * Reihenfolgeabstimmung macht dabei die Runtime (`Runtime.reorderChildren`), und ein Knoten,
-  * dessen Wert gleich geblieben ist, wird gar nicht erst angefasst. Ein Wechsel des
-  * Elternknotens laeuft ueber `transferTo`, damit beide Schluesselindizes konsistent bleiben
+  * dessen Wert gleich geblieben ist, wird gar nicht erst angefasst. Ein Wechsel des Elternknotens
+  * laeuft ueber `transferTo`, damit beide Schluesselindizes konsistent bleiben
   * (UI_CORE_INTEGRATION.md). Die Gruppe ist die von scalajs-ui 1.1.x; Scala EE UI hat nur die
   * gekeyte `foreach`, deshalb haelt ember sie selbst.
   *
@@ -71,10 +71,12 @@ final class DocumentProjection private[ui] (
 
   def size: Int = components.size
 
-  /** Baut die erste Ansicht auf. `place` montiert die Wurzel: als Wurzel eines Baums oder unter einer Komponente.
-    * Was 1.x der Cursor sagte, sagt jetzt der Ort, an dem montiert wird.
+  /** Baut die erste Ansicht auf. `place` montiert die Wurzel: als Wurzel eines Baums oder unter
+    * einer Komponente. Was 1.x der Cursor sagte, sagt jetzt der Ort, an dem montiert wird.
     */
-  private[ui] def mount(document: Document)(place: AbstractComponent => AbstractComponent): AbstractComponent =
+  private[ui] def mount(document: Document)(
+      place: AbstractComponent => AbstractComponent
+  ): AbstractComponent =
     current = document
     rootComponent = place(build(document.root))
     rootComponent

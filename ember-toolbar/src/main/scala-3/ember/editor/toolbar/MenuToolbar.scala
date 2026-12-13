@@ -95,7 +95,7 @@ final class MenuToolbar(
     val visibleGroups = groups.filter(_.actions.nonEmpty)
     visibleGroups.zipWithIndex.foreach { (group, groupIndex) =>
       val menu = new ElementComponent:
-        val tagName                                = "div"
+        val tagName                  = "div"
         override def compose(): Unit =
           addClass("ember-menu")
 
@@ -160,7 +160,7 @@ final class MenuToolbar(
           triggers :+= trigger
 
           val dropdown = new ElementComponent:
-            val tagName                                = "div"
+            val tagName                  = "div"
             override def compose(): Unit =
               addClass("ember-menu__dropdown")
               setAttribute("role", "menu")
@@ -238,7 +238,7 @@ final class MenuToolbar(
     }
 
     val status = new ElementComponent:
-      val tagName                                = "span"
+      val tagName                  = "span"
       override def compose(): Unit =
         setAttribute("role", "status")
         setAttribute("aria-live", "polite")

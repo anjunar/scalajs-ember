@@ -43,7 +43,7 @@ final class EditorI18nSpec extends AnyFlatSpec with Matchers {
     var control: Editor = null
     val root            = Runtime.mountRoot(
       new ElementComponent {
-        val tagName                                = "main"
+        val tagName                  = "main"
         override def compose(): Unit = render(this) {
           control = Editor.editor("body", standalone = true) {
             Editor.value = "**Keep this**"
@@ -51,7 +51,8 @@ final class EditorI18nSpec extends AnyFlatSpec with Matchers {
           }
         }
       },
-      server, UiServer.environment(language)
+      server,
+      UiServer.environment(language)
     )
     try {
       control.mediaStatusProperty.set(MediaUploadStatus(pending = 2))
@@ -78,7 +79,7 @@ final class EditorI18nSpec extends AnyFlatSpec with Matchers {
     language.setLocale(I18nLocale("de"))
     val html = UiServer.renderToString(UiServer.environment(language)) {
       new ElementComponent {
-        val tagName                                = "main"
+        val tagName                  = "main"
         override def compose(): Unit = render(this) {
           Editor.editor("body", standalone = true) {
             Editor.readonlyLabel = "Application preview"

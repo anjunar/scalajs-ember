@@ -23,26 +23,26 @@ final class DemoDialogForm(
     description: String = "",
     choices: Map[String, Vector[(String, String)]] = Map.empty
 ) extends ElementComponent {
-  val tagName                                = "form"
-  private val error                          = Property("")
-  private var inputs                         = Vector.empty[ElementComponent]
-  private var cancelButton: Button           = null
-  override def compose(): Unit = {
+  val tagName                      = "form"
+  private val error                = Property("")
+  private var inputs               = Vector.empty[ElementComponent]
+  private var cancelButton: Button = null
+  override def compose(): Unit     = {
     addClass("demo-dialog")
     setAttribute("role", "dialog")
     setAttribute("aria-label", title)
     if (description.nonEmpty) Runtime.mount(TextComponent(description), this)
     inputs = fields.map { (caption, initial) =>
-      var input: ElementComponent  = null
-      val label                    = new ElementComponent {
-        val tagName                                = "label"
+      var input: ElementComponent = null
+      val label                   = new ElementComponent {
+        val tagName                  = "label"
         override def compose(): Unit = {
           Runtime.mount(TextComponent(caption), this)
           input = choices.get(caption) match {
             case Some(options) => choice(options, initial)
             case None          =>
               new ElementComponent {
-                val tagName                                = "input"
+                val tagName                  = "input"
                 override def compose(): Unit = {
                   setAttribute("type", "text")
                   setAttribute("value", initial)
@@ -56,7 +56,7 @@ final class DemoDialogForm(
       input
     }
     val status = new ElementComponent {
-      val tagName                                = "p"
+      val tagName                  = "p"
       override def compose(): Unit = {
         setAttribute("role", "alert")
         Runtime.mount(TextComponent.bind(error), this)
@@ -85,11 +85,11 @@ final class DemoDialogForm(
   }
   private def choice(options: Vector[(String, String)], initial: String): ElementComponent =
     new ElementComponent {
-      val tagName                                = "select"
+      val tagName                  = "select"
       override def compose(): Unit =
         options.foreach { (value, text) =>
           val option = new ElementComponent {
-            val tagName                                = "option"
+            val tagName                  = "option"
             override def compose(): Unit = {
               setAttribute("value", value)
               if (value == initial) setAttribute("selected", "")

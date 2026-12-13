@@ -34,8 +34,7 @@ final class ContainerElement(tagName: String, val editingTextBlock: Boolean = fa
       if needsCaretPlaceholder() then
         if caretPlaceholder == null then
           val owner = if contentOwner == null then this else contentOwner
-          caretPlaceholder =
-            Runtime.mount(new CaretPlaceholder(), owner)
+          caretPlaceholder = Runtime.mount(new CaretPlaceholder(), owner)
       else if caretPlaceholder != null then
         Runtime.unmount(caretPlaceholder)
         caretPlaceholder = null

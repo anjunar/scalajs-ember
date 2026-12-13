@@ -14,8 +14,8 @@ import org.scalajs.dom
 
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
 
-/** Browser test application only: the editor control of `ember-control` with its application's languages, as
-  * scalajs-ui 1.1.7's editor fixture exercised it there.
+/** Browser test application only: the editor control of `ember-control` with its application's
+  * languages, as scalajs-ui 1.1.7's editor fixture exercised it there.
   */
 @JSExportTopLevel("editorFixtures")
 object EditorFixtures {
@@ -56,7 +56,9 @@ object EditorFixtures {
     )
   )
 
-  /** The tree's languages: the application's catalogue, or none for an empty locale (1.x mounted no provider then). */
+  /** The tree's languages: the application's catalogue, or none for an empty locale (1.x mounted no
+    * provider then).
+    */
   private def runtime(initialLocale: String): I18nRuntime =
     if (initialLocale.nonEmpty) language else I18nRuntime.Identity
 
@@ -64,16 +66,23 @@ object EditorFixtures {
     dispose()
     mountedSessions = 0
     locale.set(I18nLocale(Option(initialLocale).filter(_.nonEmpty).getOrElse("en")))
-    root = UiBrowser.render(container, UiBrowser.environment(runtime(initialLocale)))(new EditorFixtureRoot)
+    root = UiBrowser.render(container, UiBrowser.environment(runtime(initialLocale)))(
+      new EditorFixtureRoot
+    )
   }
 
   @JSExport def mountHydrated(container: dom.Element, initialLocale: String): Unit = {
     dispose()
     mountedSessions = 0
     locale.set(I18nLocale(initialLocale))
-    container.innerHTML = UiServer.renderToString(UiServer.environment(runtime(initialLocale)))(new EditorFixtureRoot)
+    container.innerHTML =
+      UiServer.renderToString(UiServer.environment(runtime(initialLocale)))(new EditorFixtureRoot)
     val target = new HydratingRoot(container)
-    root = Runtime.mountRoot(new EditorFixtureRoot, target, UiBrowser.environment(runtime(initialLocale)))
+    root = Runtime.mountRoot(
+      new EditorFixtureRoot,
+      target,
+      UiBrowser.environment(runtime(initialLocale))
+    )
     target.completeHydration()
   }
 

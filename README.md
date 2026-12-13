@@ -7,11 +7,11 @@ hydrated editor in the browser; there is no `contenteditable` command layer unde
 | --- | --- | --- | --- |
 | 2.0.0 | Scala.js | 3.9 | MIT |
 
-2.0 renders through [Scala EE UI](https://github.com/anjunar/scala-ee-ui) 1.0 instead of `scalajs-ui` 1.1, and takes
+2.0 renders through [Scala EE UI](https://github.com/anjunar/scala-ee-ui) 1.1 instead of `scalajs-ui` 1.1, and takes
 in the editor as a form control (`scalajs-ember-control`, formerly `scalajs-ui-editor`). See
 [Moving from 1.x](#moving-from-1x).
 
-Documentation: [English](https://docs.anjunar.com/en/scalajs-ember) · [Deutsch](https://docs.anjunar.com/de/scalajs-ember)
+**Documentation: [docs.anjunar.com/en/guides/ui/ember](https://docs.anjunar.com/en/guides/ui/ember)**  
 Website: [English](https://anjunar.com/en/scalajs-ember) · [Deutsch](https://anjunar.com/de/scalajs-ember)
 Demo: [anjunar.github.io/scalajs-ember](https://anjunar.github.io/scalajs-ember/)
 
@@ -94,36 +94,36 @@ The model pages explain what an edit is; the format pages how a document travels
 editable.
 
 **Document**
-- [Document model](https://docs.anjunar.com/en/scalajs-ember/document) – an immutable, always valid tree of nodes referenced by ID
-- [Sessions and commands](https://docs.anjunar.com/en/scalajs-ember/session) – how every change becomes one transaction and one commit
-- [Extensions](https://docs.anjunar.com/en/scalajs-ember/extensions) – feature modules that contribute node types, commands and rules
+- [Document model](https://docs.anjunar.com/en/guides/ui/ember/document) – an immutable, always valid tree of nodes referenced by ID
+- [Sessions and commands](https://docs.anjunar.com/en/guides/ui/ember/session) – how every change becomes one transaction and one commit
+- [Extensions](https://docs.anjunar.com/en/guides/ui/ember/extensions) – feature modules that contribute node types, commands and rules
 
 **Editing**
-- [Rich text](https://docs.anjunar.com/en/scalajs-ember/rich-text) – paragraphs, headings and marks through typed commands
-- [Lists](https://docs.anjunar.com/en/scalajs-ember/lists) – create, indent and outdent ordered or unordered lists
-- [Links](https://docs.anjunar.com/en/scalajs-ember/links) – validated link targets inside inline content
-- [Code](https://docs.anjunar.com/en/scalajs-ember/code) – code blocks, language metadata and line indentation
-- [Images](https://docs.anjunar.com/en/scalajs-ember/images) – inline media references, alt text and URL policies
-- [Tables](https://docs.anjunar.com/en/scalajs-ember/tables) – rows, columns, headers and rectangular cell selection
-- [History](https://docs.anjunar.com/en/scalajs-ember/history) – undo and redo with explicit grouping
-- [Selection](https://docs.anjunar.com/en/scalajs-ember/selection) – carets, ranges and table cells that survive edits
+- [Rich text](https://docs.anjunar.com/en/guides/ui/ember/rich-text) – paragraphs, headings and marks through typed commands
+- [Lists](https://docs.anjunar.com/en/guides/ui/ember/lists) – create, indent and outdent ordered or unordered lists
+- [Links](https://docs.anjunar.com/en/guides/ui/ember/links) – validated link targets inside inline content
+- [Code](https://docs.anjunar.com/en/guides/ui/ember/code) – code blocks, language metadata and line indentation
+- [Images](https://docs.anjunar.com/en/guides/ui/ember/images) – inline media references, alt text and URL policies
+- [Tables](https://docs.anjunar.com/en/guides/ui/ember/tables) – rows, columns, headers and rectangular cell selection
+- [History](https://docs.anjunar.com/en/guides/ui/ember/history) – undo and redo with explicit grouping
+- [Selection](https://docs.anjunar.com/en/guides/ui/ember/selection) – carets, ranges and table cells that survive edits
 
 **Integration**
-- [Clipboard](https://docs.anjunar.com/en/scalajs-ember/clipboard) – copy, cut and paste structured document fragments
-- [Form field](https://docs.anjunar.com/en/scalajs-ember/form-field) – a rich editor with one reliable submitted value
-- [Custom node types](https://docs.anjunar.com/en/scalajs-ember/custom-nodes) – extend the schema and add format and view adapters
+- [Clipboard](https://docs.anjunar.com/en/guides/ui/ember/clipboard) – copy, cut and paste structured document fragments
+- [Form field](https://docs.anjunar.com/en/guides/ui/ember/form-field) – a rich editor with one reliable submitted value
+- [Custom node types](https://docs.anjunar.com/en/guides/ui/ember/custom-nodes) – extend the schema and add format and view adapters
 
 **Formats**
-- [Markdown](https://docs.anjunar.com/en/scalajs-ember/markdown) – a CommonMark parser and writer, with losses reported instead of dropped
-- [JSON](https://docs.anjunar.com/en/scalajs-ember/json) – the versioned wire format, strict for untrusted input
-- [HTML](https://docs.anjunar.com/en/scalajs-ember/html) – one semantic description for the editable surface and the delivered page
+- [Markdown](https://docs.anjunar.com/en/guides/ui/ember/markdown) – a CommonMark parser and writer, with losses reported instead of dropped
+- [JSON](https://docs.anjunar.com/en/guides/ui/ember/json) – the versioned wire format, strict for untrusted input
+- [HTML](https://docs.anjunar.com/en/guides/ui/ember/html) – one semantic description for the editable surface and the delivered page
 
 **Browser**
-- [Rendering and hydration](https://docs.anjunar.com/en/scalajs-ember/rendering) – the same view on the server and in the browser, claimed instead of rebuilt
-- [Input and toolbar](https://docs.anjunar.com/en/scalajs-ember/input) – browser intents, key bindings and an accessible command toolbar
+- [Rendering and hydration](https://docs.anjunar.com/en/guides/ui/ember/rendering) – the same view on the server and in the browser, claimed instead of rebuilt
+- [Input and toolbar](https://docs.anjunar.com/en/guides/ui/ember/input) – browser intents, key bindings and an accessible command toolbar
 
 **Reference**
-- [Modules](https://docs.anjunar.com/en/scalajs-ember/modules) – every module, its package and what it is responsible for
+- [Modules](https://docs.anjunar.com/en/guides/ui/ember#the-build) – every module, its package and what it is responsible for
 
 ## Limits
 
@@ -171,7 +171,7 @@ build gate.
 `ember-core`, `ember-rich-text`, `ember-history`, `ember-json`, `ember-html` and `ember-markdown` are headless – no
 DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`, `ember-code-highlighting`, `ember-browser`,
 `ember-browser-support`, `ember-toolbar`, `ember-control`, `ember-integration` and `ember-demo` depend on Scala EE UI
-(1.0: `scala-ee-ui-browser` and `scala-ee-ui-ssr`), the last three also on its forms or viewport modules. The boundary
+(1.1: `scala-ee-ui-browser` and `scala-ee-ui-ssr`), the last three also on its forms or viewport modules. The boundary
 lint blocks `scala-ee-ui` (and the old `scalajs-ui`) as a whole and reopens exactly the core, browser and server
 modules, so an accidental forms or viewport import below `ember-control` fails the build.
 
@@ -179,7 +179,7 @@ modules, so an accidental forms or viewport import below `ember-control` fails t
 
 2.0 changes the view layer, not the engine: the document model, transactions, formats and commands are the same.
 
-- **The UI runtime.** 1.x rendered through `scalajs-ui-core` 1.1; 2.0 through Scala EE UI 1.0. A view is mounted on
+- **The UI runtime.** 1.x rendered through `scalajs-ui-core` 1.1; 2.0 through Scala EE UI 1.1. A view is mounted on
   a render root instead of a cursor (`DocumentView.mount(session, new DomRoot(element), views)`, or `mountChild`
   under a parent component), and `renderToHtml` renders on Scala EE UI's server environment.
 - **The editor control.** `scalajs-ui` 1.1.7's editor (`scalajs-ui-editor`, package `ui.editor`) moved here as
@@ -188,7 +188,7 @@ modules, so an accidental forms or viewport import below `ember-control` fails t
   `scalajs-ui` 1.1 code, editor imports included, to Scala EE UI and to this module; their guide lists what is left
   to do by hand
   ([migrating-from-scalajs-ui.md](https://github.com/anjunar/scala-ee-ui/blob/master/docs/guide/migrating-from-scalajs-ui.md)).
-- **Build.** Scala 3.9 and Scala.js 1.23. A form over a model binds through the model's description, so an
+- **Build.** Scala 3.9, Scala.js 1.23 and the Scala EE family at 1.1.0. A form over a model binds through the model's description, so an
   application using `scalajs-ember-control` with typed forms also enables `sbt-scala-ee-reflection`.
 
 ## Development

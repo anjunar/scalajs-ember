@@ -13,7 +13,7 @@ private[control] final class EditorModeFallback(
     readonly: Boolean,
     onActivate: () => Unit
 ) extends ElementComponent {
-  val tagName                                = "span"
+  val tagName                  = "span"
   override def compose(): Unit = render(this) {
     classes = "scalajs-ui-editor__mode-fallback"
     child(new MarkdownModeLink(url, label, readonly, onActivate)) {}

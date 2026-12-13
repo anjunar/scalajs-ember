@@ -14,7 +14,10 @@ private[control] object EditorText {
   def fallback: EditorText = new EditorText(
     I18nRuntime(Property(I18nLocale.En), I18nResolver(MessageCatalog.empty))
   )
-  /** The runtime of the owner's tree. A component that is in no tree yet shows the English source texts. */
+
+  /** The runtime of the owner's tree. A component that is in no tree yet shows the English source
+    * texts.
+    */
   def apply(owner: AbstractComponent): EditorText =
     new EditorText(if (owner.isBound) I18nRuntime.require(using owner) else I18nRuntime.Identity)
 }

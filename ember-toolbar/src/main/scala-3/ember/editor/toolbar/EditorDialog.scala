@@ -27,21 +27,21 @@ private[toolbar] final class EditorDialog(
     addClass("ember-dialog")
     setAttribute("aria-label", title)
     val heading = new ElementComponent:
-      val tagName                                = "h2"
+      val tagName                  = "h2"
       override def compose(): Unit =
         Runtime.mount(TextComponent(title), this)
     Runtime.mount(heading, this)
     val form = new ElementComponent:
-      val tagName                                = "form"
+      val tagName                  = "form"
       override def compose(): Unit =
         inputs = fields.map { (label, initial) =>
-          var input: ElementComponent  = null
-          val field                    = new ElementComponent:
-            val tagName                                = "label"
+          var input: ElementComponent = null
+          val field                   = new ElementComponent:
+            val tagName                  = "label"
             override def compose(): Unit =
               Runtime.mount(TextComponent(label), this)
               input = new ElementComponent:
-                val tagName                                = "input"
+                val tagName                  = "input"
                 override def compose(): Unit =
                   setAttribute("type", "text")
                   setAttribute("value", initial)
@@ -50,7 +50,7 @@ private[toolbar] final class EditorDialog(
           input
         }
         val status = new ElementComponent:
-          val tagName                                = "p"
+          val tagName                  = "p"
           override def compose(): Unit =
             setAttribute("role", "alert")
             Runtime.mount(TextComponent.bind(error), this)

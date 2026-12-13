@@ -123,8 +123,8 @@ object RuntimeFixtures:
 
   /** Fuehrt eine unzulaessige Operation aus und liefert die Fehlerklasse, oder `""`.
     *
-    * §15.1: Zyklen und montierte Wurzeln werden abgewiesen -- und zwar '''vor'''
-    * jeder Mutation. Dass danach nichts kaputt ist, prueft der Testtreiber am DOM.
+    * §15.1: Zyklen und montierte Wurzeln werden abgewiesen -- und zwar '''vor''' jeder Mutation.
+    * Dass danach nichts kaputt ist, prueft der Testtreiber am DOM.
     */
   @JSExport
   def attempt(action: String): String =

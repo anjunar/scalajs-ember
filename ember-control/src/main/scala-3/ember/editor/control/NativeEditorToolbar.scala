@@ -105,13 +105,13 @@ private[control] final class NativeEditorToolbar(
       setAttribute("aria-orientation", "vertical")
       items.zipWithIndex.foreach { case (action, index) =>
         val button = new ElementComponent {
-          val tagName                                = "button"
+          val tagName                  = "button"
           override def compose(): Unit = {
             setAttribute("type", "button")
             setAttribute("data-command", action.id)
             setAttribute("aria-label", action.label)
             val icon = new ElementComponent {
-              val tagName                                = "span"
+              val tagName                  = "span"
               override def compose(): Unit = {
                 addClass("material-icons")
                 addClass("scalajs-ui-editor__mobile-action-icon")
@@ -219,14 +219,14 @@ private[control] final class NativeEditorToolbar(
     panelBar = null
     panel = Runtime.mount(
       new ElementComponent {
-        val tagName                                = "div"
+        val tagName                  = "div"
         override def compose(): Unit = {
           addClass("scalajs-ui-editor__mobile-panel")
           setAttribute("popover", "auto")
           setAttribute("role", "dialog")
           setAttribute("aria-label", panelLabel(id))
           val header = new ElementComponent {
-            val tagName                                = "div"
+            val tagName                  = "div"
             override def compose(): Unit = {
               addClass("scalajs-ui-editor__mobile-panel-heading")
               Runtime.mount(new TextComponent(panelLabel(id)), this)

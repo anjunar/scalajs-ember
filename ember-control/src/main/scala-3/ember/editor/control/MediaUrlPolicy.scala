@@ -21,7 +21,10 @@ object MediaUrlPolicy {
         .resolve(src)
         .filter(value => InternalImageUrl.valid(value.src) && value.mediaId.forall(_.trim.nonEmpty))
 
-  private[control] def image(policy: MediaUrlPolicy, value: ImageReference): Option[ImageReference] =
+  private[control] def image(
+      policy: MediaUrlPolicy,
+      value: ImageReference
+  ): Option[ImageReference] =
     checked(policy, value.src)
       .filter(ref => ref.mediaId.isEmpty || value.mediaId.isEmpty || ref.mediaId == value.mediaId)
       .map(ref => value.copy(src = ref.src, mediaId = ref.mediaId.orElse(value.mediaId)).validated)

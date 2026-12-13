@@ -31,17 +31,21 @@ private[control] final class EditorViewSelector(
     }
     own(editable.onChange((_, _) => sync()))
     own(markdown.onChange((_, _) => sync()))
-    own(selected.onChange((_, mode) => if (!synchronizing) {
-        synchronizing = true
-        try
-          mode match {
-            case "markdown" => markdown.set(true); editable.set(true)
-            case "readonly" => editable.set(false); markdown.set(false)
-            case "visual"   => editable.set(true); markdown.set(false)
-            case _          => ()
-          }
-        finally { synchronizing = false; sync() }
-      }))
+    own(
+      selected.onChange((_, mode) =>
+        if (!synchronizing) {
+          synchronizing = true
+          try
+            mode match {
+              case "markdown" => markdown.set(true); editable.set(true)
+              case "readonly" => editable.set(false); markdown.set(false)
+              case "visual"   => editable.set(true); markdown.set(false)
+              case _          => ()
+            }
+          finally { synchronizing = false; sync() }
+        }
+      )
+    )
     render(this) {
       classes = "scalajs-ui-editor__view-selector"
       span { text(labels.text(EditorMessages.view)) {} }

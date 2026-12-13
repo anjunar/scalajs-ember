@@ -6,18 +6,20 @@ import com.anjunar.scalaee.ui.html.TextComponent
 
 import scala.collection.mutable
 
-/** Keyed physical children: scalajs-ui 1.1.x's `KeyedChildren`, which the projection orders its containers' children
-  * with, kept here since Scala EE UI's core has only the keyed `foreach`, a row per key with a holder for its value
-  * (Scala EE UI F29). The projection needs what that form does not give: the component of a key, a list set from
-  * outside, and the transfer of a component between two groups, which keeps its identity (§15.1).
+/** Keyed physical children: scalajs-ui 1.1.x's `KeyedChildren`, which the projection orders its
+  * containers' children with, kept here since Scala EE UI's core has only the keyed `foreach`, a
+  * row per key with a holder for its value (Scala EE UI F29). The projection needs what that form
+  * does not give: the component of a key, a list set from outside, and the transfer of a component
+  * between two groups, which keeps its identity (§15.1).
   *
-  * Runtime owns order and lifecycle; this index owns only keys and item data. Updates do not recompose existing
-  * components. A throwing user update is not transactional; callers may retry `setItems` with their canonical
-  * snapshot. Duplicate keys and guards are checked before any mutation. Components must not be moved out behind this
-  * collection's back.
+  * Runtime owns order and lifecycle; this index owns only keys and item data. Updates do not
+  * recompose existing components. A throwing user update is not transactional; callers may retry
+  * `setItems` with their canonical snapshot. Duplicate keys and guards are checked before any
+  * mutation. Components must not be moved out behind this collection's back.
   *
-  * The class keeps its name: a virtual component's anchors carry its simple name, and the server's markup of a document
-  * (`<!--ui:KeyedChildren:start-->`) stays what 1.x wrote, so that markup served before hydrates.
+  * The class keeps its name: a virtual component's anchors carry its simple name, and the server's
+  * markup of a document (`<!--ui:KeyedChildren:start-->`) stays what 1.x wrote, so that markup
+  * served before hydrates.
   */
 final class KeyedChildren[K, V, C <: AbstractComponent](
     initial: Seq[V],
@@ -46,7 +48,8 @@ final class KeyedChildren[K, V, C <: AbstractComponent](
     require(keys.distinct.size == keys.size, "Duplicate child key.")
     keys
 
-  /** The element the children's nodes are in: the nearest component above with a node of its own. */
+  /** The element the children's nodes are in: the nearest component above with a node of its own.
+    */
   private def parentHost: Option[HostNode] =
     var at = parent
     while at.exists(_.isVirtual) do at = at.flatMap(_.parent)

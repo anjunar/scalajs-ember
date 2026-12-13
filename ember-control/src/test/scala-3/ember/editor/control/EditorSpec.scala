@@ -50,7 +50,8 @@ final class EditorSpec extends AnyFlatSpec with Matchers {
             editable = false
           }
       },
-      server, UiServer.environment()
+      server,
+      UiServer.environment()
     )
 
     try {
@@ -73,13 +74,13 @@ final class EditorSpec extends AnyFlatSpec with Matchers {
 
   it should "render a toolbar view selector and a no-script mode link" in {
     val readonly = UiServer.renderToString() {
-        new EditorRoot {
-          override protected def content(using AbstractComponent): Unit =
-            editor("article", standalone = true) {
-              Editor.value = "# Server rendered"
-              editable = false
-            }
-        }
+      new EditorRoot {
+        override protected def content(using AbstractComponent): Unit =
+          editor("article", standalone = true) {
+            Editor.value = "# Server rendered"
+            editable = false
+          }
+      }
     }
 
     readonly should include("scalajs-ui-editor__view-selector")
@@ -89,13 +90,13 @@ final class EditorSpec extends AnyFlatSpec with Matchers {
     readonly should not include "<textarea"
 
     val editableHtml = UiServer.renderToString() {
-        new EditorRoot {
-          override protected def content(using AbstractComponent): Unit =
-            editor("article", standalone = true) {
-              Editor.value = "# Server rendered"
-              editable = true
-            }
-        }
+      new EditorRoot {
+        override protected def content(using AbstractComponent): Unit =
+          editor("article", standalone = true) {
+            Editor.value = "# Server rendered"
+            editable = true
+          }
+      }
     }
 
     editableHtml should include("<textarea")
@@ -107,15 +108,15 @@ final class EditorSpec extends AnyFlatSpec with Matchers {
 
   it should "let callers place mode actions outside the editor" in {
     val html = UiServer.renderToString() {
-        new EditorRoot {
-          override protected def content(using AbstractComponent): Unit =
-            editor("article", standalone = true) {
-              Editor.value = "# Source mode"
-              editable = true
-              markdownMode = true
-              showModeActions = false
-            }
-        }
+      new EditorRoot {
+        override protected def content(using AbstractComponent): Unit =
+          editor("article", standalone = true) {
+            Editor.value = "# Source mode"
+            editable = true
+            markdownMode = true
+            showModeActions = false
+          }
+      }
     }
 
     html should include("<textarea")
@@ -125,15 +126,15 @@ final class EditorSpec extends AnyFlatSpec with Matchers {
 
   it should "derive its mode from UrlScope and preserve the remaining route URL" in {
     val readonly = UiServer.renderToString() {
-        new EditorUrlRoot(
-          UrlScope(() => "/articles/42?lang=de&article.editor=readonly#body")((_, _) => ())
-        ) {
-          override protected def content(using AbstractComponent): Unit =
-            editor("article", standalone = true) {
-              Editor.value = "# Readonly from URL"
-              editable = true
-            }
-        }
+      new EditorUrlRoot(
+        UrlScope(() => "/articles/42?lang=de&article.editor=readonly#body")((_, _) => ())
+      ) {
+        override protected def content(using AbstractComponent): Unit =
+          editor("article", standalone = true) {
+            Editor.value = "# Readonly from URL"
+            editable = true
+          }
+      }
     }
 
     readonly should include("<h1")
@@ -143,13 +144,13 @@ final class EditorSpec extends AnyFlatSpec with Matchers {
     )
 
     val editableHtml = UiServer.renderToString() {
-        new EditorUrlRoot(UrlScope(() => "/articles/42?article.editor=editable")((_, _) => ())) {
-          override protected def content(using AbstractComponent): Unit =
-            editor("article", standalone = true) {
-              Editor.value = "Editable from URL"
-              editable = false
-            }
-        }
+      new EditorUrlRoot(UrlScope(() => "/articles/42?article.editor=editable")((_, _) => ())) {
+        override protected def content(using AbstractComponent): Unit =
+          editor("article", standalone = true) {
+            Editor.value = "Editable from URL"
+            editable = false
+          }
+      }
     }
 
     editableHtml should include("<textarea")
@@ -162,9 +163,9 @@ final class EditorSpec extends AnyFlatSpec with Matchers {
     val scope       = UrlScope(() => "/articles/42?lang=de&article.editor=editable#body") {
       (url, replace) => navigations += url -> replace
     }
-    var activated                           = false
+    var activated             = false
     var linkHost: TestElement = null
-    val root = TestRender.mount(
+    val root                  = TestRender.mount(
       new EditorUrlRoot(scope) {
         override protected def content(using AbstractComponent): Unit =
           DslLayer.child(
@@ -194,14 +195,14 @@ final class EditorSpec extends AnyFlatSpec with Matchers {
 
   it should "render a deterministic readonly shell and placeholder" in {
     val html = UiServer.renderToString() {
-        new EditorRoot {
-          override protected def content(using AbstractComponent): Unit =
-            editor("summary", standalone = true) {
-              placeholder = "Write a summary"
-              showModeActions = false
-              editable = false
-            }
-        }
+      new EditorRoot {
+        override protected def content(using AbstractComponent): Unit =
+          editor("summary", standalone = true) {
+            placeholder = "Write a summary"
+            showModeActions = false
+            editable = false
+          }
+      }
     }
 
     html should include("class=\"scalajs-ui-editor-host")
@@ -221,10 +222,10 @@ final class EditorSpec extends AnyFlatSpec with Matchers {
 
   it should "anchor an empty placeholder for hydration" in {
     val html = UiServer.renderToString() {
-        new EditorRoot {
-          override protected def content(using AbstractComponent): Unit =
-            editor("empty", standalone = true) {}
-        }
+      new EditorRoot {
+        override protected def content(using AbstractComponent): Unit =
+          editor("empty", standalone = true) {}
+      }
     }
 
     html should include("class=\"scalajs-ui-editor__placeholder\"")
@@ -242,7 +243,8 @@ final class EditorSpec extends AnyFlatSpec with Matchers {
             editable = false
           }
       },
-      server, UiServer.environment()
+      server,
+      UiServer.environment()
     )
 
     try {
@@ -264,14 +266,14 @@ final class EditorSpec extends AnyFlatSpec with Matchers {
 
   it should "escape raw HTML and reject executable Markdown URLs" in {
     val html = UiServer.renderToString() {
-        new EditorRoot {
-          override protected def content(using AbstractComponent): Unit =
-            editor("safe", standalone = true) {
-              Editor.value =
-                "[bad](javascript:alert(1)) ![bad](data:text/html;base64,PHNjcmlwdD4=) <script>alert(1)</script>"
-              editable = false
-            }
-        }
+      new EditorRoot {
+        override protected def content(using AbstractComponent): Unit =
+          editor("safe", standalone = true) {
+            Editor.value =
+              "[bad](javascript:alert(1)) ![bad](data:text/html;base64,PHNjcmlwdD4=) <script>alert(1)</script>"
+            editable = false
+          }
+      }
     }
 
     html should include("href=\"#\"")
@@ -283,10 +285,10 @@ final class EditorSpec extends AnyFlatSpec with Matchers {
 
   it should "preserve the complete Markdown projection contract" in {
     val html = UiServer.renderToString() {
-        new EditorRoot {
-          override protected def content(using AbstractComponent): Unit =
-            editor("contract", standalone = true) {
-              Editor.value = """# Heading
+      new EditorRoot {
+        override protected def content(using AbstractComponent): Unit =
+          editor("contract", standalone = true) {
+            Editor.value = """# Heading
                   |
                   |> Quote with **bold**, *italic*, ++underline++, ~~strike~~, ==highlight== and `code`.
                   |
@@ -294,9 +296,9 @@ final class EditorSpec extends AnyFlatSpec with Matchers {
                   |
                   |![Sized](/media/image.png){width=37}
                   |""".stripMargin
-              editable = false
-            }
-        }
+            editable = false
+          }
+      }
     }
 
     html should include("<blockquote")
@@ -321,7 +323,8 @@ final class EditorSpec extends AnyFlatSpec with Matchers {
             editable = true
           }
       },
-      server, UiServer.environment()
+      server,
+      UiServer.environment()
     )
 
     try {
@@ -340,22 +343,22 @@ final class EditorSpec extends AnyFlatSpec with Matchers {
     var control: Editor = null
 
     val html = UiServer.renderToString() {
-        new EditorRoot {
-          override protected def content(using AbstractComponent): Unit =
-            control = editor("body", standalone = true) {
-              Editor.value = document
-              editable = false
-              menuToolbar()
-              basePlugin()
-              headingPlugin()
-              listPlugin()
-              linkPlugin()
-              imagePlugin()
-              tablePlugin()
-              codePlugin()
-              horizontalRulePlugin()
-            }
-        }
+      new EditorRoot {
+        override protected def content(using AbstractComponent): Unit =
+          control = editor("body", standalone = true) {
+            Editor.value = document
+            editable = false
+            menuToolbar()
+            basePlugin()
+            headingPlugin()
+            listPlugin()
+            linkPlugin()
+            imagePlugin()
+            tablePlugin()
+            codePlugin()
+            horizontalRulePlugin()
+          }
+      }
     }
 
     control.valueProperty.get shouldBe document
@@ -373,7 +376,8 @@ final class EditorSpec extends AnyFlatSpec with Matchers {
           editor("body") {}
         }
       },
-      server, UiServer.environment()
+      server,
+      UiServer.environment()
     )
 
     controller.controls.map(_.name).toSeq shouldBe Seq("body")
@@ -393,7 +397,8 @@ final class EditorSpec extends AnyFlatSpec with Matchers {
             control = editor("body") {}
           }
       },
-      new SsrRoot(), UiServer.environment()
+      new SsrRoot(),
+      UiServer.environment()
     )
 
     control.valueProperty.get shouldBe "Initial Markdown"

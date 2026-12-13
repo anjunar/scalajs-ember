@@ -4,7 +4,7 @@ import org.scalajs.sbtplugin.ScalaJSPlugin
 version      := "2.0.0-SNAPSHOT"
 organization := "com.anjunar"
 scalaVersion := "3.9.0"
-ThisBuild / scalafixDependencies += "com.anjunar" %% "scala-ee-ui-rules" % "1.0.0"
+ThisBuild / scalafixDependencies += "com.anjunar" %% "scala-ee-ui-rules" % "1.1.0"
 
 // Avoids locked inter-project jars on Windows when the persistent sbt server is used.
 // Fuer die Meta-Build gilt dasselbe eine Ebene hoeher, siehe project/build.sbt.
@@ -115,7 +115,7 @@ lazy val publishSettings = Seq(
 // jetzt ist sie es ohne Fussnote. `ember-core` und `ember-rich-text` bleiben headless (§7).
 // Scala EE UI (UI8, the port of scalajs-ui 1.1.x): the browser module for the components and the DOM, and the server
 // module for a render without a browser, which 1.x had in ui-core as `SsrCursor`. Scala EE Property comes with them.
-lazy val scalaEeUiV = sys.props.getOrElse("ember.scalaEeUi.version", "1.0.0")
+lazy val scalaEeUiV = sys.props.getOrElse("ember.scalaEeUi.version", "1.1.0")
 
 lazy val uiCoreSettings = Seq(
   libraryDependencies ++= Seq(

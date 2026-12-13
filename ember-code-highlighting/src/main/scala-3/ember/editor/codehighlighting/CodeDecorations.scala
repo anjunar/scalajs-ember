@@ -118,7 +118,10 @@ final class CodeDecorations private (
     frame = None
 
   private def windowOfView: Option[js.Dynamic] =
-    Option(view.root).flatMap(_.hostNodeOption).flatMap(DomNodes.option).flatMap(HighlightApi.windowOf)
+    Option(view.root)
+      .flatMap(_.hostNodeOption)
+      .flatMap(DomNodes.option)
+      .flatMap(HighlightApi.windowOf)
 
   // ---------------------------------------------------------------------------------------
   // Painting
