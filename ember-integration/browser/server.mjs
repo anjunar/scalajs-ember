@@ -36,9 +36,8 @@ window.ready = true
 </script>
 </body></html>`
 
-// UI8: the editor control of ember-control on the page scalajs-ui 1.1.7's editor fixture had. Its stylesheet is the
-// framework's component CSS (`@anjunar/scalajs-ui`), whose markup the control keeps; the icons are the application's
-// font, as there.
+// UI8: the editor control of ember-control on the page scalajs-ui 1.1.7's editor fixture had. Its stylesheets are in ui/:
+// the component CSS of that version, whose markup the control keeps; the icons are the application's font, as there.
 const editorHtml = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/ui-css/index.css"><style>@font-face {font-family: 'Material Icons'; src: url('/material.ttf')} .scalajs-ui-editor__surface {min-height: 6rem}</style></head><body><div id="root"></div><script type="module">
 import { editorFixtures } from '/main.js'
 window.fixtures = editorFixtures
@@ -191,7 +190,7 @@ const server = createServer(async (request, response) => {
   if (/^\/ui-css\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+\.css$/.test(path)) {
     response.setHeader('Content-Type', 'text/css; charset=utf-8')
     try {
-      response.end(await readFile(new URL('node_modules/@anjunar/scalajs-ui/' + path.slice('/ui-css/'.length), import.meta.url)))
+      response.end(await readFile(new URL('ui/' + path.slice('/ui-css/'.length), import.meta.url)))
     } catch {
       response.writeHead(404).end()
     }

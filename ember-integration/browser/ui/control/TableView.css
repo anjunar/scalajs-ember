@@ -1,0 +1,335 @@
+.ui-table-view {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  box-sizing: border-box;
+  min-width: 0;
+  min-height: 0;
+  height: 400px;
+  max-height: 100%;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--aj-ink);
+  isolation: isolate;
+}
+
+.ui-table-header-viewport {
+  position: relative;
+  overflow: hidden;
+  flex: 0 0 auto;
+  border-bottom: 1px solid var(--aj-line);
+  background: transparent;
+}
+
+.ui-table-header-content {
+  display: grid;
+  position: relative;
+  left: 0;
+  top: 0;
+  min-height: 100%;
+}
+
+/* One row per header depth for the accessibility tree; the cells stay direct grid items. */
+.ui-table-header-row {
+  display: contents;
+}
+
+.ui-table-body-wrapper {
+  position: relative;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: transparent;
+}
+
+.ui-table-viewport {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: transparent;
+  /* The fixed header and body share the leading edge; reserve only the scrollbar edge. */
+  scrollbar-gutter: stable;
+}
+
+.ui-table-footer,
+.ui-virtualized-footer {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 8px 12px;
+  box-sizing: border-box;
+  border-top: 1px solid var(--aj-line);
+}
+
+.ui-virtualized-page-button {
+  appearance: none;
+  border: 1px solid var(--aj-line);
+  border-radius: 6px;
+  padding: 6px 10px;
+  color: var(--aj-ink);
+  background: var(--aj-surface);
+  cursor: pointer;
+}
+
+.ui-virtualized-page-button[aria-disabled="true"] {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ui-virtualized-page-status {
+  min-width: 7rem;
+  color: var(--aj-ink-soft);
+  text-align: center;
+  font-size: 13px;
+}
+
+.ui-table-content {
+  position: relative;
+  min-height: 100%;
+  background: transparent;
+}
+
+.ui-table-content-header {
+  position: relative;
+  box-sizing: border-box;
+}
+
+.ui-table-rows-surface {
+  position: relative;
+}
+
+.ui-table-placeholder {
+  position: absolute;
+  inset: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  box-sizing: border-box;
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.ui-table-default-placeholder {
+  color: var(--aj-ink-soft);
+  font-size: 14px;
+  text-align: center;
+  line-height: 1.5;
+  max-width: 24rem;
+}
+
+.ui-table-view.ui-table-view-loading .ui-table-default-placeholder {
+  color: var(--aj-accent-strong);
+}
+
+.ui-table-view.ui-table-view-error .ui-table-default-placeholder {
+  color: var(--aj-danger);
+}
+
+.ui-table-header-cell {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  position: relative;
+  padding: 0 16px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--aj-ink-soft);
+  border-right: none;
+  cursor: default;
+  transition: color 160ms ease;
+}
+
+.ui-table-header-cell.ui-table-header-cell-last {
+  border-right: none;
+}
+
+.ui-table-header-cell.ui-table-header-cell-sortable {
+  cursor: pointer;
+}
+
+.ui-table-header-cell.ui-table-header-cell-sortable:hover {
+  color: var(--aj-ink);
+}
+
+.ui-table-header-cell.ui-table-header-cell-sorted {
+  color: var(--aj-accent-strong);
+}
+
+.ui-table-header-cell.ui-table-header-cell-sorted::before {
+  content: "";
+  position: absolute;
+  left: 16px;
+  right: 16px;
+  bottom: 0;
+  height: 2px;
+  border-radius: 999px;
+  background: currentColor;
+}
+
+.ui-table-header-cell.ui-table-header-cell-sorted-asc::after,
+.ui-table-header-cell.ui-table-header-cell-sorted-desc::after {
+  margin-left: 6px;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.ui-table-header-cell.ui-table-header-cell-sorted-asc::after {
+  content: "↑" attr(data-sort-priority);
+}
+
+.ui-table-header-cell.ui-table-header-cell-sorted-desc::after {
+  content: "↓" attr(data-sort-priority);
+}
+
+/* C09: a custom sortIndicator body renders its own DOM content instead, so suppress the default
+   CSS-only arrow rather than showing both. sortable/sorted/priority classes and ARIA are otherwise
+   unaffected -- the app's indicator reads the reactive TableSortIndicatorState it was given. */
+.ui-table-header-cell.ui-table-header-cell-sort-indicator-custom.ui-table-header-cell-sorted-asc::after,
+.ui-table-header-cell.ui-table-header-cell-sort-indicator-custom.ui-table-header-cell-sorted-desc::after {
+  content: none;
+}
+
+.ui-table-header-cell-sort-indicator {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 6px;
+}
+
+.ui-table-row {
+  color: var(--aj-ink);
+  background-color: transparent;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+
+.ui-table-row.ui-table-row-odd {
+  background-color: transparent;
+}
+
+.ui-table-row.ui-table-row-empty {
+  background-color: transparent;
+}
+
+.ui-table-row.ui-table-row-placeholder {
+  color: var(--aj-ink-soft);
+}
+
+.ui-table-row:not(.ui-table-row-empty):not(.ui-table-row-placeholder):not(.ui-table-row-selected):not(.ui-table-row-disabled):hover {
+  background-color: var(--aj-surface-hover);
+}
+
+.ui-table-row.ui-table-row-selected {
+  background-color: var(--aj-accent-muted);
+  color: var(--aj-ink);
+  box-shadow: inset 0 0 0 1px var(--aj-accent-ring);
+}
+
+/* V05: stays visible and keyboard-reachable -- disabled is not the same as absent -- but reads
+ * as non-interactive and cannot be selected or edited (TableSelectionModel/TableView guard it). */
+.ui-table-row.ui-table-row-disabled,
+.ui-table-cell.ui-table-cell-disabled {
+  color: var(--aj-ink-soft);
+  cursor: default;
+}
+.ui-table-row.ui-table-row-disabled {
+  background-color: var(--aj-surface-muted);
+}
+
+.ui-table-header-cell-group {
+  justify-content: center;
+  border-bottom: 1px solid var(--aj-line);
+}
+
+.ui-table-view:focus {
+  outline: none;
+}
+.ui-table-view:focus-visible {
+  outline: 1px solid var(--aj-accent-strong);
+  outline-offset: -1px;
+}
+.ui-table-view:focus .ui-table-row-focused:not(.ui-table-row-cell-focused) {
+  outline: 2px solid var(--aj-accent-strong);
+  outline-offset: -2px;
+}
+.ui-table-view:focus .ui-table-cell-focused {
+  outline: 2px solid var(--aj-accent-strong);
+  outline-offset: -2px;
+}
+
+.ui-table-column-menu {
+  display: flex;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  padding: 2px 0;
+}
+.ui-table-column-menu-button,
+.ui-table-column-menu-item {
+  appearance: none;
+  color: var(--aj-ink);
+  background: var(--aj-surface);
+  border: 1px solid var(--aj-line);
+  border-radius: 4px;
+  padding: 6px 10px;
+  font: inherit;
+  cursor: pointer;
+}
+.ui-table-column-menu-button:disabled { opacity: 0.5; cursor: default; }
+.scalajs-ui-viewport-overlay.ui-table-column-menu-panel {
+  padding: 4px;
+  box-sizing: border-box;
+  max-width: calc(100vw - 16px);
+  max-height: min(320px, calc(100vh - 16px));
+  overflow: auto;
+  border: 1px solid var(--aj-line);
+  border-radius: 6px;
+  background: var(--aj-surface);
+  color: var(--aj-ink);
+  box-shadow: 0 8px 24px #0004;
+}
+.ui-table-column-menu-item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  text-align: start;
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.ui-table-column-menu-item::before { content: "✓"; width: 1.5em; flex: 0 0 auto; }
+.ui-table-column-menu-item[aria-checked="false"]::before { visibility: hidden; }
+.ui-table-column-menu-item:hover { background: var(--aj-surface-hover); }
+.ui-table-column-menu-item:focus-visible,
+.ui-table-column-menu-button:focus-visible { outline: 2px solid var(--aj-accent-strong); outline-offset: -2px; }
+.ui-table-column-dragging {
+  opacity: 0.6;
+}
+
+.ui-table-column-drop-before {
+  box-shadow: inset 3px 0 var(--aj-accent-strong);
+}
+
+.ui-table-column-drop-after {
+  box-shadow: inset -3px 0 var(--aj-accent-strong);
+}
+
+.ui-table-view[dir="rtl"] .ui-table-column-drop-before {
+  box-shadow: inset -3px 0 var(--aj-accent-strong);
+}
+
+.ui-table-view[dir="rtl"] .ui-table-column-drop-after {
+  box-shadow: inset 3px 0 var(--aj-accent-strong);
+}

@@ -1,0 +1,294 @@
+/* Native Ember editor. The ribbon and document share the application's theme. */
+.scalajs-ui-editor__toolbar:has(.ember-toolbar) {
+  display: block;
+  padding: 0;
+  border-bottom: 1px solid var(--aj-line, #d7dce3);
+  background: var(--aj-surface, #f8fafc);
+}
+.scalajs-ui-editor__toolbar:has(.ember-toolbar--ribbon) {
+  flex: 0 0 auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.scalajs-ui-editor .ember-toolbar {
+  display: flex;
+  position: relative;
+  min-width: max-content;
+  gap: 10px;
+  padding: 11px 12px 7px;
+}
+.scalajs-ui-editor .ember-ribbon-group {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding-right: 10px;
+  border-right: 1px solid var(--aj-line, #d7dce3);
+}
+.scalajs-ui-editor .ember-ribbon-group:last-of-type { border-right: 0; padding-right: 0; }
+.scalajs-ui-editor .ember-ribbon-group__controls {
+  display: grid;
+  grid-template-rows: repeat(2, 30px);
+  grid-auto-flow: column;
+  grid-auto-columns: max-content;
+  align-items: stretch;
+  gap: 3px;
+}
+.scalajs-ui-editor .ember-toolbar button {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  min-height: 30px;
+  margin: 0;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--aj-ink, #172536);
+  cursor: pointer;
+  font: 500 12px/1.2 system-ui, sans-serif;
+  white-space: nowrap;
+}
+.scalajs-ui-editor .ember-toolbar button:not(.ember-ribbon-group__caption):hover:not(:disabled) {
+  background: var(--aj-accent-muted, #e6effc);
+  border-color: var(--aj-line, #c5d3e3);
+}
+.scalajs-ui-editor .ember-toolbar button[aria-pressed="true"],
+.scalajs-ui-editor .ember-toolbar button[aria-pressed="mixed"] {
+  color: var(--aj-accent-strong, #174c94);
+  background: var(--aj-accent-muted, #e6effc);
+  border-color: var(--aj-accent, #3977c5);
+}
+.scalajs-ui-editor .ember-toolbar button:focus-visible {
+  outline: 2px solid var(--aj-accent, #3977c5);
+  outline-offset: 1px;
+}
+.scalajs-ui-editor .ember-toolbar button:disabled { opacity: .38; cursor: default; }
+.scalajs-ui-editor .ember-toolbar button.material-icons { font-family: 'Material Icons', fantasy; font-size: 19px; line-height: 1; }
+.scalajs-ui-editor .ember-ribbon-group__caption {
+  all: unset;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  gap: 3px;
+  color: var(--aj-ink-muted, #526071);
+  text-align: center;
+  font: 500 10px/1.4 system-ui, sans-serif;
+  cursor: default;
+}
+.scalajs-ui-editor .ember-ribbon-group__chevron { display: none; font-size: 14px; }
+.scalajs-ui-editor .ember-ribbon-group__controls[hidden] { display: none; }
+.scalajs-ui-editor [data-command="bold"]:not(.material-icons) { font-weight: 800 !important; }
+.scalajs-ui-editor [data-command="italic"]:not(.material-icons) { font-style: italic !important; }
+.scalajs-ui-editor .ember-toolbar [data-command="inline-code"]:not(.material-icons) { font-family: monospace !important; }
+.scalajs-ui-editor .ember-toolbar-status:empty { display: none; }
+.scalajs-ui-editor .ember-toolbar-status:not(:empty) {
+  flex-basis: 100%;
+  padding: 6px 8px;
+  color: var(--aj-ink-muted, #526071);
+  font-size: 12px;
+}
+.scalajs-ui-editor__compact .ember-toolbar { gap: 2px; }
+.scalajs-ui-editor__surface { line-height: 1.65; overflow-wrap: anywhere; }
+.scalajs-ui-editor__surface p { margin: 0 0 .8em; }
+.scalajs-ui-editor__surface :is(h1,h2,h3,h4,h5,h6) { margin: 1em 0 .5em; line-height: 1.25; }
+.scalajs-ui-editor__surface h1 { font-size: 2em; }
+.scalajs-ui-editor__surface h2 { font-size: 1.5em; }
+.scalajs-ui-editor__surface h3 { font-size: 1.25em; }
+.scalajs-ui-editor__surface blockquote { margin: 1em 0; padding-left: 1em; border-left: 3px solid var(--aj-accent, #3977c5); }
+.scalajs-ui-editor__surface :is(ul,ol) { padding-left: 1.8em; }
+.scalajs-ui-editor__surface ul { list-style: disc; }
+.scalajs-ui-editor__surface ol { list-style: decimal; }
+.scalajs-ui-editor__surface strong { font-weight: 700; }
+.scalajs-ui-editor__surface em { font-style: italic; }
+/* overflow-wrap: anywhere above (long URLs/words in prose) is inherited here too, and per spec it
+   can still force in-word breaks under white-space: pre -- so a long code line wrapped instead of
+   ever triggering this overflow: auto scrollbar. Reset it back to normal for code specifically.
+   white-space needs !important: ember's NodeView (ember-ui, NodeView.scala) deliberately sets
+   style="white-space: pre-wrap" as an inline attribute on a code block's <pre> while editing
+   (RenderProfile.Editor) -- a soft-wrap default for the live editing surface, not a bug -- and an
+   inline style attribute outranks any external stylesheet rule short of !important. Readonly/SSR
+   rendering never sets that inline style, so it is unaffected either way. */
+.scalajs-ui-editor__surface pre { overflow: auto; overflow-wrap: normal; white-space: pre !important; padding: 1em; background: var(--aj-surface, #f1f4f8); border-radius: 6px; }
+.scalajs-ui-editor__surface code { font-family: "Cascadia Code", monospace; }
+.scalajs-ui-editor__surface a { color: var(--aj-accent-strong, #174c94); text-decoration: underline; }
+.scalajs-ui-editor__surface img { max-width: 100%; height: auto; }
+.scalajs-ui-editor__surface table { border-collapse: collapse; margin: 0 0 .8em; width: 100%; }
+.scalajs-ui-editor__surface :is(th,td) { border: 1px solid var(--aj-line, #d7dce3); padding: 6px 10px; text-align: left; vertical-align: top; }
+.scalajs-ui-editor__surface th { background: var(--aj-surface, #f8fafc); font-weight: 600; }
+/* Read by ember-table's cell-range highlight (TableSelectionView), a stylesheet it injects into
+   the document head, not this one -- defining the token here just makes its color follow the
+   active design/theme instead of ember's own hardcoded fallback. */
+.scalajs-ui-editor__surface { --ember-table-selection: var(--aj-accent-muted, #e6effc); }
+/* Code-block syntax highlighting (ember-code-highlighting). The editor paints these as CSS
+   Custom Highlights over the existing text node -- no element, no split text node. Static output
+   (StaticHighlight, for read-only rendering without an editor) uses the same class names, so one
+   set of rules serves both. Grouping follows ember-code-highlighting's own reference theme
+   (ember-demo/dev/style.css); colors come from the --aj-code-* tokens every design already
+   defines (base/Theme.css), not new ones, so this follows the active design/theme automatically. */
+::highlight(ember-tok-keyword), .ember-tok-keyword,
+::highlight(ember-tok-heading), .ember-tok-heading { color: var(--aj-code-keyword, #3977c5); }
+::highlight(ember-tok-type), .ember-tok-type,
+::highlight(ember-tok-tag), .ember-tok-tag,
+::highlight(ember-tok-property), .ember-tok-property,
+::highlight(ember-tok-link), .ember-tok-link { color: var(--aj-code-type, #2d6b8a); }
+::highlight(ember-tok-string), .ember-tok-string,
+::highlight(ember-tok-code), .ember-tok-code { color: var(--aj-code-string, #4a7524); }
+::highlight(ember-tok-number), .ember-tok-number,
+::highlight(ember-tok-attribute), .ember-tok-attribute { color: var(--aj-code-number, #95570a); }
+::highlight(ember-tok-constant), .ember-tok-constant { color: var(--aj-code-constant, #95570a); }
+::highlight(ember-tok-comment), .ember-tok-comment { color: var(--aj-code-comment, #858b82); }
+::highlight(ember-tok-function), .ember-tok-function,
+::highlight(ember-tok-emphasis), .ember-tok-emphasis,
+::highlight(ember-tok-strong), .ember-tok-strong { color: var(--aj-code-function, #684b9c); }
+::highlight(ember-tok-variable), .ember-tok-variable,
+::highlight(ember-tok-meta), .ember-tok-meta { color: var(--aj-code-variable, #172536); }
+::highlight(ember-tok-operator), .ember-tok-operator,
+::highlight(ember-tok-punctuation), .ember-tok-punctuation { color: var(--aj-code-operator, #526071); }
+::highlight(ember-tok-escape), .ember-tok-escape { color: var(--aj-code-accent, #b0402a); }
+.ember-tok-link { text-decoration: underline; }
+.scalajs-ui-editor-dialog {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  gap: 12px;
+  padding: 20px;
+}
+.scalajs-ui-editor-dialog label { display: grid; gap: 6px; width: 100%; }
+.scalajs-ui-editor-dialog input { box-sizing: border-box; width: 100%; padding: 9px 11px; border: 1px solid var(--aj-line, #c5d3e3); border-radius: 5px; color: inherit; background: var(--aj-surface, #fff); }
+.scalajs-ui-editor-dialog [role="alert"] { width: 100%; margin: 0; }
+.scalajs-ui-editor-dialog button {
+  min-height: 34px;
+  padding: 7px 14px;
+  border: 1px solid var(--aj-line, #c5d3e3);
+  border-radius: 5px;
+  background: var(--aj-surface, #f8fafc);
+  color: var(--aj-ink, #172536);
+  cursor: pointer;
+  font: inherit;
+}
+.scalajs-ui-editor-dialog button[type="submit"] {
+  border-color: var(--aj-accent, #3977c5);
+  background: var(--aj-accent-muted, #e6effc);
+  color: var(--aj-accent-strong, #174c94);
+  font-weight: 600;
+}
+/* NativeEditorToolbar switches presentation at 640px. The six touch targets occupy one
+   52px row; the native popover escapes editor/window clipping without reserving document space. */
+.scalajs-ui-editor__toolbar:has(.scalajs-ui-editor__quickbar) { flex: 0 0 auto; }
+.scalajs-ui-editor .scalajs-ui-editor__quickbar {
+  min-width: 0;
+  padding: 4px 6px;
+  gap: 0;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.scalajs-ui-editor .scalajs-ui-editor__quickbar > button {
+  width: 44px;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 8px;
+  flex: 0 0 auto;
+  overflow: hidden;
+}
+.scalajs-ui-editor__mobile-panel {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  box-sizing: border-box;
+  padding: 8px;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  border: 1px solid var(--aj-floating-border, var(--aj-line, #d7dce3));
+  border-radius: var(--aj-floating-radius, 8px);
+  background: var(--aj-floating-bg, var(--aj-surface, #f8fafc));
+  color: var(--aj-ink, #172536);
+  box-shadow: var(--aj-floating-shadow, 0 8px 28px #0003);
+  font: 400 14px/1.4 var(--font-interface, system-ui, sans-serif);
+}
+.scalajs-ui-editor__mobile-panel:popover-open {
+  display: flex;
+  flex-direction: column;
+}
+.scalajs-ui-editor__mobile-panel-heading {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  padding-inline-start: 12px;
+  margin-bottom: 4px;
+  border-bottom: 1px solid var(--aj-line-soft, #d7dce3);
+  color: var(--aj-ink-muted, #526071);
+  font-weight: 600;
+}
+.scalajs-ui-editor__mobile-panel-heading button {
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--aj-control-radius, 5px);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font-size: 20px;
+}
+.scalajs-ui-editor__mobile-panel-heading button:hover {
+  background: var(--aj-surface-hover, #e6effc);
+  color: var(--aj-ink, #172536);
+}
+.scalajs-ui-editor__mobile-actions {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 2px;
+}
+.scalajs-ui-editor__mobile-actions button {
+  box-sizing: border-box;
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  margin: 0;
+  padding: 10px;
+  border: 0;
+  border-radius: var(--aj-control-radius, 5px);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: start;
+}
+.scalajs-ui-editor__mobile-actions button:hover:not(:disabled) {
+  background: var(--aj-surface-hover, #e6effc);
+}
+.scalajs-ui-editor__mobile-actions button:is([aria-pressed="true"], [aria-pressed="mixed"]) {
+  color: var(--aj-accent-strong, #174c94);
+  background: var(--aj-accent-muted, #e6effc);
+  font-weight: 600;
+}
+.scalajs-ui-editor__mobile-actions button:disabled {
+  color: var(--aj-ink-muted, #526071);
+  opacity: .45;
+  cursor: default;
+}
+.scalajs-ui-editor__mobile-actions button:focus-visible,
+.scalajs-ui-editor__mobile-panel-heading button:focus-visible {
+  outline: 2px solid var(--aj-accent-ring, var(--aj-accent, #3977c5));
+  outline-offset: -2px;
+}
+.scalajs-ui-editor__mobile-action-icon {
+  flex: 0 0 24px;
+  width: 24px;
+  font-size: 20px;
+  text-align: center;
+}
