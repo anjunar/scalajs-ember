@@ -8,7 +8,7 @@ import ember.editor.link.LinkUrlPolicy
 import ember.editor.list.{ListNode, ListNumbering}
 import ember.editor.richtext.{HeadingNode, ParagraphNode, StandardMarks}
 import ember.editor.standard.{StandardHtmlImport, TableFormats}
-import ember.editor.table.TableCellNode
+import ember.editor.table.{ColumnSpan, Covered, RowSpan, TableCellNode, TableNode, TableRowNode}
 
 /** HTML into the Word profile (docs/WORD-LEVEL-PLAN.md, 5.3.6 and 5.10): the rules of the standard
   * profile, and an element's `style` and class read into formatting.
@@ -316,18 +316,18 @@ object DocumentHtmlImport:
         .filter(definitionIds.contains)
         .fold(list)(id => list.copy(format = list.format + ListNumbering(id)))
     case cell: TableCellNode =>
-      val values  = declared(element)
-      val shading = values.get(CssProperty.BackgroundColor).collect {
-        case CssValue.Colour(colour) => CellShading(rgb(colour))
-      }
-      val align = values.get(CssProperty.VerticalAlign).collect {
-        case CssValue.Vertical(CssVerticalAlign.Middle) =>
-          CellVerticalAlignment(VerticalAlign.Center)
-        case CssValue.Vertical(CssVerticalAlign.Bottom) =>
-          CellVerticalAlignment(VerticalAlign.Bottom)
-      }
-      val added = shading.toVector ++ align
-      if added.isEmpty then cell else cell.copy(format = added.foldLeft(cell.format)(_ + _))
+      val added = cellFormat(element)
+      if added.isEmpty then cell else cell.copy(format = cell.format.overlaid(added))
+    case table: TableNode =>
+      val added = tableFormat(element)
+      if added.isEmpty then table else table.copy(format = table.format.overlaid(added))
+    case row: TableRowNode =>
+      declared(element)
+        .get(CssProperty.Height)
+        .collect { case CssValue.Size(height) =>
+          row.copy(format = row.format + RowHeight(height))
+        }
+        .getOrElse(row)
     case other => other
 
   /** The two methods above as the import's presentation reader. */
@@ -340,7 +340,7 @@ object DocumentHtmlImport:
         scope: HtmlImportScope
     ): EditorNode = DocumentHtmlImport.node(element, created)
     override def fragments(parsed: Vector[HtmlFragment]): Vector[HtmlFragment] =
-      DocumentHtmlImport.wordLists(parsed)
+      DocumentHtmlImport.denseTables(DocumentHtmlImport.wordLists(parsed))
 
   // ---------------------------------------------------------------------------------------
   // Word's lists
@@ -491,6 +491,193 @@ object DocumentHtmlImport:
     }
     flush()
     out.result()
+
+  // ---------------------------------------------------------------------------------------
+  // Tables
+  // ---------------------------------------------------------------------------------------
+
+  /** The attribute of a cell that a merged area covers, which [[denseTables]] writes in. */
+  private val CoveredCell = "data-ember-covered"
+
+  /** The attribute through which a table names its column widths in EMU, from [[denseTables]]. */
+  private val Widths = "data-ember-widths"
+
+  private def isCell(fragment: HtmlFragment): Boolean = fragment match
+    case element: HtmlFragment.Element => element.tag == "td" || element.tag == "th"
+    case _                             => false
+
+  /** A `colspan` or `rowspan`, 1 where it is missing or not a number, at most 1000. */
+  private def spanOf(element: HtmlFragment.Element, name: String): Int =
+    element.attributes
+      .find(_.name == name)
+      .flatMap(_.value.trim.toIntOption)
+      .fold(1)(value => math.max(1, math.min(value, 1000)))
+
+  /** The width a cell states: its `width` in points, or its `width` attribute in pixels. */
+  private def widthOf(element: HtmlFragment.Element): Option[Length] =
+    declared(element)
+      .get(CssProperty.Width)
+      .collect { case CssValue.Size(value) => value }
+      .orElse(
+        element.attributes
+          .find(_.name == "width")
+          .flatMap(_.value.trim.toIntOption)
+          .filter(_ > 0)
+          .flatMap(px => Length.ofUnits(px, Length.PerPixel))
+      )
+
+  /** The rows of a table, through `thead`, `tbody` and `tfoot`, in order. */
+  private def rowsIn(element: HtmlFragment.Element): Vector[HtmlFragment.Element] =
+    element.children.flatMap {
+      case row: HtmlFragment.Element if row.tag == "tr" => Vector(row)
+      case group: HtmlFragment.Element if Set("thead", "tbody", "tfoot").contains(group.tag) =>
+        rowsIn(group)
+      case _ => Vector.empty
+    }
+
+  /** The table with its rows replaced, in order, by `rows`. */
+  private def withRows(
+      element: HtmlFragment.Element,
+      rows: Iterator[HtmlFragment.Element]
+  ): HtmlFragment.Element =
+    element.copy(children = element.children.map {
+      case row: HtmlFragment.Element if row.tag == "tr" => rows.next()
+      case group: HtmlFragment.Element if Set("thead", "tbody", "tfoot").contains(group.tag) =>
+        withRows(group, rows)
+      case other => other
+    })
+
+  /** One table as Ember holds it: every row with a cell for each column (D-WL10). */
+  private def dense(table: HtmlFragment.Element): HtmlFragment.Element =
+    val rows  = rowsIn(table)
+    val taken = scala.collection.mutable.HashMap.empty[(Int, Int), String]
+    val slots = rows.indices.map(_ => scala.collection.mutable.TreeMap.empty[Int, HtmlFragment])
+    val found = scala.collection.mutable.HashMap.empty[Int, Length]
+    rows.zipWithIndex.foreach { (row, index) =>
+      var column = 0
+      // A cell written hidden is one Ember wrote for an area: the area's spans stand for it.
+      row.children
+        .filter(isCell)
+        .collect { case cell: HtmlFragment.Element => cell }
+        .filterNot(_.attributes.exists(_.name == "hidden"))
+        .foreach { cell =>
+          while taken.contains((index, column)) do column += 1
+          val across = spanOf(cell, "colspan")
+          val down   = math.min(spanOf(cell, "rowspan"), rows.length - index)
+          slots(index)(column) = cell
+          if across == 1 then widthOf(cell).foreach(width => found.getOrElseUpdate(column, width))
+          for
+            r <- index until index + down
+            c <- column until column + across
+            if (r, c) != (index, column)
+          do taken((r, c)) = cell.tag
+          column += across
+        }
+    }
+    taken.foreach { case ((row, column), tag) =>
+      slots(row)(column) = HtmlFragment.Element(tag, Vector(HtmlAttribute(CoveredCell, "")))
+    }
+    val rewritten = rows.zipWithIndex.map { (row, index) =>
+      row.copy(children = slots(index).values.toVector)
+    }
+    val columns = slots.map(_.keys.maxOption.fold(0)(_ + 1)).maxOption.getOrElse(0)
+    val widths  =
+      if columns > 0 && (0 until columns).forall(found.contains) then
+        Some(HtmlAttribute(Widths, (0 until columns).map(found(_).toEmu).mkString(",")))
+      else None
+    val result = withRows(table, rewritten.iterator)
+    result.copy(attributes = result.attributes ++ widths)
+
+  /** Tables as Ember holds them (docs/WORD-LEVEL-PLAN.md, 5.5 and D-WL10): HTML writes a merged
+    * area once, with `colspan` and `rowspan`, and leaves the places it covers out; Ember keeps a
+    * covered cell in each of them. The places are written in as empty cells marked covered, and the
+    * widths of the columns, where a cell of each states one, go to the table.
+    */
+  def denseTables(fragments: Vector[HtmlFragment]): Vector[HtmlFragment] = fragments.map {
+    case element: HtmlFragment.Element =>
+      val inner = element.copy(children = denseTables(element.children))
+      if inner.tag == "table" then dense(inner) else inner
+    case other => other
+  }
+
+  /** The table formatting of an element `dense` and the parser have read. */
+  private def tableFormat(element: HtmlFragment.Element): FormatSet =
+    val values = declared(element)
+    val widths = element.attributes
+      .find(_.name == Widths)
+      .map(_.value.split(',').toVector.flatMap(_.toIntOption).map(Length.emu))
+      .filter(_.nonEmpty)
+    val width = values.get(CssProperty.Width).collect {
+      case CssValue.Size(value)    => TableWidth(TableMeasure.Fixed(value))
+      case CssValue.Percent(share) => TableWidth(TableMeasure.Percent(share))
+    }
+    val align = element.attributes
+      .find(_.name == "align")
+      .map(_.value.toLowerCase)
+      .collect {
+        case "center" => TableAlignment(TableAlign.Center)
+        case "right"  => TableAlignment(TableAlign.End)
+      }
+      .orElse(
+        (values.get(CssProperty.MarginLeft), values.get(CssProperty.MarginRight)) match
+          case (Some(CssValue.Layout("auto")), Some(CssValue.Layout("auto"))) =>
+            Some(TableAlignment(TableAlign.Center))
+          case (Some(CssValue.Layout("auto")), _) => Some(TableAlignment(TableAlign.End))
+          case _                                  => None
+      )
+    val indent = length(values, CssProperty.MarginLeft).map(TableIndent(_))
+    val layout = values.get(CssProperty.TableLayout).collect { case CssValue.Layout("fixed") =>
+      TableLayout(TableLayoutKind.Fixed)
+    }
+    FormatSet.from(widths.map(ColumnWidths(_)).toVector ++ width ++ align ++ indent ++ layout)
+
+  private def cellFormat(element: HtmlFragment.Element): FormatSet =
+    val values  = declared(element)
+    val shading = values.get(CssProperty.BackgroundColor).collect { case CssValue.Colour(colour) =>
+      CellShading(rgb(colour))
+    }
+    val valign = element.attributes.find(_.name == "valign").map(_.value.toLowerCase).collect {
+      case "middle" | "center" => CssVerticalAlign.Middle
+      case "bottom"            => CssVerticalAlign.Bottom
+    }
+    val align = values
+      .get(CssProperty.VerticalAlign)
+      .collect { case CssValue.Vertical(found) => found }
+      .orElse(valign)
+      .collect {
+        case CssVerticalAlign.Middle => CellVerticalAlignment(VerticalAlign.Center)
+        case CssVerticalAlign.Bottom => CellVerticalAlignment(VerticalAlign.Bottom)
+      }
+    def edge(property: CssProperty): Option[Border] =
+      values.get(property).collect { case CssValue.Edge(value) => borderOf(value, None) }
+    val borders = CellBorders(
+      edge(CssProperty.BorderTop),
+      edge(CssProperty.BorderBottom),
+      edge(CssProperty.BorderLeft),
+      edge(CssProperty.BorderRight)
+    )
+    val paddings = Vector(
+      CssProperty.PaddingTop,
+      CssProperty.PaddingLeft,
+      CssProperty.PaddingBottom,
+      CssProperty.PaddingRight
+    ).map(length(values, _))
+    // Word's default margins, which every cell of Ember's output writes, are no margins of the cell.
+    val margins = Option
+      .when(paddings.exists(_.isDefined)) {
+        val Vector(top, start, bottom, end) = paddings.map(_.getOrElse(Length.zero)): @unchecked
+        CellSpace(top, start, bottom, end)
+      }
+      .filterNot(_ == TableLooks.defaultMargins)
+      .map(CellMargins(_))
+    val spans =
+      Option.when(element.attributes.exists(_.name == CoveredCell))(Covered).toVector ++
+        Option.when(spanOf(element, "colspan") > 1)(ColumnSpan(spanOf(element, "colspan"))) ++
+        Option.when(spanOf(element, "rowspan") > 1)(RowSpan(spanOf(element, "rowspan")))
+    FormatSet.from(
+      shading.toVector ++ align ++
+        Option.when(borders != CellBorders())(borders) ++ margins ++ spans
+    )
 
   // ---------------------------------------------------------------------------------------
   // Rules

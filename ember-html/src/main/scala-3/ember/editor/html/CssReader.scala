@@ -41,24 +41,30 @@ object CssReader:
     val kept    = Vector.newBuilder[CssDeclaration]
     val dropped = Vector.newBuilder[String]
 
+    def single(name: String, value: String): Unit =
+      CssProperty.named(aliases.getOrElse(name, name)) match
+        // Word's own hints: what it needs to read its HTML back, nothing a document holds.
+        case None if name.startsWith("mso-")  => ()
+        case None                             => dropped += s"$name: not a property Ember reads"
+        case Some(CssProperty.TextDecoration) =>
+          decoration(value.toLowerCase) match
+            case Some(read) => kept ++= read
+            case None       => dropped += s"$name: $value: not a value Ember reads"
+        case Some(property) =>
+          valueOf(property, value) match
+            case Some(declaration) => kept += declaration
+            case None              => dropped += s"$name: $value: not a value Ember reads"
+
     declarations(style).foreach { raw =>
       raw.indexOf(':') match
         case -1 => dropped += s"${raw.trim}: not a declaration"
         case at =>
           val name  = raw.substring(0, at).trim.toLowerCase
           val value = withoutImportant(raw.substring(at + 1).trim)
-          CssProperty.named(aliases.getOrElse(name, name)) match
-            // Word's own hints: what it needs to read its HTML back, nothing a document holds.
-            case None if name.startsWith("mso-")  => ()
-            case None                             => dropped += s"$name: not a property Ember reads"
-            case Some(CssProperty.TextDecoration) =>
-              decoration(value.toLowerCase) match
-                case Some(read) => kept ++= read
-                case None       => dropped += s"$name: $value: not a value Ember reads"
-            case Some(property) =>
-              valueOf(property, value) match
-                case Some(declaration) => kept += declaration
-                case None              => dropped += s"$name: $value: not a value Ember reads"
+          shorthand(name, value.toLowerCase) match
+            case Some(Some(read)) => kept ++= read
+            case Some(None)       => dropped += s"$name: $value: not a value Ember reads"
+            case None             => single(name, value)
     }
 
     val all = kept.result()
@@ -121,6 +127,45 @@ object CssReader:
       value.substring(0, at).trim
     else value
 
+  /** The shorthands Word writes for a cell and a bordered paragraph: `border` for its four sides
+    * and `padding` with one to four lengths. `None` for another property, `Some(None)` for a value
+    * Ember does not read.
+    */
+  private def shorthand(name: String, value: String): Option[Option[Vector[CssDeclaration]]] =
+    name match
+      case "border" =>
+        Some(
+          border(value).map(side =>
+            Vector(
+              Css.borderTop(side),
+              Css.borderEnd(side),
+              Css.borderBottom(side),
+              Css.borderStart(side)
+            )
+          )
+        )
+      case "padding" =>
+        val parts = value.split("\\s+").toVector.filter(_.nonEmpty).map(length)
+        Some(
+          Option.when(
+            parts.nonEmpty && parts.length <= 4 && parts.forall(_.exists(!_.isNegative))
+          ) {
+            val Vector(top, end, bottom, start) = parts.flatten match
+              case Vector(all)                  => Vector(all, all, all, all)
+              case Vector(vertical, horizontal) =>
+                Vector(vertical, horizontal, vertical, horizontal)
+              case Vector(top, horizontal, bottom) => Vector(top, horizontal, bottom, horizontal)
+              case four                            => four
+            Vector(
+              Css.paddingTop(top),
+              Css.paddingEnd(end),
+              Css.paddingBottom(bottom),
+              Css.paddingStart(start)
+            )
+          }
+        )
+      case _ => None
+
   /** Older names of a property Ember reads: Word writes `page-break-before`. */
   private val aliases: Map[String, String] = Map(
     "page-break-before"    -> "break-before",
@@ -175,10 +220,12 @@ object CssReader:
           case "right" | "end"  => Some(Css.textAlign(CssTextAlign.End))
           case "justify"        => Some(Css.textAlign(CssTextAlign.Justify))
           case _                => None
-      case CssProperty.MarginTop     => length(value).map(Css.marginTop)
-      case CssProperty.MarginBottom  => length(value).map(Css.marginBottom)
-      case CssProperty.MarginLeft    => length(value).map(Css.marginStart)
-      case CssProperty.MarginRight   => length(value).map(Css.marginEnd)
+      case CssProperty.MarginTop    => length(value).map(Css.marginTop)
+      case CssProperty.MarginBottom => length(value).map(Css.marginBottom)
+      case CssProperty.MarginLeft   =>
+        if value == "auto" then Some(Css.marginAuto(true)) else length(value).map(Css.marginStart)
+      case CssProperty.MarginRight =>
+        if value == "auto" then Some(Css.marginAuto(false)) else length(value).map(Css.marginEnd)
       case CssProperty.TextIndent    => length(value).map(Css.textIndent)
       case CssProperty.FontSize      => length(value).filterNot(_.isNegative).map(Css.fontSize)
       case CssProperty.LetterSpacing => length(value).map(Css.letterSpacing)
@@ -224,7 +271,18 @@ object CssReader:
       case CssProperty.Color           => color(value).map(Css.color)
       case CssProperty.BackgroundColor => color(value).map(Css.backgroundColor)
       case CssProperty.FontFamily      => fontFamily(raw)
-      case _                           => None
+      case CssProperty.Width           =>
+        if value.endsWith("%") then
+          number(value.dropRight(1)).filter(p => p >= 0 && p <= 1000).map(Css.widthPercent)
+        else length(value).filterNot(_.isNegative).map(Css.width)
+      case CssProperty.Height         => length(value).filterNot(_.isNegative).map(Css.height)
+      case CssProperty.BorderCollapse => Option.when(value == "collapse")(Css.borderCollapse)
+      case CssProperty.TableLayout    =>
+        value match
+          case "fixed" => Some(Css.tableLayout(true))
+          case "auto"  => Some(Css.tableLayout(false))
+          case _       => None
+      case _ => None
 
   private val units: Map[String, Int] = Map(
     "pt" -> Length.PerPoint,
@@ -249,22 +307,24 @@ object CssReader:
       units.get(unit).flatMap(per => number(text.dropRight(2)).flatMap(Length.ofUnits(_, per)))
 
   private val named: Map[String, Int] = Map(
-    "black"   -> 0x000000,
-    "silver"  -> 0xc0c0c0,
-    "gray"    -> 0x808080,
-    "white"   -> 0xffffff,
-    "maroon"  -> 0x800000,
-    "red"     -> 0xff0000,
-    "purple"  -> 0x800080,
-    "fuchsia" -> 0xff00ff,
-    "green"   -> 0x008000,
-    "lime"    -> 0x00ff00,
-    "olive"   -> 0x808000,
-    "yellow"  -> 0xffff00,
-    "navy"    -> 0x000080,
-    "blue"    -> 0x0000ff,
-    "teal"    -> 0x008080,
-    "aqua"    -> 0x00ffff
+    "black" -> 0x000000,
+    // The system colour Word writes for every line it draws in black.
+    "windowtext" -> 0x000000,
+    "silver"     -> 0xc0c0c0,
+    "gray"       -> 0x808080,
+    "white"      -> 0xffffff,
+    "maroon"     -> 0x800000,
+    "red"        -> 0xff0000,
+    "purple"     -> 0x800080,
+    "fuchsia"    -> 0xff00ff,
+    "green"      -> 0x008000,
+    "lime"       -> 0x00ff00,
+    "olive"      -> 0x808000,
+    "yellow"     -> 0xffff00,
+    "navy"       -> 0x000080,
+    "blue"       -> 0x0000ff,
+    "teal"       -> 0x008080,
+    "aqua"       -> 0x00ffff
   )
 
   private def hexDigits(text: String): Boolean =

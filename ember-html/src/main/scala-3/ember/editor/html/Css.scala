@@ -49,6 +49,10 @@ object CssProperty:
   val DecorationColor = new CssProperty("text-decoration-color")
   val Display         = new CssProperty("display")
   val FlexDirection   = new CssProperty("flex-direction")
+  val Width           = new CssProperty("width")
+  val Height          = new CssProperty("height")
+  val BorderCollapse  = new CssProperty("border-collapse")
+  val TableLayout     = new CssProperty("table-layout")
 
   /** Every property, in the order a declaration list is written. */
   val all: Vector[CssProperty] = Vector(
@@ -82,7 +86,11 @@ object CssProperty:
     PaddingRight,
     BreakBefore,
     Display,
-    FlexDirection
+    FlexDirection,
+    Width,
+    Height,
+    BorderCollapse,
+    TableLayout
   )
 
   private val byName: Map[String, CssProperty] =
@@ -252,6 +260,9 @@ enum CssValue:
 
   /** A layout keyword of the editor's own, which no import reads: `display: flex`. */
   case Layout(value: String)
+
+  /** A share of what holds the element: a table's `width: 100%`. */
+  case Percent(value: Double)
 
 /** The typed builders of [[CssDeclaration]]: the only way to make one. */
 object Css:
@@ -426,6 +437,39 @@ object Css:
   /** The padding where lines end; `padding-right`. */
   def paddingEnd(value: Length): CssDeclaration =
     declare(CssProperty.PaddingRight, length(value), CssValue.Size(value))
+
+  /** `width`, in points: a table's or a cell's. */
+  def width(value: Length): CssDeclaration =
+    declare(CssProperty.Width, length(value), CssValue.Size(value))
+
+  /** `width` as a share of what holds the element, 0 to 1000 %. */
+  def widthPercent(value: Double): CssDeclaration =
+    val bounded = math.max(0.0, math.min(1000.0, value))
+    val text    = if bounded.isWhole then bounded.toLong.toString else bounded.toString
+    declare(CssProperty.Width, text + "%", CssValue.Percent(bounded))
+
+  /** `height`, in points: a row's, which CSS takes as its least height. */
+  def height(value: Length): CssDeclaration =
+    declare(CssProperty.Height, length(value), CssValue.Size(value))
+
+  /** `border-collapse: collapse`: a table whose cells share their borders, as Word draws them. */
+  def borderCollapse: CssDeclaration =
+    declare(CssProperty.BorderCollapse, "collapse", CssValue.Layout("collapse"))
+
+  /** `table-layout: fixed` or `auto`: whether a table takes its column widths from its first row
+    * and its own width, or from its content.
+    */
+  def tableLayout(fixed: Boolean): CssDeclaration =
+    val value = if fixed then "fixed" else "auto"
+    declare(CssProperty.TableLayout, value, CssValue.Layout(value))
+
+  /** `margin-left: auto` or `margin-right: auto`: what centres a table or puts it at the end. */
+  def marginAuto(start: Boolean): CssDeclaration =
+    declare(
+      if start then CssProperty.MarginLeft else CssProperty.MarginRight,
+      "auto",
+      CssValue.Layout("auto")
+    )
 
   /** `break-before`: `page` to start a block on a new page, `auto` for no break. */
   def pageBreakBefore(on: Boolean): CssDeclaration =

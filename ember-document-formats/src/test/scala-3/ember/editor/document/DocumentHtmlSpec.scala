@@ -296,7 +296,7 @@ final class DocumentHtmlSpec extends AnyFlatSpec with Matchers:
       )
     )
     val written = html(table)
-    written should include("""<td style="background-color: #d9e2f3; vertical-align: middle">""")
+    written should include("background-color: #d9e2f3; vertical-align: middle")
     val back = imported(written)
     back.inDocumentOrder.collect { case cell: TableCellNode => cell.format }.toVector shouldBe
       Vector(

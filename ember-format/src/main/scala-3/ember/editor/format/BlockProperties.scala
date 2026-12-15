@@ -394,7 +394,24 @@ object BlockProperties:
   )
 
   /** The cell properties. */
-  val cell: Vector[PropertyType[?]] = Vector(CellShading, CellVerticalAlignment)
+  val cell: Vector[PropertyType[?]] =
+    Vector(CellShading, CellVerticalAlignment, CellBorders, CellMargins)
+
+  /** The table properties (5.5). */
+  val table: Vector[PropertyType[?]] = Vector(
+    TableStyle,
+    TableStyleOptions,
+    TableWidth,
+    TableAlignment,
+    TableIndent,
+    TableBorders,
+    TableCellMargins,
+    TableLayout,
+    ColumnWidths
+  )
+
+  /** The row properties (5.5). */
+  val row: Vector[PropertyType[?]] = Vector(RowHeight, RowKeepTogether, RepeatHeaderRow)
 
   /** Every descriptor of this module. */
-  val descriptors: Vector[PropertyType[?]] = paragraph ++ cell
+  val descriptors: Vector[PropertyType[?]] = paragraph ++ cell ++ table ++ row

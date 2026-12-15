@@ -1,6 +1,7 @@
 package ember.editor.table
 
 import ember.editor.core.*
+import ember.editor.format.ColumnWidths
 import ember.editor.richtext.*
 
 /** The rules that keep a table a table, whoever changed it.
@@ -194,6 +195,16 @@ private[table] object TableNormalization:
         scope.document.node(table).collect { case value: TableNode => value }.foreach { current =>
           if current.alignments != wanted then
             scope.replace(table, current.copy(alignments = wanted)): Unit
+        }
+
+        // No more column widths than columns (a shorter list shares what is left, D-WL50).
+        scope.document.node(table).collect { case value: TableNode => value }.foreach { current =>
+          current.format.get(ColumnWidths).filter(_.widths.length > columns).foreach { widths =>
+            scope.replace(
+              table,
+              current.withFormat(current.format + ColumnWidths(widths.widths.take(columns)))
+            ): Unit
+          }
         }
 
         Tables.grid(scope.document, table).foreach { fresh =>

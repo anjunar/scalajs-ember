@@ -178,6 +178,27 @@ final class FormatContext private (
   def block(document: DocumentRead, block: NodeId): ResolvedBlockFormat =
     resolver.paragraph(paragraphInput(document, block))
 
+  /** The resolved formatting of a table: its style's for the whole table and its own (5.5). */
+  def table(document: DocumentRead, table: NodeId): ResolvedTableFormat =
+    val own = document.node(table).fold(FormatSet.empty)(ownFormat)
+    resolver.table(own.get(TableStyle).map(_.style), own - TableStyle.propertyId)
+
+  /** The resolved formatting of a table cell, with the regions of its table's style; `None` for a
+    * node the table module does not place.
+    */
+  def cell(document: DocumentRead, cell: NodeId): Option[ResolvedCellFormat] =
+    tables
+      .placeOf(document, cell)
+      .map(place => resolver.cell(place, document.node(cell).fold(FormatSet.empty)(ownFormat)))
+
+  /** The resolved formatting of the row of a table cell; empty outside a table. */
+  def row(document: DocumentRead, cell: NodeId, row: NodeId): FormatSet =
+    tables
+      .placeOf(document, cell)
+      .fold(FormatSet.empty)(place =>
+        resolver.row(place, document.node(row).fold(FormatSet.empty)(ownFormat))
+      )
+
   /** The resolved formatting of the text at a node, a run or a marked atom, with its own marks. */
   def run(document: DocumentRead, node: NodeId): ResolvedRunFormat =
     val marks = document.node(node) match

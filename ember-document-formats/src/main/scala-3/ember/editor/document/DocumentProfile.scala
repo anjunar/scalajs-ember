@@ -9,7 +9,7 @@ import ember.editor.json.JsonSupport
 import ember.editor.link.{LinkExtension, LinkUrlPolicy}
 import ember.editor.list.{ListExtension, ListNumberings, NumberingExtension, NumberingLabels}
 import ember.editor.richtext.UnicodeTextBoundaries
-import ember.editor.table.TableExtension
+import ember.editor.table.{TableExtension, TableFormatExtension, TablePlaces}
 
 /** The Word profile, its headless half (docs/WORD-LEVEL-PLAN.md, section 7): the extensions a
   * session of it is built from, and its formats. The twin of the standard profile's bundles; the
@@ -28,9 +28,10 @@ final class DocumentProfile(
     val media: MediaUrlPolicy = MediaUrlPolicy.default
 ):
 
-  /** The resolver the profile's toggles and shapes share: it knows the lists a block is an item of.
+  /** The resolver the profile's toggles and shapes share: it knows the lists a block is an item of
+    * and where a block stands in a table.
     */
-  val resolver: FormatMarkResolver = FormatMarkResolver(ListNumberings)
+  val resolver: FormatMarkResolver = FormatMarkResolver(ListNumberings, TablePlaces)
 
   /** Where the views find the labels of numbered blocks: the [[NumberingIndex]] of the sessions an
     * editor makes it follow, or the labels computed from the document.
@@ -47,7 +48,8 @@ final class DocumentProfile(
       CodeExtension(generator),
       LinkExtension(generator, links),
       ImageExtension(generator, media),
-      TableExtension(generator)
+      TableExtension(generator),
+      TableFormatExtension()
     )
 
   /** A new document: one empty paragraph and the default template in the head. */

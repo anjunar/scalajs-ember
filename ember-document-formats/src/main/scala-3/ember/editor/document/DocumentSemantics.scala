@@ -6,7 +6,7 @@ import ember.editor.html.*
 import ember.editor.list.{ListItemNode, ListNode, ListNumberings, NumberingLabels}
 import ember.editor.richtext.{HeadingNode, ParagraphNode}
 import ember.editor.standard.{ListSemantics, ParagraphSemantics, RichTextSemantics, StandardMarkTags, TableFormats}
-import ember.editor.table.TableCellNode
+import ember.editor.table.{TableCellNode, TableNode, TableRowNode, Tables}
 
 /** The HTML of the Word profile's text (docs/WORD-LEVEL-PLAN.md, 5.3.6): paragraphs, headings and
   * runs with their resolved formatting as presentation, as [[FormatCss]] writes it.
@@ -183,7 +183,131 @@ final class DocumentSemantics(
           element.copy(presentation = element.presentation ++ Css.column)
         case other => other
 
-  /** A table cell with its shading and the vertical alignment of its content. */
+  // ---------------------------------------------------------------------------------------
+  // Tables (docs/WORD-LEVEL-PLAN.md, 5.5)
+  // ---------------------------------------------------------------------------------------
+
+  /** The width, the layout and the place of a table. A table with every column's width is as wide
+    * as they are, and its cells say their widths; one without shares the column equally, as Word's
+    * new table does (`table-layout: fixed` at 100 %).
+    */
+  private def tablePresentation(
+      node: TableNode,
+      document: DocumentRead,
+      profile: RenderProfile
+  ): Vector[CssDeclaration] =
+    val format  = contextOf(document, profile).table(document, node.id).format
+    val columns = Tables.grid(document, node.id).fold(0)(_.columns)
+    val stated  = format.get(ColumnWidths).map(_.widths).filter(_.length >= columns)
+    val width   = format.get(TableWidth).map(_.width) match
+      case Some(TableMeasure.Fixed(length))  => Vector(Css.width(length))
+      case Some(TableMeasure.Percent(share)) => Vector(Css.widthPercent(share))
+      case Some(TableMeasure.Auto)           => Vector.empty
+      case None                              =>
+        stated match
+          case Some(widths) => Vector(Css.width(widths.take(columns).foldLeft(Length.zero)(_ + _)))
+          case None         => Vector(Css.widthPercent(100), Css.tableLayout(true))
+    val place = format.get(TableAlignment).map(_.align) match
+      case Some(TableAlign.Center) => Vector(Css.marginAuto(true), Css.marginAuto(false))
+      case Some(TableAlign.End)    => Vector(Css.marginAuto(true))
+      case _ => format.get(TableIndent).map(indent => Css.marginStart(indent.length)).toVector
+    Css.borderCollapse +: (width ++ place)
+
+  /** A cell's borders, margins, shading, alignment and width, its own laid over its table's and its
+    * table style's regions. A cell of a merged area takes the borders of the edges the area meets.
+    */
+  private def cellPresentation(
+      node: TableCellNode,
+      document: DocumentRead,
+      profile: RenderProfile
+  ): Vector[CssDeclaration] =
+    if node.covered then Vector.empty else drawn(node, document, profile)
+
+  private def drawn(
+      node: TableCellNode,
+      document: DocumentRead,
+      profile: RenderProfile
+  ): Vector[CssDeclaration] =
+    val context = contextOf(document, profile)
+    val placed  = Tables.contextOfCell(document, node.id)
+    val table = placed.fold(FormatSet.empty)(at => context.table(document, at.grid.table.id).format)
+    val cell  = context.cell(document, node.id).fold(node.format)(_.format)
+    val edges = placed.map { at =>
+      val (rows, columns) = at.grid.extentOf(at.row, at.column)
+      TableLooks.borders(
+        table,
+        cell,
+        rows.start == 0,
+        columns.start == 0,
+        rows.last == at.grid.rowCount - 1,
+        columns.last == at.grid.columns - 1
+      )
+    }
+    val borders = edges.toVector.flatMap { (top, start, bottom, end) =>
+      top.map(side => Css.borderTop(FormatCss.border(side))).toVector ++
+        start.map(side => Css.borderStart(FormatCss.border(side))) ++
+        bottom.map(side => Css.borderBottom(FormatCss.border(side))) ++
+        end.map(side => Css.borderEnd(FormatCss.border(side)))
+    }
+    val space   = TableLooks.margins(table, cell)
+    val padding = Vector(
+      Css.paddingTop(space.top),
+      Css.paddingStart(space.start),
+      Css.paddingBottom(space.bottom),
+      Css.paddingEnd(space.end)
+    )
+    val shading = cell.get(CellShading).map(_.fill).collect { case rgb: Color.Rgb =>
+      Css.backgroundColor(FormatCss.color(rgb))
+    }
+    val align = cell.get(CellVerticalAlignment).map(_.align).collect {
+      case VerticalAlign.Center => Css.verticalAlign(CssVerticalAlign.Middle)
+      case VerticalAlign.Bottom => Css.verticalAlign(CssVerticalAlign.Bottom)
+    }
+    val width = placed.flatMap { at =>
+      table.get(ColumnWidths).map(_.widths).filter(_.length >= at.grid.columns).map { widths =>
+        val (_, columns) = at.grid.extentOf(at.row, at.column)
+        Css.width(columns.map(widths).foldLeft(Length.zero)(_ + _))
+      }
+    }
+    borders ++ padding ++ shading ++ align ++ width
+
+  /** A table: its borders collapse into the cells', with its width and its place. */
+  val table: HtmlSemantics[TableNode] = new HtmlSemantics[TableNode]:
+    val nodeType: NodeType[TableNode] = TableNode
+
+    def shapeOf(node: TableNode, profile: RenderProfile): HtmlShape =
+      TableFormats.table.shapeOf(node, profile)
+
+    override def shapeIn(
+        node: TableNode,
+        document: DocumentRead,
+        profile: RenderProfile
+    ): HtmlShape = shapeOf(node, profile) match
+      case element: HtmlShape.Element =>
+        element.copy(presentation =
+          element.presentation ++ tablePresentation(node, document, profile)
+        )
+      case other => other
+
+  /** A row with the height it states. */
+  val row: HtmlSemantics[TableRowNode] = new HtmlSemantics[TableRowNode]:
+    val nodeType: NodeType[TableRowNode] = TableRowNode
+
+    def shapeOf(node: TableRowNode, profile: RenderProfile): HtmlShape =
+      TableFormats.row.shapeOf(node, profile)
+
+    override def shapeIn(
+        node: TableRowNode,
+        document: DocumentRead,
+        profile: RenderProfile
+    ): HtmlShape = shapeOf(node, profile) match
+      case element: HtmlShape.Element =>
+        element.copy(presentation =
+          element.presentation ++ node.format.get(RowHeight).map(row => Css.height(row.height))
+        )
+      case other => other
+
+  /** A table cell with its borders, margins, shading, vertical alignment and width. */
   val cell: HtmlSemantics[TableCellNode] = new HtmlSemantics[TableCellNode]:
     val nodeType: NodeType[TableCellNode] = TableCellNode
 
@@ -196,14 +320,9 @@ final class DocumentSemantics(
         profile: RenderProfile
     ): HtmlShape = shapeOf(node, profile) match
       case element: HtmlShape.Element =>
-        val shading = node.format.get(CellShading).map(_.fill).collect { case rgb: Color.Rgb =>
-          Css.backgroundColor(FormatCss.color(rgb))
-        }
-        val align = node.format.get(CellVerticalAlignment).map(_.align).collect {
-          case VerticalAlign.Center => Css.verticalAlign(CssVerticalAlign.Middle)
-          case VerticalAlign.Bottom => Css.verticalAlign(CssVerticalAlign.Bottom)
-        }
-        element.copy(presentation = element.presentation ++ shading ++ align)
+        element.copy(presentation =
+          element.presentation ++ cellPresentation(node, document, profile)
+        )
       case other => other
 
   /** Whether Ember lays a list out: in the editor, where it has a numbering definition. */
@@ -249,8 +368,9 @@ final class DocumentSemantics(
         element.copy(presentation = element.presentation ++ Css.column)
       case other => other
 
-  /** The shapes of formatted text, numbered lists, the root and table cells. */
-  val semantics: HtmlSupport = HtmlSupport.of(root, paragraph, heading, text, list, item, cell)
+  /** The shapes of formatted text, numbered lists, the root and tables. */
+  val semantics: HtmlSupport =
+    HtmlSupport.of(root, paragraph, heading, text, list, item, table, row, cell)
 
   /** The Word profile's HTML: formatted text before every standard shape, tables included. */
   val everything: HtmlSupport = semantics ++ TableFormats.everything

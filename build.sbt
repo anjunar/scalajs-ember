@@ -480,7 +480,7 @@ lazy val emberCode = projectMatrix
 lazy val emberTable = projectMatrix
   .in(file("ember-table"))
   .withId("ember-table")
-  .dependsOn(emberCore, emberRichText, emberHistory % "test->compile")
+  .dependsOn(emberCore, emberRichText, emberFormat, emberHistory % "test->compile")
   .settings(
     name        := "scala-ee-ui-ember-table",
     moduleName  := "scala-ee-ui-ember-table",
@@ -491,7 +491,7 @@ lazy val emberTable = projectMatrix
   .pipe(
     crossRows(
       allowedProjects =
-        Seq("ember-core", "ember-rich-text", "ember-history"),
+        Seq("ember-core", "ember-rich-text", "ember-format", "ember-history"),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
         Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
     )

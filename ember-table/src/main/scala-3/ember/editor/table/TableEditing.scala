@@ -171,6 +171,11 @@ object TableEditing:
               table.copy(alignments = (left :+ ColumnAlignment.Default) ++ right)
             ): Unit
         }
+        scope.document.node(grid.table.id).collect { case table: TableNode => table }.foreach {
+          table =>
+            val beside = if position == ColumnPosition.Before then at else at - 1
+            TableFormatting.inserted(table, at, beside).foreach(scope.replace(table.id, _): Unit)
+        }
 
         TableSpans.columnInserted(scope, grid, at)
         if created.isDefinedAt(context.row) then caretAt(scope, grid.table.id, context.row, at)
@@ -209,6 +214,10 @@ object TableEditing:
                 case (alignment, column) if !columns.contains(column) => alignment
               }
               scope.replace(table.id, table.copy(alignments = kept)): Unit
+          }
+          scope.document.node(grid.table.id).collect { case table: TableNode => table }.foreach {
+            table =>
+              TableFormatting.deleted(table, columns).foreach(scope.replace(table.id, _): Unit)
           }
           Tables.grid(scope.document, grid.table.id).foreach { fresh =>
             caretAt(scope, grid.table.id, context.row, math.min(columns.start, fresh.columns - 1))

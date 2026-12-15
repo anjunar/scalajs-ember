@@ -323,6 +323,210 @@ object FormatJsonCodecs:
           .map(CellVerticalAlignment(_))
     )
 
+  // ---------------------------------------------------------------------------------------
+  // Tables (5.5)
+  // ---------------------------------------------------------------------------------------
+
+  private def sides(values: Vector[(String, Option[Border])]): Vector[(String, JsonValue)] =
+    values.collect { case (side, Some(border)) => side -> JsonValue.Obj(JsonValues.border(border)) }
+
+  private def readSide(
+      payload: JsonValue.Obj,
+      side: String,
+      at: DiagnosticPath
+  ): Either[DecodeError, Option[Border]] =
+    payload.get(side) match
+      case None | Some(JsonValue.Null) => Right(None)
+      case Some(value)                 =>
+        value.asObject(at.field(side)).flatMap(readBorder(_, at.field(side))).map(Some(_))
+
+  private def space(value: CellSpace): Vector[(String, JsonValue)] = Vector(
+    "top"    -> length(value.top),
+    "start"  -> length(value.start),
+    "bottom" -> length(value.bottom),
+    "end"    -> length(value.end)
+  )
+
+  private def readSpace(
+      payload: JsonValue.Obj,
+      at: DiagnosticPath
+  ): Either[DecodeError, CellSpace] =
+    for
+      top    <- lengthField(payload, "top", at)
+      start  <- lengthField(payload, "start", at)
+      bottom <- lengthField(payload, "bottom", at)
+      end    <- lengthField(payload, "end", at)
+      space  <- guarded(at)(CellSpace(top, start, bottom, end))
+    yield space
+
+  /** `"style":"TableGrid"`. */
+  val tableStyle: PropertyJsonCodec[TableStyle] =
+    property(TableStyle)(value => Vector("style" -> JsonValue.Str(value.style.value)))(
+      (payload, at) =>
+        payload.string("style", at).flatMap(styleId(_, at.field("style"))).map(TableStyle(_))
+    )
+
+  /** `"firstRow":true,"lastRow":false,"firstColumn":true,"lastColumn":false,"rowBands":true,
+    * "columnBands":false`.
+    */
+  val tableStyleOptions: PropertyJsonCodec[TableStyleOptions] =
+    property(TableStyleOptions) { value =>
+      val look = value.look
+      Vector(
+        "firstRow"    -> JsonValue.Bool(look.firstRow),
+        "lastRow"     -> JsonValue.Bool(look.lastRow),
+        "firstColumn" -> JsonValue.Bool(look.firstColumn),
+        "lastColumn"  -> JsonValue.Bool(look.lastColumn),
+        "rowBands"    -> JsonValue.Bool(look.rowBands),
+        "columnBands" -> JsonValue.Bool(look.columnBands)
+      )
+    } { (payload, at) =>
+      for
+        firstRow    <- bool(payload, "firstRow", at)
+        lastRow     <- bool(payload, "lastRow", at)
+        firstColumn <- bool(payload, "firstColumn", at)
+        lastColumn  <- bool(payload, "lastColumn", at)
+        rowBands    <- bool(payload, "rowBands", at)
+        columnBands <- bool(payload, "columnBands", at)
+      yield TableStyleOptions(
+        TableLook(firstRow, lastRow, firstColumn, lastColumn, rowBands, columnBands)
+      )
+    }
+
+  /** `"type":"auto"`, `"type":"fixed","length":3657600` or `"type":"percent","percent":100`. */
+  val tableWidth: PropertyJsonCodec[TableWidth] =
+    property(TableWidth)(value =>
+      value.width match
+        case TableMeasure.Auto        => Vector("type" -> JsonValue.Str("auto"))
+        case TableMeasure.Fixed(size) =>
+          Vector("type" -> JsonValue.Str("fixed"), "length" -> length(size))
+        case TableMeasure.Percent(amount) =>
+          Vector("type" -> JsonValue.Str("percent"), "percent" -> JsonValue.Num(amount))
+    ) { (payload, at) =>
+      payload.string("type", at).flatMap {
+        case "auto"  => Right(TableWidth(TableMeasure.Auto))
+        case "fixed" =>
+          lengthField(payload, "length", at)
+            .flatMap(size => guarded(at)(TableWidth(TableMeasure.Fixed(size))))
+        case "percent" =>
+          payload.required("percent", at).flatMap {
+            case JsonValue.Num(amount) => guarded(at)(TableWidth(TableMeasure.Percent(amount)))
+            case other                 =>
+              Left(DecodeError.TypeMismatch("number", "other", at.field("percent")))
+          }
+        case other =>
+          Left(DecodeError.InvalidValue(s"Not a table width: `$other`", at.field("type")))
+      }
+    }
+
+  /** `"align":"center"`. */
+  val tableAlignment: PropertyJsonCodec[TableAlignment] =
+    property(TableAlignment)(value => Vector("align" -> JsonValue.Str(name(value.align))))(
+      (payload, at) =>
+        enumField(payload, "align", TableAlign.values, "a table alignment")(at)
+          .map(TableAlignment(_))
+    )
+
+  /** `"length":-68580`. */
+  val tableIndent: PropertyJsonCodec[TableIndent] =
+    lengthProperty(TableIndent)(_.length)(TableIndent(_))
+
+  /** `"top":{border}`, and `"bottom"`, `"start"`, `"end"`, `"insideHorizontal"` and
+    * `"insideVertical"` where the table states them.
+    */
+  val tableBorders: PropertyJsonCodec[TableBorders] =
+    property(TableBorders)(value =>
+      sides(
+        Vector(
+          "top"              -> value.top,
+          "bottom"           -> value.bottom,
+          "start"            -> value.start,
+          "end"              -> value.end,
+          "insideHorizontal" -> value.insideHorizontal,
+          "insideVertical"   -> value.insideVertical
+        )
+      )
+    ) { (payload, at) =>
+      for
+        top              <- readSide(payload, "top", at)
+        bottom           <- readSide(payload, "bottom", at)
+        start            <- readSide(payload, "start", at)
+        end              <- readSide(payload, "end", at)
+        insideHorizontal <- readSide(payload, "insideHorizontal", at)
+        insideVertical   <- readSide(payload, "insideVertical", at)
+      yield TableBorders(top, bottom, start, end, insideHorizontal, insideVertical)
+    }
+
+  /** `"top":0,"start":68580,"bottom":0,"end":68580`. */
+  val tableCellMargins: PropertyJsonCodec[TableCellMargins] =
+    property(TableCellMargins)(value => space(value.space))((payload, at) =>
+      readSpace(payload, at).map(TableCellMargins(_))
+    )
+
+  /** `"layout":"fixed"`. */
+  val tableLayout: PropertyJsonCodec[TableLayout] =
+    property(TableLayout)(value => Vector("layout" -> JsonValue.Str(name(value.layout))))(
+      (payload, at) =>
+        enumField(payload, "layout", TableLayoutKind.values, "a table layout")(at)
+          .map(TableLayout(_))
+    )
+
+  /** `"widths":[1828800,914400]`. */
+  val columnWidths: PropertyJsonCodec[ColumnWidths] =
+    property(ColumnWidths)(value => Vector("widths" -> JsonValue.Arr(value.widths.map(length))))(
+      (payload, at) =>
+        payload.array("widths", at).flatMap { items =>
+          each(items, at.field("widths"))(readLength)
+            .flatMap(widths => guarded(at)(ColumnWidths(widths)))
+        }
+    )
+
+  /** `"height":228600,"rule":"atLeast"`. */
+  val rowHeight: PropertyJsonCodec[RowHeight] =
+    property(RowHeight)(value =>
+      Vector("height" -> length(value.height), "rule" -> JsonValue.Str(name(value.rule)))
+    ) { (payload, at) =>
+      for
+        height <- lengthField(payload, "height", at)
+        rule   <- enumField(payload, "rule", HeightRule.values, "a height rule")(at)
+        row    <- guarded(at)(RowHeight(height, rule))
+      yield row
+    }
+
+  /** `"on":true`. */
+  val rowKeepTogether: PropertyJsonCodec[RowKeepTogether] =
+    switch(RowKeepTogether)(_.on)(RowKeepTogether(_))
+
+  /** `"on":true`. */
+  val repeatHeaderRow: PropertyJsonCodec[RepeatHeaderRow] =
+    switch(RepeatHeaderRow)(_.on)(RepeatHeaderRow(_))
+
+  /** `"top":{border}`, and `"bottom"`, `"start"` and `"end"` where the cell states them. */
+  val cellBorders: PropertyJsonCodec[CellBorders] =
+    property(CellBorders)(value =>
+      sides(
+        Vector(
+          "top"    -> value.top,
+          "bottom" -> value.bottom,
+          "start"  -> value.start,
+          "end"    -> value.end
+        )
+      )
+    ) { (payload, at) =>
+      for
+        top    <- readSide(payload, "top", at)
+        bottom <- readSide(payload, "bottom", at)
+        start  <- readSide(payload, "start", at)
+        end    <- readSide(payload, "end", at)
+      yield CellBorders(top, bottom, start, end)
+    }
+
+  /** `"top":0,"start":68580,"bottom":0,"end":68580`. */
+  val cellMargins: PropertyJsonCodec[CellMargins] =
+    property(CellMargins)(value => space(value.space))((payload, at) =>
+      readSpace(payload, at).map(CellMargins(_))
+    )
+
   /** The codecs of every block property of `ember-format`. */
   val properties: PropertySupport = PropertySupport.of(
     alignment,
@@ -351,5 +555,19 @@ object FormatJsonCodecs:
     numberingRestart,
     suppressHyphenation,
     cellShading,
-    cellVerticalAlignment
+    cellVerticalAlignment,
+    cellBorders,
+    cellMargins,
+    tableStyle,
+    tableStyleOptions,
+    tableWidth,
+    tableAlignment,
+    tableIndent,
+    tableBorders,
+    tableCellMargins,
+    tableLayout,
+    columnWidths,
+    rowHeight,
+    rowKeepTogether,
+    repeatHeaderRow
   )

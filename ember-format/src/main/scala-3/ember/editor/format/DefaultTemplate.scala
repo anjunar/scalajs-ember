@@ -37,6 +37,17 @@ object DefaultTemplate:
   /** The default table style. */
   val TableNormal: StyleId = id("TableNormal")
 
+  /** Word's "Table Grid": a single half-point line around every cell; the style of a new table. */
+  val TableGrid: StyleId = id("TableGrid")
+
+  /** Word's "Grid Table 4 - Accent 1": a grid in the accent's tint, a first row in the accent,
+    * banded rows.
+    */
+  val GridTable4: StyleId = id("GridTable4-Accent1")
+
+  /** Word's "Plain Table 1": a light grid without a header row of its own, banded rows. */
+  val PlainTable1: StyleId = id("PlainTable1")
+
   /** The style a heading of this level implies (D-WL8): `Heading1` to `Heading6`. */
   def heading(level: Int): StyleId = id(s"Heading$level")
 
@@ -76,6 +87,101 @@ object DefaultTemplate:
       priority = Some(9)
     )
 
+  private val gridLine: Border =
+    Border(BorderStyle.Single, Length.emu(Length.PerPoint / 2), Color.Auto)
+
+  private val tableGrid: StyleNode = StyleNode.of(
+    TableGrid,
+    StyleKind.Table,
+    name = "Table Grid",
+    basedOn = Some(TableNormal),
+    format = StyleFormat(
+      block(SpaceAfter(Length.zero), LineSpacing.single),
+      table = FormatSet.of(TableBorders.grid(gridLine))
+    ),
+    gallery = true,
+    priority = Some(39)
+  )
+
+  private val accentLight: Color =
+    Color.Rgb(0x8eaadb, Some(ThemeColor("accent1", tint = 0x99)))
+  private val accentPale: Color =
+    Color.Rgb(0xd9e2f3, Some(ThemeColor("accent1", tint = 0x33)))
+  private val accentFill: Color = Color.Rgb(0x4472c4, Some(ThemeColor("accent1")))
+
+  private val gridTable4: StyleNode = StyleNode.of(
+    GridTable4,
+    StyleKind.Table,
+    name = "Grid Table 4 - Accent 1",
+    basedOn = Some(TableNormal),
+    format = StyleFormat(
+      block(SpaceAfter(Length.zero), LineSpacing.single),
+      table = FormatSet.of(
+        TableBorders.grid(Border(BorderStyle.Single, Length.emu(Length.PerPoint / 2), accentLight))
+      )
+    ),
+    regions = Map(
+      TableRegion.FirstRow -> StyleFormat(
+        marks = marks(
+          StandardMarks.Strong,
+          TextColor(Color.Rgb(0xffffff, Some(ThemeColor("background1"))))
+        ),
+        cell = FormatSet.of(
+          CellShading(accentFill),
+          CellBorders(
+            Some(Border(BorderStyle.Single, Length.emu(Length.PerPoint / 2), accentFill)),
+            Some(Border(BorderStyle.Single, Length.emu(Length.PerPoint / 2), accentFill)),
+            Some(Border(BorderStyle.Single, Length.emu(Length.PerPoint / 2), accentFill)),
+            Some(Border(BorderStyle.Single, Length.emu(Length.PerPoint / 2), accentFill))
+          )
+        )
+      ),
+      TableRegion.LastRow -> StyleFormat(
+        marks = marks(StandardMarks.Strong),
+        cell = FormatSet.of(
+          CellBorders(top =
+            Some(Border(BorderStyle.Double, Length.emu(Length.PerPoint / 2), accentFill))
+          )
+        )
+      ),
+      TableRegion.FirstColumn     -> StyleFormat(marks = marks(StandardMarks.Strong)),
+      TableRegion.LastColumn      -> StyleFormat(marks = marks(StandardMarks.Strong)),
+      TableRegion.Band1Vertical   -> StyleFormat(cell = FormatSet.of(CellShading(accentPale))),
+      TableRegion.Band1Horizontal -> StyleFormat(cell = FormatSet.of(CellShading(accentPale)))
+    ),
+    rowBand = Some(1),
+    columnBand = Some(1),
+    gallery = true,
+    priority = Some(49)
+  )
+
+  private val plainTable1: StyleNode = StyleNode.of(
+    PlainTable1,
+    StyleKind.Table,
+    name = "Plain Table 1",
+    basedOn = Some(TableNormal),
+    format = StyleFormat(
+      block(SpaceAfter(Length.zero), LineSpacing.single),
+      table = FormatSet.of(
+        TableBorders.grid(
+          Border(BorderStyle.Single, Length.emu(Length.PerPoint / 2), rgb(0xbfbfbf))
+        )
+      )
+    ),
+    regions = Map(
+      TableRegion.FirstRow        -> StyleFormat(marks = marks(StandardMarks.Strong)),
+      TableRegion.LastRow         -> StyleFormat(marks = marks(StandardMarks.Strong)),
+      TableRegion.FirstColumn     -> StyleFormat(marks = marks(StandardMarks.Strong)),
+      TableRegion.LastColumn      -> StyleFormat(marks = marks(StandardMarks.Strong)),
+      TableRegion.Band1Vertical   -> StyleFormat(cell = FormatSet.of(CellShading(rgb(0xf2f2f2)))),
+      TableRegion.Band1Horizontal -> StyleFormat(cell = FormatSet.of(CellShading(rgb(0xf2f2f2))))
+    ),
+    rowBand = Some(1),
+    columnBand = Some(1),
+    gallery = true,
+    priority = Some(41)
+  )
+
   /** The styles, in the order of the sheet. */
   val styles: Vector[StyleNode] = Vector(
     StyleNode.of(
@@ -99,9 +205,13 @@ object DefaultTemplate:
       StyleKind.Table,
       name = "Normal Table",
       isDefault = true,
+      format = StyleFormat(table = FormatSet.of(TableCellMargins(TableLooks.defaultMargins))),
       priority = Some(99),
       hidden = true
     ),
+    tableGrid,
+    gridTable4,
+    plainTable1,
     headingStyle(1, Some(FontSize.points(16)), pt(12), accent),
     headingStyle(2, Some(FontSize.points(13)), pt(2), accent),
     headingStyle(3, Some(FontSize.points(12)), pt(2), accentDark),

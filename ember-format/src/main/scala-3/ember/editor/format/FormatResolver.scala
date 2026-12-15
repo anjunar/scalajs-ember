@@ -317,13 +317,50 @@ final class FormatResolver(
   // Cells
   // ---------------------------------------------------------------------------------------
 
-  /** The formatting of the cell at a place, with its own laid over the table style's. */
+  /** The formatting of the cell at a place, with its own laid over the table style's. Borders are
+    * laid over side by side: a level that states one side keeps the others.
+    */
   def cell(place: TablePlace, direct: FormatSet = FormatSet.empty): ResolvedCellFormat =
     val notes  = Notes()
     val format = tableLevels(place, notes).foldLeft(FormatSet.empty)((format, level) =>
-      format.overlaid(level.cell)
+      TableLevels.overlaid(format, level.cell)
     )
-    ResolvedCellFormat(format.overlaid(direct), notes.result)
+    ResolvedCellFormat(TableLevels.overlaid(format, direct), notes.result)
+
+  /** The formatting of a table: what its style and the styles it is based on give the whole table,
+    * with its own laid over it (5.5). Without a style the default table style.
+    */
+  def table(style: Option[StyleId], direct: FormatSet = FormatSet.empty): ResolvedTableFormat =
+    val notes  = Notes()
+    val levels = named(StyleKind.Table, style, notes).map(chain(_, notes)).getOrElse(Vector.empty)
+    val format = levels.foldLeft(FormatSet.empty)((format, style) =>
+      TableLevels.overlaid(format, style.format.table)
+    )
+    ResolvedTableFormat(TableLevels.overlaid(format, direct), notes.result)
+
+  /** The formatting of a row: what the regions of its style give the rows at a place (a first row
+    * or a band), with its own laid over it.
+    */
+  def row(place: TablePlace, direct: FormatSet = FormatSet.empty): FormatSet =
+    val notes = Notes()
+    tableLevels(place, notes)
+      .foldLeft(FormatSet.empty)((format, level) => format.overlaid(level.row))
+      .overlaid(direct)
+
+/** How the levels of a table's formats are laid over each other: as [[FormatSet.overlaid]], but
+  * borders side by side.
+  */
+private object TableLevels:
+
+  def overlaid(earlier: FormatSet, later: FormatSet): FormatSet =
+    val tables = (earlier.get(TableBorders), later.get(TableBorders)) match
+      case (Some(a), Some(b)) => Some(a.overlaid(b))
+      case _                  => None
+    val cells = (earlier.get(CellBorders), later.get(CellBorders)) match
+      case (Some(a), Some(b)) => Some(a.overlaid(b))
+      case _                  => None
+    val laid = earlier.overlaid(later)
+    cells.fold(tables.fold(laid)(laid + _))(cell => tables.fold(laid)(laid + _) + cell)
 
 /** The toggle of section 5.3.1 as a function of a run's own marks.
   *

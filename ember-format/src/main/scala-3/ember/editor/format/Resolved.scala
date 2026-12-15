@@ -139,6 +139,9 @@ final case class ResolvedRunFormat(marks: MarkSet, diagnostics: Vector[FormatDia
     tag
   }
 
+/** The formatting of a table with its style's laid in. */
+final case class ResolvedTableFormat(format: FormatSet, diagnostics: Vector[FormatDiagnostic])
+
 /** The formatting of a table cell with the table style's regions laid in. */
 final case class ResolvedCellFormat(format: FormatSet, diagnostics: Vector[FormatDiagnostic]):
 
