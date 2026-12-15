@@ -29,11 +29,15 @@ import ember.editor.core.*
   * @param marks
   *   What the levels below a run give it (styles, from WL2 on), for the style-aware toggle.
   *   [[MarkResolver.none]] by default: nothing is inherited.
+  * @param split
+  *   What Enter opens after a block (styles, from WL2 on). [[BlockSplit.none]] by default: a
+  *   paragraph with the block's own formatting.
   */
 final class RichText private (
     generator: NodeIdGenerator,
     boundaries: TextBoundaryService,
-    marks: MarkResolver
+    marks: MarkResolver,
+    split: BlockSplit
 ) extends Extension:
 
   val id: ExtensionId = ExtensionId("ember.rich-text")
@@ -64,7 +68,7 @@ final class RichText private (
           CommandResult.Handled
         },
         CommandRegistration(RichText.InsertParagraph) { (scope, _) =>
-          TextEditing.insertParagraph(scope, generator)
+          TextEditing.insertParagraph(scope, generator, split)
           CommandResult.Handled
         },
         CommandRegistration(RichText.DeleteBackward) { (scope, _) =>
@@ -141,7 +145,7 @@ object RichText:
   def apply(
       generator: NodeIdGenerator,
       boundaries: TextBoundaryService = UnicodeTextBoundaries
-  ): RichText = new RichText(generator, boundaries, MarkResolver.none)
+  ): RichText = new RichText(generator, boundaries, MarkResolver.none, BlockSplit.none)
 
   /** The profile with a resolver for what the levels below a run give it (docs/WORD-LEVEL-PLAN.md,
     * 5.3.1).
@@ -150,7 +154,17 @@ object RichText:
       generator: NodeIdGenerator,
       boundaries: TextBoundaryService,
       marks: MarkResolver
-  ): RichText = new RichText(generator, boundaries, marks)
+  ): RichText = new RichText(generator, boundaries, marks, BlockSplit.none)
+
+  /** The profile with a resolver for inherited marks and a say in what Enter opens
+    * (docs/WORD-LEVEL-PLAN.md, 5.3.1 and 5.3.7): the Word profile's styles.
+    */
+  def apply(
+      generator: NodeIdGenerator,
+      boundaries: TextBoundaryService,
+      marks: MarkResolver,
+      split: BlockSplit
+  ): RichText = new RichText(generator, boundaries, marks, split)
 
   /** Ein editierbares leeres Dokument: Wurzel, ein Absatz, ein leerer Textlauf.
     *

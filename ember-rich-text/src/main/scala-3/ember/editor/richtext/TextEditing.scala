@@ -131,18 +131,26 @@ object TextEditing:
   def insertParagraph(
       scope: TransformScope,
       generator: NodeIdGenerator
+  ): Either[UpdateError, Unit] = insertParagraph(scope, generator, BlockSplit.none)
+
+  /** Splits the block at the selection, and lets `split` say what the new block is. */
+  def insertParagraph(
+      scope: TransformScope,
+      generator: NodeIdGenerator,
+      split: BlockSplit
   ): Either[UpdateError, Unit] =
     currentRange(scope) match
       case None        => Right(())
       case Some(range) =>
         for
           _ <- if range.isCollapsed then Right(()) else deleteRange(scope, range)
-          _ <- splitBlockAtCaret(scope, generator)
+          _ <- splitBlockAtCaret(scope, generator, split)
         yield ()
 
   private def splitBlockAtCaret(
       scope: TransformScope,
-      generator: NodeIdGenerator
+      generator: NodeIdGenerator,
+      policy: BlockSplit
   ): Either[UpdateError, Unit] =
     val document = scope.document
 
@@ -192,6 +200,13 @@ object TextEditing:
           for
             _ <- fresh
             _ <- moveAll(scope, moving, paragraphId)
+            // What the profile's styles make of it (BlockSplit): same id, same children.
+            _ <- scope.document.node(paragraphId) match
+              case Some(created: ParagraphNode) =>
+                val atEnd     = moving.forall(holdsNothing(scope.document, _))
+                val following = policy.following(scope.document, block, created, atEnd)
+                if following == created then Right(()) else scope.replace(paragraphId, following)
+              case _ => Right(())
             // The first run of the block's own flow. A subtree scan would find a run
             // inside a note that happens to stand at the block's start.
             target = Flow.firstRunIn(scope.document, paragraphId)
@@ -870,6 +885,16 @@ object TextEditing:
 
   private def textOf(document: DocumentRead, id: NodeId): String =
     document.node(id).collect { case text: TextNode => text.text }.getOrElse("")
+
+  /** Whether a node holds no text and no atom: an empty run, or an inline element of empty runs. A
+    * caret before nothing but these stands at the end of its block.
+    */
+  private def holdsNothing(document: DocumentRead, id: NodeId): Boolean =
+    document.subtreeOf(id).flatMap(document.node).forall {
+      case text: TextNode => text.text.isEmpty
+      case _: ElementNode => true
+      case _              => false
+    }
 
   // The neighbouring run comes from [[Flow]], which walks siblings and parents inside
   // the run's story. It used to come from a list of every run in the document, built on each call.
