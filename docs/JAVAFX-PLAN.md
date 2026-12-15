@@ -3,7 +3,7 @@
 | | |
 | --- | --- |
 | Status | Draft 0.12 (2026-12-15). **FX0 to FX5 done, FX6 done up to the release itself** (section 5, evidence in appendices C to J). FX3 built the view (`ember-view`, `ember-fx`, `ember-fx-standard`), FX4 the input (`ember-fx-input` on `ember-input-support` and `ember-clipboard-core`; the owner's hand test passed, H.6), FX5 the toolbar and the form control (`ember-fx-toolbar`, `ember-fx-control` on `ember-forms-core`, `ember-toolbar-core` and `ember-control-core`; appendix I), FX6 the demo (`sbt ember-fx-demo/run`), the READMEs and the release checklist ([RELEASE-2.1.0.md](RELEASE-2.1.0.md); appendix J). JS API unchanged against 2.0.0 (TASTy-MiMa). Q-FX1 to Q-FX6 decided (section 8; Q-FX6: `FxForm` ships as public API in 2.1.0). XT-WL items: section 4.1. Open: the owner's hand test of the demo (J.4), and the release, which is the owner's; XR-FX4 stays open for after 2.1.0. |
-| Subject | `scala-ee/scalajs-ember`, branch `master`, `2173893` (2.0.0 released as `26f5b26`) |
+| Subject | `scala-ee/scalajs-ember` (since 2026-12-15 `scala-ee/scala-ee-ui-ember`, the repository `anjunar/scala-ee-ui-ember`), branch `master`, `2173893` (2.0.0 released as `26f5b26`) |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1 (`dccf218`): core on JVM/JS/Native; `scala-ee-ui-javafx`, `-javafx-controls`, `-javafx-richtext`, `-javafx-terminal` on OpenJFX 25.0.5.1 |
 | Toolchain | Scala 3.9.0, sbt 2.1.2, Scala.js 1.23 |
 | Requested by | Patrick, 2026-12-15: "Wir brauchen auch Ember für JavaFX mit Scala EE UI" |
@@ -772,10 +772,10 @@ memory; a drag runs through the input's own steps (`startDrag`, `dropModes`, `dr
 method; a screen-reader test (appendix G put it here; it needs a person, so it is in the hand test below); a
 whole-block move that keeps node IDs in the suite; spell checking (Q-FX5); the toolbar and the form control (FX5).
 
-**H.6 Hand test for the owner.** In `scala-ee\scalajs-ember`:
+**H.6 Hand test for the owner.** In `scala-ee\scala-ee-ui-ember` (until 2026-12-15 `scala-ee\scalajs-ember`):
 
 ```
-sbt "scalajs-ember-fx-input/Test/runMain ember.editor.fxinput.FxInputDemo"
+sbt "ember-fx-input/Test/runMain ember.editor.fxinput.FxInputDemo"
 ```
 
 A window opens with a heading, marks, a link, a list, a code block, a table and a quote; dropped files are printed
@@ -953,7 +953,7 @@ and its icons; the browser control's mode links (edit and read-only views by URL
 * `publishLocal` from the commit: 52 modules as `2.1.0-SNAPSHOT`; the five JavaFX POMs name no `win` classifier and
   no test kit.
 
-**J.4 Hand test for the owner.** In `scala-ee\scalajs-ember`, with Java 23 or later:
+**J.4 Hand test for the owner.** In `scala-ee\scala-ee-ui-ember` (until 2026-12-15 `scala-ee\scalajs-ember`), with Java 23 or later:
 
 ```
 sbt ember-fx-demo/run
