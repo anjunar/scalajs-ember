@@ -95,7 +95,8 @@ To update your code:
 - A file that imports `ember.editor.browser.*` keeps that import for the browser's own types and adds the new one.
 - A selective import or a fully qualified name changes its package.
 
-There are no forwarders in the old package: on the JVM there is no `ember-browser` to hold them.
+There are no forwarders in the old package: on the JVM there is no `ember-browser` to hold them. A library compiled
+against 2.x that names one of these types in a signature has to be compiled again, like those of section 3.
 
 `ember-input` now depends on `ember-rich-text` (C-WL16). An application that has `ember-input` gets
 `ember-rich-text` transitively, and every editor already has it.
@@ -254,11 +255,19 @@ For reference, the main new API; none of it needs a change in existing code.
 ## 7. How this list was checked
 
 TASTy-MiMa 1.4.1 (with tasty-query 1.10.0), run from a scratch harness outside the repository: each 2.1.0 artifact
-against its 3.0.0-SNAPSHOT counterpart, both published from scratch clones into a private Ivy home. Of the 28
-Scala.js artifacts, 20 report no problem and 8 report 60; of the 24 JVM artifacts, 15 report none and 9 report 64.
-Every problem is a missing member of section 3, one of the four package-private members, or the `val` that became a
-`def`; the JVM rows report what the Scala.js rows report, plus the four problems of `ember-fx`. TASTy-MiMa does not
-report new enum cases, new cases of sealed types or new concrete members, which is why sections 2.2 and 2.3 come
-from reading the diff.
+(`scalajs-ember-<module>`) against its 3.0.0-SNAPSHOT counterpart (`scala-ee-ui-ember-<module>`), both published from
+scratch clones into a private Ivy home. Of the 28 Scala.js artifacts, 16 report no problem and 12 report 202; of the
+24 JVM artifacts, 12 report none and 12 report 167. Every problem is one of these:
+
+- a missing member of section 3, one of its four package-private members, or the `val` that became a `def` (60 on
+  Scala.js in eight artifacts, 64 on the JVM in nine: the same eight and `ember-fx`);
+- the package move of section 1 (142 on Scala.js, 103 on the JVM). In `ember-input` the 31 classes and the type
+  alias `ChordBinding` are missing from `ember.editor.browser`. In `ember-browser`, `ember-browser-support`,
+  `ember-input-support` and `ember-fx-input` it is every member whose signature names one of them: TASTy-MiMa reports
+  it as missing, or, where the old signature names a type it can no longer find, as an internal error of
+  tasty-query.
+
+TASTy-MiMa does not report new enum cases, new cases of sealed types or new concrete members, which is why sections
+2.2 and 2.3 come from reading the diff.
 
 The evidence is in appendix K of the plan.

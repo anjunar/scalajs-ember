@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.11 (2026-12-15). **WL1 is in progress on `master`** (section 9): on 2026-12-15 at 14:54 local time the owner wrote "Bitte WL1 starten, wir warten nicht auf den maven release". It was begun on the local branch `wl1` in a worktree, cut from `master` at `7114c2a` (the release commit of 2.1.0), as 3.0.0-SNAPSHOT; after the release the owner allowed the merge at 16:08 ("Ja, nach master übernehmen"), and `master` was fast-forwarded to it. Nothing is pushed. This file on `master` is the authoritative copy of the plan. C-WL1 to C-WL9, C-WL12, C-WL13, C-WL16 and XT-WL1 are built, with [MIGRATION-3.0.md](MIGRATION-3.0.md) and a TASTy-MiMa run against 2.1.0 that shows exactly its breaks (appendix K). The names of 3.0 are decided and applied: at 17:29 the owner wrote "mach mal die artefakte scala-ee-ui-ember-*" (Q-WL12); the artifacts are `com.anjunar:scala-ee-ui-ember-<module>`, `ember-input` is in `ember.editor.input` (C-WL15, 6.3). Open in WL1: the gate. WL0 is complete: the five spikes have run, and the owner did both hand tests, of S-WL2 and of S-WL3, and reported no fault (appendices F and I). What WL0 leaves open are the nine resolution questions that need Word (appendix H.2), which wait for WL2 and DX1. The results of the spikes, as draft 0.8 summed them up: **Spike S-WL1 is done (appendix E): the head as a second root and stories read through `Flow` hold in the code, D-WL4 and D-WL5 are confirmed, and the break list of the foundation is exact (6.1.1). Spike S-WL2 is done (appendix F): the page view of fragments, option P3, holds in Chromium, Firefox and WebKit; D-WL12 is confirmed for the browser, the fallback P2 is needed in no engine, and 5.7.3 and 5.7.4 carry the rules the spike found.** The owner's hand test of it (dead keys, a Japanese input method and the spell check at a paragraph on two pages) found no fault (appendix F). **Spike S-WL4 is done (appendix G): the container, package and XML readers of `ember-docx` work from one source on the JVM and on Scala.js and refuse every hostile file they were given, and a census over the owner's two documents and 1,648 public test documents of Apache POI and LibreOffice has set the order inside DX1 to DX4. The public sets show which constructs exist, not how often people use them (Q-WL11, decided).** **Spike S-WL5 is done as far as it can be without Word (appendix H): a prototype of `FormatResolver` over prototypes of `FormatSet` and `MarkOff` resolves 83 cases derived from ECMA-376 on Scala.js and on the JVM. D-WL1 and D-WL2 are confirmed with additions, the place of numbering in 5.3.5 is corrected, and nine points of resolution stay open with both readings written down, because the standard is silent or Word differs from it and neither Word nor LibreOffice is here to check.** **Spike S-WL3 is done, the owner's hand test included (appendix I): on JavaFX 25 a paragraph on two pages is two `TextFlow`s with the same content, clipped and shifted, and caret, hit, selection, typing, Enter, undo, the mouse, copy and a composition hold across the edge through FX4's input unchanged; after every edit the pages equal a fresh layout. D-WL12 is confirmed for JavaFX. Of the twelve features of section 8 it checked, two are native, five emulations hold, four hold with limits, and character spacing waits, as expected. One page and three pages were printed through `PrinterJob` to the PDF printer without a dialog, and a 300-page document types within a frame.** Patrick added a requirement on 2026-12-15: a mode without visible pages, one continuous surface, for a mail composer (5.7.1, 5.12, 5.3.6); S-WL3 shows that the flow view and the page view swap over one session on JavaFX without losing the selection or the history. No code of the main working tree was changed for the spikes: they live in a git worktree on the branch `wl-spikes`, which is never merged. Patrick decided all questions of section 14 on 2026-12-15 as recommended, ruled out co-editing, and doubled the bundle budget of the foundation to 6 % (6.2). All five spikes have run. The JavaFX track has made the release commit of 2.1.0 ([JAVAFX-PLAN.md](JAVAFX-PLAN.md)). Section 13 lists the design decisions this plan takes by recommendation. |
+| Status | Draft 0.11 (2026-12-15). **WL1 is done on `master`** (section 9): on 2026-12-15 at 14:54 local time the owner wrote "Bitte WL1 starten, wir warten nicht auf den maven release". It was begun on the local branch `wl1` in a worktree, cut from `master` at `7114c2a` (the release commit of 2.1.0), as 3.0.0-SNAPSHOT; after the release the owner allowed the merge at 16:08 ("Ja, nach master übernehmen"), and `master` was fast-forwarded to it. Nothing is pushed. This file on `master` is the authoritative copy of the plan. C-WL1 to C-WL9, C-WL12, C-WL13, C-WL16 and XT-WL1 are built, with [MIGRATION-3.0.md](MIGRATION-3.0.md) and a TASTy-MiMa run against 2.1.0 that shows exactly its breaks (appendix K). The names of 3.0 are decided and applied: at 17:29 the owner wrote "mach mal die artefakte scala-ee-ui-ember-*" (Q-WL12); the artifacts are `com.anjunar:scala-ee-ui-ember-<module>`, `ember-input` is in `ember.editor.input` (C-WL15, 6.3). The gate passed on 2026-12-15 (appendix K.8): WL1 is done, on `master` and not pushed. WL0 is complete: the five spikes have run, and the owner did both hand tests, of S-WL2 and of S-WL3, and reported no fault (appendices F and I). What WL0 leaves open are the nine resolution questions that need Word (appendix H.2), which wait for WL2 and DX1. The results of the spikes, as draft 0.8 summed them up: **Spike S-WL1 is done (appendix E): the head as a second root and stories read through `Flow` hold in the code, D-WL4 and D-WL5 are confirmed, and the break list of the foundation is exact (6.1.1). Spike S-WL2 is done (appendix F): the page view of fragments, option P3, holds in Chromium, Firefox and WebKit; D-WL12 is confirmed for the browser, the fallback P2 is needed in no engine, and 5.7.3 and 5.7.4 carry the rules the spike found.** The owner's hand test of it (dead keys, a Japanese input method and the spell check at a paragraph on two pages) found no fault (appendix F). **Spike S-WL4 is done (appendix G): the container, package and XML readers of `ember-docx` work from one source on the JVM and on Scala.js and refuse every hostile file they were given, and a census over the owner's two documents and 1,648 public test documents of Apache POI and LibreOffice has set the order inside DX1 to DX4. The public sets show which constructs exist, not how often people use them (Q-WL11, decided).** **Spike S-WL5 is done as far as it can be without Word (appendix H): a prototype of `FormatResolver` over prototypes of `FormatSet` and `MarkOff` resolves 83 cases derived from ECMA-376 on Scala.js and on the JVM. D-WL1 and D-WL2 are confirmed with additions, the place of numbering in 5.3.5 is corrected, and nine points of resolution stay open with both readings written down, because the standard is silent or Word differs from it and neither Word nor LibreOffice is here to check.** **Spike S-WL3 is done, the owner's hand test included (appendix I): on JavaFX 25 a paragraph on two pages is two `TextFlow`s with the same content, clipped and shifted, and caret, hit, selection, typing, Enter, undo, the mouse, copy and a composition hold across the edge through FX4's input unchanged; after every edit the pages equal a fresh layout. D-WL12 is confirmed for JavaFX. Of the twelve features of section 8 it checked, two are native, five emulations hold, four hold with limits, and character spacing waits, as expected. One page and three pages were printed through `PrinterJob` to the PDF printer without a dialog, and a 300-page document types within a frame.** Patrick added a requirement on 2026-12-15: a mode without visible pages, one continuous surface, for a mail composer (5.7.1, 5.12, 5.3.6); S-WL3 shows that the flow view and the page view swap over one session on JavaFX without losing the selection or the history. No code of the main working tree was changed for the spikes: they live in a git worktree on the branch `wl-spikes`, which is never merged. Patrick decided all questions of section 14 on 2026-12-15 as recommended, ruled out co-editing, and doubled the bundle budget of the foundation to 6 % (6.2). All five spikes have run. The JavaFX track has made the release commit of 2.1.0 ([JAVAFX-PLAN.md](JAVAFX-PLAN.md)). Section 13 lists the design decisions this plan takes by recommendation. |
 | Subject | `scala-ee/scalajs-ember`. WL1: on `master` since the fast-forward to `ee37a1d`, begun on the branch `wl1` from `7114c2a` (2.1.0), version 3.0.0-SNAPSHOT. Before WL1: branch `master`, 2.1.0-SNAPSHOT. Code read at `ad2848d`; `30567b2` (a fix in the spike) followed the same day. FX0, FX1, FX2a and FX2 are done, FX3 is in progress in the working tree. S-WL3 read and merged `master` at `a32f549`, with FX0 to FX6 done (section 12 states the cross-track requests against that code) |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1: browser, server-side rendering and JavaFX (OpenJFX 25) |
 | Toolchain | Scala 3.9.0, sbt 2.1.2, Scala.js 1.23 |
@@ -3411,6 +3411,7 @@ This appendix collects the evidence of the phase and of its gate (section 9).
 | `a0c9675` | | K.6 and K.7: the timings at 10,000 paragraphs and the bundles |
 | `d6ad95a` | C-WL15 (a) | artifacts `scala-ee-ui-ember-<module>`, sbt IDs `ember-<module>`; the boundary checks, tools, CI, READMEs |
 | `0a6d3cc` | C-WL15 (b) | `ember-input` in `ember.editor.input`; F-FX4-1 closed, the import rules tightened |
+| `681217c` | C-WL15 | the new names in [MIGRATION-3.0.md](MIGRATION-3.0.md); Q-WL12 decided, 6.3, D-WL27 |
 
 Every commit has its tests, and each full run after a commit passed. The last full run, `sbt test` on `485a79b` (all
 projects, both rows, the JavaFX suites on the FX thread), passed 225 test tasks.
@@ -3455,7 +3456,24 @@ folder, never into `~/.ivy2`: `v2.1.0` (52 artifacts) and `master` at `485a79b` 
 Every problem is in section 3 of [MIGRATION-3.0.md](MIGRATION-3.0.md): the constructors, `apply` and `copy` of the
 nodes, shapes and contexts that gained a field; the fourth parameter of `Document.build`, `Document.unsafe` and
 `DocumentValidator.validate`; `fragmentAt`, `fragmentOf` and `fragments` of `ember-fx`; and four package-private
-members. This run is before the renames of C-WL15; the gate runs it again with the final names.
+members. This run is before the renames of C-WL15.
+
+**With the final names (the gate).** The same harness, its new sides renamed: each 2.1.0 artifact
+`scalajs-ember-<module>` against `scala-ee-ui-ember-<module>`, published from the gate's clone of `master` at
+`681217c` into the private Ivy home.
+
+| Row | Artifacts | Without problems | With problems |
+| --- | --- | --- | --- |
+| Scala.js (`_sjs1_3`) | 28 | 16 | 12 (202): the eight above with the same 60, and browser 56, browser-support 7, input 58, input-support 21 |
+| JVM (`_3`) | 24 | 12 | 12 (167): the nine above with the same 64, and input 58, input-support 21, fx-input 24 |
+
+The problems of the earlier eight and nine artifacts are identical, line by line, to the run before the renames. The
+new ones (142 and 103) are all the package move of `ember-input` (C-WL15 (b)), section 1 of
+[MIGRATION-3.0.md](MIGRATION-3.0.md): in `ember-input` the 31 classes and the alias `ChordBinding` that left
+`ember.editor.browser` (116 `MissingClass` on both rows), and in the four modules above it every member whose
+signature names one of them (36 `MissingTermMember`, and 93 internal errors of tasty-query where the old signature
+names a type or, on the JVM, a package it no longer finds). Each of those names a moved type or the old package;
+none is anything else.
 
 ### K.6 Timings at 10,000 paragraphs
 
@@ -3497,12 +3515,52 @@ two clones of K.5: release 2.1.0 and 3.0.0-SNAPSHOT at `485a79b`. The budget of 
 | markdown | 2,779,316 → 2,889,897 (+3.98 %) | 388,191 → 403,067 (+3.83 %) | 274,437 → 284,026 (+3.49 %) |
 | standard | 3,156,531 → 3,281,568 (+3.96 %) | 435,900 → 452,425 (+3.79 %) | 303,211 → 314,507 (+3.73 %) |
 
-All three are within the budget; the text profile, the smallest, has the least room left (about 1 %). The renames of
-C-WL15 change names, not code, and the gate measures again.
+All three are within the budget; the text profile, the smallest, has the least room left (about 1 %).
 
-### K.8 Left in WL1
+**With the final names (the gate)**, built in the gate's clone at `681217c`:
 
-* The gate of section 9, from a clean clone: every suite on both rows and the JavaFX suites; the browser suite in
-  Chromium, Firefox and WebKit; the fixtures; the model-based test with a head and stories; `previousRun` and range
-  formatting at 10,000 paragraphs (done, K.6: the renames change no code); the bundles within 6 % again; TASTy-MiMa
-  with the final names; `scalafmtCheckAll` and the boundary checks.
+| Profile | Bytes | gzip | Brotli |
+| --- | --- | --- | --- |
+| text | 2,160,274 → 2,266,214 (+4.90 %) | 303,283 → 317,994 (+4.85 %) | 214,240 → 223,897 (+4.51 %) |
+| markdown | 2,779,316 → 2,887,463 (+3.89 %) | 388,191 → 403,587 (+3.97 %) | 274,437 → 284,531 (+3.68 %) |
+| standard | 3,156,531 → 3,279,076 (+3.88 %) | 435,900 → 452,709 (+3.86 %) | 303,211 → 314,904 (+3.86 %) |
+
+2,434 to 2,492 bytes fewer than before the renames: the names of the input layer are two characters shorter
+(`ember.editor.input` and `ember_editor_input_` instead of `..browser..`), and the text profile names them 1,217
+times. Compressed, the sizes move by less than 0.6 KB, up or down.
+
+### K.8 The gate
+
+Run on 2026-12-15 between 17:46 and 18:10 local time, from a clean clone of `master` at `681217c` in the session's
+scratch folder (LF line endings, no build output, and an sbt disk cache of its own that was empty, so every task ran:
+114 compile runs over 1,350 source files, all 60 projects, and the test run reports "cached 0"). Published only into
+the private Ivy home of K.5. The acceptance of WL1 in section 9, point by point:
+
+| Acceptance (section 9) | Result |
+| --- | --- |
+| every existing suite green on JS and JVM, at the counts 2.1.0 ends with | `test`: 226 suites with 3,280 tests (Scala.js 115 and 1,697, JVM 111 and 1,583), all passed. A clean clone of `v2.1.0`, run the same way, has 175 suites with 2,843 tests. Each of the 175 is in 3.0 (the four of `ember-input` in its new package): 169 with the same number of tests, 6 with more, none with fewer. 51 suites are new (K.2) |
+| ... and JavaFX | the 20 suites of the five JavaFX modules and the JavaFX demo, 134 tests, within `test` (17 suites and 123 tests in 2.1.0); `FxStoriesSpec`, `FxFragmentSpec` and `FxFragmentGeometrySpec` are new. `ember-fx-spike` compiles |
+| ... and the three browsers | 939 of 939 in Chromium, Firefox and WebKit, twice (the second run with the CI's JSON report); the same 939 tests in the same 27 files as 2.1.0, whose specs are unchanged. Two of them are `test.fail` for WebKit on Windows (clipboard), as in 2.1.0 |
+| the 2.x JSON fixtures decode and encode byte for byte | `Json2xFixtureSpec` on both rows, over the 17 fixtures written by release 2.1.0 (K.4) |
+| a model-based test over documents with a head and stories | `HeadOperationModelSpec` (core) and `StoryCommandModelSpec` (standard-formats), both rows |
+| `previousRun` and range formatting no longer scale with the document | K.6, at 10,000 paragraphs; the renames change no code |
+| content-profile bundles within 6 % | +3.88 % to +4.90 % (K.7, with the final names) |
+| TASTy-MiMa | against 2.1.0 with the final names: exactly section 3 of [MIGRATION-3.0.md](MIGRATION-3.0.md) and the package move of its section 1 (K.5). "Baseline 3.0.0" (6.2) is the guard of 3.x: it is taken when 3.0.0 is published |
+| `scalafmtCheckAll` and the boundary checks | `scalafmtCheckAll` passes. The sbt `boundaryCheck` runs with every compile; `tools/verify-editor-boundaries.mjs` finds 60 projects without cycles or forbidden dependencies and imports. In the main tree a probe import of `ember.editor.input` from `ember-core`, and one of `ember.editor.browser` from `ember-fx-input`, were refused, then removed |
+
+The other steps of the CI workflow (`verify.yml`) passed in the same clone: the tests of the tools (8), the versioned
+corpora (11 cases), the server import, `benchmarks/run.mjs`, `test:bench` (15) and `test:bench:stress` (3, a block
+of 100,001 nodes moved in 99 to 144 ms in the three engines), the evidence summary, and the demo's GitHub Pages
+build with its test (`verify:pages`, 11 of 11), which also checks the demo's build scripts on the new sbt IDs.
+`benchmarks/run.mjs` was then run on 2.1.0 and on 3.0 in turn, two rounds each, under `LOADRUN.lock` on the P-cores:
+core, history and the string form are the same within the spread of the rounds (at 100,001 paragraphs the string form takes 225 and 241 ms
+in 2.1.0, 240 and 234 ms in 3.0).
+
+Not part of the gate, and known before it: `scalafmtSbtCheck` fails on `build.sbt` and `project/plugins.sbt` in 2.1.0
+as in 3.0. The CI does not run it, and running `scalafmtSbt` would rewrite the whole build, so it is left as it was.
+
+Line endings: 148 files of the main working tree had CRLF endings from an earlier checkout under
+`core.autocrlf=true`; their content in git was LF and unchanged. They were written back with LF before C-WL15, so
+that the working tree matches the index. No commit contains a changed line from it.
+
+WL1 is done. Nothing is pushed, tagged or published.
