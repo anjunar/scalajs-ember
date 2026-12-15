@@ -267,11 +267,20 @@ final class FxTextBlock(
   private var lead                                            = 0
   private var spacer: (Double, Node)                          = null
   private var decorationRuns: Vector[(Int, Int, FxTextStyle)] = Vector.empty
+  private var runStyles: Map[NodeId, FxTextStyle]             = Map.empty
 
   /** How often the block's content was drawn; for tests, which check that unchanged blocks stay
     * untouched.
     */
   def renderCount: Int = renders
+
+  /** The style a run was last drawn in, while it is in this block. */
+  def styleOf(run: NodeId): Option[FxTextStyle] = runStyles.get(run)
+
+  /** The `Text` that shows a run, while it is in this block: its first piece, for a run in small
+    * capitals.
+    */
+  def textOf(run: NodeId): Option[Text] = runTexts.get(run)
 
   /** The block's inline content as text: runs as they are, an inline atom as U+FFFC or the one
     * character it stands for (a line break). The composition is not in it. For accessibility.
@@ -317,6 +326,7 @@ final class FxTextBlock(
     val usedRuns  = mutable.HashSet.empty[NodeId]
     val usedAtoms = mutable.HashSet.empty[NodeId]
     val decorated = Vector.newBuilder[(Int, Int, FxTextStyle)]
+    val styles    = Map.newBuilder[NodeId, FxTextStyle]
     var position  = 0
     var inserted  = running.forall(_.text.isEmpty)
     var lastChar  = '\u0000'
@@ -357,6 +367,7 @@ final class FxTextBlock(
             val runStyle = styler match
               case Some(styled) => styled(run, document, style)
               case None         => context.support.styleOf(run.marks, style)
+            styles += run.id -> runStyle
             val value = run.text
             val at    = running.map(_.at).getOrElse(-1)
             if !inserted && at >= position && at < position + value.length then
@@ -405,6 +416,7 @@ final class FxTextBlock(
     runTexts.filterInPlace((id, _) => usedRuns(id))
     atoms.filterInPlace((id, _) => usedAtoms(id))
     decorationRuns = decorated.result()
+    runStyles = styles.result()
     decorations.foreach(_.requestLayout())
     segments = segs.result()
     boundaries = bounds.result()

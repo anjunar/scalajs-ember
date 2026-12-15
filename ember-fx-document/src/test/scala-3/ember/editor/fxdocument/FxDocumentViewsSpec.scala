@@ -45,7 +45,7 @@ final class FxDocumentViewsSpec extends AnyFlatSpec with Matchers:
     }
 
   "A paragraph" should "show its alignment, its indents and its space before and after" in {
-    val f = new FxDocumentFixture(
+    val f = FxDocumentFixture.of(
       Vector("c", "j", "e", "i", "s1", "s2"),
       plain("c", "Mitte", FormatSet.of(Alignment(Align.Center))) ++
         plain("j", long, FormatSet.of(Alignment(Align.Justify))) ++
@@ -70,7 +70,7 @@ final class FxDocumentViewsSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "indent its first line, or hang it" in {
-    val f = new FxDocumentFixture(
+    val f = FxDocumentFixture.of(
       Vector("first", "hang"),
       plain("first", long, FormatSet.of(FirstLineIndent(pt(18)))) ++
         plain("hang", long, FormatSet.of(IndentStart(pt(36)), FirstLineIndent(-pt(18))))
@@ -91,7 +91,7 @@ final class FxDocumentViewsSpec extends AnyFlatSpec with Matchers:
   }
 
   it should "set its lines exactly or as a multiple of the font's line" in {
-    val f = new FxDocumentFixture(
+    val f = FxDocumentFixture.of(
       Vector("exact", "double", "single"),
       plain("exact", long, FormatSet.of(LineSpacing(LineRule.Exactly(pt(20))))) ++
         plain("double", long, FormatSet.of(LineSpacing(LineRule.Multiple(480)))) ++
@@ -109,7 +109,7 @@ final class FxDocumentViewsSpec extends AnyFlatSpec with Matchers:
   it should "draw its borders outside its indent, and its shading inside them" in {
     val red  = Border(BorderStyle.Single, pt(1.5), Color.rgb(0xff0000), pt(4))
     val blue = Border(BorderStyle.Dotted, pt(1), Color.rgb(0x0000ff), Length.zero)
-    val f    = new FxDocumentFixture(
+    val f    = FxDocumentFixture.of(
       Vector("b"),
       plain(
         "b",
@@ -141,7 +141,7 @@ final class FxDocumentViewsSpec extends AnyFlatSpec with Matchers:
 
   it should "stop at its tab stops, at its hanging indent and at Word's every half inch" in {
     val hanging = FormatSet.of(IndentStart(pt(36)), FirstLineIndent(-pt(18)))
-    val f       = new FxDocumentFixture(
+    val f       = FxDocumentFixture.of(
       Vector("t", "i", "h", "hs"),
       plain("t", "a\tb\tc", FormatSet.of(TabStops(Vector(TabStop(pt(144)))))) ++
         plain("i", "a\tb", FormatSet.of(IndentStart(pt(20)))) ++
@@ -167,7 +167,7 @@ final class FxDocumentViewsSpec extends AnyFlatSpec with Matchers:
   "Paragraphs beside each other" should "drop their space for the same style, share a border group" in {
     val red   = Border(BorderStyle.Single, pt(1), Color.rgb(0xff0000), Length.zero)
     val boxed = FormatSet.of(BorderTop(red), BorderBottom(red))
-    val f     = new FxDocumentFixture(
+    val f     = FxDocumentFixture.of(
       Vector("l1", "l2", "g1", "g2"),
       plain("l1", "Eins", FormatSet.of(ParagraphStyle(StyleId("ListParagraph")))) ++
         plain("l2", "Zwei", FormatSet.of(ParagraphStyle(StyleId("ListParagraph")))) ++
@@ -186,7 +186,7 @@ final class FxDocumentViewsSpec extends AnyFlatSpec with Matchers:
   }
 
   "A run" should "show every character property there is" in {
-    val f = new FxDocumentFixture(
+    val f = FxDocumentFixture.of(
       Vector("r"),
       paragraph(
         "r",
@@ -255,7 +255,7 @@ final class FxDocumentViewsSpec extends AnyFlatSpec with Matchers:
   }
 
   "A table cell" should "show its shading and the vertical alignment of its content" in {
-    val f = new FxDocumentFixture(
+    val f = FxDocumentFixture.of(
       Vector("t"),
       Vector(
         TableNode(NodeId("t"), Vector(NodeId("row")), header = false),
@@ -278,7 +278,7 @@ final class FxDocumentViewsSpec extends AnyFlatSpec with Matchers:
   }
 
   "A change of a style" should "redraw every paragraph it reaches, and their neighbours" in {
-    val f = new FxDocumentFixture(
+    val f = FxDocumentFixture.of(
       Vector("p0", "p1"),
       plain("p0", "Eins", FormatSet.of(ParagraphStyle(StyleId("ListParagraph")))) ++
         plain("p1", "Zwei")

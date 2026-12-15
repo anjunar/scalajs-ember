@@ -1316,6 +1316,48 @@ lazy val emberStandard =
       )
     )
 
+// WL2 of docs/WORD-LEVEL-PLAN.md: the Word profile in the browser, the twin of `ember-fx-document`: the views of
+// `ember-document-formats`' shapes, formatted text with its resolved formatting as typed CSS.
+lazy val emberDocument =
+  Project(id = "ember-document", base = file("ember-document"))
+    .enablePlugins(ScalaJSPlugin)
+    .dependsOn(
+      emberCoreJS,
+      emberFormatJS,
+      emberDocumentFormatsJS,
+      emberUi
+    )
+    .settings(
+      name        := "scala-ee-ui-ember-document",
+      moduleName  := "scala-ee-ui-ember-document",
+      description := "The views of Ember's Word profile in the browser."
+    )
+    .settings(testSettings)
+    .settings(commonJsSettings)
+    .settings(publishSettings)
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "ember-core",
+          "ember-rich-text",
+          "ember-format",
+          "ember-list",
+          "ember-link",
+          "ember-code",
+          "ember-image",
+          "ember-table",
+          "ember-markdown",
+          "ember-json",
+          "ember-html",
+          "ember-standard-formats",
+          "ember-document-formats",
+          "ember-ui"
+        ),
+        forbiddenImports = forbiddenUpwardImports.filterNot(_ == "ember.editor.ui"),
+        allowedModules = uiModules
+      )
+    )
+
 // Optional command UI. Native dialogs use ui-core; no forms service or viewport runtime.
 lazy val emberToolbar =
   Project(id = "ember-toolbar", base = file("ember-toolbar"))
@@ -1423,6 +1465,7 @@ lazy val emberIntegration =
   Project(id = "ember-integration", base = file("ember-integration"))
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(
+      emberDocument,
       emberClipboard,
       emberCoreJS,
       emberRichTextJS,
@@ -1480,7 +1523,11 @@ lazy val emberIntegration =
           "ember-image",
           "ember-code-highlighting",
           "ember-table",
-          "ember-control"
+          "ember-control",
+          "ember-format",
+          "ember-standard-formats",
+          "ember-document-formats",
+          "ember-document"
         ),
         // Wie bei `standard` fehlt `ember.editor.ui` mit Absicht: der Harness haengt an der
         // Projektion, das ist seit P09 sein Zweck. Seit P19b faehrt er ausserdem das
@@ -2030,6 +2077,7 @@ lazy val root = Project(id = "ember-root", base = file("."))
       editorMarkdownProfile,
       editorStandardProfile,
       emberStandard,
+      emberDocument,
       emberIntegration,
       emberDemo
     ) ++ fxModules.map(m => m: ProjectReference))*

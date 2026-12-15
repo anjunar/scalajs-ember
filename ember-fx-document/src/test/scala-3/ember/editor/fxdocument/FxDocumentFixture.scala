@@ -17,11 +17,7 @@ import scala.jdk.CollectionConverters.*
 /** A session of the Word profile over a document of fixed ids, the default template in its head,
   * shown in a window by a [[FxDocumentView]] with the profile's views.
   */
-final class FxDocumentFixture(
-    blocks: Vector[String],
-    nodes: Vector[EditorNode],
-    width: Double = 700
-):
+final class FxDocumentFixture(body: Vector[EditorNode], width: Double = 700):
 
   import FxDocumentFixture.*
 
@@ -30,8 +26,7 @@ final class FxDocumentFixture(
       Document.unsafe(
         resolved.schema,
         root,
-        (RootNode(root, blocks.map(NodeId(_))) +: nodes) ++
-          (HeadNode(head, Vector(StyleSheetNode.fixedId)) +: DefaultTemplate.nodes),
+        body ++ (HeadNode(head, Vector(StyleSheetNode.fixedId)) +: DefaultTemplate.nodes),
         Some(head)
       ),
       resolved,
@@ -147,6 +142,14 @@ final class FxDocumentFixture(
     }
 
 object FxDocumentFixture:
+
+  /** A document of these blocks, in this order, of these nodes. */
+  def of(
+      blocks: Vector[String],
+      nodes: Vector[EditorNode],
+      width: Double = 700
+  ): FxDocumentFixture =
+    new FxDocumentFixture(RootNode(root, blocks.map(NodeId(_))) +: nodes, width)
 
   val profile: DocumentProfile = new DocumentProfile()
 

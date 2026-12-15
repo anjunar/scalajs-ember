@@ -30,6 +30,11 @@ built from. The twin of `ember-standard-formats`; the views come with `ember-doc
   properties, and Word's dialect: its `Mso` classes as styles of the default template, its `o:p`
   elements unwrapped, its `mso-` declarations left out. What the export writes comes back with the same
   resolved formatting.
+* **The look**: `DocumentLook` works out from the model alone how a block and a run look, in CSS pixels:
+  margins, padding, borders, shading, first line, line pitch; font, size, colour, decorations, position,
+  capitals. Both views are tested against it, the browser's and JavaFX's, on `DocumentSample`, a document
+  with a property or two per paragraph and fixed ids: so a document formatted on one platform shows the
+  same formatting on the other (WL2).
 
 ## Installation
 

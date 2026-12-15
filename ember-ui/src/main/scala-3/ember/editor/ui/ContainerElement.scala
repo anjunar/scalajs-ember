@@ -63,9 +63,12 @@ final class ContainerElement(tagName: String, val editingTextBlock: Boolean = fa
     */
   def contentHost: HostElement = if contentOwner == null then host else contentOwner.host
 
+  // An editable text block keeps its white space.
+  override protected def baseStyle: Vector[(String, String)] =
+    if editingTextBlock then Vector("white-space" -> "pre-wrap") else Vector.empty
+
   override def compose(): Unit =
     super.compose()
-    if editingTextBlock then host.setAttribute("style", "white-space: pre-wrap")
     group.foreach { children =>
       // Wie ein `foldRight`, behaelt aber den innersten Wrapper. Den kennt sonst niemand
       // wieder: er traegt keine Identitaet, und von aussen liesse er sich nur durch Abzaehlen
