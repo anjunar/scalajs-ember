@@ -789,6 +789,29 @@ lazy val emberHistory = projectMatrix
     )
   )
 
+// FX3: the keyed projection's algorithm -- which views to build, move, splice, reorder, update,
+// replace and forget after a commit, in which order -- over a platform backend. `ui`'s
+// `DocumentProjection` is its browser backend, `fx`'s `FxDocumentView` its JavaFX one. It knows only
+// the core: no UI runtime, no format, no node type.
+lazy val emberView = projectMatrix
+  .in(file("ember-view"))
+  .withId("scalajs-ember-view")
+  .dependsOn(emberCore, emberRichText % "test->compile")
+  .settings(
+    name        := "scalajs-ember-view",
+    moduleName  := "scalajs-ember-view",
+    description := "Ember's keyed document projection over a platform backend, without a UI runtime."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq("scalajs-ember-core", "scalajs-ember-rich-text"),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
+        Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
+    )
+  )
+
 // Zunaechst nur die Semantik-SPI. Parser und Importregeln folgen mit P24; §19.1 haelt fest,
 // dass `HtmlFragment` dabei keine eigene Update-/Diff-Laufzeit bekommt -- es ist eine
 // Beschreibung, kein View-Baum.
@@ -895,6 +918,7 @@ lazy val emberImageJS           = emberImage.js(scalaV)
 lazy val emberCodeJS            = emberCode.js(scalaV)
 lazy val emberTableJS           = emberTable.js(scalaV)
 lazy val emberHistoryJS         = emberHistory.js(scalaV)
+lazy val emberViewJS            = emberView.js(scalaV)
 lazy val emberHtmlJS            = emberHtml.js(scalaV)
 lazy val emberMarkdownJS        = emberMarkdown.js(scalaV)
 lazy val emberJsonJS            = emberJson.js(scalaV)
@@ -911,6 +935,7 @@ lazy val crossModules = Seq(
   emberCode,
   emberTable,
   emberHistory,
+  emberView,
   emberHtml,
   emberMarkdown,
   emberJson,
@@ -927,7 +952,7 @@ lazy val jvmRows = crossModules.map(_.jvm(scalaV).id)
 lazy val emberUi =
   Project(id = "scalajs-ember-ui", base = file("ember-ui"))
     .enablePlugins(ScalaJSPlugin)
-    .dependsOn(emberCoreJS, emberHtmlJS)
+    .dependsOn(emberCoreJS, emberHtmlJS, emberViewJS)
     .settings(
       name        := "scalajs-ember-ui",
       moduleName  := "scalajs-ember-ui",
@@ -942,7 +967,7 @@ lazy val emberUi =
     // ui-core eine Quell-Abhaengigkeit war, sagte das der Projektgraph; jetzt sagt es der Lint.
     .settings(
       boundarySettings(
-        allowedProjects = Seq("scalajs-ember-core", "scalajs-ember-html"),
+        allowedProjects = Seq("scalajs-ember-core", "scalajs-ember-html", "scalajs-ember-view"),
         forbiddenImports = forbiddenUpwardImports,
         allowedModules = uiModules
       )
@@ -1331,6 +1356,136 @@ lazy val emberFxSpike =
       Test / javaOptions += "--enable-native-access=ALL-UNNAMED"
     )
 
+// FX3 of docs/JAVAFX-PLAN.md: the JavaFX modules, JVM only.
+//
+// They depend on Scala EE UI's JavaFX module (`scala-ee-ui-javafx`, whose POM names the platform-neutral OpenJFX
+// artifacts) and on OpenJFX's controls. The platform's native jars are `Provided` here: this build needs them to
+// compile and test, an application brings its own platform's, as it does for Scala EE UI on JavaFX.
+//
+// Their lint: no Scala.js (`org.scalajs`, `scala.scalajs`, any `_sjs1` artifact), none of the browser modules of
+// Ember or Scala EE UI, no HTML. Everything below them is a cross module, which bans `javafx` already.
+lazy val fxForbiddenImports =
+  Seq(
+    "org.scalajs",
+    "scala.scalajs",
+    "com.anjunar.scalaee.ui.browser",
+    "com.anjunar.scalaee.ui.html",
+    "com.anjunar.scalaee.ui.ssr",
+    "ember.editor.html",
+    "ember.editor.standard"
+  ) ++ forbiddenUpwardImports
+
+lazy val fxForbiddenModules =
+  Seq(
+    "scalajs-ui",
+    "scalajs-lexical",
+    "scalajs-dom",
+    "scalajs-library",
+    "scala-ee-ui-browser",
+    "scala-ee-ui-ssr",
+    "_sjs1"
+  )
+
+lazy val fxSettings = Seq(
+  libraryDependencies ++= Seq(
+    "com.anjunar" %% "scala-ee-ui-javafx" % scalaEeUiV,
+    "org.openjfx"  % "javafx-controls"    % openJfxV
+  ),
+  libraryDependencies ++= Seq("javafx-base", "javafx-graphics", "javafx-controls").map(m =>
+    ("org.openjfx" % m % openJfxV % Provided).classifier(openJfxPlatform)
+  ),
+  // The suites start the JavaFX toolkit: never in the sbt server, and with a display only (they cancel without).
+  Test / fork := true,
+  Test / javaOptions += "--enable-native-access=ALL-UNNAMED"
+)
+
+// The JavaFX test runtime: a copy of the one in scala-ee-ui's JavaFX test sources (XR-FX1 of the plan is open). Not
+// published; the FX suites use it as `test->compile`.
+lazy val emberFxTestkit =
+  Project(id = "ember-fx-testkit", base = file("ember-fx-testkit"))
+    .settings(
+      name           := "ember-fx-testkit",
+      publish / skip := true,
+      libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19"
+    )
+    .settings(fxSettings)
+
+// The editor's view on JavaFX: the projection onto JavaFX nodes (`ember-view`'s algorithm), text blocks, the position
+// map, caret and selection, the viewport cull, basic accessibility, and the Scala EE UI component. No node type but
+// the root: those are `fx-standard`'s.
+lazy val emberFx =
+  Project(id = "scalajs-ember-fx", base = file("ember-fx"))
+    .dependsOn(
+      emberCore.jvm(scalaV),
+      emberView.jvm(scalaV),
+      emberRichText.jvm(scalaV) % "test->compile",
+      emberFxTestkit            % "test->compile"
+    )
+    .settings(
+      name        := "scalajs-ember-fx",
+      moduleName  := "scalajs-ember-fx",
+      description := "The Ember editor's document view on JavaFX with Scala EE UI."
+    )
+    .settings(testSettings)
+    .settings(publishSettings)
+    .settings(fxSettings)
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "scalajs-ember-coreJVM",
+          "scalajs-ember-viewJVM",
+          "scalajs-ember-rich-textJVM",
+          "ember-fx-testkit"
+        ),
+        forbiddenImports = fxForbiddenImports,
+        forbiddenModules = fxForbiddenModules
+      )
+    )
+
+// The JavaFX views of the standard nodes: paragraph, heading, quote, break, list, link, image, code block, table, and
+// the standard marks' styles.
+lazy val emberFxStandard =
+  Project(id = "scalajs-ember-fx-standard", base = file("ember-fx-standard"))
+    .dependsOn(
+      emberFx,
+      emberCore.jvm(scalaV),
+      emberRichText.jvm(scalaV),
+      emberList.jvm(scalaV),
+      emberLink.jvm(scalaV),
+      emberImage.jvm(scalaV),
+      emberCode.jvm(scalaV),
+      emberTable.jvm(scalaV),
+      emberFxTestkit % "test->compile"
+    )
+    .settings(
+      name        := "scalajs-ember-fx-standard",
+      moduleName  := "scalajs-ember-fx-standard",
+      description := "JavaFX views of Ember's standard nodes."
+    )
+    .settings(testSettings)
+    .settings(publishSettings)
+    .settings(fxSettings)
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "scalajs-ember-fx",
+          "scalajs-ember-coreJVM",
+          "scalajs-ember-rich-textJVM",
+          "scalajs-ember-listJVM",
+          "scalajs-ember-linkJVM",
+          "scalajs-ember-imageJVM",
+          "scalajs-ember-codeJVM",
+          "scalajs-ember-tableJVM",
+          "ember-fx-testkit"
+        ),
+        forbiddenImports = fxForbiddenImports,
+        forbiddenModules = fxForbiddenModules
+      )
+    )
+
+/** The JavaFX modules, aggregated by the root and named by the JVM aliases. */
+lazy val fxModules = Seq(emberFxTestkit, emberFx, emberFxStandard)
+
 // Both rows of every cross module, then the Scala.js-only modules. `Test/testOnly *` and
 // `publishLocal` from here cover both platforms.
 lazy val root = Project(id = "scalajs-ember-root", base = file("."))
@@ -1350,12 +1505,18 @@ lazy val root = Project(id = "scalajs-ember-root", base = file("."))
       emberStandard,
       emberIntegration,
       emberDemo
-    ))*
+    ) ++ fxModules.map(m => m: ProjectReference))*
   )
   .settings(
     name           := "scalajs-ember",
     publish / skip := true,
     // The JVM rows alone (FX0), e.g. `sbt --server testJVM`.
-    addCommandAlias("testJVM", jvmRows.map(id => s"$id/Test/testOnly *").mkString(";", ";", "")),
-    addCommandAlias("publishLocalJVM", jvmRows.map(_ + "/publishLocal").mkString(";", ";", ""))
+    addCommandAlias(
+      "testJVM",
+      (jvmRows ++ fxModules.map(_.id)).map(id => s"$id/Test/testOnly *").mkString(";", ";", "")
+    ),
+    addCommandAlias(
+      "publishLocalJVM",
+      (jvmRows ++ Seq(emberFx.id, emberFxStandard.id)).map(_ + "/publishLocal").mkString(";", ";", "")
+    )
   )

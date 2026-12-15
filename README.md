@@ -6,7 +6,7 @@ hydrated editor in the browser; there is no `contenteditable` command layer unde
 | Version | Platform | Scala | License |
 | --- | --- | --- | --- |
 | 2.0.0 | Scala.js | 3.9 | MIT |
-| 2.1.0 (in development) | Scala.js; the headless modules also on the JVM | 3.9 | MIT |
+| 2.1.0 (in development) | Scala.js; the headless modules also on the JVM; a JavaFX view (JVM) | 3.9 | MIT |
 
 2.0 renders through [Scala EE UI](https://github.com/anjunar/scala-ee-ui) 1.1 instead of `scalajs-ui` 1.1, and takes
 in the editor as a form control (`scalajs-ember-control`, formerly `scalajs-ui-editor`). See
@@ -145,8 +145,9 @@ editable.
 ## Limits
 
 - The editor runs in the browser only. The headless modules run in a plain Node process on the server, and from
-  2.1.0 on the JVM too; the view needs the browser or Scala EE UI's server render (`scala-ee-ui-ssr`). A JavaFX
-  surface is planned ([docs/JAVAFX-PLAN.md](docs/JAVAFX-PLAN.md)), not built.
+  2.1.0 on the JVM too; the view needs the browser or Scala EE UI's server render (`scala-ee-ui-ssr`). On JavaFX,
+  2.1.0 has the view ([`ember-fx`](ember-fx/README.md)); keyboard, mouse, input methods and the clipboard there are
+  in progress ([docs/JAVAFX-PLAN.md](docs/JAVAFX-PLAN.md), FX4).
 - Ember has no renderer, VDOM or scheduler of its own. The view layer is built on
   [Scala EE UI](https://github.com/anjunar/scala-ee-ui) (`scala-ee-ui-browser`).
 - Underline, strikethrough, image dimensions and media IDs have no CommonMark form. Under `LossPolicy.Strict` the
@@ -181,7 +182,8 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-markdown`](ember-markdown/README.md) | JS + JVM | `markdown` | core | CommonMark 0.31.2 parser, writer, source maps |
 | [`ember-standard-formats`](ember-standard-formats/README.md) | JS + JVM | `standard` | core, rich-text, list, link, code, image, table, markdown, json, html | Semantic HTML, HTML import, JSON codecs and Markdown rules of the standard node types and tables |
 | [`ember-input`](ember-input/README.md) | JS + JVM | `browser` | core | Input intents and bindings, composition, deferred intents, focus, Tab and editability rules |
-| [`ember-ui`](ember-ui/README.md) | JS | `ui` | core, html, `scala-ee-ui-browser`, `scala-ee-ui-ssr` | Keyed document projection onto the UI runtime |
+| [`ember-view`](ember-view/README.md) | JS + JVM | `view` | core | The keyed projection engine shared by the browser and the JavaFX view |
+| [`ember-ui`](ember-ui/README.md) | JS | `ui` | core, html, view, `scala-ee-ui-browser`, `scala-ee-ui-ssr` | Keyed document projection onto the UI runtime |
 | [`ember-browser`](ember-browser/README.md) | JS | `browser` | core, rich-text, html, input, ui | Hydration, selection mapping, input pipeline |
 | [`ember-browser-support`](ember-browser-support/README.md) | JS | `browsersupport` | browser + feature modules | Concrete keyboard/input bindings per feature |
 | [`ember-clipboard`](ember-clipboard/README.md) | JS | `clipboard` | core, rich-text, json, html, browser | Copy/cut/paste and structured drag-and-drop |
@@ -190,16 +192,23 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-toolbar`](ember-toolbar/README.md) | JS | `toolbar` | core, rich-text, history, link, image, clipboard, ui, browser | Optional accessible command toolbar and dialogs |
 | [`ember-standard`](ember-standard/README.md) | JS | `standard` | standard-formats and nearly everything | The one place node types and renderers meet |
 | [`ember-control`](ember-control/README.md) | JS | `control` | browser-support, standard, toolbar, forms, table, code-highlighting, `scala-ee-ui-browser-forms`, `scala-ee-ui-browser-viewport` | The editor as a form control of Scala EE UI, Markdown as its value |
+| [`ember-fx`](ember-fx/README.md) | JVM | `fx` | core, view, `scala-ee-ui-javafx`, JavaFX 25 | The document view on JavaFX: text blocks, position map, caret and selection, viewport cull, accessibility |
+| [`ember-fx-standard`](ember-fx-standard/README.md) | JVM | `fxstandard` | fx and the standard node modules | JavaFX views of the standard nodes and marks |
 | [`ember-demo`](ember-demo/README.md) | JS | `demo` | most modules + `scala-ee-ui-browser-viewport` | Runnable showcase application, not published |
 | [`ember-integration`](ember-integration/README.md) | JS | `integration` | every module | Real-browser test harness, not published |
 
 `ember-core`, `ember-rich-text`, `ember-history`, `ember-json`, `ember-html`, `ember-markdown`,
-`ember-standard-formats` and `ember-input` are headless – no DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`,
+`ember-standard-formats`, `ember-input` and `ember-view` are headless – no DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`,
 `ember-code-highlighting`, `ember-browser`, `ember-browser-support`, `ember-toolbar`, `ember-control`,
 `ember-integration` and `ember-demo` depend on Scala EE UI (1.1: `scala-ee-ui-browser` and `scala-ee-ui-ssr`), the
 last three also on its forms or viewport modules. The boundary lint blocks `scala-ee-ui` (and the old `scalajs-ui`)
 as a whole and reopens exactly the core, browser and server modules, so an accidental forms or viewport import below
 `ember-control` fails the build.
+
+`ember-fx` and `ember-fx-standard` (JVM only) depend on Scala EE UI's JavaFX module (`scala-ee-ui-javafx`) instead.
+Their lint keeps out Scala.js, every browser module of Ember and Scala EE UI, and HTML; the cross modules below them
+keep out `javafx`. Their suites run on the JavaFX application thread in a forked JVM and are cancelled where there is
+no display.
 
 ## Moving from 1.x
 

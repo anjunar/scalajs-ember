@@ -7,7 +7,7 @@ tree. The one published module that knows UI.
 | --- | --- |
 | sbt ID / artifact | `scalajs-ember-ui` |
 | Scala package | `ember.editor.ui` |
-| Production dependencies | `scalajs-ember-core`, `scalajs-ember-html`, `com.anjunar:scala-ee-ui-browser`, `com.anjunar:scala-ee-ui-ssr` |
+| Production dependencies | `scalajs-ember-core`, `scalajs-ember-html`, `scalajs-ember-view` (from 2.1.0), `com.anjunar:scala-ee-ui-browser`, `com.anjunar:scala-ee-ui-ssr` |
 
 ## Overview
 
@@ -91,6 +91,10 @@ afterward. Anyone registering later has missed nothing: `projectedRevision` says
 shown.
 
 ## KeyedChildren, and why building is a recursion
+
+From 2.1.0 the algorithm below is [`ember-view`](../ember-view/README.md)'s `KeyedProjection`, shared with the
+JavaFX view; `DocumentProjection` is its browser backend (components, `KeyedChildren` groups, text splices on
+`TextRunElement`, caret placeholders). Its API and behaviour are those of 2.0.
 
 Every container gets a `KeyedChildren` group, keyed on `NodeId` — reorder reconciliation is
 therefore tested code from `ui-core`, not hand-written here, and a node whose value hasn't changed

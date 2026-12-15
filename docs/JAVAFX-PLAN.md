@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.6 (2026-12-15). **FX0, FX2a and FX2 done, FX1's spike built and measured** (section 5, evidence in appendices C to F); the white editor after scrolling that Patrick's first hand test found is fixed and measured again (F-FX1-8). Q-FX1 to Q-FX5 decided as recommended (section 8). Next: Patrick's hand test of the spike again (scrolling, input methods, dead keys; appendix F), which confirms Q-FX1, then FX3. |
+| Status | Draft 0.8 (2026-12-15). **FX0, FX2a, FX2, FX1 and FX3 done** (section 5, evidence in appendices C to G); the white editor after scrolling that Patrick's first hand test found is fixed and measured again (F-FX1-8), and his second hand test (scrolling, dead keys, input method, Enter, Ctrl+Z, Esc, mouse) passed, which confirms Q-FX1 (F1). FX3 built the view: `ember-view` (the projection engine, shared with the browser), `ember-fx` and `ember-fx-standard`. Q-FX1 to Q-FX5 decided (section 8). Extension points for the word-processor plan and its XT-WL items: section 4.1. FX4 next. |
 | Subject | `scala-ee/scalajs-ember`, branch `master`, `2173893` (2.0.0 released as `26f5b26`) |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1 (`dccf218`): core on JVM/JS/Native; `scala-ee-ui-javafx`, `-javafx-controls`, `-javafx-richtext`, `-javafx-terminal` on OpenJFX 25.0.5.1 |
 | Toolchain | Scala 3.9.0, sbt 2.1.2, Scala.js 1.23 |
@@ -79,10 +79,12 @@ Scala.js and the JVM with sbt 2's `projectMatrix`, as `scala-ee-ui` already does
 | standard | JS | the 7 HTML view files; depends on standard-formats, so JS users see no change | smaller |
 | **input** (new, FX2 done) | JS + JVM | the 29 platform-neutral files of `ember-browser` (intents, bindings, composition, deferred queue, operation log, focus, Tab and editability rules; appendix E), same package `ember.editor.browser` (Q-FX4) | files moved |
 | browser | JS | the DOM half; depends on input | smaller |
-| ui | JS | unchanged; `DocumentProjection` is later generalized over a node-view factory so the FX view can reuse it (FX3) | small refactor |
-| **fx** (new) | JVM | `FxDocumentView`: projection onto `scala-ee-ui-javafx` (`TextFlow`/`Text`), `FxPositionMap` (Point to flow/char index and back), caret and selection overlay, scrolling with a viewport cull (appendix F), later virtualization | new |
+| **view** (new, FX3 done) | JS + JVM | `KeyedProjection` over a `ProjectionBackend`: `DocumentProjection`'s algorithm without the surface (appendix G) | algorithm moved |
+| ui | JS | `DocumentProjection` is now the browser backend of `view`'s engine; public and `private[ui]` API unchanged (FX3 done) | small refactor |
+| **fx** (new, FX3 done) | JVM | `FxDocumentView`: projection onto JavaFX nodes (`TextFlow`/`Text`) through `view`'s engine, `FxPositionMap` (Point to block index and back), caret and selection overlay, scrolling with a viewport cull (appendix F), basic accessibility, the Scala EE UI component; later virtualization | new |
+| fx-testkit (new, not published) | JVM | a copy of Scala EE UI's `FxTestRuntime` until XR-FX1 | new |
 | **fx-input** (new) | JVM | key bindings, typing, IME (`InputMethodRequests`), mouse selection, clipboard (`javafx.scene.input.Clipboard`, Ember JSON + HTML + plain text), drag and drop | new |
-| **fx-standard** (new) | JVM | FX node views for paragraph, heading, quote, list, link, image, code block, table | new |
+| **fx-standard** (new, FX3 done) | JVM | FX node views for paragraph, heading, quote, break, thematic break, list, link, image, code block, table and cell selection; the standard marks' styles | new |
 | **fx-toolbar** (new) | JVM | command toolbar and dialogs on `scala-ee-ui-javafx-controls` | new |
 | **fx-control** (new) | JVM | the editor as a form control of Scala EE UI on JavaFX, Markdown as its value, like `ember-control` | new |
 | fx-demo, fx-integration (new, not published) | JVM | runnable demo; tests on the FX thread | new |
@@ -90,15 +92,40 @@ Scala.js and the JVM with sbt 2's `projectMatrix`, as `scala-ee-ui` already does
 The boundary lint (`boundaryCheck`) gets one more rule: nothing below `fx` may import `javafx.*`, and nothing in
 the cross modules may import `org.scalajs.*` or `javafx.*`.
 
+### 4.1 Extension points for a word processor
+
+The word-processor plan (`docs/WORD-LEVEL-PLAN.md`, a separate draft) builds on these modules. FX3 changes no
+document model, node type or public JS API in anticipation of it, but keeps these points open:
+
+| Point | Where | What it allows |
+| --- | --- | --- |
+| Block attributes | `FxBlockStyle` (text style, padding, background, alignment, line spacing), set by a block view's `update` | paragraph attributes (alignment, indents, spacing, line height) by a new node value, without changing `FxTextBlock` |
+| Replaceable views | `FxViewSupport`: the first view registered for a node type wins | an application's own paragraph, list or root view ahead of the standard ones |
+| Replaceable root and cull | the root's view is a view like any other (`FxRootView`); a root view that implements `FxCullingRoot` brings its own `FxViewportCull` | a paged layout: a page view as the root's view, culling pages instead of blocks |
+| Mounting part of a document | `KeyedProjection.mount(document, at)` | one view per page, story or table cell |
+| Refresh without a change set | `KeyedProjection.refresh(nodes)`, `FxDocumentView.refresh(nodes)` | views whose look depends on more than their node (page breaks, a theme, a style sheet) |
+| Fragments | `FxTextBlock.fragments`, `FxTextFragment(block, flow, index)`; the position map works through fragments | a block split across pages into several flows |
+
+The relayed items XT-WL1 to XT-WL6 of that plan (its section 12), and what was taken:
+
+| Item | Phase | Taken? | How, or why not |
+| --- | --- | --- | --- |
+| XT-WL1: no "one block is one `TextFlow`" in the position map's API; geometry by node and fragment | FX3 | **taken** | `FxPositionMap` speaks `FxLocation(block, index)` and asks the block for the fragment of an index (`fragmentAt`); caret, range and hit shapes come from `FxTextFragment`, which names its block and its index among the block's fragments. A block has one fragment today. `FxTextBlock.flow` stays public for the view and the tests, but nothing in the position map's signatures depends on it |
+| XT-WL2: `mount` at a node; bring given nodes' views up to date without a change set | FX3 | **taken** | `KeyedProjection.mount(document, at: Option[NodeId] = None)` and `refresh(nodes)`, both rows, tested in `KeyedProjectionSpec`; no context parameter, as the item says: a backend is an instance |
+| XT-WL5: the viewport cull behind a small interface | FX3 | **taken** | `FxViewportCull` (`cull`, `near`, `invalidate`, `showAll`) with `FxBlockCull` for the flow view; `FxCullingRoot` for a root view with its own |
+| XT-WL3: the neutral `Shortcut` twin and the binding tables in a cross module | FX4 | planned for FX4 | belongs to the keyboard work |
+| XT-WL6: visual-line caret movement free of JavaFX types where possible | FX4 | planned for FX4 | belongs to the keyboard work |
+| XT-WL4: extract the neutral part of `ToolbarAction`, `ToolbarGroup`, `ToolbarState`, `CommandState` | FX5 | noted for FX5 | belongs to fx-toolbar; nothing in FX3 or FX4 writes a toolbar model |
+
 ## 5. Phases
 
 | Phase | Content | Acceptance |
 | --- | --- | --- |
 | **FX0** Cross-build (**done** 2026-12-15, appendix C) | `projectMatrix` for the ten headless modules, json and standard-formats; JVM `JsonText`; the CommonMark fixtures' source generator for both rows; JVM test row in the gate | every headless suite green on JS and JVM; JS API unchanged against 2.0.0 (TASTy-MiMa); `publishLocal` of both rows |
 | **FX2a** Formats on the JVM (**done** 2026-12-15, appendix D) | the semantic HTML of the standard nodes and the table formats (JSON, Markdown, HTML import) from the JS-only `*Support` objects into `standard-formats`, which they forward to | a table round-trips through JSON, Markdown and HTML on the JVM; JS API unchanged against 2.0.0 (TASTy-MiMa); all suites green |
-| **FX1** Spike S-FX1 (surface) (**built and measured** 2026-12-15, appendix F; the owner's first hand test found a white editor after scrolling, fixed (F-FX1-8); his test of input methods open) | throwaway prototype of F1: typing, delete, caret left/right/up/down/home/end by visual line, mouse and shift selection, German dead keys, a Windows IME (Japanese or Chinese), 1,000 and 10,000 paragraphs | the owner sees it run; keystroke latency and scrolling measured; decides Q-FX1 |
+| **FX1** Spike S-FX1 (surface) (**done** 2026-12-15, appendix F; the owner's first hand test found a white editor after scrolling, fixed (F-FX1-8); his second hand test passed and confirmed Q-FX1) | throwaway prototype of F1: typing, delete, caret left/right/up/down/home/end by visual line, mouse and shift selection, German dead keys, a Windows IME (Japanese or Chinese), 1,000 and 10,000 paragraphs | the owner sees it run; keystroke latency and scrolling measured; decides Q-FX1 |
 | **FX2** input (**done** 2026-12-15, appendix E) | move the neutral half of `ember-browser` into `ember-input` | browser suites and the Playwright suite unchanged and green |
-| **FX3** fx + fx-standard | the view, position map, caret/selection overlay, standard node views; `DocumentProjection` generalized | Ember's projection tests rerun against the FX view on the FX thread |
+| **FX3** fx + fx-standard (**done** 2026-12-15, appendix G) | the view, position map, caret/selection overlay, standard node views; `DocumentProjection` generalized | Ember's projection tests rerun against the FX view on the FX thread |
 | **FX4** fx-input | keyboard, IME, mouse, clipboard, drag and drop, history grouping for typing and composition | an FX acceptance suite mirroring the browser suite's intent cases |
 | **FX5** fx-toolbar + fx-control | toolbar, dialogs, form control with Markdown value | a form in `scala-ee-ui-forms` on JavaFX edits and submits Markdown |
 | **FX6** demo, docs, release | fx-demo, README, docs site page | release as 2.1.0 (Q-FX2), signed and uploaded by the owner |
@@ -123,17 +150,18 @@ None is needed for FX0 to FX2.
 
 | ID | Repository | What | Needed for |
 | --- | --- | --- | --- |
-| XR-FX1 | scala-ee-ui | publish the JavaFX test runtime (`FxTestRuntime`, today in `javafx`'s test sources) as a test kit, so Ember can run suites on the FX thread | FX3 (until then Ember keeps a small copy in fx-integration) |
+| XR-FX1 | scala-ee-ui | publish the JavaFX test runtime (`FxTestRuntime`, today in `javafx`'s test sources) as a test kit, so Ember can run suites on the FX thread | open; FX3 keeps a copy of 1.1.0's in `ember-fx-testkit` (not published), which goes when the test kit exists |
 | XR-FX2 | scala-ee-ui | optional: an input-method hook in the JavaFX DSL | not needed; Ember sets it on its own node |
-| XR-FX3 | scala-ee-ui | optional: keyed children in the core (Ember keeps its own `KeyedChildren`, which imports browser types) | FX3, or Ember writes an FX variant |
+| XR-FX3 | scala-ee-ui | optional: keyed children in the core (Ember keeps its own `KeyedChildren`, which imports browser types) | not needed: FX3 wrote `FxKeyedChildren` in `ember-fx` |
 
 ## 8. Questions and decisions
 
-[D] = decided. Patrick decided all five on 2026-12-15 as recommended ("wie empfohlen").
+[D] = decided. Patrick decided all five on 2026-12-15 as recommended ("wie empfohlen"); Q-FX1 was confirmed by his
+hand test of spike S-FX1 the same day.
 
 | ID | Question | Decision |
 | --- | --- | --- |
-| Q-FX1 [D] | Surface: F1 own `TextFlow` surface, or F2 incubator `RichTextArea` | F1; still to be confirmed by spike S-FX1 (FX1), F2 is the fallback if S-FX1 fails on input methods. S-FX1 carries the editing mechanics and 10,000 paragraphs (appendix F); the confirmation waits for the owner's hand test of input methods and dead keys |
+| Q-FX1 [D] | Surface: F1 own `TextFlow` surface, or F2 incubator `RichTextArea` | F1, **confirmed 2026-12-15**: S-FX1 carries the editing mechanics and 10,000 paragraphs (appendix F), and the owner's hand test after the scroll fix passed (scrolling, dead keys, input method, Enter, Ctrl+Z, Esc, mouse: "ja habe ich"). F2 is no longer needed as a fallback |
 | Q-FX2 [D] | Version and artifact names on the JVM | 2.1.0, additive; keep `scalajs-ember-*` names (the JVM row gets `_3`, the JS row stays `_sjs1_3`); a rename to a platform-neutral prefix only with a 3.0 |
 | Q-FX3 [D] | Minimum JavaFX | 25, as Scala EE UI (`TextFlow` layout info API) |
 | Q-FX4 [D] | Package of the neutral input module | keep `ember.editor.browser` for the moved files in 2.1 (source-compatible), rename in 3.0 |
@@ -524,3 +552,97 @@ the size of the dirty region.
   `ViewportSpec` look at the pixels after scrolling by the bar and by the wheel, and after a click and typing. Run on
   the old geometry they fail in all three configurations: no text in the snapshot with the cull, the wrong height
   without it, and a click 16,000 pixels off.
+
+## Appendix G. FX3: the view, evidence (2026-12-15)
+
+**What was built.**
+
+* **`ember-view`** (new, JS + JVM, package `ember.editor.view`): `KeyedProjection[V, G]` over a
+  `ProjectionBackend[V, G]`. It is `DocumentProjection`'s algorithm without the surface, in its order: containers
+  that appear, transfers of moved views, text splices, reordered child lists, updates (in place or a replacement),
+  removals, then `applied` with every touched node. A backend may own a view's subtree (`ownsSubtree`); the engine
+  then keeps nothing below it and calls `refreshSubtree` once per commit that touches it. With XT-WL2: `mount` at a
+  node and `refresh(nodes)` (section 4.1).
+* **`ember-ui`**: `DocumentProjection` is the browser backend of the engine (components, `KeyedChildren` groups,
+  splices on `TextRunElement`, caret placeholders in `applied`). Public and `private[ui]` signatures unchanged.
+* **`ember-fx`** (new, JVM): `FxDocumentView` (scroll pane, content region, overlay), `FxTextBlock` (one
+  `TextFlow` for a block's whole inline subtree), `FxBlocks`, `FxPaneView`, `FxLeafView`, `FxKeyedChildren`,
+  `FxViewSupport` with its view traits, `FxTheme` and `FxTextStyle`, `FxImages`, `FxPositionMap` with
+  `FxLocation` and `FxTextFragment`, `FxViewportCull` with `FxBlockCull`, the accessibility attributes, and
+  `FxEditorComponent` for Scala EE UI's DSL.
+* **`ember-fx-standard`** (new, JVM): views of paragraph, heading, quote, break, thematic break, list and item,
+  link, image, code block, table, row, cell, the cell selection and the standard marks; `FxStandardViews.support`.
+* **`ember-fx-testkit`** (new, not published): a copy of Scala EE UI 1.1.0's `FxTestRuntime` (XR-FX1).
+
+**Decisions inside FX3** (clear choices, made without a question):
+
+* **A text block owns its inline subtree.** A `TextFlow` lays out a flat list of children; a link around two runs
+  cannot be a node between them. So a block draws its runs, inline elements and atoms itself: one `Text` per run,
+  kept while the run lives and written only when its text or style changed; a link is a style of its runs; a line
+  break is a `"\n"` `Text`, an image one node, each one model index wide. A keystroke writes one `Text`'s text and
+  nothing else (`FxProjectionSpec`: one write, no change to the flow's children, the neighbour not rendered).
+* **No CSS.** `FxTheme` holds fonts, colours and spacing; `FxTextStyle` writes font, fill, underline and
+  strikethrough directly, only where they differ, with fonts cached per style. It spares a CSS pass over thousands
+  of `Text`s; not measured against a CSS variant.
+* **Empty lines.** An empty block, or one that ends in a line break, gets a zero-width placeholder `Text`, so the
+  flow has a line box for the caret.
+* **Input method text inline.** A running composition is drawn into the flow (`FxComposition`) and is not in the
+  model; the block maps model indices to the flow's characters around it. FX4 drives it.
+* **Overlay.** One `Path` each for highlights (node and cell selections), the selection and the caret, in the
+  content's coordinates; a range is drawn only for the blocks near the viewport. The caret blinks (an option) and
+  is hidden without focus unless `caretWhenUnfocused`.
+* **Tables.** Columns of equal width, as a word processor's new table; rows as tall as their tallest cell; header
+  cells shaded. The model has no column widths.
+* **Images** load in the background; the alternative text stands until the picture is there, and stays if it
+  fails.
+
+**Acceptance: Ember's projection cases on the FX thread.** `projection.spec.mjs` has 13 cases; `FxProjectionSpec`
+runs the 12 that apply to JavaFX: semantic structure (one `TextFlow` per paragraph, no view per run), model and view
+in step, the same `Text` kept on typing, one write into the text and none into the flow's children, the neighbour
+untouched, no write for an equal value, a move that keeps the `TextFlow`, a removed node out of the scene graph,
+siblings in document order, one `Text` per run styled by its marks, the revision reported after the views show it,
+nothing held after `dispose` (weak references collected). The thirteenth, "renders the same as the SSR path", has no
+counterpart: there is no server render on JavaFX.
+
+**Tests** (forked JVM, JavaFX application thread):
+
+| Suite | Tests | What |
+| --- | --- | --- |
+| `KeyedProjectionSpec` (ember-view) | 12 on JS, 12 on JVM | the engine with a backend of plain objects: build order, splices, moves, removal, replacement, rebuild, clear, mount at a node, refresh without a change set, owned subtrees, a run moved between owners |
+| `FxCoreSpec` (ember-fx) | 4 | text styles write only differences and share fonts; keyed placement of a flow's children; the block cull; model and flow indices around a composition |
+| `FxProjectionSpec` (ember-fx-standard) | 12 | the projection cases above |
+| `FxStandardViewsSpec` | 12 | each standard view; a paragraph that becomes a heading or changes level keeps its flow, one that becomes a code block does not; list numbering after an insert and a kind change; link style and indices; images loaded, missing, loading and failing (with a forced collection); line break; quote and rule; table geometry and the cell selection's highlight |
+| `FxGeometrySpec` | 11 | position map round trips, including points between blocks and in nested containers; hit tests under the caret; caret and range overlay; an empty block's caret height; a trailing line break; an inline composition moves the caret; the accessibility attributes; the cull at five scroll positions of 2,000 paragraphs, with the content exactly as tall as its blocks (F-FX1-8); revealing the caret; no cull when switched off |
+| `FxEditorComponentSpec` | 1 | mounted by Scala EE UI's DSL in a stage, follows its session, disposed and collected with its parent |
+
+`FxSnapshot` (`Test/runMain ember.editor.fxstandard.FxSnapshot <png>`) writes a picture of a document with every
+standard node, a selection and the caret. Looked at: headings, marks, the link, the image's alternative text, the
+quote's rule, numbered and nested lists, the code block with its language, the rule, the table with its header row
+and a wrapping cell, all as intended.
+
+**Gate.**
+
+* TASTy-MiMa against 2.0.0, JS rows: all 20 modules compatible, `ui` included (with `scalajs-ember-view` on the new
+  class path); the negative control `browser-alone` fails with 106 problems, as it should.
+* Boundary lint: `editorMetadata` and `tools/verify-editor-boundaries.mjs`, 46 projects, no cycles, no forbidden
+  edges, modules or imports. The cross modules (`ember-view` included) ban `org.scalajs` and `javafx`.
+* Headless suites on both rows, scalafmt and the browser suite: see the end of this appendix.
+
+**Found on the way.**
+
+* **F-FX3-1, a weak listener and a constructor-only `private val`.** `FxLoadingImage` kept its listener in a
+  `private val` used only in the constructor and gave JavaFX a `WeakInvalidationListener` to it. Scala 3 compiles
+  such a val to a local (`javap` showed no field), so only the weak reference held the listener, and a collection
+  took it: the picture never replaced the alternative text. The test passed alone and failed next to the suites
+  that force collections. Fixed by a field that is read after the constructor; the test now forces a collection.
+  Rule for FX4: a listener handed over weakly is held in a real field.
+* **F-FX3-2, background images show nothing on their own.** An `ImageView` of an image that is loading, or failed,
+  is empty and zero wide. Hence the alternative text until the picture is there.
+* **F-FX3-3, a module ban that never matched.** The FX modules' list banned `org.scala-js:`, but the lint compares
+  artifact names; replaced by `scalajs-library` (next to `_sjs1` and `scalajs-dom`).
+* **F-FX3-4, inline code has no background on JavaFX.** A `Text` has no background, and one per run would need an
+  overlay like the selection's. FX3 draws inline code monospace in the code colour; a background is a later item.
+
+**Not in FX3:** input of any kind (FX4: keyboard, mouse, input methods, clipboard, drag and drop; the caret's
+line-end affinity `caretAtLineEnd` is set by input), a virtual flow (section 5, "later"), a screen-reader test
+(FX4), inline code backgrounds.
