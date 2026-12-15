@@ -1,4 +1,4 @@
-package ember.editor.ui
+package ember.editor.document
 
 import com.anjunar.scalaee.ui.component.{HostNode, Runtime}
 import com.anjunar.scalaee.ui.html.{ElementComponent, TextComponent}
@@ -17,10 +17,10 @@ enum TabFill:
   * space and takes the next multiple. The caret after the tab stands where the tab ends; with a
   * correction it stands where the size took it, and the text behind it where the tab ends.
   */
-final class RunTab private[ui] () extends ElementComponent:
+final class RunTab private[document] () extends ElementComponent:
   val tagName: String = "span"
 
-  private[ui] val character = new TextComponent("\t")
+  private[document] val character = new TextComponent("\t")
 
   private var size: Option[Double]    = None
   private var correction: Double      = 0.0

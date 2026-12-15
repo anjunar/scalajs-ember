@@ -21,6 +21,8 @@ dotted, and the root is a column, so that the space after one paragraph and the 
 do in Word. The views read the document a node is in; when a style changes, the session's indexes name the
 paragraphs it reaches and their neighbours, and the projection updates them.
 
+The views show each tab of a paragraph with tab stops in an element of its own (`RunTab`), through the run shape
+`TabbedRun.shape`; this code lives here and not in `ember-ui`, so that the other profiles do not link it.
 `DocumentTabs.attach(view, session, profile)` lays the tabs out: after each layout it measures every tab and sizes
 it to its stop (`TabLayout` of `ember-format`), with `tab-size` and a correction where no size reaches, and draws
 leaders as backgrounds. `ember-document-control` attaches it.

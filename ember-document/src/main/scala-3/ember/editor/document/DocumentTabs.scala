@@ -3,7 +3,7 @@ package ember.editor.document
 import ember.editor.core.*
 import ember.editor.format.*
 import ember.editor.richtext.{HeadingNode, ParagraphNode}
-import ember.editor.ui.{DocumentView, RunTab, TabFill, TextRunElement}
+import ember.editor.ui.{DocumentView, TextRunElement}
 import com.anjunar.scalaee.ui.browser.DomNodes
 import com.anjunar.scalaee.ui.component.AbstractComponent
 import org.scalajs.dom
@@ -51,7 +51,7 @@ final class DocumentTabs private (
         }.toVector
         done = blocks.flatMap { id =>
           val runs = runsOf(document, id)
-          if runs.forall(_._2.tabs.isEmpty) then None
+          if runs.forall((_, run) => TabbedRun.tabsOf(run).isEmpty) then None
           else
             hostElement(view.componentFor(id)).map { element =>
               val rect = element.getBoundingClientRect()
@@ -62,7 +62,12 @@ final class DocumentTabs private (
                 rect.width
               )
               if !done.get(id).exists(_.same(seen)) then
-                lay(element, context.block(document, id).tabStops, runs.flatMap(_._2.tabs), column)
+                lay(
+                  element,
+                  context.block(document, id).tabStops,
+                  runs.flatMap((_, run) => TabbedRun.tabsOf(run)),
+                  column
+                )
               id -> seen
             }
         }.toMap

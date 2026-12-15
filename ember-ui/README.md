@@ -53,9 +53,11 @@ could be counted from outside by tag depth — and that would be a second descri
 structure that drifts the first time a mark doesn't render as exactly one element. The component
 already knows; it is simply asked.
 
-A run of the Word profile shows each tab in an element of its own (`RunTab`, switched on with
-`TextRunElement.setTabbed`), so that its tabs can be sized one by one. Such a run holds several text nodes:
-`TextRunElement.textHosts` gives each with the offset in the run's text it starts at, and `textHost` stays the first.
+A profile can give a run a `RunShape` (`TextRunElement.setShape`) for text that one text node does not show as it
+wants: the Word profile shows each tab in an element of its own, so that its tabs can be sized one by one. Text the
+shape splits goes to a `RunBody` of the shape, which may hold several text nodes; `TextRunElement.textHosts` gives
+each with the offset in the run's text it starts at, and `textHost` stays the first. The shapes live with the profiles
+that install them (the Word profile's in `ember-document`), so a profile that installs none links none of their code.
 
 ## What the browser needs
 

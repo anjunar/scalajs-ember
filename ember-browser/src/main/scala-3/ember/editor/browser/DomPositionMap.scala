@@ -1,7 +1,7 @@
 package ember.editor.browser
 
 import ember.editor.core.*
-import ember.editor.ui.{ContainerElement, DocumentView, TextRunElement}
+import ember.editor.ui.{ContainerElement, DocumentView, RunBody, TextRunElement}
 import com.anjunar.scalaee.ui.browser.DomNodes
 import org.scalajs.dom
 
@@ -100,8 +100,9 @@ final class DomPositionMap(view: DocumentView, scope: BrowserScope):
             // parent -- never an offset into whatever the atom happens to render.
             case Some(_: AtomNode) => boundaryAround(id, position, document)
 
-            case Some(text: TextNode) if piecesOf(id).nonEmpty =>
-              Right(Point.textBefore(id, offsetInPieces(id, position).min(text.text.length)))
+            case Some(text: TextNode) if bodyOf(id).isDefined =>
+              val offset = bodyOf(id).fold(0)(_.offsetOf(position.node, position.offset))
+              Right(Point.textBefore(id, offset.min(text.text.length)))
 
             case Some(text: TextNode) =>
               if DomKinds.isText(position.node) then
@@ -199,17 +200,17 @@ final class DomPositionMap(view: DocumentView, scope: BrowserScope):
 
   /** The DOM text node of a run. Public because [[NativeInputReader]] compares against it.
     *
-    * A run whose tabs are shown one by one has several ([[textNodesOf]]): this is the first, and
-    * only when all of them are still in the run's element.
+    * A run whose body holds its text has several ([[textNodesOf]]): this is the first, and only
+    * when all of them are still in the run's element.
     */
   def textNodeOf(id: NodeId): Either[PositionProblem, dom.Text] =
     textNodesOf(id).flatMap(nodes =>
       nodes.headOption.map(_._1).toRight(PositionProblem.NotProjected(id))
     )
 
-  /** The DOM text nodes of a run, each with the offset in the run's text it starts at: one, or the
-    * pieces and tabs of a run whose tabs are shown one by one ([[TextRunElement.textHosts]]). All
-    * of them have to be in the run's element.
+  /** The DOM text nodes of a run, each with the offset in the run's text it starts at: one, or
+    * those of the body that holds its text ([[TextRunElement.textHosts]]). All of them have to be
+    * in the run's element.
     */
   def textNodesOf(id: NodeId): Either[PositionProblem, Vector[(dom.Text, Int)]] =
     view.componentFor(id) match
@@ -229,47 +230,22 @@ final class DomPositionMap(view: DocumentView, scope: BrowserScope):
   def textOf(id: NodeId): Either[PositionProblem, String] =
     textNodesOf(id).map(_.map(_._1.data).mkString)
 
-  // The pieces of a run whose tabs are shown one by one: text node, start, and whether it is a tab.
-  // Empty for any other run.
-  private def piecesOf(id: NodeId): Vector[(dom.Text, Int, Boolean)] =
+  // The body that holds a run's text, while all of its text nodes are in the run's element.
+  private def bodyOf(id: NodeId): Option[RunBody] =
     view.componentFor(id) match
-      case Some(run: TextRunElement) if run.isBound && run.tabs.nonEmpty =>
-        val tabs = run.tabs.flatMap(_.textHost).flatMap(DomNodes.option).toSet[dom.Node]
-        textNodesOf(id).toOption.toVector.flatten.map((node, start) =>
-          (node, start, tabs.exists(_ eq node))
-        )
-      case _ => Vector.empty
+      case Some(run: TextRunElement) if run.isBound && textNodesOf(id).isRight => run.runBody
+      case _                                                                   => None
 
-  // Model offset to DOM: the piece of text the offset falls in, its end before a tab and its
-  // start behind one, so that typed text lands in text; a tab only where no text touches the
-  // offset, as between two tabs or behind the last.
   private def textPositionOf(id: NodeId, offset: Int): Either[PositionProblem, DomPosition] =
-    val pieces = piecesOf(id)
-    if pieces.isEmpty then textNodeOf(id).map(node => DomPosition(node, offset))
-    else
-      pieces
-        .find((node, start, tab) => !tab && start <= offset && offset <= start + node.length)
-        .orElse(pieces.find((_, start, tab) => tab && start <= offset && offset <= start + 1))
-        .map((node, start, _) => DomPosition(node, offset - start))
-        .toRight(PositionProblem.NotProjected(id))
-
-  // DOM to model offset in a run of pieces: in one of its text nodes, the node's start and the
-  // offset; anywhere else in the run, the length of the pieces before the position.
-  private def offsetInPieces(id: NodeId, position: DomPosition): Int =
-    val pieces = piecesOf(id)
-    pieces.find(_._1 eq position.node) match
-      case Some((_, start, _)) => start + position.offset.max(0)
-      case None                =>
-        val at = dom.document.createRange()
-        at.setStart(position.node, position.offset.max(0))
-        at.collapse(true)
-        pieces.foldLeft(0) { case (sum, (node, _, _)) =>
-          val end = dom.document.createRange()
-          end.setStart(node, node.length)
-          end.collapse(true)
-          if end.compareBoundaryPoints(dom.Range.START_TO_START, at) <= 0 then sum + node.length
-          else sum
-        }
+    bodyOf(id) match
+      case None       => textNodeOf(id).map(node => DomPosition(node, offset))
+      case Some(body) =>
+        body
+          .domPointOf(offset)
+          .flatMap((host, at) =>
+            DomNodes.option(host).flatMap(DomKinds.asText).map(DomPosition(_, at))
+          )
+          .toRight(PositionProblem.NotProjected(id))
 
   private def domIndexOf(parent: dom.Node, child: dom.Node): Either[PositionProblem, Int] =
     var index = 0

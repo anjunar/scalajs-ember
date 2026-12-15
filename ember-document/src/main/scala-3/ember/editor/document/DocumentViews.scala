@@ -75,6 +75,7 @@ object DocumentViews:
 
       private def mark(component: AbstractComponent, node: N, document: DocumentRead) =
         component match
-          case run: TextRunElement => run.setTabbed(tabsOneByOne(node, document))
-          case _                   => ()
+          case run: TextRunElement =>
+            run.setShape(Option.when(tabsOneByOne(node, document))(TabbedRun.shape))
+          case _ => ()
         component
