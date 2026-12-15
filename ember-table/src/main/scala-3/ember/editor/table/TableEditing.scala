@@ -137,14 +137,10 @@ object TableEditing:
         val columns = math.max(1, grid.columns)
         val ids     = generator.nextBatch(1 + columns * Tables.idsPerCell, scope.document.contains)
         val (row, below) = Tables.emptyRow(ids, grid.table, columns, header = false)
-        for
-          _ <- scope.insert(grid.table.id, at, row, below)
-          _ <- scope.select(
-            RangeSelection.caret(
-              Tables.startOf(scope.document, row.children(math.min(context.column, columns - 1)))
-            )
-          )
-        yield ()
+        for _ <- scope.insert(grid.table.id, at, row, below)
+        yield
+          TableSpans.rowInserted(scope, grid, at)
+          caretAt(scope, grid.table.id, at, math.min(context.column, columns - 1))
         CommandResult.Handled
 
   def insertColumn(
@@ -176,9 +172,8 @@ object TableEditing:
             ): Unit
         }
 
-        created.lift(context.row).foreach { cell =>
-          scope.select(RangeSelection.caret(Tables.startOf(scope.document, cell))): Unit
-        }
+        TableSpans.columnInserted(scope, grid, at)
+        if created.isDefinedAt(context.row) then caretAt(scope, grid.table.id, context.row, at)
         CommandResult.Handled
 
   def deleteRow(scope: TransformScope, generator: NodeIdGenerator): CommandResult =
@@ -188,17 +183,12 @@ object TableEditing:
         val grid = context.grid
         if rows.length >= grid.rowCount then deleteTable(scope, generator)
         else
+          TableSpans.rowsDeleting(scope, grid, rows)
           rows.reverse.foreach(row => scope.remove(grid.rows(row).id): Unit)
-          val remaining = Tables.grid(scope.document, grid.table.id)
-          remaining
-            .flatMap { fresh =>
-              fresh
-                .cellAt(math.min(rows.start, fresh.rowCount - 1), context.column)
-                .orElse(fresh.cellAt(math.min(rows.start, fresh.rowCount - 1), 0))
-            }
-            .foreach { cell =>
-              scope.select(RangeSelection.caret(Tables.startOf(scope.document, cell.id))): Unit
-            }
+          Tables.grid(scope.document, grid.table.id).foreach { fresh =>
+            val row = math.min(rows.start, fresh.rowCount - 1)
+            caretAt(scope, grid.table.id, row, math.min(context.column, fresh.columns - 1))
+          }
           CommandResult.Handled
 
   def deleteColumn(scope: TransformScope, generator: NodeIdGenerator): CommandResult =
@@ -208,10 +198,10 @@ object TableEditing:
         val grid = context.grid
         if columns.length >= grid.columns then deleteTable(scope, generator)
         else
-          grid.cells.foreach { cells =>
-            columns.reverse.foreach(column =>
-              cells.lift(column).foreach(cell => scope.remove(cell.id): Unit)
-            )
+          TableSpans.columnsDeleting(scope, grid, columns)
+          Tables.grid(scope.document, grid.table.id).get.cells.foreach { cells =>
+            columns.reverse
+              .foreach(column => cells.lift(column).foreach(cell => scope.remove(cell.id): Unit))
           }
           scope.document.node(grid.table.id).collect { case table: TableNode => table }.foreach {
             table =>
@@ -220,15 +210,18 @@ object TableEditing:
               }
               scope.replace(table.id, table.copy(alignments = kept)): Unit
           }
-          Tables
-            .grid(scope.document, grid.table.id)
-            .flatMap { fresh =>
-              fresh.cellAt(context.row, math.min(columns.start, fresh.columns - 1))
-            }
-            .foreach { cell =>
-              scope.select(RangeSelection.caret(Tables.startOf(scope.document, cell.id))): Unit
-            }
+          Tables.grid(scope.document, grid.table.id).foreach { fresh =>
+            caretAt(scope, grid.table.id, context.row, math.min(columns.start, fresh.columns - 1))
+          }
           CommandResult.Handled
+
+  /** A caret at the start of the cell shown at a place: the first cell of a merged area for a
+    * covered one.
+    */
+  private def caretAt(scope: TransformScope, table: NodeId, row: Int, column: Int): Unit =
+    Tables.grid(scope.document, table).flatMap(_.shownAt(row, column)).foreach { cell =>
+      scope.select(RangeSelection.caret(Tables.startOf(scope.document, cell.id))): Unit
+    }
 
   /** Removes the table and puts the caret where it stood.
     *
@@ -310,7 +303,7 @@ object TableEditing:
     Tables.contextAt(scope.document, scope.selection) match
       case None          => CommandResult.Pass
       case Some(context) =>
-        val ordered = context.grid.ordered.map(_.id)
+        val ordered = context.grid.ordered.filterNot(_.covered).map(_.id)
         val index   = ordered.indexOf(context.cell)
         direction match
           case CellDirection.Next if index + 1 < ordered.length =>
@@ -320,12 +313,7 @@ object TableEditing:
           case CellDirection.Next =>
             scope.select(RangeSelection.caret(Tables.startOf(scope.document, context.cell))): Unit
             insertRow(scope, generator, RowPosition.Below): Unit
-            Tables
-              .grid(scope.document, context.grid.table.id)
-              .flatMap(_.cellAt(context.grid.rowCount, 0))
-              .foreach { cell =>
-                scope.select(RangeSelection.caret(Tables.startOf(scope.document, cell.id))): Unit
-              }
+            caretAt(scope, context.grid.table.id, context.grid.rowCount, 0)
           case CellDirection.Previous if index > 0 =>
             scope.select(
               RangeSelection.caret(Tables.endOf(scope.document, ordered(index - 1)))

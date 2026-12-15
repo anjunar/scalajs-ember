@@ -44,7 +44,9 @@ object Tables:
         cellOf(document, range.focus.owner).flatMap(contextOfCell(document, _))
       case _ => None
 
-  /** The rows and columns a selection covers: a cell selection's rectangle, or the caret's cell. */
+  /** The rows and columns a selection covers: a cell selection's rectangle, or the caret's cell;
+    * each grown to whole merged areas, so that a command never cuts one in two.
+    */
   def coveredAt(
       document: DocumentRead,
       selection: Option[Selection]
@@ -54,9 +56,13 @@ object Tables:
         case Some(cells: TableSelection) =>
           context.grid.span(cells.anchor, cells.focus) match
             case Some((rows, columns)) => (context, rows, columns)
-            case None => (context, context.row to context.row, context.column to context.column)
-        case _ => (context, context.row to context.row, context.column to context.column)
+            case None                  => whole(context)
+        case _ => whole(context)
     }
+
+  private def whole(context: CellContext): (CellContext, Range, Range) =
+    val (rows, columns) = context.grid.extentOf(context.row, context.column)
+    (context, rows.start to rows.last, columns.start to columns.last)
 
   // -----------------------------------------------------------------------------------------
   // Carets

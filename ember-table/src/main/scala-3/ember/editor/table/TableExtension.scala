@@ -50,6 +50,8 @@ final class TableExtension private (generator: NodeIdGenerator) extends Extensio
         CommandRegistration(TableCommands.DeleteTable) { (scope, _) =>
           TableEditing.deleteTable(scope, generator)
         },
+        CommandRegistration(TableCommands.MergeCells)((scope, _) => TableSpans.merge(scope)),
+        CommandRegistration(TableCommands.SplitCell)((scope, _) => TableSpans.split(scope)),
         CommandRegistration(TableCommands.ToggleHeaderRow) { (scope, _) =>
           TableEditing.toggleHeaderRow(scope)
         },

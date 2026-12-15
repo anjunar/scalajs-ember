@@ -69,6 +69,79 @@ object TableTestKit:
       .getOrElse(fail("session"))
     (session, history)
 
+  /** A session with one table of `rows` by `columns` cells and no header: cell `c12` says "12". The
+    * table is `t`, row `r1` holds `c10`, `c11` and so on.
+    */
+  def grid(rows: Int, columns: Int): (EditorSession, History) =
+    val generator = NodeIdGenerator.sequential("g")
+    val history   = new History()
+    val resolved  = ExtensionResolver
+      .resolve(Vector(RichText(generator), TableExtension(generator), history))
+      .getOrElse(fail("extensions"))
+    val cells = for
+      row    <- 0 until rows
+      column <- 0 until columns
+      id = s"c$row$column"
+      node <- Vector(
+        TableCellNode(NodeId(id), Vector(NodeId(s"$id-p"))),
+        ParagraphNode(NodeId(s"$id-p"), Vector(NodeId(s"$id-t"))),
+        TextNode(NodeId(s"$id-t"), s"$row$column")
+      )
+    yield node
+    val nodes = Vector(
+      RootNode(root, Vector(NodeId("t"), NodeId("p1"))),
+      TableNode(
+        NodeId("t"),
+        (0 until rows).map(row => NodeId(s"r$row")).toVector,
+        header = false,
+        Vector.fill(columns)(ColumnAlignment.Default)
+      )
+    ) ++ (0 until rows).map(row =>
+      TableRowNode(
+        NodeId(s"r$row"),
+        (0 until columns).map(column => NodeId(s"c$row$column")).toVector
+      )
+    ) ++ cells ++ Vector(
+      ParagraphNode(NodeId("p1"), Vector(NodeId("p1-t"))),
+      TextNode(NodeId("p1-t"), "Nachher")
+    )
+    val session = EditorSession
+      .create(
+        Document.unsafe(resolved.schema, root, nodes),
+        resolved,
+        resolved.sessionConfig(errorSink = error => fail(error.render))
+      )
+      .getOrElse(fail("session"))
+    (session, history)
+
+  /** The first table with its merged areas: a covered cell as `~`, the first cell of an area with
+    * its rows and columns, `00¶01{1x2}`.
+    */
+  def merged(session: EditorSession): String =
+    val document = session.document
+    document.inDocumentOrder.collectFirst { case table: TableNode => table } match
+      case None        => "-"
+      case Some(table) =>
+        Tables.grid(document, table.id).fold("?") { grid =>
+          grid.cells
+            .map(
+              _.map { cell =>
+                if cell.covered then "~"
+                else
+                  val spans =
+                    if cell.rowSpan > 1 || cell.columnSpan > 1 then
+                      s"{${cell.rowSpan}x${cell.columnSpan}}"
+                    else ""
+                  textOf(document, cell.id) + spans
+              }.mkString("|")
+            )
+            .mkString(" / ")
+        }
+
+  /** Selects the rectangle two cells span. */
+  def cells(session: EditorSession, anchor: String, focus: String): Unit =
+    exec(session, TableCommands.SelectCells, (NodeId(anchor), NodeId(focus))): Unit
+
   def caret(session: EditorSession, run: String, offset: Int): Unit =
     session.update(
       _.select(RangeSelection.caret(Point.textBefore(NodeId(run), offset))): Unit

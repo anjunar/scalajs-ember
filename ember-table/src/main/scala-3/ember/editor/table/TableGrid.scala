@@ -30,15 +30,87 @@ final case class TableGrid(
   /** Every cell, row by row. */
   def ordered: Vector[TableCellNode] = cells.flatten
 
-  /** The rows and columns spanned by two cells, as inclusive ranges. */
+  /** The merged areas the covered cells agree with (D-WL10): for the cell at the top left of each,
+    * its rows and columns. A cell's span reaches as far as covered cells that no earlier area took
+    * stand in its way, row by row and column by column, in reading order; so a span never hides a
+    * cell that is not covered, and a covered cell outside every area is shown again.
+    */
+  def areas: Map[(Int, Int), (Int, Int)] = merged._1
+
+  private def owners: Map[(Int, Int), (Int, Int)] = merged._2
+
+  private lazy val merged: (Map[(Int, Int), (Int, Int)], Map[(Int, Int), (Int, Int)]) =
+    val found = scala.collection.mutable.LinkedHashMap.empty[(Int, Int), (Int, Int)]
+    val taken = scala.collection.mutable.HashMap.empty[(Int, Int), (Int, Int)]
+    def free(row: Int, column: Int) =
+      cellAt(row, column).exists(_.covered) && !taken.contains((row, column))
+    for
+      row    <- cells.indices
+      column <- cells(row).indices
+    do
+      val cell = cells(row)(column)
+      if !cell.covered && !taken.contains(
+          (row, column)
+        ) && (cell.columnSpan > 1 || cell.rowSpan > 1)
+      then
+        var across = 1
+        while across < cell.columnSpan && free(row, column + across) do across += 1
+        var down = 1
+        while down < cell.rowSpan && (column until column + across).forall(free(row + down, _)) do
+          down += 1
+        if across > 1 || down > 1 then
+          found((row, column)) = (down, across)
+          for
+            r <- row until row + down
+            c <- column until column + across
+            if (r, c) != (row, column)
+          do taken((r, c)) = (row, column)
+    (found.toMap, taken.toMap)
+
+  /** The top left of the merged area that covers a place, the place itself where none does. */
+  def originOf(row: Int, column: Int): (Int, Int) =
+    owners.getOrElse((row, column), (row, column))
+
+  /** The rows and columns of the area at a place: one by one where nothing is merged. */
+  def extentOf(row: Int, column: Int): (Range, Range) =
+    val (top, left)    = originOf(row, column)
+    val (down, across) = areas.getOrElse((top, left), (1, 1))
+    (top until top + down, left until left + across)
+
+  /** The cell shown at a place: the one at the top left of its merged area. */
+  def shownAt(row: Int, column: Int): Option[TableCellNode] =
+    val (top, left) = originOf(row, column)
+    cellAt(top, left)
+
+  /** The rows and columns spanned by two cells, as inclusive ranges, grown until no merged area
+    * stands half inside: a rectangle of whole cells, as Word selects one.
+    */
   def span(anchor: NodeId, focus: NodeId): Option[(Range, Range)] =
     for
       (anchorRow, anchorColumn) <- positionOf(anchor)
       (focusRow, focusColumn)   <- positionOf(focus)
-    yield (
-      math.min(anchorRow, focusRow) to math.max(anchorRow, focusRow),
-      math.min(anchorColumn, focusColumn) to math.max(anchorColumn, focusColumn)
-    )
+    yield
+      var top    = math.min(anchorRow, focusRow)
+      var bottom = math.max(anchorRow, focusRow)
+      var left   = math.min(anchorColumn, focusColumn)
+      var right  = math.max(anchorColumn, focusColumn)
+      var grown  = true
+      while grown do
+        grown = false
+        for
+          row    <- top to bottom
+          column <- left to right
+        do
+          val (rows, columns) = extentOf(row, column)
+          if rows.start < top || rows.last > bottom || columns.start < left ||
+            columns.last > right
+          then
+            top = math.min(top, rows.start)
+            bottom = math.max(bottom, rows.last)
+            left = math.min(left, columns.start)
+            right = math.max(right, columns.last)
+            grown = true
+      (top to bottom, left to right)
 
   /** The cells of the rectangle two cells span, row by row. */
   def rectangle(anchor: NodeId, focus: NodeId): Vector[TableCellNode] =

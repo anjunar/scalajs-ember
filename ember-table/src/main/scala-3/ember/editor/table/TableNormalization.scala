@@ -12,6 +12,8 @@ import ember.editor.richtext.*
   *   - Every row has as many cells as the widest row. A table is a rectangle.
   *   - The first row's cells are headers exactly when the table has a header; no other cell is.
   *   - Every cell carries its column's alignment, and the table has one alignment per column.
+  *   - Spans and covered cells agree: a span covers covered cells only, and every covered cell is
+  *     covered by a span ([[TableGrid.areas]]).
   *   - An empty row and an empty table disappear.
   *
   * ==Why repair and not reject==
@@ -204,7 +206,41 @@ private[table] object TableNormalization:
             }
           }
         }
+
+        // The spans agree with the covered cells (D-WL10): a span reaches no further than covered
+        // cells that no earlier area took, and a covered cell outside every area is shown again.
+        Tables.grid(scope.document, table).foreach { fresh =>
+          val areas = fresh.areas
+          fresh.cells.zipWithIndex.foreach { (cells, row) =>
+            cells.zipWithIndex.foreach { (cell, column) =>
+              if cell.covered then
+                // A covered cell that spans is refused by its descriptor; it is not repaired here.
+                if fresh.originOf(row, column) == (row, column) && cell.rowSpan == 1 &&
+                  cell.columnSpan == 1
+                then scope.replace(cell.id, TableSpans.uncovered(cell)): Unit
+              else
+                // A span below two is refused by its descriptor, as above.
+                val (down, across) = areas.getOrElse((row, column), (1, 1))
+                val refused        = cell.rowSpan < 1 || cell.columnSpan < 1 ||
+                  cell.format.get(ColumnSpan).exists(_.columns < 2) ||
+                  cell.format.get(RowSpan).exists(_.rows < 2)
+                if !refused && (cell.rowSpan != down || cell.columnSpan != across) then
+                  scope.replace(cell.id, TableSpans.spanning(cell, down, across)): Unit
+            }
+          }
+        }
     }
+
+  /** The same, asked from a cell: a change of its spans or its cover changes neither row nor table.
+    */
+  def cellKeepsSpansAgreed(generator: NodeIdGenerator): Transform[TableCellNode] =
+    new Transform[TableCellNode]:
+      val name           = "table.cell-keeps-spans"
+      val nodeType       = TableCellNode
+      override val phase = TransformPhase.Late
+
+      def transform(node: TableCellNode, scope: TransformScope): Unit =
+        Tables.tableOfCell(scope.document, node.id).foreach(repair(_, scope, generator))
 
   def all(generator: NodeIdGenerator): Vector[Transform[?]] =
     Vector(
@@ -213,6 +249,7 @@ private[table] object TableNormalization:
       cellHoldsBlocks(generator),
       tableIsRectangular(generator),
       rowKeepsTableRectangular(generator),
+      cellKeepsSpansAgreed(generator),
       emptyCellGetsParagraph(generator),
       emptyRowGoes,
       emptyTableGoes

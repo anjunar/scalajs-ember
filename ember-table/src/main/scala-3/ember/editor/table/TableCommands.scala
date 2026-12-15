@@ -24,6 +24,14 @@ object TableCommands:
 
   val DeleteTable: EditorCommand[Unit] = EditorCommand.unit("table.delete")
 
+  /** Merges the cells of a cell selection into one (D-WL10): the first carries the spans, the
+    * others are covered, their content goes to the first.
+    */
+  val MergeCells: EditorCommand[Unit] = EditorCommand.unit("table.merge-cells")
+
+  /** Splits the merged cells at the caret or in a cell selection into the cells they cover. */
+  val SplitCell: EditorCommand[Unit] = EditorCommand.unit("table.split-cell")
+
   /** Makes the first row a header row, or an ordinary one. */
   val ToggleHeaderRow: EditorCommand[Unit] = EditorCommand.unit("table.toggle-header-row")
 
