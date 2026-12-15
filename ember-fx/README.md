@@ -13,8 +13,10 @@ area. No node type but the root: the views of the standard nodes are in
 | Scala package | `ember.editor.fx` |
 | Production dependencies | `scalajs-ember-core`, `scalajs-ember-view`, `scala-ee-ui-javafx` 1.1, `javafx-controls` 25 |
 
-This is phase FX3 of [the JavaFX plan](../docs/JAVAFX-PLAN.md): the view. Keyboard, mouse, input methods and the
-clipboard follow in FX4 (`ember-fx-input`); until then the view shows a session that something else edits.
+This is phase FX3 of [the JavaFX plan](../docs/JAVAFX-PLAN.md): the view. Keyboard, mouse, input methods, the
+clipboard and drag and drop are in [`ember-fx-input`](../ember-fx-input/README.md) (FX4); without it the view shows a
+session that something else edits. For that module the view also draws a drop caret (`showDropCaret`) and names its
+text blocks' order (`textBlockIndex`).
 
 ## Overview
 
@@ -108,4 +110,5 @@ modules below it ban `javafx` imports in turn.
 
 - [`ember-view`](../ember-view/README.md) — the projection engine.
 - [`ember-fx-standard`](../ember-fx-standard/README.md) — the views of the standard nodes.
+- [`ember-fx-input`](../ember-fx-input/README.md) — keyboard, mouse, input methods, clipboard and drag and drop.
 - [`ember-ui`](../ember-ui/README.md) — the browser view.

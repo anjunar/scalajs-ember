@@ -35,6 +35,12 @@ selection reads and writes and their problems, mutation summaries, native-change
 results. The keyboard shortcut types (`Shortcut`, `KeyBinding`, `KeyboardBindings`, `KeyboardRule`) stay too:
 `Shortcut.of` reads a `dom.KeyboardEvent`, and splitting it off would change the 2.0 API.
 
+Their neutral twin is here from 2.1: `KeyChord` (key, primary, shift, alt, with `normalise` and
+`isShortcutCandidate`), `ChordBinding` and `ChordBindings` (ordered, first answer wins, `resolveAll` as
+`KeyboardBindings` has it). `Shortcut.chord`, `Shortcut.fromChord` and `KeyboardBindings.fromChords` in
+`ember-browser` translate; the feature tables keyed by chords are in
+[`ember-input-support`](../ember-input-support/README.md).
+
 ## Installation
 
 The module exists from 2.1.0, which is not released yet; until then `sbt publishLocal` in this repository provides

@@ -1,7 +1,7 @@
 package ember.editor.browsersupport
 
 import ember.editor.browser.*
-import ember.editor.code.{CodeCommands, CodeInfo}
+import ember.editor.inputsupport.*
 
 /** Code blocks on the keyboard.
   *
@@ -14,18 +14,7 @@ import ember.editor.code.{CodeCommands, CodeInfo}
   */
 object CodeBindings:
 
-  val keyboard: KeyboardBindings =
-    KeyboardBindings.of {
-      // The spelling most editors share for a fenced block.
-      case Shortcut("e", true, true, false) =>
-        session => session.dispatch(CodeCommands.ToggleCodeBlock, CodeInfo.empty)
-    }
+  val keyboard: KeyboardBindings = KeyboardBindings.fromChords(CodeInput.keys)
 
   /** Tab and Shift+Tab inside code. Only with [[TabPolicy.IndentsUntilEscape]] (§22). */
-  val tabIndentation: KeyboardBindings =
-    KeyboardBindings.of {
-      case Shortcut("Tab", false, false, false) =>
-        session => session.dispatch(CodeCommands.IndentLine)
-      case Shortcut("Tab", false, true, false) =>
-        session => session.dispatch(CodeCommands.OutdentLine)
-    }
+  val tabIndentation: KeyboardBindings = KeyboardBindings.fromChords(CodeInput.tabIndentation)

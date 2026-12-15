@@ -100,7 +100,12 @@ final class FxDocumentView private (
   caretPath.setStroke(theme.caretColor)
   caretPath.setStrokeWidth(1.5)
 
-  private val overlay = new Group(highlightPath, selectionPath, caretPath)
+  private val dropPath = new Path()
+  dropPath.setStroke(theme.caretColor)
+  dropPath.setStrokeWidth(2)
+  dropPath.getStrokeDashArray.setAll(java.lang.Double.valueOf(3), java.lang.Double.valueOf(2))
+
+  private val overlay = new Group(highlightPath, selectionPath, caretPath, dropPath)
   overlay.setManaged(false)
   overlay.setMouseTransparent(true)
 
@@ -112,6 +117,7 @@ final class FxDocumentView private (
   private var nextHandle                        = 0L
   private var revealPending                     = false
   private var lineEnd                           = false
+  private var dropAt: Option[FxLocation]        = None
   private var order: Vector[NodeId]             = null
   private val orderIndex                        = mutable.HashMap.empty[NodeId, Int]
   private var accessible: (String, Vector[Int]) = null
@@ -242,6 +248,11 @@ final class FxDocumentView private (
       order.indices.foreach(i => orderIndex.update(order(i), i))
     order
 
+  /** A text block's place in [[textBlocks]]. */
+  def textBlockIndex(id: NodeId): Option[Int] =
+    textBlocks
+    orderIndex.get(id)
+
   /** The text blocks in a node's subtree, in document order. */
   private def textBlocksIn(id: NodeId): Vector[NodeId] =
     val all                          = Vector.newBuilder[NodeId]
@@ -261,6 +272,18 @@ final class FxDocumentView private (
     * each.
     */
   def accessibleText: String = accessibleState._1
+
+  private var editableFlag = false
+
+  /** Whether assistive technology is told that the text can be edited (`EDITABLE`). A view alone
+    * only shows its session: `false`. An input sets it from its mode while it is attached.
+    */
+  def editable: Boolean = editableFlag
+
+  def editable_=(value: Boolean): Unit =
+    if value != editableFlag then
+      editableFlag = value
+      content.notifyAccessibleAttributeChanged(AccessibleAttribute.EDITABLE)
 
   /** The offset of a model point in [[accessibleText]]. */
   def accessibleOffset(point: Point): Option[Int] =
@@ -308,6 +331,19 @@ final class FxDocumentView private (
       content.requestLayout()
     }
 
+  /** Shows where a drag would drop, a dashed caret, or stops showing it (FX4). */
+  def showDropCaret(location: Option[FxLocation]): Unit =
+    if location != dropAt then
+      dropAt = location
+      content.requestLayout()
+
+  /** Where a drag would drop, as last shown. */
+  def dropCaret: Option[FxLocation] = dropAt
+
+  /** The drop caret's path in the content's coordinates, as last drawn. */
+  def dropCaretElements: Vector[PathElement] =
+    dropPath.getElements.toArray(Array.empty[PathElement]).toVector
+
   /** The caret's path in the content's coordinates, as last drawn: empty without a caret. */
   def caretElements: Vector[PathElement] =
     caretPath.getElements.toArray(Array.empty[PathElement]).toVector
@@ -347,6 +383,7 @@ final class FxDocumentView private (
     highlightPath.getElements.setAll(highlight.result()*)
     val showCaret = content.isFocused || options.caretWhenUnfocused
     caretPath.getElements.setAll((if showCaret then caret else Vector.empty)*)
+    dropPath.getElements.setAll(dropAt.toVector.flatMap(positions.caretShape(_, false))*)
     caretPath.setOpacity(1)
     if options.blink && content.isFocused then blinker.playFromStart()
     if revealPending then
@@ -590,5 +627,5 @@ final class FxDocumentContent private[fx] (view: FxDocumentView) extends Region:
         Integer.valueOf(ordered.map(_._2).getOrElse(0))
       case AccessibleAttribute.CARET_OFFSET =>
         Integer.valueOf(selection.flatMap(range => view.accessibleOffset(range.focus)).getOrElse(0))
-      case AccessibleAttribute.EDITABLE => java.lang.Boolean.TRUE
+      case AccessibleAttribute.EDITABLE => java.lang.Boolean.valueOf(view.editable)
       case _                            => super.queryAccessibleAttribute(attribute, parameters*)

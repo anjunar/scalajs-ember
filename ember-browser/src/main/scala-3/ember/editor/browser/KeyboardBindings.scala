@@ -26,3 +26,14 @@ object KeyboardBindings:
   val empty: KeyboardBindings = new KeyboardBindings(Vector.empty)
 
   def of(bindings: KeyBinding*): KeyboardBindings = new KeyboardBindings(bindings.toVector)
+
+  /** A platform-neutral table in the browser's terms (from 2.1.0): each of its bindings becomes one
+    * binding here, in the same order, so that `resolveAll` finds the same commands in the same
+    * order.
+    */
+  def fromChords(chords: ChordBindings): KeyboardBindings =
+    new KeyboardBindings(chords.bindings.map { binding =>
+      {
+        case shortcut if binding.isDefinedAt(shortcut.chord) => binding(shortcut.chord)
+      }: KeyBinding
+    })

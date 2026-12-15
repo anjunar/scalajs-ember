@@ -634,6 +634,7 @@ lazy val emberBrowserSupport =
       emberCodeJS,
       emberTableJS,
       emberHistoryJS,
+      emberInputSupportJS,
       emberUi,
       emberBrowser
     )
@@ -658,6 +659,7 @@ lazy val emberBrowserSupport =
           "scalajs-ember-code",
           "scalajs-ember-table",
           "scalajs-ember-history",
+          "scalajs-ember-input-support",
           "scalajs-ember-ui",
           "scalajs-ember-browser"
         ),
@@ -672,7 +674,7 @@ lazy val emberBrowserSupport =
 lazy val emberClipboard =
   Project(id = "scalajs-ember-clipboard", base = file("ember-clipboard"))
     .enablePlugins(ScalaJSPlugin)
-    .dependsOn(emberCoreJS, emberRichTextJS, emberJsonJS, emberHtmlJS, emberBrowser)
+    .dependsOn(emberCoreJS, emberRichTextJS, emberJsonJS, emberHtmlJS, emberClipboardCoreJS, emberBrowser)
     .settings(
       name       := "scalajs-ember-clipboard",
       moduleName := "scalajs-ember-clipboard",
@@ -689,6 +691,7 @@ lazy val emberClipboard =
           "scalajs-ember-rich-text",
           "scalajs-ember-json",
           "scalajs-ember-html",
+          "scalajs-ember-clipboard-core",
           "scalajs-ember-browser"
         ),
         forbiddenImports =
@@ -909,6 +912,64 @@ lazy val emberStandardFormats = projectMatrix
     )
   )
 
+// FX4 of docs/JAVAFX-PLAN.md: the platform-neutral half of `ember-browser-support`, as `ember-standard-formats` is of
+// `ember-standard`. The binding tables of every feature over `ember-input`'s intents and key chords, and the caret
+// motion by visual line (XT-WL3 and XT-WL6 of the word-processor plan), for the browser and JavaFX alike.
+lazy val emberInputSupport = projectMatrix
+  .in(file("ember-input-support"))
+  .withId("scalajs-ember-input-support")
+  .dependsOn(emberCore, emberInput, emberRichText, emberList, emberLink, emberCode, emberTable, emberHistory)
+  .settings(
+    name        := "scalajs-ember-input-support",
+    moduleName  := "scalajs-ember-input-support",
+    description := "Input and keyboard bindings of the Ember editor features, and caret motion, on any platform."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "scalajs-ember-core",
+        "scalajs-ember-input",
+        "scalajs-ember-rich-text",
+        "scalajs-ember-list",
+        "scalajs-ember-link",
+        "scalajs-ember-code",
+        "scalajs-ember-table",
+        "scalajs-ember-history"
+      ),
+      forbiddenImports = forbiddenJfxImports ++
+        forbiddenUpwardImports.filterNot(_ == "ember.editor.browser") ++
+        Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
+    )
+  )
+
+// FX4: the platform-neutral half of `ember-clipboard` -- fragments, their formats, paste and move -- in the same
+// package, so that code using `scalajs-ember-clipboard` compiles unchanged. The DOM adapters stay there.
+lazy val emberClipboardCore = projectMatrix
+  .in(file("ember-clipboard-core"))
+  .withId("scalajs-ember-clipboard-core")
+  .dependsOn(emberCore, emberRichText, emberJson, emberHtml)
+  .settings(
+    name        := "scalajs-ember-clipboard-core",
+    moduleName  := "scalajs-ember-clipboard-core",
+    description := "Validated document fragments, their clipboard formats, paste and move, without a browser."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "scalajs-ember-core",
+        "scalajs-ember-rich-text",
+        "scalajs-ember-json",
+        "scalajs-ember-html"
+      ),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
+        Seq("ember.editor.standard", "ember.editor.markdown")
+    )
+  )
+
 // The Scala.js rows of the cross modules, for the browser-only modules below.
 lazy val emberCoreJS            = emberCore.js(scalaV)
 lazy val emberRichTextJS        = emberRichText.js(scalaV)
@@ -924,6 +985,8 @@ lazy val emberMarkdownJS        = emberMarkdown.js(scalaV)
 lazy val emberJsonJS            = emberJson.js(scalaV)
 lazy val emberInputJS           = emberInput.js(scalaV)
 lazy val emberStandardFormatsJS = emberStandardFormats.js(scalaV)
+lazy val emberInputSupportJS    = emberInputSupport.js(scalaV)
+lazy val emberClipboardCoreJS   = emberClipboardCore.js(scalaV)
 
 /** Every cross module; their rows are aggregated by the root and named by `jvmRows`. */
 lazy val crossModules = Seq(
@@ -940,7 +1003,9 @@ lazy val crossModules = Seq(
   emberMarkdown,
   emberJson,
   emberInput,
-  emberStandardFormats
+  emberStandardFormats,
+  emberInputSupport,
+  emberClipboardCore
 )
 
 /** The sbt IDs of the JVM rows, for the `testJVM` and `publishLocalJVM` aliases. */
@@ -1484,7 +1549,68 @@ lazy val emberFxStandard =
     )
 
 /** The JavaFX modules, aggregated by the root and named by the JVM aliases. */
-lazy val fxModules = Seq(emberFxTestkit, emberFx, emberFxStandard)
+// FX4 of docs/JAVAFX-PLAN.md: keyboard, mouse, input methods, clipboard and drag and drop for the JavaFX view, over
+// the same binding tables as the browser (`ember-input-support`) and the platform-neutral clipboard.
+lazy val emberFxInput =
+  Project(id = "scalajs-ember-fx-input", base = file("ember-fx-input"))
+    .dependsOn(
+      emberFx,
+      emberCore.jvm(scalaV),
+      emberRichText.jvm(scalaV),
+      emberHistory.jvm(scalaV),
+      emberInput.jvm(scalaV),
+      emberInputSupport.jvm(scalaV),
+      emberClipboardCore.jvm(scalaV),
+      emberFxStandard           % "test->compile",
+      emberStandardFormats.jvm(scalaV) % "test->compile",
+      emberList.jvm(scalaV)     % "test->compile",
+      emberLink.jvm(scalaV)     % "test->compile",
+      emberImage.jvm(scalaV)    % "test->compile",
+      emberCode.jvm(scalaV)     % "test->compile",
+      emberTable.jvm(scalaV)    % "test->compile",
+      emberJson.jvm(scalaV)     % "test->compile",
+      emberHtml.jvm(scalaV)     % "test->compile",
+      emberFxTestkit            % "test->compile"
+    )
+    .settings(
+      name        := "scalajs-ember-fx-input",
+      moduleName  := "scalajs-ember-fx-input",
+      description := "Keyboard, mouse, input methods, clipboard and drag and drop for Ember's JavaFX view."
+    )
+    .settings(testSettings)
+    .settings(publishSettings)
+    .settings(fxSettings)
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "scalajs-ember-fx",
+          "scalajs-ember-coreJVM",
+          "scalajs-ember-rich-textJVM",
+          "scalajs-ember-historyJVM",
+          "scalajs-ember-inputJVM",
+          "scalajs-ember-input-supportJVM",
+          "scalajs-ember-clipboard-coreJVM",
+          "scalajs-ember-fx-standard",
+          "scalajs-ember-standard-formatsJVM",
+          "scalajs-ember-listJVM",
+          "scalajs-ember-linkJVM",
+          "scalajs-ember-imageJVM",
+          "scalajs-ember-codeJVM",
+          "scalajs-ember-tableJVM",
+          "scalajs-ember-jsonJVM",
+          "scalajs-ember-htmlJVM",
+          "ember-fx-testkit"
+        ),
+        // `ember.editor.browser` is also the package of `ember-input`'s platform-neutral intents and chords, which
+        // this module reads, and `ember.editor.standard` that of `ember-standard-formats`, whose codecs the tests
+        // use; the DOM modules of those packages are kept out by the allowed projects above.
+        forbiddenImports =
+          fxForbiddenImports.filterNot(name => name == "ember.editor.browser" || name == "ember.editor.standard"),
+        forbiddenModules = fxForbiddenModules
+      )
+    )
+
+lazy val fxModules =Seq(emberFxTestkit, emberFx, emberFxStandard, emberFxInput)
 
 // Both rows of every cross module, then the Scala.js-only modules. `Test/testOnly *` and
 // `publishLocal` from here cover both platforms.
@@ -1517,6 +1643,6 @@ lazy val root = Project(id = "scalajs-ember-root", base = file("."))
     ),
     addCommandAlias(
       "publishLocalJVM",
-      (jvmRows ++ Seq(emberFx.id, emberFxStandard.id)).map(_ + "/publishLocal").mkString(";", ";", "")
+      (jvmRows ++ Seq(emberFx.id, emberFxStandard.id, emberFxInput.id)).map(_ + "/publishLocal").mkString(";", ";", "")
     )
   )

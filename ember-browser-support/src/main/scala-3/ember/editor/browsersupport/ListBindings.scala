@@ -1,7 +1,7 @@
 package ember.editor.browsersupport
 
 import ember.editor.browser.*
-import ember.editor.list.{ListCommands, ListKind}
+import ember.editor.inputsupport.*
 
 /** Lists on the keyboard, and the one key that needs a rule of its own.
   *
@@ -22,34 +22,14 @@ import ember.editor.list.{ListCommands, ListKind}
 object ListBindings:
 
   /** `Ctrl/Cmd+Shift+8` and `+7` -- the spelling Google Docs and Word share. */
-  val keyboard: KeyboardBindings =
-    KeyboardBindings.of {
-      case Shortcut("8", true, true, false) =>
-        session => session.dispatch(ListCommands.ToggleList, ListKind.Unordered)
-      case Shortcut("7", true, true, false) =>
-        session => session.dispatch(ListCommands.ToggleList, ListKind.Ordered)
-      // Indentation without Tab, always available -- so that the Tab binding below stays
-      // genuinely optional rather than the only way to indent.
-      case Shortcut("]", true, false, false) => session => session.dispatch(ListCommands.Indent)
-      case Shortcut("[", true, false, false) => session => session.dispatch(ListCommands.Outdent)
-    }
+  val keyboard: KeyboardBindings = KeyboardBindings.fromChords(ListInput.keys)
 
   /** Tab and Shift+Tab. Only together with [[TabPolicy.IndentsUntilEscape]] (§22). */
-  val tabIndentation: KeyboardBindings =
-    KeyboardBindings.of {
-      case Shortcut("Tab", false, false, false) => session => session.dispatch(ListCommands.Indent)
-      case Shortcut("Tab", false, true, false)  => session => session.dispatch(ListCommands.Outdent)
-    }
+  val tabIndentation: KeyboardBindings = KeyboardBindings.fromChords(ListInput.tabIndentation)
 
   /** The list intents the browser itself produces.
     *
     * A browser sends `insertUnorderedList` from its own context menu or from a mobile keyboard's
     * formatting bar. Without a binding those would edit the DOM behind the model.
     */
-  val input: InputBindings =
-    InputBindings.of {
-      case InputIntent.Unknown("insertUnorderedList") =>
-        session => session.dispatch(ListCommands.ToggleList, ListKind.Unordered)
-      case InputIntent.Unknown("insertOrderedList") =>
-        session => session.dispatch(ListCommands.ToggleList, ListKind.Ordered)
-    }
+  val input: InputBindings = ListInput.input

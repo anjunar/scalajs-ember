@@ -1,6 +1,7 @@
 package ember.editor.browsersupport
 
 import ember.editor.browser.*
+import ember.editor.inputsupport.*
 import ember.editor.core.*
 import ember.editor.table.*
 import ember.editor.ui.DocumentView
@@ -21,16 +22,7 @@ import scala.scalajs.js
   */
 object TableBindings:
 
-  val tabNavigation: KeyboardBindings =
-    KeyboardBindings.of {
-      case Shortcut("Tab", false, false, false) =>
-        session => session.dispatch(TableCommands.MoveToCell, CellDirection.Next)
-      case Shortcut("Tab", false, true, false) =>
-        session => session.dispatch(TableCommands.MoveToCell, CellDirection.Previous)
-    }
+  val tabNavigation: KeyboardBindings = KeyboardBindings.fromChords(TableInput.tabNavigation)
 
   /** Escape turns a cell selection back into a caret. `Pass` otherwise. */
-  val keyboard: KeyboardBindings =
-    KeyboardBindings.of { case Shortcut("Escape", false, false, false) =>
-      session => session.dispatch(TableCommands.CollapseCellSelection)
-    }
+  val keyboard: KeyboardBindings = KeyboardBindings.fromChords(TableInput.keys)

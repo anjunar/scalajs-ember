@@ -33,6 +33,13 @@ val keys     = EditorBindings.everythingKeyboard
 BrowserInputController.attachTo(session, view, port, bindings, keys)
 ```
 
+## Where the tables live
+
+From 2.1 the tables are [`ember-input-support`](../ember-input-support/README.md)'s, keyed by the platform-neutral
+`KeyChord`, so that the JavaFX editor reads the same ones. Every value of this module keeps its name and type and
+forwards: `RichTextBindings.keyboard` is `KeyboardBindings.fromChords(RichTextInput.keys)`, `RichTextBindings.editing`
+is `RichTextInput.editing`, and so on. The reasons below hold for both surfaces.
+
 ## Order is a decision
 
 `InputBindings` and `KeyboardBindings` resolve on the first match. When two modules answer the

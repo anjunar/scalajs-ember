@@ -1,8 +1,9 @@
 package ember.editor.browsersupport
 
 import ember.editor.browser.*
+import ember.editor.inputsupport.*
 import ember.editor.core.Subscription
-import ember.editor.history.{History, HistoryCommands}
+import ember.editor.history.History
 
 /** The browser's undo stack, routed to the editor's own.
   *
@@ -30,25 +31,14 @@ import ember.editor.history.{History, HistoryCommands}
   */
 object HistoryBindings:
 
-  val input: InputBindings =
-    InputBindings.of {
-      case InputIntent.History(HistoryDirection.Undo) =>
-        session => session.dispatch(HistoryCommands.Undo)
-      case InputIntent.History(HistoryDirection.Redo) =>
-        session => session.dispatch(HistoryCommands.Redo)
-    }
+  val input: InputBindings = HistoryInput.input
 
   /** `Ctrl/Cmd+Z` and both spellings of redo.
     *
     * `Ctrl+Y` is the Windows spelling and `Ctrl/Cmd+Shift+Z` the one everywhere else. Binding both
     * costs one line and saves a user from an editor that has no redo on their keyboard.
     */
-  val keyboard: KeyboardBindings =
-    KeyboardBindings.of {
-      case Shortcut("z", true, false, false) => session => session.dispatch(HistoryCommands.Undo)
-      case Shortcut("z", true, true, false)  => session => session.dispatch(HistoryCommands.Redo)
-      case Shortcut("y", true, false, false) => session => session.dispatch(HistoryCommands.Redo)
-    }
+  val keyboard: KeyboardBindings = KeyboardBindings.fromChords(HistoryInput.keys)
 
   /** Makes one undo step of a whole composition (§14, §15.3).
     *
@@ -73,9 +63,4 @@ object HistoryBindings:
     * afterwards.
     */
   def groupCompositions(controller: BrowserInputController, history: History): Subscription =
-    controller.onComposition {
-      case CompositionEvent.Started(session, _) =>
-        history.beginGroup(Some(s"Texteingabe $session"))
-      case CompositionEvent.Finished(_, _)     => history.endGroup()
-      case CompositionEvent.Discarded(_, _, _) => history.endGroup()
-    }
+    controller.onComposition(HistoryInput.compositionGroups(history))

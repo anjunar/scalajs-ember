@@ -17,7 +17,12 @@ final case class Shortcut(
     primary: Boolean = false,
     shift: Boolean = false,
     alt: Boolean = false
-)
+):
+
+  /** The same combination as a platform-neutral [[KeyChord]], for the binding tables of
+    * `ember-input-support` (from 2.1.0).
+    */
+  def chord: KeyChord = KeyChord(key, primary, shift, alt)
 
 object Shortcut:
 
@@ -47,3 +52,7 @@ object Shortcut:
     * shift state is carried separately, where a binding can actually read it.
     */
   def normalise(key: String): String = if key.length == 1 then key.toLowerCase else key
+
+  /** The browser's spelling of a platform-neutral [[KeyChord]] (from 2.1.0). */
+  def fromChord(chord: KeyChord): Shortcut =
+    Shortcut(chord.key, chord.primary, chord.shift, chord.alt)

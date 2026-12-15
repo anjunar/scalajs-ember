@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.8 (2026-12-15). **FX0, FX2a, FX2, FX1 and FX3 done** (section 5, evidence in appendices C to G); the white editor after scrolling that Patrick's first hand test found is fixed and measured again (F-FX1-8), and his second hand test (scrolling, dead keys, input method, Enter, Ctrl+Z, Esc, mouse) passed, which confirms Q-FX1 (F1). FX3 built the view: `ember-view` (the projection engine, shared with the browser), `ember-fx` and `ember-fx-standard`. Q-FX1 to Q-FX5 decided (section 8). Extension points for the word-processor plan and its XT-WL items: section 4.1. FX4 next. |
+| Status | Draft 0.9 (2026-12-15). **FX0, FX2a, FX2, FX1, FX3 and FX4 done** (section 5, evidence in appendices C to H). FX3 built the view (`ember-view`, `ember-fx`, `ember-fx-standard`), FX4 the input: `ember-fx-input` (keyboard, mouse, input methods, clipboard, drag and drop) on two new cross modules, `ember-input-support` (the feature tables keyed by a neutral `KeyChord`, caret motion, selection shapes) and `ember-clipboard-core` (the DOM-free half of `ember-clipboard`). JS API unchanged against 2.0.0 (TASTy-MiMa). Q-FX1 to Q-FX5 decided (section 8). XT-WL items: section 4.1. Next: the owner's hand test of FX4 (appendix H.6), then FX5. |
 | Subject | `scala-ee/scalajs-ember`, branch `master`, `2173893` (2.0.0 released as `26f5b26`) |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1 (`dccf218`): core on JVM/JS/Native; `scala-ee-ui-javafx`, `-javafx-controls`, `-javafx-richtext`, `-javafx-terminal` on OpenJFX 25.0.5.1 |
 | Toolchain | Scala 3.9.0, sbt 2.1.2, Scala.js 1.23 |
@@ -83,7 +83,9 @@ Scala.js and the JVM with sbt 2's `projectMatrix`, as `scala-ee-ui` already does
 | ui | JS | `DocumentProjection` is now the browser backend of `view`'s engine; public and `private[ui]` API unchanged (FX3 done) | small refactor |
 | **fx** (new, FX3 done) | JVM | `FxDocumentView`: projection onto JavaFX nodes (`TextFlow`/`Text`) through `view`'s engine, `FxPositionMap` (Point to block index and back), caret and selection overlay, scrolling with a viewport cull (appendix F), basic accessibility, the Scala EE UI component; later virtualization | new |
 | fx-testkit (new, not published) | JVM | a copy of Scala EE UI's `FxTestRuntime` until XR-FX1 | new |
-| **fx-input** (new) | JVM | key bindings, typing, IME (`InputMethodRequests`), mouse selection, clipboard (`javafx.scene.input.Clipboard`, Ember JSON + HTML + plain text), drag and drop | new |
+| **input-support** (new, FX4 done) | JS + JVM | the binding tables of `browser-support` keyed by `input`'s neutral `KeyChord`, `CaretMotion` over a `CaretGeometry`, `SelectionShape` (appendix H); `browser-support` forwards to them | tables moved |
+| **clipboard-core** (new, FX4 done) | JS + JVM | the 15 DOM-free files of `ember-clipboard` (fragments, codec, service, ports), same package `ember.editor.clipboard`; `clipboard` depends on it | files moved |
+| **fx-input** (new, FX4 done) | JVM | key bindings, typing, IME (`InputMethodRequests`), mouse selection, clipboard (`javafx.scene.input.Clipboard`, Ember JSON + HTML + plain text), drag and drop | new |
 | **fx-standard** (new, FX3 done) | JVM | FX node views for paragraph, heading, quote, break, thematic break, list, link, image, code block, table and cell selection; the standard marks' styles | new |
 | **fx-toolbar** (new) | JVM | command toolbar and dialogs on `scala-ee-ui-javafx-controls` | new |
 | **fx-control** (new) | JVM | the editor as a form control of Scala EE UI on JavaFX, Markdown as its value, like `ember-control` | new |
@@ -113,8 +115,8 @@ The relayed items XT-WL1 to XT-WL6 of that plan (its section 12), and what was t
 | XT-WL1: no "one block is one `TextFlow`" in the position map's API; geometry by node and fragment | FX3 | **taken** | `FxPositionMap` speaks `FxLocation(block, index)` and asks the block for the fragment of an index (`fragmentAt`); caret, range and hit shapes come from `FxTextFragment`, which names its block and its index among the block's fragments. A block has one fragment today. `FxTextBlock.flow` stays public for the view and the tests, but nothing in the position map's signatures depends on it |
 | XT-WL2: `mount` at a node; bring given nodes' views up to date without a change set | FX3 | **taken** | `KeyedProjection.mount(document, at: Option[NodeId] = None)` and `refresh(nodes)`, both rows, tested in `KeyedProjectionSpec`; no context parameter, as the item says: a backend is an instance |
 | XT-WL5: the viewport cull behind a small interface | FX3 | **taken** | `FxViewportCull` (`cull`, `near`, `invalidate`, `showAll`) with `FxBlockCull` for the flow view; `FxCullingRoot` for a root view with its own |
-| XT-WL3: the neutral `Shortcut` twin and the binding tables in a cross module | FX4 | planned for FX4 | belongs to the keyboard work |
-| XT-WL6: visual-line caret movement free of JavaFX types where possible | FX4 | planned for FX4 | belongs to the keyboard work |
+| XT-WL3: the neutral `Shortcut` twin and the binding tables in a cross module | FX4 | **taken** | `KeyChord`, `ChordBinding`, `ChordBindings` in `ember-input`; the tables in the new cross module `ember-input-support` (`RichTextInput`, `HistoryInput`, `ListInput`, `CodeInput`, `LinkInput`, `TableInput`, `StandardInput`); `ember-browser-support`'s values forward through `KeyboardBindings.fromChords`, names and types unchanged; `Shortcut.chord` and `Shortcut.fromChord` translate. Additive: TASTy-MiMa clean |
+| XT-WL6: visual-line caret movement free of JavaFX types where possible | FX4 | **taken** | `CaretMotion.move(geometry, from, move, goal)` in `ember-input-support` holds the rules (graphemes, words, lines at a kept column, a wrapped line's end, document edges); a surface implements `CaretGeometry` (blocks, text, `VisualLine`s, x positions, hit tests): `FxCaretGeometry` on JavaFX, a grid in `CaretMotionSpec`. A paged surface answers the same questions per page |
 | XT-WL4: extract the neutral part of `ToolbarAction`, `ToolbarGroup`, `ToolbarState`, `CommandState` | FX5 | noted for FX5 | belongs to fx-toolbar; nothing in FX3 or FX4 writes a toolbar model |
 
 ## 5. Phases
@@ -126,7 +128,7 @@ The relayed items XT-WL1 to XT-WL6 of that plan (its section 12), and what was t
 | **FX1** Spike S-FX1 (surface) (**done** 2026-12-15, appendix F; the owner's first hand test found a white editor after scrolling, fixed (F-FX1-8); his second hand test passed and confirmed Q-FX1) | throwaway prototype of F1: typing, delete, caret left/right/up/down/home/end by visual line, mouse and shift selection, German dead keys, a Windows IME (Japanese or Chinese), 1,000 and 10,000 paragraphs | the owner sees it run; keystroke latency and scrolling measured; decides Q-FX1 |
 | **FX2** input (**done** 2026-12-15, appendix E) | move the neutral half of `ember-browser` into `ember-input` | browser suites and the Playwright suite unchanged and green |
 | **FX3** fx + fx-standard (**done** 2026-12-15, appendix G) | the view, position map, caret/selection overlay, standard node views; `DocumentProjection` generalized | Ember's projection tests rerun against the FX view on the FX thread |
-| **FX4** fx-input | keyboard, IME, mouse, clipboard, drag and drop, history grouping for typing and composition | an FX acceptance suite mirroring the browser suite's intent cases |
+| **FX4** fx-input (**done** 2026-12-15, appendix H; the owner's hand test open) | keyboard, IME, mouse, clipboard, drag and drop, history grouping for typing and composition | an FX acceptance suite mirroring the browser suite's intent cases |
 | **FX5** fx-toolbar + fx-control | toolbar, dialogs, form control with Markdown value | a form in `scala-ee-ui-forms` on JavaFX edits and submits Markdown |
 | **FX6** demo, docs, release | fx-demo, README, docs site page | release as 2.1.0 (Q-FX2), signed and uploaded by the owner |
 | later | virtualization for very long documents, accessibility beyond the basics, spell checking, page layout (see the Word-like editor answer of the same day) | |
@@ -650,3 +652,135 @@ and a wrapping cell, all as intended.
 **Not in FX3:** input of any kind (FX4: keyboard, mouse, input methods, clipboard, drag and drop; the caret's
 line-end affinity `caretAtLineEnd` is set by input), a virtual flow (section 5, "later"), a screen-reader test
 (FX4), inline code backgrounds.
+
+## Appendix H. FX4: input, evidence (2026-12-15)
+
+**What was built.**
+
+* **`ember-input`** (additive): `KeyChord` (key as the DOM spells it, primary, shift, alt; `normalise`,
+  `isShortcutCandidate`), `ChordBinding`, `ChordBindings` (ordered, first answer wins, `resolveAll`). XT-WL3.
+* **`ember-browser`** (additive): `Shortcut.chord`, `Shortcut.fromChord`, `KeyboardBindings.fromChords`.
+* **`ember-input-support`** (new, JS + JVM, package `ember.editor.inputsupport`): the tables of
+  `ember-browser-support` keyed by chords (`RichTextInput`, `HistoryInput`, `ListInput`, `CodeInput`, `LinkInput`,
+  `TableInput`, `StandardInput`), `HistoryInput.compositionGroups`, `CaretMotion` over `CaretGeometry` (XT-WL6), and
+  `SelectionShape` with `TableInput.cells`: the browser's `TableSelectionView` rule (a range across two cells of one
+  table is a cell rectangle, and back) without the DOM.
+* **`ember-browser-support`**: every value forwards to those tables (`RichTextBindings.keyboard` is
+  `KeyboardBindings.fromChords(RichTextInput.keys)`, and so on); names, types and behaviour unchanged. The reasons
+  that stood in its comments moved with the tables.
+* **`ember-clipboard-core`** (new, JS + JVM): the 15 files of `ember-clipboard` that need neither the DOM nor
+  `ember-browser` (`git mv`, history kept), same package; `ember-clipboard` depends on it and keeps its 4 browser
+  files.
+* **`ember-fx-input`** (new, JVM, package `ember.editor.fxinput`): `FxEditorInput` with `FxInputOptions`,
+  `FxKeyChords`, `FxCaretGeometry`, `FxClipboardPort` and `FxClipboardFormats`, `FxCompositionGate`, `FxFileDrop`,
+  `FxEditableComponent` for Scala EE UI's DSL; in the test scope `FxInputDemo` for the hand test.
+* **`ember-fx`** (unreleased, so free to grow): a drop caret (`showDropCaret`), `textBlockIndex`, and `editable`,
+  the `EDITABLE` attribute for assistive technology (false for a view alone, the input's mode while one is attached).
+
+**Decisions inside FX4** (clear choices, made without a question):
+
+* **A key press runs the browser controller's order.** A key that is no shortcut candidate is left to the typed
+  text; Tab without a binding leaves the editor (not consumed, so JavaFX's focus traversal takes it); Escape arms the
+  Tab policy's exit; the keyboard bindings, first answer wins; then the built-ins (caret keys, Backspace, Delete,
+  Enter, select all, the clipboard keys). The built-ins are what "native" is in the browser: a binding overrides them.
+* **Keys spelt as the DOM spells them** (`FxKeyChords.keyName`: `Enter`, `ArrowLeft`, `z`, `8`, `]`), so the tables
+  are the browser's, unchanged. The shortcut modifier is `isShortcutDown` (Ctrl; Cmd on macOS); a typed character
+  with Ctrl or Alt alone is a shortcut, with Ctrl+Alt it is AltGr text.
+* **History.** Typing groups by itself (`HistoryGrouping` over the commits: same node, marks, time, caret). A
+  composition opens and closes a group explicitly, as the browser's `groupCompositions`, also when it is discarded.
+* **Input methods.** The composition is drawn inline in its flow (FX3's `FxComposition`), not written to the model;
+  the selection under it goes when it starts, in the same group; the commit is one `InsertText`. While it runs,
+  `CompositionGate` refuses every other change. The browser defers some changes instead, because the browser's own
+  mutations must land first; JavaFX has no native mutation, so refusing is the whole rule.
+* **Focus.** The scene's focus owner decides when the editor is left, not the content's `focused` (F-FX4-2).
+* **Clipboard.** Ember JSON as a `DataFormat` of its own (`application/x-ember-editor+json`), HTML, plain text.
+  Paste reads by the codec's priority with fallback, so HTML from a browser or Word goes through the HTML import. A
+  cut deletes only after the port took the data (`PendingCut`).
+* **Drag and drop.** Inside the editor COPY_OR_MOVE, elsewhere COPY only; the source is never deleted for another
+  target, and a source changed during the drag is not moved (`FragmentMove`'s revision check). Files go to
+  `FxInputOptions.files`, else the drop is refused.
+
+**Acceptance: the browser suite's intent cases on the FX thread.** 61 tests in `ember-fx-input`:
+
+| Browser spec (cases) | FX suite (tests) | Mirrored | Not mirrored, and why |
+| --- | --- | --- | --- |
+| `editing` (26) | `FxKeyboardSpec` (18) | typing once with the caret after it, replacing a selection, non-BMP, Backspace and Delete by grapheme, deleting a selection, Enter, Shift+Enter, a mark, undo and redo, an unbound shortcut, Tab leaves, Tab indents until Escape, read-only refuses and still selects and copies, editable again, the atom cases, `EDITABLE`, dispose; and FX's own: word deletion, arrows, Home/End, Page Down, up and down at a kept column on wrapped lines | "keeps DOM and model in step": no DOM (`FxProjectionSpec` checks view and model) |
+| `caret-layout` (4) | `FxCaretLayoutSpec` (4) | all four: spaces move the drawn caret, Enter and Shift+Enter show the new line at once, an emptied block keeps its caret line | |
+| `selection` (26) | `FxPointerSpec` (5), `FxKeyboardSpec` | a caret in a run and in an empty paragraph, a range over two blocks, a backward drag's direction, arrow motion (ours, `CaretMotion`, as the browser takes its native one); double and triple click, Shift+click, a click in the selection | the DOM mapping cases (mark chains, group anchors, `<code>` in `<pre>`, atom text areas, read-back, imports of one's own writes, host capabilities): the JavaFX mapping is `FxGeometrySpec`'s |
+| `composition` (14) | `FxCompositionSpec` (11) | intermediate states inline, no second insert at the end, a commit without states, the blur commits, dispose cleans up, the core refuses an independent change, one undo step, undone as a whole; and a click ends it, keys belong to the input method, read-only | protected regions per block, deferral and its report, session numbers, bookmark expiry: the browser's deferral, see the decisions |
+| `clipboard` (12) | `FxTransferSpec` (7 of 12) | all formats with marks, invalid internal data falls back to validated HTML, multi-line paste at a block start, a cut deletes after the write only, a refused write deletes nothing, read-only refuses paste; and Ctrl+Shift+V, the data formats | the `beforeinput` echo cases, a native text area in an atom, WebKit's native text area: DOM only |
+| `drop` (8) | `FxTransferSpec` (5 of 12) | an internal move as one undo step, a Ctrl copy, another editor gets a copy, a stale source is not moved, files once (and refused without a handler), read-only refuses | a whole-block move that keeps node IDs: not written for JavaFX yet; dropping external text at the coordinates is covered by every drop here (they drop at a point, not at the selection) |
+| `table-editing` (8) | `FxTableInputSpec` (6) | typing in a cell, Enter in a cell, Backspace at a cell's start, Tab to the next cell and a new row, Escape then Tab, a drag over cells and Delete, Ctrl+Z of a new row | the table's semantic HTML: `FxStandardViewsSpec` draws the table |
+| `focus` (17), `native-input` (14), `editor-hydration`, `mutation-race`, `move`, `text-splice`, `identity` | | | the browser scope, native input and its recovery, hydration, DOM moves: no counterpart on JavaFX |
+
+Also `FxKeyChordsSpec` (3: key names, chords, what typed text is) and `FxEditableComponentSpec` (2: mounted by the
+DSL with its input, both disposed and collected with the parent). Events are fired at the content as JavaFX delivers
+them (`KeyEvent` pressed and typed, `MouseEvent` in scene coordinates, `InputMethodEvent`); the clipboard is one in
+memory; a drag runs through the input's own steps (`startDrag`, `dropModes`, `drop`), since a test cannot make a
+`Dragboard`. The suite ran three times in a row without a failure.
+
+`ember-input-support`: `FeatureInputSpec` (5) and `CaretMotionSpec` (8), on both rows. `ember-browser`:
+`ShortcutChordSpec` (2: the chord round trip, `fromChords` keeps order and identity).
+
+**Gate.**
+
+* TASTy-MiMa against 2.0.0, JS rows: all 20 modules compatible, `clipboard` against `clipboard` and
+  `clipboard-core` merged, `browser` against `browser` and `input`; the negative controls `browser-alone` (106
+  problems) and `clipboard-alone` (28) fail, as they should.
+* Boundary lint: `editorMetadata`, `boundaryCheck` and `tools/verify-editor-boundaries.mjs`, 51 projects, no cycles,
+  no forbidden edges, modules or imports.
+
+**Found on the way.**
+
+* **F-FX4-1, one package, two modules.** `ember.editor.browser` is both `ember-input`'s neutral package (Q-FX4) and
+  `ember-browser`'s DOM package, and the FX modules' import ban named the package. `ember-fx-input` and
+  `ember-input-support` allow the package; the DOM module stays out by the allowed projects, which the lint checks
+  by artifact. The same for `ember.editor.standard` in `ember-fx-input`'s tests (`ember-standard-formats`' codecs).
+  The rename in 3.0 (Q-FX4) removes the overlap.
+* **F-FX4-2, `focused` falls with the window.** JavaFX's `Node.focused` is false while the window does not have the
+  system's focus. A listener on it ended a composition and the Escape latch on every Alt+Tab, and in the suites,
+  whose window does not always get the focus, three cases depended on it. The input now watches the scene's focus
+  owner: leaving means another node takes the focus.
+* **F-FX4-3, the input method's late commit** (a guard, not yet observed). When the editor ends a composition on its
+  own because the focus left or a click came, an input method can still deliver its commit of the same text
+  afterwards; the browser suite has that case ("does not insert a second time"). The input remembers what it
+  committed on leaving and takes that one commit as done. Tested with a synthetic late commit; whether Windows' input
+  methods send one is for the hand test (H.6, item 2).
+* **F-FX4-4, arrows and page keys.** A `ScrollPane` consumes the arrow and page keys, and unconsumed arrows move the
+  focus. The input handles key presses on the content, before the scroll pane, and consumes what it used; Tab
+  without a binding stays unconsumed, so focus traversal leaves the editor.
+* **F-FX4-5, a `DataFormat` exists once per JVM.** `new DataFormat(mime)` twice throws; `FxClipboardFormats` looks
+  the format up first.
+* **F-FX4-6, `KeyCode.getChar` of the numpad digits is a letter** (`NUMPAD7` gives `g`, its Windows virtual-key
+  code). `FxKeyChords.keyName` takes digits from the key's name.
+* **F-FX4-7, `EDITABLE` was always true.** FX3's view told assistive technology that it could be edited, also in
+  read-only mode and without an input. Now false for a view alone and the input's mode while one is attached.
+
+**Not in FX4:** autoscroll while a drag selection leaves the viewport; reconversion of committed text by the input
+method; a screen-reader test (appendix G put it here; it needs a person, so it is in the hand test below); a
+whole-block move that keeps node IDs in the suite; spell checking (Q-FX5); the toolbar and the form control (FX5).
+
+**H.6 Hand test for the owner.** In `scala-ee\scalajs-ember`:
+
+```
+sbt "scalajs-ember-fx-input/Test/runMain ember.editor.fxinput.FxInputDemo"
+```
+
+A window opens with a heading, marks, a link, a list, a code block, a table and a quote; dropped files are printed
+in the console. To try:
+
+1. Typing: German dead keys (`^` then `e`, `´` then `e`), AltGr+Q and AltGr+E, Backspace and Delete, Enter and
+   Shift+Enter, Ctrl+B, Ctrl+Z and Ctrl+Y.
+2. Input method (Japanese): type `nihon`, the text shows underlined in the line; Space converts, Enter commits:
+   the word once, and Ctrl+Z takes it back in one step. Then start a word and click elsewhere in the middle of it:
+   the text is there once, not twice.
+3. Mouse: click, drag in both directions, double click (word), triple click (paragraph), Shift+click; a drag across
+   the two table cells shades the cells, Delete empties them.
+4. Keyboard: arrows, Ctrl+arrows, Home, End, Page Up and Down, with Shift; in the list Tab indents, Escape then Tab
+   leaves the editor; in the table Tab goes to the next cell and adds a row after the last.
+5. Clipboard: copy bold text to Word (stays bold), copy from Word or a web page into the editor (formatting kept
+   where Ember has it), Ctrl+Shift+V (plain text).
+6. Drag and drop: drag a selection to another place (moves, Ctrl+Z undoes it in one step), the same with Ctrl
+   (copies), drag a selection into Word or Notepad (a copy, the source stays), drag a file from Explorer (the console
+   prints its name, the document stays as it was).
+7. Optional: Windows Narrator (Ctrl+Win+Enter) on the editor reads its text and does not call it read-only.

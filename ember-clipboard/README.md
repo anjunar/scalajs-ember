@@ -6,7 +6,7 @@ Validated document fragments, copy/cut/paste, and structured drag-and-drop.
 | --- | --- |
 | sbt ID / artifact | `scalajs-ember-clipboard` |
 | Scala package | `ember.editor.clipboard` |
-| Production dependencies | `scalajs-ember-core`, `scalajs-ember-rich-text`, `scalajs-ember-json`, `scalajs-ember-html`, `scalajs-ember-browser` |
+| Production dependencies | `scalajs-ember-clipboard-core`, `scalajs-ember-core`, `scalajs-ember-rich-text`, `scalajs-ember-json`, `scalajs-ember-html`, `scalajs-ember-browser` |
 
 ## Overview
 
@@ -16,6 +16,11 @@ real `copy`/`cut`/`paste`/`drag`/`drop` events through [`ember-browser`](../embe
 ownership and dedup mechanisms. Extraction, encoding and decoding are pure and DOM-independent and
 run in plain Node.js tests; only the browser-facing port and drop controller touch real clipboard
 and drag APIs. The module knows neither the concrete standard adapters nor forms.
+
+From 2.1 the DOM-independent part (fragments, codec, `ClipboardService`, `PendingCut`, the ports) is its own
+cross-built module, [`ember-clipboard-core`](../ember-clipboard-core/README.md), in the same package; this module
+depends on it and keeps the browser's controllers, so code written against 2.0 compiles unchanged. The JavaFX editor
+uses the core with the system clipboard ([`ember-fx-input`](../ember-fx-input/README.md)).
 
 ## Installation
 

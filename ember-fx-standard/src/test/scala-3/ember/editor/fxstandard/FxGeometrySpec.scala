@@ -172,6 +172,10 @@ final class FxGeometrySpec extends AnyFlatSpec with Matchers {
         .valueOf(13)
       f.fx(content.queryAccessibleAttribute(AccessibleAttribute.CARET_OFFSET)) shouldBe Integer
         .valueOf(13)
+      // A view without an input shows its session; something else edits it.
+      f.fx(
+        content.queryAccessibleAttribute(AccessibleAttribute.EDITABLE)
+      ) shouldBe java.lang.Boolean.FALSE
       f.edit(_.spliceText(id("t1"), 4, 0, "!"): Unit)
       f.fx(
         content.queryAccessibleAttribute(AccessibleAttribute.TEXT)
