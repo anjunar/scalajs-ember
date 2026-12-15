@@ -20,7 +20,7 @@ the kernel and knows no feature node types — their codecs live in
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-json" % "2.0.0"
+libraryDependencies += "com.anjunar" %% "scalajs-ember-json" % "2.1.0"
 ```
 
 ## Quick start

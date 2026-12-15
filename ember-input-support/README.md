@@ -36,8 +36,7 @@ stay.
 
 ## Installation
 
-The module exists from 2.1.0, which is not released yet; until then `sbt publishLocal` in this repository provides
-`2.1.0-SNAPSHOT`.
+The module exists from 2.1.0.
 
 ```scala
 libraryDependencies += "com.anjunar" %% "scalajs-ember-input-support" % "2.1.0"

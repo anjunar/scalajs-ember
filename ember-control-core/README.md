@@ -30,7 +30,7 @@ IDs, labels and plug-in names) and `ControlDialogs` (the link and image dialogs'
 
 ## Installation
 
-From 2.1.0, which is not released yet; until then `sbt publishLocal` in this repository provides `2.1.0-SNAPSHOT`.
+Available from 2.1.0:
 An application takes `scalajs-ember-control` or `scalajs-ember-fx-control`, which bring this module.
 
 ```scala

@@ -18,7 +18,7 @@ can be added without changing this contract.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-code-highlighting" % "2.0.0"
+libraryDependencies += "com.anjunar" %% "scalajs-ember-code-highlighting" % "2.1.0"
 ```
 
 ## Usage

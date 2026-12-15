@@ -21,7 +21,7 @@ rules without the kernel knowing they exist.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-core" % "2.0.0"
+libraryDependencies += "com.anjunar" %% "scalajs-ember-core" % "2.1.0"
 ```
 
 ## Document model

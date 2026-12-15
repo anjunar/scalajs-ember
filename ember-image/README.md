@@ -20,7 +20,7 @@ for exactly this reason: `ParagraphNode` is not even on its classpath.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-image" % "2.0.0"
+libraryDependencies += "com.anjunar" %% "scalajs-ember-image" % "2.1.0"
 ```
 
 ## Quick start

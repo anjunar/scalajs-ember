@@ -43,8 +43,7 @@ Their neutral twin is here from 2.1: `KeyChord` (key, primary, shift, alt, with 
 
 ## Installation
 
-The module exists from 2.1.0, which is not released yet; until then `sbt publishLocal` in this repository provides
-`2.1.0-SNAPSHOT`.
+The module exists from 2.1.0.
 
 ```scala
 libraryDependencies += "com.anjunar" %% "scalajs-ember-input" % "2.1.0"

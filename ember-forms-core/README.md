@@ -33,7 +33,7 @@ browser's file picker and previews (`BrowserMediaPicker`, `BrowserMediaPreviews`
 
 ## Installation
 
-From 2.1.0, which is not released yet; until then `sbt publishLocal` in this repository provides `2.1.0-SNAPSHOT`.
+Available from 2.1.0:
 
 ```scala
 libraryDependencies += "com.anjunar" %% "scalajs-ember-forms-core" % "2.1.0"

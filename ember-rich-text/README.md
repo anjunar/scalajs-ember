@@ -21,7 +21,7 @@ editable text — lists, links, code, tables — depends on this module.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-rich-text" % "2.0.0"
+libraryDependencies += "com.anjunar" %% "scalajs-ember-rich-text" % "2.1.0"
 ```
 
 ## Quick start

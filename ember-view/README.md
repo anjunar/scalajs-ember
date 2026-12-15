@@ -41,8 +41,7 @@ are the same as in 2.0.0, and TASTy-MiMa finds `scalajs-ember-ui` compatible wit
 
 ## Installation
 
-The module exists from 2.1.0, which is not released yet; until then `sbt publishLocal` in this repository provides
-`2.1.0-SNAPSHOT`. An application does not depend on it directly: `scalajs-ember-ui` and `scalajs-ember-fx` bring it.
+The module exists from 2.1.0. An application does not depend on it directly: `scalajs-ember-ui` and `scalajs-ember-fx` bring it.
 
 ```scala
 libraryDependencies += "com.anjunar" %% "scalajs-ember-view" % "2.1.0"

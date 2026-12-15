@@ -19,7 +19,7 @@ viewport import fails the build with a clear message rather than slipping throug
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-ui" % "2.0.0"
+libraryDependencies += "com.anjunar" %% "scalajs-ember-ui" % "2.1.0"
 ```
 
 ## Quick start

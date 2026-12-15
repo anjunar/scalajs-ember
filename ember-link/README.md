@@ -18,7 +18,7 @@ Typed inline links with a validated URL policy. Headless and optional — no dia
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-link" % "2.0.0"
+libraryDependencies += "com.anjunar" %% "scalajs-ember-link" % "2.1.0"
 ```
 
 ## Quick start

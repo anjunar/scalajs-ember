@@ -29,23 +29,24 @@ addSbtPlugin("org.scala-js" % "sbt-scalajs" % "1.23.0")
 enablePlugins(ScalaJSPlugin)
 
 libraryDependencies ++= Seq(
-  "com.anjunar" %% "scalajs-ember-core"      % "2.0.0",
-  "com.anjunar" %% "scalajs-ember-rich-text" % "2.0.0",
-  "com.anjunar" %% "scalajs-ember-html"      % "2.0.0",
-  "com.anjunar" %% "scalajs-ember-ui"        % "2.0.0"
+  "com.anjunar" %% "scalajs-ember-core"      % "2.1.0",
+  "com.anjunar" %% "scalajs-ember-rich-text" % "2.1.0",
+  "com.anjunar" %% "scalajs-ember-html"      % "2.1.0",
+  "com.anjunar" %% "scalajs-ember-ui"        % "2.1.0"
 )
 ```
 
 The whole editor as a field of a Scala EE UI form, with Markdown as its value, is one module:
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-control" % "2.0.0"
+libraryDependencies += "com.anjunar" %% "scalajs-ember-control" % "2.1.0"
 ```
 
 From 2.1.0 the headless modules (see [Modules](#modules)) are also built for the JVM, under the same names with
-`_3` instead of `_sjs1_3`. It is the first step towards an editor on JavaFX with Scala EE UI
-([plan](docs/JAVAFX-PLAN.md)). In sbt 2, `%%` picks the row by the project's platform, so a JVM project reads and
-writes Ember documents, Markdown, JSON and HTML with the same lines:
+`_3` instead of `_sjs1_3`. They carry the editor on JavaFX with Scala EE UI
+([`ember-fx-control`](ember-fx-control/README.md), [plan](docs/JAVAFX-PLAN.md)). In sbt 2, `%%` picks the row by
+the project's platform, so a JVM project reads and writes Ember documents, Markdown, JSON and HTML with the same
+lines:
 
 ```scala
 libraryDependencies ++= Seq(
@@ -54,9 +55,6 @@ libraryDependencies ++= Seq(
   "com.anjunar" %% "scalajs-ember-standard-formats" % "2.1.0"
 )
 ```
-
-2.1.0 is not released yet; `sbt --server publishLocal` in this repository provides `2.1.0-SNAPSHOT` for both
-platforms.
 
 ## First example
 

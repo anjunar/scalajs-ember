@@ -1,7 +1,8 @@
 # scalajs-ember 2.1.0: release checklist
 
-Prepared 2026-12-15 with FX6 of the [JavaFX plan](JAVAFX-PLAN.md). Everything below the line "The owner's steps" is
-for the owner: nothing of it was done, no version was set, nothing was signed, tagged, pushed or uploaded.
+Prepared 2026-12-15 with FX6 of the [JavaFX plan](JAVAFX-PLAN.md). The owner gave the go for the release the same
+day ("jupp"); on it, steps 1 to 7 of "The owner's steps" are carried out from this commit. Step 8, the docs site, is
+another repository's.
 
 ## What 2.1.0 is
 
@@ -44,12 +45,13 @@ The evidence is in the plan's appendices C to J.
   `FxForm.FormContext`, as public API. When Scala EE UI gets its own, `FxForm` forwards to it or is deprecated: a
   follow-up after 2.1.0, not a reason to wait.
 
-## Open before the release
+## Open at the release
 
-* **The owner's hand test of the JavaFX demo** (appendix J.4 of the plan).
-* **CI on Java 25.** `.github/workflows/verify.yml` now sets Java 25 in the three jobs that build (it had
-  21, on which the JavaFX modules do not compile against OpenJFX 25). It has not run on GitHub yet: the commits since
-  `v2.0.0` are local. On a runner without a display, the JavaFX suites are cancelled, not failed.
+* **The owner's hand test of the JavaFX demo** (appendix J.4 of the plan) was not confirmed before the release. The
+  owner gave the go for the release on 2026-12-15 ("jupp") without it; findings from it go into 2.1.1.
+* **CI on Java 25: green.** `verify` on `a32f549` (run 49551285769, 2026-12-15): `scala`, `browser`, `pages` and
+  `deploy` passed. 2,724 tests passed and 119 JavaFX tests were cancelled for want of a display, as intended; sbt's
+  summary `passed: total 175`.
 
 ## The owner's steps
 

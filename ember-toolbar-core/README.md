@@ -28,7 +28,7 @@ stays `ember.editor.toolbar`, and `ember-toolbar` depends on this module, so cod
 
 ## Installation
 
-From 2.1.0, which is not released yet; until then `sbt publishLocal` in this repository provides `2.1.0-SNAPSHOT`.
+Available from 2.1.0:
 
 ```scala
 libraryDependencies += "com.anjunar" %% "scalajs-ember-toolbar-core" % "2.1.0"

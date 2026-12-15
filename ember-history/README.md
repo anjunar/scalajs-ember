@@ -19,7 +19,7 @@ state as a single commit. It depends only on the kernel.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-history" % "2.0.0"
+libraryDependencies += "com.anjunar" %% "scalajs-ember-history" % "2.1.0"
 ```
 
 ## Quick start

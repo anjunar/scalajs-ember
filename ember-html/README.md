@@ -21,7 +21,7 @@ claims no full HTML5 tree-construction algorithm.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-html" % "2.0.0"
+libraryDependencies += "com.anjunar" %% "scalajs-ember-html" % "2.1.0"
 ```
 
 ## One description, two outputs
