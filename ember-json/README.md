@@ -1,14 +1,15 @@
-# scalajs-ember-json
+# scala-ee-ui-ember-json
 
 The versioned JSON wire format of the Ember editor: a wire ADT, node codecs, schema migration,
 and full validation of untrusted payloads. Headless — no DOM, no UI runtime, no renderer.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-json` (JVM row: sbt ID `scalajs-ember-jsonJVM`) |
+| sbt ID | `ember-json` (JVM row `ember-jsonJVM`) |
+| Artifact | `com.anjunar:scala-ee-ui-ember-json` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.json` |
-| Production dependencies | `scalajs-ember-core` |
+| Production dependencies | `scala-ee-ui-ember-core` |
 
 ## Overview
 
@@ -20,7 +21,7 @@ the kernel and knows no feature node types — their codecs live in
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-json" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-json" % "3.0.0"
 ```
 
 ## Quick start
@@ -138,7 +139,7 @@ per source version, forward only; a missing path is an error, never a silent pas
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-json/Test/testOnly *" "scalajs-ember-jsonJVM/Test/testOnly *"
+sbt --server "ember-json/Test/testOnly *" "ember-jsonJVM/Test/testOnly *"
 ```
 
 `JsonTextSpec` runs on both platforms and pins the parser's semantics: top-level values,

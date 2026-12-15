@@ -94,7 +94,7 @@ if [[ "$VERSION" == *-SNAPSHOT ]]; then
 fi
 
 if [[ -z "$DEPLOYMENT_NAME" ]]; then
-  DEPLOYMENT_NAME="com.anjunar:scalajs-ember:${VERSION}"
+  DEPLOYMENT_NAME="com.anjunar:scala-ee-ui-ember:${VERSION}"
 fi
 
 if [[ "$PUBLISHING_TYPE" != "AUTOMATIC" && "$PUBLISHING_TYPE" != "USER_MANAGED" ]]; then

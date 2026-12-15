@@ -1,12 +1,13 @@
-# scalajs-ember-clipboard
+# scala-ee-ui-ember-clipboard
 
 Validated document fragments, copy/cut/paste, and structured drag-and-drop.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-clipboard` |
+| sbt ID | `ember-clipboard` |
+| Artifact | `com.anjunar:scala-ee-ui-ember-clipboard` |
 | Scala package | `ember.editor.clipboard` |
-| Production dependencies | `scalajs-ember-clipboard-core`, `scalajs-ember-core`, `scalajs-ember-rich-text`, `scalajs-ember-json`, `scalajs-ember-html`, `scalajs-ember-browser` |
+| Production dependencies | `scala-ee-ui-ember-clipboard-core`, `scala-ee-ui-ember-core`, `scala-ee-ui-ember-rich-text`, `scala-ee-ui-ember-json`, `scala-ee-ui-ember-html`, `scala-ee-ui-ember-browser` |
 
 ## Overview
 
@@ -25,7 +26,7 @@ uses the core with the system clipboard ([`ember-fx-input`](../ember-fx-input/RE
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-clipboard" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-clipboard" % "3.0.0"
 ```
 
 ## Wiring it up
@@ -114,7 +115,7 @@ composition block writing clipboard/drop operations.
 ## Tests and known browser limitation
 
 ```bash
-sbt --server "scalajs-ember-clipboard/Test/testOnly *"
+sbt --server "ember-clipboard/Test/testOnly *"
 ```
 
 The standard-profile tests live in `ember-standard`'s `ClipboardSpec` and `AsyncClipboardSpec` (a

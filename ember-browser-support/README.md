@@ -1,13 +1,14 @@
-# scalajs-ember-browser-support
+# scala-ee-ui-ember-browser-support
 
 Where browser intents meet feature commands. A keystroke is not yet a `ToggleMark` — this module
 decides that it becomes one.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-browser-support` |
+| sbt ID | `ember-browser-support` |
+| Artifact | `com.anjunar:scala-ee-ui-ember-browser-support` |
 | Scala package | `ember.editor.browsersupport` |
-| Production dependencies | `scalajs-ember-core`, `-rich-text`, `-list`, `-link`, `-code`, `-table`, `-history`, `-ui`, `-browser` |
+| Production dependencies | `scala-ee-ui-ember-core`, `-rich-text`, `-list`, `-link`, `-code`, `-table`, `-history`, `-ui`, `-browser` |
 
 ## Overview
 
@@ -21,7 +22,7 @@ the event run natively. The same mechanism carries every intent nobody claims.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-browser-support" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-browser-support" % "3.0.0"
 ```
 
 ## Quick start

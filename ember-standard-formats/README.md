@@ -1,21 +1,22 @@
-# scalajs-ember-standard-formats
+# scala-ee-ui-ember-standard-formats
 
 The format adapters of Ember's standard node types: HTML import, JSON codecs and Markdown rules. Headless and
 cross-built: the same code runs on Scala.js and on the JVM. No DOM, no UI runtime, no renderer.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-standard-formats` (JVM row: sbt ID `scalajs-ember-standard-formatsJVM`) |
+| sbt ID | `ember-standard-formats` (JVM row `ember-standard-formatsJVM`) |
+| Artifact | `com.anjunar:scala-ee-ui-ember-standard-formats` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`) |
 | Scala package | `ember.editor.standard` |
-| Production dependencies | `scalajs-ember-core`, `scalajs-ember-rich-text`, `scalajs-ember-list`, `scalajs-ember-link`, `scalajs-ember-code`, `scalajs-ember-image`, `scalajs-ember-table`, `scalajs-ember-markdown`, `scalajs-ember-json`, `scalajs-ember-html` |
+| Production dependencies | `scala-ee-ui-ember-core`, `scala-ee-ui-ember-rich-text`, `scala-ee-ui-ember-list`, `scala-ee-ui-ember-link`, `scala-ee-ui-ember-code`, `scala-ee-ui-ember-image`, `scala-ee-ui-ember-table`, `scala-ee-ui-ember-markdown`, `scala-ee-ui-ember-json`, `scala-ee-ui-ember-html` |
 
 ## Overview
 
 Until 2.0 these files were part of [`ember-standard`](../ember-standard/README.md). 2.1 moved everything that knows
 no view into this module, in the same package, so that a JVM application (a JavaFX editor, a server that converts
 documents) can read and write Ember's standard formats without the browser view. `ember-standard` depends on this
-module, so code that uses `scalajs-ember-standard` compiles unchanged.
+module, so code that uses `scala-ee-ui-ember-standard` compiles unchanged.
 
 | | |
 | --- | --- |
@@ -44,7 +45,7 @@ out unless `TableFormats` is reached.
 The module exists from 2.1.0.
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-standard-formats" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-standard-formats" % "3.0.0"
 ```
 
 In sbt 2, `%%` picks the row by the project's platform: `_sjs1_3` in a Scala.js project, `_3` on the JVM.
@@ -52,7 +53,7 @@ In sbt 2, `%%` picks the row by the project's platform: `_sjs1_3` in a Scala.js 
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-standard-formats/Test/testOnly *" "scalajs-ember-standard-formatsJVM/Test/testOnly *"
+sbt --server "ember-standard-formats/Test/testOnly *" "ember-standard-formatsJVM/Test/testOnly *"
 ```
 
 `HtmlImportSpec`, `HtmlSecuritySpec`, `MarkdownDocumentSpec`, `ReviewFormatProbeSpec` and

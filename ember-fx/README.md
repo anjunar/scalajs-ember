@@ -1,4 +1,4 @@
-# scalajs-ember-fx
+# scala-ee-ui-ember-fx
 
 Ember's document view on JavaFX, for Scala EE UI's JavaFX runtime: the same `EditorSession` as in the browser,
 projected onto JavaFX nodes. One `TextFlow` per text block, the caret and the selection as an overlay, a position map
@@ -8,10 +8,11 @@ area. No node type but the root: the views of the standard nodes are in
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-fx` |
+| sbt ID | `ember-fx` |
+| Artifact | `com.anjunar:scala-ee-ui-ember-fx` |
 | Platforms | JVM (`_3`), JavaFX 25 |
 | Scala package | `ember.editor.fx` |
-| Production dependencies | `scalajs-ember-core`, `scalajs-ember-view`, `scala-ee-ui-javafx` 1.1, `javafx-controls` 25 |
+| Production dependencies | `scala-ee-ui-ember-core`, `scala-ee-ui-ember-view`, `scala-ee-ui-javafx` 1.1, `javafx-controls` 25 |
 
 This is phase FX3 of [the JavaFX plan](../docs/JAVAFX-PLAN.md): the view. Keyboard, mouse, input methods, the
 clipboard and drag and drop are in [`ember-fx-input`](../ember-fx-input/README.md) (FX4); without it the view shows a
@@ -82,7 +83,7 @@ is disposed with its parent.
 Available from 2.1.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-fx-standard" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-fx-standard" % "3.0.0"
 ```
 
 The OpenJFX artifacts this module names are the platform-neutral ones, as in Scala EE UI's JavaFX modules: an
@@ -92,7 +93,7 @@ the same for `javafx-base` and `javafx-controls`), or runs on a JDK that bundles
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-fx/Test/testOnly *"
+sbt --server "ember-fx/Test/testOnly *"
 ```
 
 The suites fork their own JVM and run on the JavaFX application thread through the test runtime of

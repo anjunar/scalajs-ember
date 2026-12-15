@@ -76,7 +76,7 @@ if ($Version.EndsWith("-SNAPSHOT")) {
 }
 
 if (-not $DeploymentName) {
-    $DeploymentName = "com.anjunar:scalajs-ember:$Version"
+    $DeploymentName = "com.anjunar:scala-ee-ui-ember:$Version"
 }
 
 $bundleDir = Join-Path $repoRoot "target\sona-staging"

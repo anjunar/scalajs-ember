@@ -31,7 +31,7 @@ import javax.imageio.ImageIO
 
 /** An editable document in a window, to try the JavaFX input by hand: keyboard, an input method,
   * the mouse, the system clipboard and drag and drop. Start it with
-  * `sbt "scalajs-ember-fx-input/Test/runMain ember.editor.fxinput.FxInputDemo"`. Dropped files and
+  * `sbt "ember-fx-input/Test/runMain ember.editor.fxinput.FxInputDemo"`. Dropped files and
   * errors are printed to the console. Given a PNG path, it writes a picture of the window once it
   * is shown and closes: a check that it starts, without a person at the screen.
   */

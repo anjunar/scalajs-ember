@@ -1,14 +1,15 @@
-# scalajs-ember-list
+# scala-ee-ui-ember-list
 
 Ordered and unordered lists: indent/outdent, Enter and Backspace at list boundaries,
 normalization. Headless and optional.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-list` (JVM row: sbt ID `scalajs-ember-listJVM`) |
+| sbt ID | `ember-list` (JVM row `ember-listJVM`) |
+| Artifact | `com.anjunar:scala-ee-ui-ember-list` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.list` |
-| Production dependencies | `scalajs-ember-core`, `scalajs-ember-rich-text` |
+| Production dependencies | `scala-ee-ui-ember-core`, `scala-ee-ui-ember-rich-text` |
 
 ## Overview
 
@@ -18,7 +19,7 @@ handling, and four normalization rules to the [rich-text](../ember-rich-text/REA
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-list" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-list" % "3.0.0"
 ```
 
 ## Quick start
@@ -103,7 +104,7 @@ either removes a node or reduces the count of misplaced ones, and none creates w
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-list/Test/testOnly *"
+sbt --server "ember-list/Test/testOnly *"
 ```
 
 `ListEditingSpec` covers the commands, `ListNormalizationSpec` the document invariants — a

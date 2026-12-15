@@ -10,6 +10,9 @@ const projects = await Promise.all(files.map(async file => JSON.parse(await read
 const byId = new Map(projects.map(project => [project.id, project]))
 const errors = []
 const prefix = (value, name) => value === name || value.startsWith(`${name}.`)
+// This build's own artifacts carry the family prefix since 3.0 (Q-WL12), which the blocklist entry `scala-ee-ui`
+// would catch; the allowed projects judge them, by sbt ID, as build.sbt's boundary check does.
+const own = module => module.startsWith('com.anjunar:scala-ee-ui-ember-')
 const production = edge => edge.configuration.split(';').some(part => /^(compile|\*)(,|->|$)/.test(part))
 for (const project of projects) {
   for (const edge of project.dependencies) {
@@ -17,7 +20,7 @@ for (const project of projects) {
     if (!project.publishSkip && !project.allowedProjects.includes(edge.id)) errors.push(`${project.id}: forbidden project ${edge.id}`)
     if (!project.publishSkip && production(edge) && byId.get(edge.id)?.publishSkip) errors.push(`${project.id}: depends on unpublished ${edge.id}`)
   }
-  for (const module of project.compileModules) {
+  for (const module of project.compileModules.filter(module => !own(module))) {
     const name = module.split(':')[1]
     if (project.forbiddenModules.some(banned => name.includes(banned)) && !project.allowedModules.some(allowed => [`${allowed.replace(/_$/, '')}_sjs1_3`, `${allowed.replace(/_$/, '')}_3`].includes(name))) {
       errors.push(`${project.id}: forbidden compile module ${module}`)

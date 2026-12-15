@@ -12,8 +12,8 @@ const output = new URL(
 )
 
 const linkCommand = process.env.EMBER_DEMO_FULL
-  ? 'sbt --server "scalajs-ember-demo/fullLinkJS"'
-  : 'sbt --server "scalajs-ember-demo/fastLinkJS"'
+  ? 'sbt --server "ember-demo/fullLinkJS"'
+  : 'sbt --server "ember-demo/fastLinkJS"'
 
 // Laut scheitern, wenn nicht gelinkt wurde. Ein Server, der stillschweigend eine alte oder
 // fehlende Ausgabe ausliefert, ist schlimmer als keiner.

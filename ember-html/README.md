@@ -1,14 +1,15 @@
-# scalajs-ember-html
+# scala-ee-ui-ember-html
 
 The semantic HTML contract of the Ember editor: how a node type looks as HTML, and an immutable
 fragment representation for import and export. Headless — no DOM, no UI runtime.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-html` (JVM row: sbt ID `scalajs-ember-htmlJVM`) |
+| sbt ID | `ember-html` (JVM row `ember-htmlJVM`) |
+| Artifact | `com.anjunar:scala-ee-ui-ember-html` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.html` |
-| Production dependencies | `scalajs-ember-core` |
+| Production dependencies | `scala-ee-ui-ember-core` |
 
 ## Overview
 
@@ -21,7 +22,7 @@ claims no full HTML5 tree-construction algorithm.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-html" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-html" % "3.0.0"
 ```
 
 ## One description, two outputs
@@ -97,7 +98,7 @@ semantic and security-focused import cases (`HtmlImportSpec`, `HtmlSecuritySpec`
 profiles through the real projection (`ProjectionSpec`):
 
 ```bash
-sbt --server "scalajs-ember-html/Test/testOnly *" "scalajs-ember-standard/Test/testOnly *"
+sbt --server "ember-html/Test/testOnly *" "ember-standard/Test/testOnly *"
 ```
 
 ## Related modules

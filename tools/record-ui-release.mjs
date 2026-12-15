@@ -33,7 +33,7 @@ const staged = await json('target/ui-release-1.0.1-artifacts.json')
 if (artifacts.length !== 9 || artifacts.some(a => a.version !== '1.0.1' ||
     staged.find(s => s.artifact === a.artifact)?.jarSha256 !== a.jarSha256))
   throw new Error('Published artifacts differ from verified staging')
-const metadata = await json('target/editor-metadata/scalajs-ember-integration.json')
+const metadata = await json('target/editor-metadata/ember-integration.json')
 const runtime = metadata.compileModules.filter(m => m.includes(':scalajs-ui-core_'))
 if (runtime.length !== 1 || !runtime[0].endsWith(':1.0.1')) throw new Error('Editor uses wrong runtime')
 const candidate = await json('benchmarks/results/runtime-reorder.json')

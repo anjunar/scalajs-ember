@@ -52,7 +52,7 @@ jobs:
         with:
           node-version: '22'
       - name: Anwendung linken
-        run: sbt --server "scalajs-ember-integration/fullLinkJS" "scalajs-ember-profile-text/fullLinkJS" "scalajs-ember-profile-markdown/fullLinkJS" "scalajs-ember-profile-standard/fullLinkJS" editorMetadata
+        run: sbt --server "ember-integration/fullLinkJS" "ember-profile-text/fullLinkJS" "ember-profile-markdown/fullLinkJS" "ember-profile-standard/fullLinkJS" editorMetadata
       - name: Harness einrichten
         working-directory: ember-integration/browser
         run: |

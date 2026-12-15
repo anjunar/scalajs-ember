@@ -31,7 +31,7 @@ function scalaGate(text) {
   if (!suites.length || suites.some(m => m.slice(2).some(n => Number(n) !== 0))) throw new Error('Scala tests incomplete or failed')
   return { passed: suites.reduce((n, m) => n + Number(m[1]), 0) }
 }
-const metadata = await json('target/editor-metadata/scalajs-ember-integration.json')
+const metadata = await json('target/editor-metadata/ember-integration.json')
 const modules = metadata.compileModules.filter(m => m.includes(':scalajs-ui-core_'))
 if (modules.length !== 1 || !modules[0].endsWith(':1.0.1-p28-SNAPSHOT')) throw new Error('Wrong runtime candidate')
 const baseline = await json('benchmarks/results/acceptance.json')

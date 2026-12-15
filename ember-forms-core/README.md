@@ -1,4 +1,4 @@
-# scalajs-ember-forms-core
+# scala-ee-ui-ember-forms-core
 
 The half of [`ember-forms`](../ember-forms/README.md) that needs no browser: the editor as a form field's value
 (codecs, the field, the commit rule that keeps the value valid), the protected source draft, and the media
@@ -7,15 +7,16 @@ coordinator. Headless and cross-built, for the browser's field and the JavaFX fo
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-forms-core` (JVM row: sbt ID `scalajs-ember-forms-coreJVM`) |
+| sbt ID | `ember-forms-core` (JVM row `ember-forms-coreJVM`) |
+| Artifact | `com.anjunar:scala-ee-ui-ember-forms-core` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`) |
 | Scala package | `ember.editor.forms` |
-| Production dependencies | `scalajs-ember-core`, `-markdown`, `-json`, `-image`, `-clipboard-core` (`scalajs-ember-history` for tests) |
+| Production dependencies | `scala-ee-ui-ember-core`, `-markdown`, `-json`, `-image`, `-clipboard-core` (`scala-ee-ui-ember-history` for tests) |
 
 ## Overview
 
 Until 2.0 these files were part of `ember-forms`. 2.1 moved the 24 that need no DOM; the package stays
-`ember.editor.forms`, and `ember-forms` depends on this module, so code that uses `scalajs-ember-forms` compiles
+`ember.editor.forms`, and `ember-forms` depends on this module, so code that uses `scala-ee-ui-ember-forms` compiles
 unchanged (TASTy-checked against 2.0.0).
 
 | Area | Types |
@@ -36,7 +37,7 @@ browser's file picker and previews (`BrowserMediaPicker`, `BrowserMediaPreviews`
 Available from 2.1.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-forms-core" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-forms-core" % "3.0.0"
 ```
 
 ## Tests

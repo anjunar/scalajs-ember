@@ -1,12 +1,13 @@
-# scalajs-ember-toolbar
+# scala-ee-ui-ember-toolbar
 
 An optional accessible command toolbar plus native Link/Image editing dialogs.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-toolbar` |
+| sbt ID | `ember-toolbar` |
+| Artifact | `com.anjunar:scala-ee-ui-ember-toolbar` |
 | Scala package | `ember.editor.toolbar` |
-| Production dependencies | `scalajs-ember-toolbar-core`, `scalajs-ember-core`, `scalajs-ember-rich-text`, `scalajs-ember-history`, `scalajs-ember-link`, `scalajs-ember-image`, `scalajs-ember-clipboard`, `scalajs-ember-ui`, `scalajs-ember-browser`, `com.anjunar:scala-ee-ui-browser` |
+| Production dependencies | `scala-ee-ui-ember-toolbar-core`, `scala-ee-ui-ember-core`, `scala-ee-ui-ember-rich-text`, `scala-ee-ui-ember-history`, `scala-ee-ui-ember-link`, `scala-ee-ui-ember-image`, `scala-ee-ui-ember-clipboard`, `scala-ee-ui-ember-ui`, `scala-ee-ui-ember-browser`, `com.anjunar:scala-ee-ui-browser` |
 
 ## Overview
 
@@ -25,7 +26,7 @@ Tab wrapped at both dialog edges and Escape handled explicitly.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-toolbar" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-toolbar" % "3.0.0"
 ```
 
 ## Assembling a toolbar

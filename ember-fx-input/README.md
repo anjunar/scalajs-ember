@@ -1,4 +1,4 @@
-# scalajs-ember-fx-input
+# scala-ee-ui-ember-fx-input
 
 Editing on JavaFX: keyboard, mouse, input methods, the clipboard and drag and drop for
 [`ember-fx`](../ember-fx/README.md)'s document view. The keys and intents are the browser's own tables
@@ -7,10 +7,11 @@ browser editor on the same profile do the same thing.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-fx-input` |
+| sbt ID | `ember-fx-input` |
+| Artifact | `com.anjunar:scala-ee-ui-ember-fx-input` |
 | Platforms | JVM (`_3`), JavaFX 25 |
 | Scala package | `ember.editor.fxinput` |
-| Production dependencies | `scalajs-ember-fx`, `-core`, `-rich-text`, `-history`, `-input`, `-input-support`, `-clipboard-core` (JVM rows), `scala-ee-ui-javafx` 1.1 |
+| Production dependencies | `scala-ee-ui-ember-fx`, `-core`, `-rich-text`, `-history`, `-input`, `-input-support`, `-clipboard-core` (JVM rows), `scala-ee-ui-javafx` 1.1 |
 
 This is phase FX4 of [the JavaFX plan](../docs/JAVAFX-PLAN.md).
 
@@ -77,7 +78,7 @@ and later `input.dispose(); view.dispose()`. A session that takes input methods 
 since the session reads its commit rules once: `config.copy(preCommitRules = config.preCommitRules :+ gate.rule)`, with
 the same `gate` in `FxInputOptions(composition = gate)`.
 
-To try it by hand: `sbt "scalajs-ember-fx-input/Test/runMain ember.editor.fxinput.FxInputDemo"` opens a window with a
+To try it by hand: `sbt "ember-fx-input/Test/runMain ember.editor.fxinput.FxInputDemo"` opens a window with a
 heading, marks, a link, a list, a code block, a table and a quote, on the system clipboard, with a file-drop handler
 that prints the files.
 
@@ -86,7 +87,7 @@ that prints the files.
 Available from 2.1.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-fx-input" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-fx-input" % "3.0.0"
 ```
 
 The application adds its platform's OpenJFX jars, as for [`ember-fx`](../ember-fx/README.md#installation).
@@ -94,7 +95,7 @@ The application adds its platform's OpenJFX jars, as for [`ember-fx`](../ember-f
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-fx-input/Test/testOnly *"
+sbt --server "ember-fx-input/Test/testOnly *"
 ```
 
 The acceptance suite mirrors the browser suite's intent cases: `FxKeyboardSpec`, `FxPointerSpec`,

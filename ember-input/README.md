@@ -1,4 +1,4 @@
-# scalajs-ember-input
+# scala-ee-ui-ember-input
 
 The half of Ember's input layer that needs no browser: input intents and their bindings, the composition protocol
 with its protected regions and the deferred-intent queue, the operation log, and the focus, Tab and editability
@@ -7,10 +7,11 @@ JavaFX editor) shares it with the browser.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-input` (JVM row: sbt ID `scalajs-ember-inputJVM`) |
+| sbt ID | `ember-input` (JVM row `ember-inputJVM`) |
+| Artifact | `com.anjunar:scala-ee-ui-ember-input` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`) |
 | Scala package | `ember.editor.browser` |
-| Production dependencies | `scalajs-ember-core` |
+| Production dependencies | `scala-ee-ui-ember-core` |
 
 ## Overview
 
@@ -46,7 +47,7 @@ Their neutral twin is here from 2.1: `KeyChord` (key, primary, shift, alt, with 
 The module exists from 2.1.0.
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-input" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-input" % "3.0.0"
 ```
 
 In sbt 2, `%%` picks the row by the project's platform: `_sjs1_3` in a Scala.js project, `_3` on the JVM.
@@ -54,7 +55,7 @@ In sbt 2, `%%` picks the row by the project's platform: `_sjs1_3` in a Scala.js 
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-input/Test/testOnly *" "scalajs-ember-inputJVM/Test/testOnly *"
+sbt --server "ember-input/Test/testOnly *" "ember-inputJVM/Test/testOnly *"
 ```
 
 `CompositionSpec` moved here with the composition protocol; `InputRulesSpec` (intents, operation log, Tab, bindings)

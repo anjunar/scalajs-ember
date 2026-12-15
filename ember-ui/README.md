@@ -1,13 +1,14 @@
-# scalajs-ember-ui
+# scala-ee-ui-ember-ui
 
 The document view of the Ember editor: a keyed projection of the document onto the UI component
 tree. The one published module that knows UI.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-ui` |
+| sbt ID | `ember-ui` |
+| Artifact | `com.anjunar:scala-ee-ui-ember-ui` |
 | Scala package | `ember.editor.ui` |
-| Production dependencies | `scalajs-ember-core`, `scalajs-ember-html`, `scalajs-ember-view` (from 2.1.0), `com.anjunar:scala-ee-ui-browser`, `com.anjunar:scala-ee-ui-ssr` |
+| Production dependencies | `scala-ee-ui-ember-core`, `scala-ee-ui-ember-html`, `scala-ee-ui-ember-view` (from 2.1.0), `com.anjunar:scala-ee-ui-browser`, `com.anjunar:scala-ee-ui-ssr` |
 
 ## Overview
 
@@ -19,7 +20,7 @@ viewport import fails the build with a clear message rather than slipping throug
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-ui" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-ui" % "3.0.0"
 ```
 
 ## Quick start
@@ -150,7 +151,7 @@ This module has no test suite of its own — a projection without node types has
 It is tested where both sides meet:
 
 ```bash
-sbt --server "scalajs-ember-standard/Test/testOnly *"   # headless, against an SsrCursor
+sbt --server "ember-standard/Test/testOnly *"   # headless, against an SsrCursor
 cd ember-integration/browser && npm run verify           # DOM identity, write scope
 ```
 

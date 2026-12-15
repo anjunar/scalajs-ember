@@ -1,13 +1,14 @@
-# scalajs-ember-link
+# scala-ee-ui-ember-link
 
 Typed inline links with a validated URL policy. Headless and optional — no dialog required.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-link` (JVM row: sbt ID `scalajs-ember-linkJVM`) |
+| sbt ID | `ember-link` (JVM row `ember-linkJVM`) |
+| Artifact | `com.anjunar:scala-ee-ui-ember-link` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.link` |
-| Production dependencies | `scalajs-ember-core`, `scalajs-ember-rich-text` |
+| Production dependencies | `scala-ee-ui-ember-core`, `scala-ee-ui-ember-rich-text` |
 
 ## Overview
 
@@ -18,7 +19,7 @@ Typed inline links with a validated URL policy. Headless and optional — no dia
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-link" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-link" % "3.0.0"
 ```
 
 ## Quick start
@@ -117,7 +118,7 @@ nothing behind it.
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-link/Test/testOnly *"
+sbt --server "ember-link/Test/testOnly *"
 ```
 
 `LinkUrlPolicySpec` is the suite that matters most here — every case in it is one a browser

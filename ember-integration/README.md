@@ -1,11 +1,11 @@
-# scalajs-ember-integration
+# ember-integration
 
 The browser test harness for the Ember editor. **Not published** — it exists to run the actually
 linked application in real browser engines, not to ship as a library.
 
 | | |
 | --- | --- |
-| sbt ID | `scalajs-ember-integration` |
+| sbt ID | `ember-integration` |
 | Scala package | `ember.editor.integration` |
 | Dependencies | every library module: `core`, `rich-text`, `list`, `link`, `code`, `table`, `code-highlighting`, `image`, `history`, `markdown`, `json`, `html`, `ui`, `browser`, `browser-support`, `clipboard`, `forms`, `toolbar`, `standard` |
 
@@ -19,7 +19,7 @@ keystrokes reach the model, and disposal cleans up both.
 ## Running it
 
 ```bash
-sbt --server "scalajs-ember-integration/fullLinkJS"
+sbt --server "ember-integration/fullLinkJS"
 cd ember-integration/browser
 npm ci
 npx playwright install chromium firefox webkit

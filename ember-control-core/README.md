@@ -1,4 +1,4 @@
-# scalajs-ember-control-core
+# scala-ee-ui-ember-control-core
 
 What the browser's editor control ([`ember-control`](../ember-control/README.md)) and the JavaFX one
 ([`ember-fx-control`](../ember-fx-control/README.md)) share: the Markdown dialect of their value, their messages,
@@ -7,15 +7,16 @@ translatable messages, and no browser.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-control-core` (JVM row: sbt ID `scalajs-ember-control-coreJVM`) |
+| sbt ID | `ember-control-core` (JVM row `ember-control-coreJVM`) |
+| Artifact | `com.anjunar:scala-ee-ui-ember-control-core` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`) |
 | Scala package | `ember.editor.control` |
-| Production dependencies | `scalajs-ember-core`, `-rich-text`, `-list`, `-link`, `-image`, `-code`, `-table`, `-history`, `-markdown`, `-forms-core`, `-toolbar-core`, `-standard-formats`, `com.anjunar:scala-ee-ui-core` |
+| Production dependencies | `scala-ee-ui-ember-core`, `-rich-text`, `-list`, `-link`, `-image`, `-code`, `-table`, `-history`, `-markdown`, `-forms-core`, `-toolbar-core`, `-standard-formats`, `com.anjunar:scala-ee-ui-core` |
 
 ## Overview
 
 Until 2.0 these files were part of `ember-control`. 2.1 moved the 11 that need no browser, same package, and
-`ember-control` depends on this module, so code that uses `scalajs-ember-control` compiles unchanged
+`ember-control` depends on this module, so code that uses `scala-ee-ui-ember-control` compiles unchanged
 (TASTy-checked against 2.0.0).
 
 | Area | Types |
@@ -31,10 +32,10 @@ IDs, labels and plug-in names) and `ControlDialogs` (the link and image dialogs'
 ## Installation
 
 Available from 2.1.0:
-An application takes `scalajs-ember-control` or `scalajs-ember-fx-control`, which bring this module.
+An application takes `scala-ee-ui-ember-control` or `scala-ee-ui-ember-fx-control`, which bring this module.
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-control-core" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-control-core" % "3.0.0"
 ```
 
 ## Tests

@@ -1,11 +1,12 @@
-# scalajs-ember-core
+# scala-ee-ui-ember-core
 
 The headless kernel of the Ember editor: an immutable document model, selections, transactions,
 commands and extensions — no DOM, no UI runtime, no forms, no browser.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-core` (JVM row: sbt ID `scalajs-ember-coreJVM`) |
+| sbt ID | `ember-core` (JVM row `ember-coreJVM`) |
+| Artifact | `com.anjunar:scala-ee-ui-ember-core` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.core` |
 | Production dependencies | none beyond the Scala standard library (and Scala.js's on Scala.js) |
@@ -21,7 +22,7 @@ rules without the kernel knowing they exist.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-core" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-core" % "3.0.0"
 ```
 
 ## Document model
@@ -169,13 +170,14 @@ container, an atom and a mark, all defined outside the kernel's package).
 The kernel has no `org.scalajs.dom`, no UI dependency, and no forms/viewport import — enforced
 as a build gate, not a style guideline. `boundaryCheck` in [`build.sbt`](../build.sbt) checks, on
 every compile: project dependencies against an allowlist (empty, for the kernel), resolved
-artifacts against a blocklist (`scalajs-dom`, `scala-ee-ui`, `scalajs-ui`, `scalajs-lexical`), and imports
+artifacts against a blocklist (`scalajs-dom`, `scala-ee-ui`, `scalajs-ui`, `scalajs-lexical`; Ember's own artifacts,
+which carry the family prefix from 3.0, are judged by the allowlist), and imports
 against forbidden package prefixes — including modules that build on the kernel later
 (`ember.editor.ui`, `.browser`, `.forms`, `.toolbar`, `.html`, `.markdown`, `.json`). Violations
 fail the build before compilation:
 
 ```
-Dependency boundary of scalajs-ember-core violated:
+Dependency boundary of ember-core violated:
 Disallowed project dependencies:
   probe-dummy
 Forbidden artifacts on the classpath:
@@ -207,7 +209,7 @@ DiagnosticPath.field("children").index(2).node("p-17").field("text").render
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-core/Test/testOnly *" "scalajs-ember-coreJVM/Test/testOnly *"
+sbt --server "ember-core/Test/testOnly *" "ember-coreJVM/Test/testOnly *"
 ```
 
 `CoreConventionSpec` exercises the error convention on both platforms. `CoreEnvironmentSpec`

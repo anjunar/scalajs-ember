@@ -1,14 +1,15 @@
-# scalajs-ember-rich-text
+# scala-ee-ui-ember-rich-text
 
 The rich-text profile of the Ember editor: paragraphs, marks, text editing, and Unicode grapheme
 boundaries. Headless, like the kernel — no DOM, no UI runtime.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-rich-text` (JVM row: sbt ID `scalajs-ember-rich-textJVM`) |
+| sbt ID | `ember-rich-text` (JVM row `ember-rich-textJVM`) |
+| Artifact | `com.anjunar:scala-ee-ui-ember-rich-text` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.richtext` |
-| Production dependencies | `scalajs-ember-core` |
+| Production dependencies | `scala-ee-ui-ember-core` |
 
 ## Overview
 
@@ -21,7 +22,7 @@ editable text — lists, links, code, tables — depends on this module.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-rich-text" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-rich-text" % "3.0.0"
 ```
 
 ## Quick start
@@ -128,7 +129,7 @@ from `emoji-data.txt`; word-boundary detection is a documented simplification, n
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-rich-text/Test/testOnly *"
+sbt --server "ember-rich-text/Test/testOnly *"
 ```
 
 `UnicodeBoundarySpec` covers the cases a naive approach fails on: surrogate pairs, combining

@@ -1,14 +1,15 @@
-# scalajs-ember-fx-standard
+# scala-ee-ui-ember-fx-standard
 
 The JavaFX views of Ember's standard nodes, for [`ember-fx`](../ember-fx/README.md)'s document view: the JavaFX
 counterpart of the browser renderers in `ember-standard`.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-fx-standard` |
+| sbt ID | `ember-fx-standard` |
+| Artifact | `com.anjunar:scala-ee-ui-ember-fx-standard` |
 | Platforms | JVM (`_3`), JavaFX 25 |
 | Scala package | `ember.editor.fxstandard` |
-| Production dependencies | `scalajs-ember-fx`, and the JVM rows of `core`, `rich-text`, `list`, `link`, `image`, `code`, `table` |
+| Production dependencies | `scala-ee-ui-ember-fx`, and the JVM rows of `core`, `rich-text`, `list`, `link`, `image`, `code`, `table` |
 
 ## Overview
 
@@ -48,7 +49,7 @@ val view = FxDocumentView.create(session, FxStandardViews.support ++ myViews)
 Available from 2.1.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-fx-standard" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-fx-standard" % "3.0.0"
 ```
 
 Plus the platform's OpenJFX native jars, as for [`ember-fx`](../ember-fx/README.md#installation).
@@ -56,8 +57,8 @@ Plus the platform's OpenJFX native jars, as for [`ember-fx`](../ember-fx/README.
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-fx-standard/Test/testOnly *"
-sbt --server "scalajs-ember-fx-standard/Test/runMain ember.editor.fxstandard.FxSnapshot target/fx-snapshot.png"
+sbt --server "ember-fx-standard/Test/testOnly *"
+sbt --server "ember-fx-standard/Test/runMain ember.editor.fxstandard.FxSnapshot target/fx-snapshot.png"
 ```
 
 On the JavaFX application thread, in a forked JVM; cancelled without a display.

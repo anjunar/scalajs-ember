@@ -1,4 +1,4 @@
-# scalajs-ember-browser
+# scala-ee-ui-ember-browser
 
 The editor in the browser: claim an already-delivered page without destroying what was on it;
 map logical and browser selection in both directions; turn keystrokes into commands; and leave a
@@ -6,9 +6,10 @@ running text composition unharmed, even if that means not writing to it for a wh
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-browser` |
+| sbt ID | `ember-browser` |
+| Artifact | `com.anjunar:scala-ee-ui-ember-browser` |
 | Scala package | `ember.editor.browser` |
-| Production dependencies | `scalajs-ember-core`, `scalajs-ember-rich-text`, `scalajs-ember-html`, `scalajs-ember-input`, `scalajs-ember-ui`, `com.anjunar:scala-ee-ui-browser` |
+| Production dependencies | `scala-ee-ui-ember-core`, `scala-ee-ui-ember-rich-text`, `scala-ee-ui-ember-html`, `scala-ee-ui-ember-input`, `scala-ee-ui-ember-ui`, `com.anjunar:scala-ee-ui-browser` |
 
 ## Overview
 
@@ -34,7 +35,7 @@ depends on it, so code written against 2.0 compiles unchanged. The table below n
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-browser" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-browser" % "3.0.0"
 ```
 
 ## Capturing before claiming
@@ -229,7 +230,7 @@ produces the same records and the same failure, only faster).
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-browser/Test/testOnly *"
+sbt --server "ember-browser/Test/testOnly *"
 ```
 
 `HydrationBoundarySpec`, `SelectionPolicySpec`, `InputPipelineSpec` and `RecoverySpec` check the

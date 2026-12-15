@@ -1,14 +1,15 @@
-# scalajs-ember-image
+# scala-ee-ui-ember-image
 
 External images as inline atoms with a validated media policy. No upload, no file dialog, no
 object URL.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-image` (JVM row: sbt ID `scalajs-ember-imageJVM`) |
+| sbt ID | `ember-image` (JVM row `ember-imageJVM`) |
+| Artifact | `com.anjunar:scala-ee-ui-ember-image` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.image` |
-| Production dependencies | `scalajs-ember-core` |
+| Production dependencies | `scala-ee-ui-ember-core` |
 
 ## Overview
 
@@ -20,7 +21,7 @@ for exactly this reason: `ParagraphNode` is not even on its classpath.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-image" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-image" % "3.0.0"
 ```
 
 ## Quick start
@@ -125,7 +126,7 @@ invalid one cannot be built.
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-image/Test/testOnly *"
+sbt --server "ember-image/Test/testOnly *"
 ```
 
 `MediaUrlPolicySpec` is the suite that matters most — every case is one a browser executes.

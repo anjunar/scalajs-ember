@@ -1,4 +1,4 @@
-# scalajs-ember-view
+# scala-ee-ui-ember-view
 
 The keyed projection of an Ember document onto the view nodes of one surface, without the surface. The algorithm is
 the one `ember-ui`'s `DocumentProjection` has had since 1.0 -- one view per node, kept across commits, text splices
@@ -7,10 +7,11 @@ headless module so that the browser view and the JavaFX view ([`ember-fx`](../em
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-view` (JVM row: sbt ID `scalajs-ember-viewJVM`) |
+| sbt ID | `ember-view` (JVM row `ember-viewJVM`) |
+| Artifact | `com.anjunar:scala-ee-ui-ember-view` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`) |
 | Scala package | `ember.editor.view` |
-| Production dependencies | `scalajs-ember-core` |
+| Production dependencies | `scala-ee-ui-ember-core` |
 
 ## Overview
 
@@ -37,20 +38,20 @@ word-processor plan):
   a node depends on more than the node (a page break moved, a theme changed).
 
 The browser's public API does not change: `DocumentView`, `DocumentProjection` and their `private[ui]` signatures
-are the same as in 2.0.0, and TASTy-MiMa finds `scalajs-ember-ui` compatible with 2.0.0.
+are the same as in 2.0.0, and TASTy-MiMa found `scalajs-ember-ui` 2.1.0 compatible with 2.0.0.
 
 ## Installation
 
-The module exists from 2.1.0. An application does not depend on it directly: `scalajs-ember-ui` and `scalajs-ember-fx` bring it.
+The module exists from 2.1.0. An application does not depend on it directly: `scala-ee-ui-ember-ui` and `scala-ee-ui-ember-fx` bring it.
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-view" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-view" % "3.0.0"
 ```
 
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-view/Test/testOnly *" "scalajs-ember-viewJVM/Test/testOnly *"
+sbt --server "ember-view/Test/testOnly *" "ember-viewJVM/Test/testOnly *"
 ```
 
 `KeyedProjectionSpec` drives the engine with a backend of plain objects, on both platforms: build order, a splice

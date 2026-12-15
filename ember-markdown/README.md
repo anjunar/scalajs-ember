@@ -1,13 +1,14 @@
-# scalajs-ember-markdown
+# scala-ee-ui-ember-markdown
 
 A CommonMark parser and writer in Scala. No DOM, no HTML intermediate, no JavaScript dependency.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-markdown` (JVM row: sbt ID `scalajs-ember-markdownJVM`) |
+| sbt ID | `ember-markdown` (JVM row `ember-markdownJVM`) |
+| Artifact | `com.anjunar:scala-ee-ui-ember-markdown` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.markdown` |
-| Production dependencies | `scalajs-ember-core` |
+| Production dependencies | `scala-ee-ui-ember-core` |
 
 ## Overview
 
@@ -37,7 +38,7 @@ worth is a number in the test suite.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-markdown" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-markdown" % "3.0.0"
 ```
 
 ## Quick start
@@ -247,7 +248,7 @@ question differently depending on hashing.
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-markdown/Test/testOnly *"
+sbt --server "ember-markdown/Test/testOnly *"
 ```
 
 Five suites, each asking a different question:

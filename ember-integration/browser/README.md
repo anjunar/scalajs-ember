@@ -14,7 +14,7 @@ npm run test:bench:stress  # large-document stress suite (50,000-sibling reorder
 npm run verify         # test:server + test:browser
 ```
 
-All of these require a prior `sbt --server "scalajs-ember-integration/fullLinkJS"` from the
+All of these require a prior `sbt --server "ember-integration/fullLinkJS"` from the
 repository root — see [../README.md](../README.md) for why it must be a full, not a fast, link.
 
 ## Standalone demo servers

@@ -1,4 +1,4 @@
-# scalajs-ember-fx-toolbar
+# scala-ee-ui-ember-fx-toolbar
 
 Ember's command toolbar and its link and image dialogs on JavaFX, built from Scala EE UI's JavaFX controls
 (`ToolBar`, `Button`, `ToggleButton`, `Dialog`). The model is the browser toolbar's
@@ -6,10 +6,11 @@ Ember's command toolbar and its link and image dialogs on JavaFX, built from Sca
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-fx-toolbar` |
+| sbt ID | `ember-fx-toolbar` |
+| Artifact | `com.anjunar:scala-ee-ui-ember-fx-toolbar` |
 | Platforms | JVM (`_3`), JavaFX 25 |
 | Scala package | `ember.editor.fxtoolbar` |
-| Production dependencies | `scalajs-ember-core`, `-link`, `-toolbar-core` (JVM rows), `com.anjunar:scala-ee-ui-javafx-controls` 1.1 |
+| Production dependencies | `scala-ee-ui-ember-core`, `-link`, `-toolbar-core` (JVM rows), `com.anjunar:scala-ee-ui-javafx-controls` 1.1 |
 
 This is part of phase FX5 of [the JavaFX plan](../docs/JAVAFX-PLAN.md). The editor control
 ([`ember-fx-control`](../ember-fx-control/README.md)) assembles it with the browser control's commands; use this
@@ -70,7 +71,7 @@ final class Editing(session: ember.editor.core.EditorSession, service: EditorDia
 Available from 2.1.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-fx-toolbar" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-fx-toolbar" % "3.0.0"
 ```
 
 ## Tests

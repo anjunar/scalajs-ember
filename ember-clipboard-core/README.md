@@ -1,4 +1,4 @@
-# scalajs-ember-clipboard-core
+# scala-ee-ui-ember-clipboard-core
 
 The half of [`ember-clipboard`](../ember-clipboard/README.md) that needs no browser: validated document fragments,
 their codec to Ember JSON, HTML and plain text, copy, cut and paste as session operations, structured moves, and the
@@ -7,16 +7,17 @@ clipboard port. Headless and cross-built, for the browser and the JavaFX editor
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-clipboard-core` (JVM row: sbt ID `scalajs-ember-clipboard-coreJVM`) |
+| sbt ID | `ember-clipboard-core` (JVM row `ember-clipboard-coreJVM`) |
+| Artifact | `com.anjunar:scala-ee-ui-ember-clipboard-core` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`) |
 | Scala package | `ember.editor.clipboard` |
-| Production dependencies | `scalajs-ember-core`, `-rich-text`, `-json`, `-html` |
+| Production dependencies | `scala-ee-ui-ember-core`, `-rich-text`, `-json`, `-html` |
 
 ## Overview
 
 Until 2.0 these files were part of `ember-clipboard`. 2.1 moved the 15 that need neither the DOM nor
 `ember-browser`; the package stays `ember.editor.clipboard`, and `ember-clipboard` depends on this module, so code
-that uses `scalajs-ember-clipboard` compiles unchanged (TASTy-checked against 2.0.0).
+that uses `scala-ee-ui-ember-clipboard` compiles unchanged (TASTy-checked against 2.0.0).
 
 | Area | Types |
 | --- | --- |
@@ -35,7 +36,7 @@ The exchange contract (formats, envelope, limits, what copy and paste keep) is d
 Available from 2.1.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-clipboard-core" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-clipboard-core" % "3.0.0"
 ```
 
 ## Tests

@@ -20,10 +20,10 @@ exportJars := false
 // Deshalb steht unten *keine* Abhaengigkeit blank -- jede haengt an einem
 // benannten Settings-Block, den ein Projekt bewusst waehlt.
 //
-// Namenskonvention, entsprechend scalajs-ui: Verzeichnis `ember-<modul>`, sbt-ID und
-// Artefakt `scalajs-ember-<modul>`, Scala-Paket `ember.editor.<modul>`. Die Modultabelle
-// steht in UI_EDITOR_ARCHITECTURE.md §6; angelegt wird ein Modul erst in der Phase,
-// die es tatsaechlich braucht -- keine leeren Platzhalterprojekte.
+// Naming (3.0, C-WL15 and Q-WL12 of docs/WORD-LEVEL-PLAN.md), as Scala EE UI names its modules: folder and sbt
+// ID `ember-<module>`, artifact `scala-ee-ui-ember-<module>` (the ID behind the family prefix), Scala package
+// `ember.editor.<module>`. Up to 2.1 ID and artifact were `scalajs-ember-<module>`. The module table is in
+// UI_EDITOR_ARCHITECTURE.md §6; a module is created in the phase that needs it -- no empty placeholders.
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
@@ -34,11 +34,9 @@ exportJars := false
 // matrix, as Scala EE UI builds its core. Every other module needs the browser and stays a
 // plain Scala.js project that depends on the Scala.js rows (`emberCoreJS` and so on, below).
 //
-// The Scala.js row is the matrix's default row and keeps the sbt ID the module always had
-// (`scalajs-ember-core`), so every command, script and tool that names a module means what it
-// meant in 2.0; it publishes `scalajs-ember-core_sjs1_3` as before. The JVM row is
-// `scalajs-ember-coreJVM` and publishes `scalajs-ember-core_3`: the artifact keeps its name and
-// the platform is in the suffix (Q-FX2). Shared sources stay in `src/main/scala-3`; what one
+// The Scala.js row is the matrix's default row, its sbt ID the plain one (`ember-core`); it publishes
+// `scala-ee-ui-ember-core_sjs1_3`. The JVM row is `ember-coreJVM` and publishes `scala-ee-ui-ember-core_3`:
+// one artifact name, the platform in the suffix (Q-FX2). Shared sources stay in `src/main/scala-3`; what one
 // platform needs alone lives in `src/main/scala-js` or `src/main/scala-jvm`, and the same under
 // `src/test`.
 //
@@ -257,6 +255,10 @@ editorMetadata         := Def.uncached {
 // abzuloesenden Prototyp im Nachbar-Repo (Architektur §25).
 lazy val forbiddenArtifacts = Seq("scalajs-ui", "scalajs-lexical", "scala-ee-ui")
 
+// This build's own artifacts. Since 3.0 they carry the family prefix (Q-WL12), so `scala-ee-ui` above would catch
+// every one of them; they are judged by the allowed projects instead, which name them by sbt ID.
+lazy val ownArtifactPrefix = "scala-ee-ui-ember-"
+
 // Pakete, die kein Modul unterhalb der UI-Schicht importieren darf.
 lazy val forbiddenJfxImports =
   Seq(
@@ -302,8 +304,9 @@ def boundarySettings(
       moduleName = moduleId,
       projectDependencies = thisProject.value.dependencies.map(_.project.project),
       allowedProjects = allowedProjects,
-      resolvedModules =
-        update.value.allModules.map(module => s"${module.organization}:${module.name}"),
+      resolvedModules = update.value.allModules
+        .filterNot(module => module.organization == "com.anjunar" && module.name.startsWith(ownArtifactPrefix))
+        .map(module => s"${module.organization}:${module.name}"),
       forbiddenModules = forbiddenModules,
       importViolations = EditorBoundary.scanImports(
         (Compile / unmanagedSourceDirectories).value ++ (Test / unmanagedSourceDirectories).value,
@@ -331,10 +334,10 @@ lazy val forbiddenUpwardImports =
 
 lazy val emberCore = projectMatrix
   .in(file("ember-core"))
-  .withId("scalajs-ember-core")
+  .withId("ember-core")
   .settings(
-    name        := "scalajs-ember-core",
-    moduleName  := "scalajs-ember-core",
+    name        := "scala-ee-ui-ember-core",
+    moduleName  := "scala-ee-ui-ember-core",
     description := "Headless document model, transactions and commands for the Ember editor."
   )
   .settings(testSettings)
@@ -356,11 +359,11 @@ lazy val emberCore = projectMatrix
 
 lazy val emberRichText = projectMatrix
   .in(file("ember-rich-text"))
-  .withId("scalajs-ember-rich-text")
+  .withId("ember-rich-text")
   .dependsOn(emberCore)
   .settings(
-    name        := "scalajs-ember-rich-text",
-    moduleName  := "scalajs-ember-rich-text",
+    name        := "scala-ee-ui-ember-rich-text",
+    moduleName  := "scala-ee-ui-ember-rich-text",
     description := "Paragraphs, marks and text editing semantics for the Ember editor."
   )
   .settings(testSettings)
@@ -369,7 +372,7 @@ lazy val emberRichText = projectMatrix
   // Unicode-Grenzen sind reines Scala, kein `Intl.Segmenter`.
   .pipe(
     crossRows(
-      allowedProjects = Seq("scalajs-ember-core"),
+      allowedProjects = Seq("ember-core"),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports
     )
   )
@@ -378,18 +381,18 @@ lazy val emberRichText = projectMatrix
 // ein ListItem Blockinhalte enthaelt (§8.2) und der haeufigste davon ein Absatz ist.
 lazy val emberList = projectMatrix
   .in(file("ember-list"))
-  .withId("scalajs-ember-list")
+  .withId("ember-list")
   .dependsOn(emberCore, emberRichText)
   .settings(
-    name        := "scalajs-ember-list",
-    moduleName  := "scalajs-ember-list",
+    name        := "scala-ee-ui-ember-list",
+    moduleName  := "scala-ee-ui-ember-list",
     description := "Ordered and unordered lists with indent, outdent and normalisation."
   )
   .settings(testSettings)
   .settings(publishSettings)
   .pipe(
     crossRows(
-      allowedProjects = Seq("scalajs-ember-core", "scalajs-ember-rich-text"),
+      allowedProjects = Seq("ember-core", "ember-rich-text"),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
         Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
     )
@@ -399,18 +402,18 @@ lazy val emberList = projectMatrix
 // Kern -- ein Bild ist ein Inline-Atom ohne Kinder und braucht kein Textprofil.
 lazy val emberImage = projectMatrix
   .in(file("ember-image"))
-  .withId("scalajs-ember-image")
+  .withId("ember-image")
   .dependsOn(emberCore)
   .settings(
-    name        := "scalajs-ember-image",
-    moduleName  := "scalajs-ember-image",
+    name        := "scala-ee-ui-ember-image",
+    moduleName  := "scala-ee-ui-ember-image",
     description := "Reference-based media with a validated source policy for Ember."
   )
   .settings(testSettings)
   .settings(publishSettings)
   .pipe(
     crossRows(
-      allowedProjects = Seq("scalajs-ember-core"),
+      allowedProjects = Seq("ember-core"),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
         Seq(
           "ember.editor.richtext",
@@ -425,18 +428,18 @@ lazy val emberImage = projectMatrix
 // Codeblock aus einem Absatz entsteht und wieder zu einem wird.
 lazy val emberCode = projectMatrix
   .in(file("ember-code"))
-  .withId("scalajs-ember-code")
+  .withId("ember-code")
   .dependsOn(emberCore, emberRichText)
   .settings(
-    name        := "scalajs-ember-code",
-    moduleName  := "scalajs-ember-code",
+    name        := "scala-ee-ui-ember-code",
+    moduleName  := "scala-ee-ui-ember-code",
     description := "Code blocks with typed language metadata, independent of highlighting."
   )
   .settings(testSettings)
   .settings(publishSettings)
   .pipe(
     crossRows(
-      allowedProjects = Seq("scalajs-ember-core", "scalajs-ember-rich-text"),
+      allowedProjects = Seq("ember-core", "ember-rich-text"),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
         Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
     )
@@ -447,11 +450,11 @@ lazy val emberCode = projectMatrix
 // headless server can edit tables without linking either.
 lazy val emberTable = projectMatrix
   .in(file("ember-table"))
-  .withId("scalajs-ember-table")
+  .withId("ember-table")
   .dependsOn(emberCore, emberRichText, emberHistory % "test->compile")
   .settings(
-    name        := "scalajs-ember-table",
-    moduleName  := "scalajs-ember-table",
+    name        := "scala-ee-ui-ember-table",
+    moduleName  := "scala-ee-ui-ember-table",
     description := "Tables with rectangular cell selection, structural commands and normalisation."
   )
   .settings(testSettings)
@@ -459,7 +462,7 @@ lazy val emberTable = projectMatrix
   .pipe(
     crossRows(
       allowedProjects =
-        Seq("scalajs-ember-core", "scalajs-ember-rich-text", "scalajs-ember-history"),
+        Seq("ember-core", "ember-rich-text", "ember-history"),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
         Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
     )
@@ -470,12 +473,12 @@ lazy val emberTable = projectMatrix
 // writes the document DOM. It sits on `ui` because it has to find a run's text node, and on
 // nothing above it -- the browser controller, forms and the toolbar do not know it exists.
 lazy val emberCodeHighlighting =
-  Project(id = "scalajs-ember-code-highlighting", base = file("ember-code-highlighting"))
+  Project(id = "ember-code-highlighting", base = file("ember-code-highlighting"))
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(emberCoreJS, emberCodeJS, emberUi)
     .settings(
-      name        := "scalajs-ember-code-highlighting",
-      moduleName  := "scalajs-ember-code-highlighting",
+      name        := "scala-ee-ui-ember-code-highlighting",
+      moduleName  := "scala-ee-ui-ember-code-highlighting",
       description := "Syntax highlighting for Ember code blocks as derived view decorations."
     )
     .settings(testSettings)
@@ -484,7 +487,7 @@ lazy val emberCodeHighlighting =
     .settings(publishSettings)
     .settings(
       boundarySettings(
-        allowedProjects = Seq("scalajs-ember-core", "scalajs-ember-code", "scalajs-ember-ui"),
+        allowedProjects = Seq("ember-core", "ember-code", "ember-ui"),
         forbiddenImports = forbiddenUpwardImports.filterNot(_ == "ember.editor.ui") ++
           Seq(
             "ember.editor.html",
@@ -500,18 +503,18 @@ lazy val emberCodeHighlighting =
 // ein Link Inline-Inhalte enthaelt (§8.2) -- Textlaeufe, spaeter auch Inline-Atome.
 lazy val emberLink = projectMatrix
   .in(file("ember-link"))
-  .withId("scalajs-ember-link")
+  .withId("ember-link")
   .dependsOn(emberCore, emberRichText)
   .settings(
-    name        := "scalajs-ember-link",
-    moduleName  := "scalajs-ember-link",
+    name        := "scala-ee-ui-ember-link",
+    moduleName  := "scala-ee-ui-ember-link",
     description := "Typed inline links with a validated URL policy for the Ember editor."
   )
   .settings(testSettings)
   .settings(publishSettings)
   .pipe(
     crossRows(
-      allowedProjects = Seq("scalajs-ember-core", "scalajs-ember-rich-text"),
+      allowedProjects = Seq("ember-core", "ember-rich-text"),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
         Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
     )
@@ -526,11 +529,11 @@ lazy val emberLink = projectMatrix
 // MacFarlane); der Lizenztext steht in `ember-markdown/NOTICE`.
 lazy val emberMarkdown = projectMatrix
   .in(file("ember-markdown"))
-  .withId("scalajs-ember-markdown")
+  .withId("ember-markdown")
   .dependsOn(emberCore)
   .settings(
-    name        := "scalajs-ember-markdown",
-    moduleName  := "scalajs-ember-markdown",
+    name        := "scala-ee-ui-ember-markdown",
+    moduleName  := "scala-ee-ui-ember-markdown",
     description := "CommonMark block parser, syntax AST and source map for the Ember editor."
   )
   .settings(testSettings)
@@ -566,7 +569,7 @@ lazy val emberMarkdown = projectMatrix
   )
   .pipe(
     crossRows(
-      allowedProjects = Seq("scalajs-ember-core"),
+      allowedProjects = Seq("ember-core"),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
         Seq(
           "ember.editor.richtext",
@@ -591,12 +594,12 @@ lazy val emberMarkdown = projectMatrix
 // keeps what touches the DOM, the browser scope or the view, and the types whose subject is the
 // DOM (the `inputType` table, selection reads and writes, mutations, hydration and repair).
 lazy val emberBrowser =
-  Project(id = "scalajs-ember-browser", base = file("ember-browser"))
+  Project(id = "ember-browser", base = file("ember-browser"))
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(emberCoreJS, emberRichTextJS, emberHtmlJS, emberInputJS, emberUi)
     .settings(
-      name        := "scalajs-ember-browser",
-      moduleName  := "scalajs-ember-browser",
+      name        := "scala-ee-ui-ember-browser",
+      moduleName  := "scala-ee-ui-ember-browser",
       description := "Hydration activation, input and selection for the Ember editor."
     )
     .settings(testSettings)
@@ -606,11 +609,11 @@ lazy val emberBrowser =
     .settings(
       boundarySettings(
         allowedProjects = Seq(
-          "scalajs-ember-core",
-          "scalajs-ember-rich-text",
-          "scalajs-ember-html",
-          "scalajs-ember-input",
-          "scalajs-ember-ui"
+          "ember-core",
+          "ember-rich-text",
+          "ember-html",
+          "ember-input",
+          "ember-ui"
         ),
         // Der Browser ist hier der Sinn der Sache, die Projektion ebenfalls. Verboten bleiben
         // `forms` und `ui` -- die liegen darueber (§6).
@@ -627,7 +630,7 @@ lazy val emberBrowser =
 // Damit bleibt `browser` in einem Profil ohne Listen genauso brauchbar -- es gibt dann einfach
 // keine Bindung fuer `insertUnorderedList`, und das Ereignis bleibt nativ.
 lazy val emberBrowserSupport =
-  Project(id = "scalajs-ember-browser-support", base = file("ember-browser-support"))
+  Project(id = "ember-browser-support", base = file("ember-browser-support"))
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(
       emberCoreJS,
@@ -642,8 +645,8 @@ lazy val emberBrowserSupport =
       emberBrowser
     )
     .settings(
-      name        := "scalajs-ember-browser-support",
-      moduleName  := "scalajs-ember-browser-support",
+      name        := "scala-ee-ui-ember-browser-support",
+      moduleName  := "scala-ee-ui-ember-browser-support",
       description := "Concrete input and keyboard bindings for the Ember editor features."
     )
     .settings(testSettings)
@@ -655,16 +658,16 @@ lazy val emberBrowserSupport =
     .settings(
       boundarySettings(
         allowedProjects = Seq(
-          "scalajs-ember-core",
-          "scalajs-ember-rich-text",
-          "scalajs-ember-list",
-          "scalajs-ember-link",
-          "scalajs-ember-code",
-          "scalajs-ember-table",
-          "scalajs-ember-history",
-          "scalajs-ember-input-support",
-          "scalajs-ember-ui",
-          "scalajs-ember-browser"
+          "ember-core",
+          "ember-rich-text",
+          "ember-list",
+          "ember-link",
+          "ember-code",
+          "ember-table",
+          "ember-history",
+          "ember-input-support",
+          "ember-ui",
+          "ember-browser"
         ),
         forbiddenImports = forbiddenUpwardImports
           .filterNot(name => name == "ember.editor.ui" || name == "ember.editor.browser"),
@@ -675,12 +678,12 @@ lazy val emberBrowserSupport =
 // §6: Clipboard consumes browser ownership and injected format adapters.
 // Standard profiles are exercised through test-only dependencies below.
 lazy val emberClipboard =
-  Project(id = "scalajs-ember-clipboard", base = file("ember-clipboard"))
+  Project(id = "ember-clipboard", base = file("ember-clipboard"))
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(emberCoreJS, emberRichTextJS, emberJsonJS, emberHtmlJS, emberClipboardCoreJS, emberBrowser)
     .settings(
-      name       := "scalajs-ember-clipboard",
-      moduleName := "scalajs-ember-clipboard",
+      name       := "scala-ee-ui-ember-clipboard",
+      moduleName := "scala-ee-ui-ember-clipboard",
       description := "Validated document fragments, clipboard event adapters and structured drag/drop."
     )
     .settings(testSettings)
@@ -690,12 +693,12 @@ lazy val emberClipboard =
     .settings(
       boundarySettings(
         allowedProjects = Seq(
-          "scalajs-ember-core",
-          "scalajs-ember-rich-text",
-          "scalajs-ember-json",
-          "scalajs-ember-html",
-          "scalajs-ember-clipboard-core",
-          "scalajs-ember-browser"
+          "ember-core",
+          "ember-rich-text",
+          "ember-json",
+          "ember-html",
+          "ember-clipboard-core",
+          "ember-browser"
         ),
         forbiddenImports =
           Seq("ember.editor.forms", "ember.editor.standard", "ember.editor.toolbar"),
@@ -706,7 +709,7 @@ lazy val emberClipboard =
 // §6: Markdown-/JSON-Feld, Textarea-Fallback, Submit/Reset, Media-Service-Port und
 // Multipart-Vertrag. P19b baut davon den Feldteil; der Media-Service ist P26.
 lazy val emberForms =
-  Project(id = "scalajs-ember-forms", base = file("ember-forms"))
+  Project(id = "ember-forms", base = file("ember-forms"))
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(
       emberCoreJS,
@@ -722,8 +725,8 @@ lazy val emberForms =
       emberHistoryJS   % "test->compile"
     )
     .settings(
-      name        := "scalajs-ember-forms",
-      moduleName  := "scalajs-ember-forms",
+      name        := "scala-ee-ui-ember-forms",
+      moduleName  := "scala-ee-ui-ember-forms",
       description := "Form fields, source drafts and the no-JavaScript fallback for Ember."
     )
     .settings(testSettings)
@@ -732,16 +735,16 @@ lazy val emberForms =
     .settings(
       boundarySettings(
         allowedProjects = Seq(
-          "scalajs-ember-core",
-          "scalajs-ember-markdown",
-          "scalajs-ember-json",
-          "scalajs-ember-html",
-          "scalajs-ember-ui",
-          "scalajs-ember-browser",
-          "scalajs-ember-image",
-          "scalajs-ember-clipboard",
-          "scalajs-ember-history",
-          "scalajs-ember-forms-core"
+          "ember-core",
+          "ember-markdown",
+          "ember-json",
+          "ember-html",
+          "ember-ui",
+          "ember-browser",
+          "ember-image",
+          "ember-clipboard",
+          "ember-history",
+          "ember-forms-core"
         ),
         // `ui` und `browser` fehlen hier mit Absicht: ein Formularfeld traegt eine Vorschau
         // (eine DocumentView) und aktiviert sie per Hydration (P20). `ui` bleibt verboten.
@@ -760,18 +763,18 @@ lazy val emberForms =
 // with the same results on the JVM (src/main/scala-jvm).
 lazy val emberJson = projectMatrix
   .in(file("ember-json"))
-  .withId("scalajs-ember-json")
+  .withId("ember-json")
   .dependsOn(emberCore)
   .settings(
-    name        := "scalajs-ember-json",
-    moduleName  := "scalajs-ember-json",
+    name        := "scala-ee-ui-ember-json",
+    moduleName  := "scala-ee-ui-ember-json",
     description := "Versioned JSON wire format, node codecs and schema migration for Ember."
   )
   .settings(testSettings)
   .settings(publishSettings)
   .pipe(
     crossRows(
-      allowedProjects = Seq("scalajs-ember-core"),
+      allowedProjects = Seq("ember-core"),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
         Seq("ember.editor.richtext", "ember.editor.html", "ember.editor.markdown")
     )
@@ -781,18 +784,18 @@ lazy val emberJson = projectMatrix
 // Modul als "headless und optional", und eine Anwendung ohne Undo linkt es nicht mit.
 lazy val emberHistory = projectMatrix
   .in(file("ember-history"))
-  .withId("scalajs-ember-history")
+  .withId("ember-history")
   .dependsOn(emberCore)
   .settings(
-    name        := "scalajs-ember-history",
-    moduleName  := "scalajs-ember-history",
+    name        := "scala-ee-ui-ember-history",
+    moduleName  := "scala-ee-ui-ember-history",
     description := "Deterministic undo and redo with explicit grouping rules for Ember."
   )
   .settings(testSettings)
   .settings(publishSettings)
   .pipe(
     crossRows(
-      allowedProjects = Seq("scalajs-ember-core"),
+      allowedProjects = Seq("ember-core"),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
         Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
     )
@@ -804,18 +807,18 @@ lazy val emberHistory = projectMatrix
 // the core: no UI runtime, no format, no node type.
 lazy val emberView = projectMatrix
   .in(file("ember-view"))
-  .withId("scalajs-ember-view")
+  .withId("ember-view")
   .dependsOn(emberCore, emberRichText % "test->compile")
   .settings(
-    name        := "scalajs-ember-view",
-    moduleName  := "scalajs-ember-view",
+    name        := "scala-ee-ui-ember-view",
+    moduleName  := "scala-ee-ui-ember-view",
     description := "Ember's keyed document projection over a platform backend, without a UI runtime."
   )
   .settings(testSettings)
   .settings(publishSettings)
   .pipe(
     crossRows(
-      allowedProjects = Seq("scalajs-ember-core", "scalajs-ember-rich-text"),
+      allowedProjects = Seq("ember-core", "ember-rich-text"),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
         Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
     )
@@ -826,18 +829,18 @@ lazy val emberView = projectMatrix
 // Beschreibung, kein View-Baum.
 lazy val emberHtml = projectMatrix
   .in(file("ember-html"))
-  .withId("scalajs-ember-html")
+  .withId("ember-html")
   .dependsOn(emberCore)
   .settings(
-    name        := "scalajs-ember-html",
-    moduleName  := "scalajs-ember-html",
+    name        := "scala-ee-ui-ember-html",
+    moduleName  := "scala-ee-ui-ember-html",
     description := "Semantic HTML contract and fragment representation for the Ember editor."
   )
   .settings(testSettings)
   .settings(publishSettings)
   .pipe(
     crossRows(
-      allowedProjects = Seq("scalajs-ember-core"),
+      allowedProjects = Seq("ember-core"),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports
     )
   )
@@ -850,19 +853,19 @@ lazy val emberHtml = projectMatrix
 // core; its tests borrow the rich-text profile for a document to compose in.
 lazy val emberInput = projectMatrix
   .in(file("ember-input"))
-  .withId("scalajs-ember-input")
+  .withId("ember-input")
   // Rich text for `Flow`: a composition protects a block of its own story (C-WL16).
   .dependsOn(emberCore, emberRichText)
   .settings(
-    name        := "scalajs-ember-input",
-    moduleName  := "scalajs-ember-input",
+    name        := "scala-ee-ui-ember-input",
+    moduleName  := "scala-ee-ui-ember-input",
     description := "Input intents, bindings, composition and editor rules for Ember, without a browser."
   )
   .settings(testSettings)
   .settings(publishSettings)
   .pipe(
     crossRows(
-      allowedProjects = Seq("scalajs-ember-core", "scalajs-ember-rich-text"),
+      allowedProjects = Seq("ember-core", "ember-rich-text"),
       forbiddenImports = forbiddenJfxImports ++
         forbiddenUpwardImports.filterNot(_ == "ember.editor.browser") ++
         Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
@@ -881,7 +884,7 @@ lazy val emberInput = projectMatrix
 // Scala.js linker keeps their code out unless an application reaches `TableFormats`.
 lazy val emberStandardFormats = projectMatrix
   .in(file("ember-standard-formats"))
-  .withId("scalajs-ember-standard-formats")
+  .withId("ember-standard-formats")
   .dependsOn(
     emberCore,
     emberRichText,
@@ -897,8 +900,8 @@ lazy val emberStandardFormats = projectMatrix
     emberHistory % "test->compile"
   )
   .settings(
-    name        := "scalajs-ember-standard-formats",
-    moduleName  := "scalajs-ember-standard-formats",
+    name        := "scala-ee-ui-ember-standard-formats",
+    moduleName  := "scala-ee-ui-ember-standard-formats",
     description := "HTML import, JSON codecs and Markdown rules of Ember's standard node types."
   )
   .settings(testSettings)
@@ -906,17 +909,17 @@ lazy val emberStandardFormats = projectMatrix
   .pipe(
     crossRows(
       allowedProjects = Seq(
-        "scalajs-ember-core",
-        "scalajs-ember-rich-text",
-        "scalajs-ember-list",
-        "scalajs-ember-link",
-        "scalajs-ember-code",
-        "scalajs-ember-image",
-        "scalajs-ember-table",
-        "scalajs-ember-markdown",
-        "scalajs-ember-json",
-        "scalajs-ember-html",
-        "scalajs-ember-history"
+        "ember-core",
+        "ember-rich-text",
+        "ember-list",
+        "ember-link",
+        "ember-code",
+        "ember-image",
+        "ember-table",
+        "ember-markdown",
+        "ember-json",
+        "ember-html",
+        "ember-history"
       ),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports
     )
@@ -927,11 +930,11 @@ lazy val emberStandardFormats = projectMatrix
 // motion by visual line (XT-WL3 and XT-WL6 of the word-processor plan), for the browser and JavaFX alike.
 lazy val emberInputSupport = projectMatrix
   .in(file("ember-input-support"))
-  .withId("scalajs-ember-input-support")
+  .withId("ember-input-support")
   .dependsOn(emberCore, emberInput, emberRichText, emberList, emberLink, emberCode, emberTable, emberHistory)
   .settings(
-    name        := "scalajs-ember-input-support",
-    moduleName  := "scalajs-ember-input-support",
+    name        := "scala-ee-ui-ember-input-support",
+    moduleName  := "scala-ee-ui-ember-input-support",
     description := "Input and keyboard bindings of the Ember editor features, and caret motion, on any platform."
   )
   .settings(testSettings)
@@ -939,14 +942,14 @@ lazy val emberInputSupport = projectMatrix
   .pipe(
     crossRows(
       allowedProjects = Seq(
-        "scalajs-ember-core",
-        "scalajs-ember-input",
-        "scalajs-ember-rich-text",
-        "scalajs-ember-list",
-        "scalajs-ember-link",
-        "scalajs-ember-code",
-        "scalajs-ember-table",
-        "scalajs-ember-history"
+        "ember-core",
+        "ember-input",
+        "ember-rich-text",
+        "ember-list",
+        "ember-link",
+        "ember-code",
+        "ember-table",
+        "ember-history"
       ),
       forbiddenImports = forbiddenJfxImports ++
         forbiddenUpwardImports.filterNot(_ == "ember.editor.browser") ++
@@ -955,14 +958,14 @@ lazy val emberInputSupport = projectMatrix
   )
 
 // FX4: the platform-neutral half of `ember-clipboard` -- fragments, their formats, paste and move -- in the same
-// package, so that code using `scalajs-ember-clipboard` compiles unchanged. The DOM adapters stay there.
+// package, so that code using `scala-ee-ui-ember-clipboard` compiles unchanged. The DOM adapters stay there.
 lazy val emberClipboardCore = projectMatrix
   .in(file("ember-clipboard-core"))
-  .withId("scalajs-ember-clipboard-core")
+  .withId("ember-clipboard-core")
   .dependsOn(emberCore, emberRichText, emberJson, emberHtml)
   .settings(
-    name        := "scalajs-ember-clipboard-core",
-    moduleName  := "scalajs-ember-clipboard-core",
+    name        := "scala-ee-ui-ember-clipboard-core",
+    moduleName  := "scala-ee-ui-ember-clipboard-core",
     description := "Validated document fragments, their clipboard formats, paste and move, without a browser."
   )
   .settings(testSettings)
@@ -970,10 +973,10 @@ lazy val emberClipboardCore = projectMatrix
   .pipe(
     crossRows(
       allowedProjects = Seq(
-        "scalajs-ember-core",
-        "scalajs-ember-rich-text",
-        "scalajs-ember-json",
-        "scalajs-ember-html"
+        "ember-core",
+        "ember-rich-text",
+        "ember-json",
+        "ember-html"
       ),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
         Seq("ember.editor.standard", "ember.editor.markdown")
@@ -981,15 +984,15 @@ lazy val emberClipboardCore = projectMatrix
   )
 
 // FX5: the platform-neutral half of `ember-forms` -- the field codecs, the encoded field value, source drafts, submit
-// and intent policies, and the media coordinator -- in the same package, so that code using `scalajs-ember-forms`
+// and intent policies, and the media coordinator -- in the same package, so that code using `scala-ee-ui-ember-forms`
 // compiles unchanged. The DOM parts (the field's view, the browser's file picker and previews) stay there.
 lazy val emberFormsCore = projectMatrix
   .in(file("ember-forms-core"))
-  .withId("scalajs-ember-forms-core")
+  .withId("ember-forms-core")
   .dependsOn(emberCore, emberMarkdown, emberJson, emberImage, emberClipboardCore, emberHistory % "test->compile")
   .settings(
-    name        := "scalajs-ember-forms-core",
-    moduleName  := "scalajs-ember-forms-core",
+    name        := "scala-ee-ui-ember-forms-core",
+    moduleName  := "scala-ee-ui-ember-forms-core",
     description := "Form field codecs, source drafts and the media coordinator of Ember, without a browser."
   )
   .settings(testSettings)
@@ -997,12 +1000,12 @@ lazy val emberFormsCore = projectMatrix
   .pipe(
     crossRows(
       allowedProjects = Seq(
-        "scalajs-ember-core",
-        "scalajs-ember-markdown",
-        "scalajs-ember-json",
-        "scalajs-ember-image",
-        "scalajs-ember-clipboard-core",
-        "scalajs-ember-history"
+        "ember-core",
+        "ember-markdown",
+        "ember-json",
+        "ember-image",
+        "ember-clipboard-core",
+        "ember-history"
       ),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports.filterNot(_ == "ember.editor.forms")
     )
@@ -1014,11 +1017,11 @@ lazy val emberFormsCore = projectMatrix
 // JavaFX one share one model. The DOM components stay in `ember-toolbar`.
 lazy val emberToolbarCore = projectMatrix
   .in(file("ember-toolbar-core"))
-  .withId("scalajs-ember-toolbar-core")
+  .withId("ember-toolbar-core")
   .dependsOn(emberCore, emberRichText, emberLink, emberImage, emberClipboardCore, emberHistory % "test->compile")
   .settings(
-    name        := "scalajs-ember-toolbar-core",
-    moduleName  := "scalajs-ember-toolbar-core",
+    name        := "scala-ee-ui-ember-toolbar-core",
+    moduleName  := "scala-ee-ui-ember-toolbar-core",
     description := "The command toolbar's model and the editor dialogs' document operations, on any platform."
   )
   .settings(testSettings)
@@ -1026,12 +1029,12 @@ lazy val emberToolbarCore = projectMatrix
   .pipe(
     crossRows(
       allowedProjects = Seq(
-        "scalajs-ember-core",
-        "scalajs-ember-rich-text",
-        "scalajs-ember-link",
-        "scalajs-ember-image",
-        "scalajs-ember-clipboard-core",
-        "scalajs-ember-history"
+        "ember-core",
+        "ember-rich-text",
+        "ember-link",
+        "ember-image",
+        "ember-clipboard-core",
+        "ember-history"
       ),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports.filterNot(_ == "ember.editor.toolbar") ++
         Seq("ember.editor.standard", "ember.editor.markdown", "ember.editor.html")
@@ -1045,7 +1048,7 @@ lazy val emberToolbarCore = projectMatrix
 // UI's core (i18n, components), nothing of a platform.
 lazy val emberControlCore = projectMatrix
   .in(file("ember-control-core"))
-  .withId("scalajs-ember-control-core")
+  .withId("ember-control-core")
   .dependsOn(
     emberCore,
     emberRichText,
@@ -1061,8 +1064,8 @@ lazy val emberControlCore = projectMatrix
     emberStandardFormats
   )
   .settings(
-    name        := "scalajs-ember-control-core",
-    moduleName  := "scalajs-ember-control-core",
+    name        := "scala-ee-ui-ember-control-core",
+    moduleName  := "scala-ee-ui-ember-control-core",
     description := "The Markdown dialect and the messages of Ember's form control, on any platform.",
     libraryDependencies += "com.anjunar" %% "scala-ee-ui-core" % scalaEeUiV
   )
@@ -1071,18 +1074,18 @@ lazy val emberControlCore = projectMatrix
   .pipe(
     crossRows(
       allowedProjects = Seq(
-        "scalajs-ember-core",
-        "scalajs-ember-rich-text",
-        "scalajs-ember-list",
-        "scalajs-ember-link",
-        "scalajs-ember-image",
-        "scalajs-ember-code",
-        "scalajs-ember-table",
-        "scalajs-ember-history",
-        "scalajs-ember-markdown",
-        "scalajs-ember-forms-core",
-        "scalajs-ember-toolbar-core",
-        "scalajs-ember-standard-formats"
+        "ember-core",
+        "ember-rich-text",
+        "ember-list",
+        "ember-link",
+        "ember-image",
+        "ember-code",
+        "ember-table",
+        "ember-history",
+        "ember-markdown",
+        "ember-forms-core",
+        "ember-toolbar-core",
+        "ember-standard-formats"
       ),
       // Scala EE UI's core alone: i18n, components and Property. No platform of it, and nothing above Ember's forms.
       forbiddenImports = Seq(
@@ -1152,12 +1155,12 @@ lazy val jvmRows = crossModules.map(_.jvm(scalaV).id)
 // Central veroeffentlichten Artefakt --, die Publish-Regel aus §6 ist damit gewahrt: der POM
 // zeigt auf `com.anjunar:scalajs-ui-core`, nicht auf ein Verzeichnis.
 lazy val emberUi =
-  Project(id = "scalajs-ember-ui", base = file("ember-ui"))
+  Project(id = "ember-ui", base = file("ember-ui"))
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(emberCoreJS, emberHtmlJS, emberViewJS)
     .settings(
-      name        := "scalajs-ember-ui",
-      moduleName  := "scalajs-ember-ui",
+      name        := "scala-ee-ui-ember-ui",
+      moduleName  := "scala-ee-ui-ember-ui",
       description := "Keyed document projection onto the UI runtime for the Ember editor."
     )
     .settings(testSettings)
@@ -1169,7 +1172,7 @@ lazy val emberUi =
     // ui-core eine Quell-Abhaengigkeit war, sagte das der Projektgraph; jetzt sagt es der Lint.
     .settings(
       boundarySettings(
-        allowedProjects = Seq("scalajs-ember-core", "scalajs-ember-html", "scalajs-ember-view"),
+        allowedProjects = Seq("ember-core", "ember-html", "ember-view"),
         forbiddenImports = forbiddenUpwardImports,
         allowedModules = uiModules
       )
@@ -1182,7 +1185,7 @@ lazy val emberUi =
 // FX0: the format half (HTML import, JSON codecs, Markdown rules) is `standard-formats`, built for
 // both platforms; this module keeps the views and depends on it, so its users see no change.
 lazy val emberStandard =
-  Project(id = "scalajs-ember-standard", base = file("ember-standard"))
+  Project(id = "ember-standard", base = file("ember-standard"))
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(
       emberClipboard % "test->compile",
@@ -1201,8 +1204,8 @@ lazy val emberStandard =
       emberUi
     )
     .settings(
-      name        := "scalajs-ember-standard",
-      moduleName  := "scalajs-ember-standard",
+      name        := "scala-ee-ui-ember-standard",
+      moduleName  := "scala-ee-ui-ember-standard",
       description := "Selectable standard adapters wiring Ember node types to renderers."
     )
     .settings(testSettings)
@@ -1214,20 +1217,20 @@ lazy val emberStandard =
     .settings(
       boundarySettings(
         allowedProjects = Seq(
-          "scalajs-ember-clipboard",
-          "scalajs-ember-history",
-          "scalajs-ember-core",
-          "scalajs-ember-rich-text",
-          "scalajs-ember-list",
-          "scalajs-ember-link",
-          "scalajs-ember-code",
-          "scalajs-ember-image",
-          "scalajs-ember-table",
-          "scalajs-ember-markdown",
-          "scalajs-ember-json",
-          "scalajs-ember-html",
-          "scalajs-ember-standard-formats",
-          "scalajs-ember-ui"
+          "ember-clipboard",
+          "ember-history",
+          "ember-core",
+          "ember-rich-text",
+          "ember-list",
+          "ember-link",
+          "ember-code",
+          "ember-image",
+          "ember-table",
+          "ember-markdown",
+          "ember-json",
+          "ember-html",
+          "ember-standard-formats",
+          "ember-ui"
         ),
         // `ember.editor.ui` fehlt hier mit Absicht: `standard` liegt in §6 *ueber* dem
         // UI-Modul und ist gerade der Ort, an dem NodeViews entstehen.
@@ -1238,7 +1241,7 @@ lazy val emberStandard =
 
 // Optional command UI. Native dialogs use ui-core; no forms service or viewport runtime.
 lazy val emberToolbar =
-  Project(id = "scalajs-ember-toolbar", base = file("ember-toolbar"))
+  Project(id = "ember-toolbar", base = file("ember-toolbar"))
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(
       emberCoreJS,
@@ -1252,8 +1255,8 @@ lazy val emberToolbar =
       emberToolbarCoreJS
     )
     .settings(
-      name        := "scalajs-ember-toolbar",
-      moduleName  := "scalajs-ember-toolbar",
+      name        := "scala-ee-ui-ember-toolbar",
+      moduleName  := "scala-ee-ui-ember-toolbar",
       description := "Optional accessible command toolbar and native editor dialogs."
     )
     .settings(testSettings)
@@ -1264,15 +1267,15 @@ lazy val emberToolbar =
     .settings(
       boundarySettings(
         allowedProjects = Seq(
-          "scalajs-ember-core",
-          "scalajs-ember-rich-text",
-          "scalajs-ember-history",
-          "scalajs-ember-link",
-          "scalajs-ember-image",
-          "scalajs-ember-clipboard",
-          "scalajs-ember-ui",
-          "scalajs-ember-browser",
-          "scalajs-ember-toolbar-core"
+          "ember-core",
+          "ember-rich-text",
+          "ember-history",
+          "ember-link",
+          "ember-image",
+          "ember-clipboard",
+          "ember-ui",
+          "ember-browser",
+          "ember-toolbar-core"
         ),
         forbiddenImports = Seq("ember.editor.forms", "ui.forms", "ui.control", "ui.viewport"),
         allowedModules = uiModules
@@ -1283,7 +1286,7 @@ lazy val emberToolbar =
 // as scalajs-ui 2.0 decided (its Q-U5, ADR-U09), as the module that adapts ember to the framework's forms. Its value is
 // Markdown; the server renders it read-only as Markdown's HTML, or editable as a textarea the browser enhances.
 lazy val emberControl =
-  Project(id = "scalajs-ember-control", base = file("ember-control"))
+  Project(id = "ember-control", base = file("ember-control"))
     .enablePlugins(ScalaJSPlugin)
     // The suites' form model is marked @reflect; the plug-in lists the described classes of the test program.
     .enablePlugins(ScalaEeReflectionPlugin)
@@ -1298,8 +1301,8 @@ lazy val emberControl =
       emberControlCoreJS
     )
     .settings(
-      name        := "scalajs-ember-control",
-      moduleName  := "scalajs-ember-control",
+      name        := "scala-ee-ui-ember-control",
+      moduleName  := "scala-ee-ui-ember-control",
       reflectionScope := ReflectionScope.Annotated,
       description := "The Ember editor as a form control of Scala EE UI, with Markdown as its value.",
       libraryDependencies ++= Seq(
@@ -1318,13 +1321,13 @@ lazy val emberControl =
     .settings(
       boundarySettings(
         allowedProjects = Seq(
-          "scalajs-ember-browser-support",
-          "scalajs-ember-standard",
-          "scalajs-ember-toolbar",
-          "scalajs-ember-forms",
-          "scalajs-ember-table",
-          "scalajs-ember-code-highlighting",
-          "scalajs-ember-control-core"
+          "ember-browser-support",
+          "ember-standard",
+          "ember-toolbar",
+          "ember-forms",
+          "ember-table",
+          "ember-code-highlighting",
+          "ember-control-core"
         ),
         forbiddenImports = Seq.empty,
         allowedModules = uiModules ++ Seq(
@@ -1340,7 +1343,7 @@ lazy val emberControl =
 
 // Unpublished browser test application with its own linked output.
 lazy val emberIntegration =
-  Project(id = "scalajs-ember-integration", base = file("ember-integration"))
+  Project(id = "ember-integration", base = file("ember-integration"))
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(
       emberClipboard,
@@ -1359,8 +1362,8 @@ lazy val emberIntegration =
       emberControl
     )
     .settings(
-      name                            := "scalajs-ember-integration",
-      moduleName                      := "scalajs-ember-integration",
+      name                            := "scala-ee-ui-ember-integration",
+      moduleName                      := "scala-ee-ui-ember-integration",
       description                     := "Browser harness for the Ember editor. Never published.",
       scalaJSUseMainModuleInitializer := false,
       publish / skip                  := true,
@@ -1382,25 +1385,25 @@ lazy val emberIntegration =
     .settings(
       boundarySettings(
         allowedProjects = Seq(
-          "scalajs-ember-clipboard",
-          "scalajs-ember-core",
-          "scalajs-ember-rich-text",
-          "scalajs-ember-markdown",
-          "scalajs-ember-html",
-          "scalajs-ember-ui",
-          "scalajs-ember-browser",
-          "scalajs-ember-browser-support",
-          "scalajs-ember-forms",
-          "scalajs-ember-toolbar",
-          "scalajs-ember-standard",
-          "scalajs-ember-list",
-          "scalajs-ember-link",
-          "scalajs-ember-code",
-          "scalajs-ember-history",
-          "scalajs-ember-image",
-          "scalajs-ember-code-highlighting",
-          "scalajs-ember-table",
-          "scalajs-ember-control"
+          "ember-clipboard",
+          "ember-core",
+          "ember-rich-text",
+          "ember-markdown",
+          "ember-html",
+          "ember-ui",
+          "ember-browser",
+          "ember-browser-support",
+          "ember-forms",
+          "ember-toolbar",
+          "ember-standard",
+          "ember-list",
+          "ember-link",
+          "ember-code",
+          "ember-history",
+          "ember-image",
+          "ember-code-highlighting",
+          "ember-table",
+          "ember-control"
         ),
         // Wie bei `standard` fehlt `ember.editor.ui` mit Absicht: der Harness haengt an der
         // Projektion, das ist seit P09 sein Zweck. Seit P19b faehrt er ausserdem das
@@ -1427,7 +1430,7 @@ lazy val emberIntegration =
 // Kern, Profil, Persistenz, Semantik, Projektion und Adapter zugleich. Was dabei umstaendlich
 // ist, ist ein Befund ueber die API, nicht ueber die Demo.
 lazy val emberDemo =
-  Project(id = "scalajs-ember-demo", base = file("ember-demo"))
+  Project(id = "ember-demo", base = file("ember-demo"))
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(
       emberCoreJS,
@@ -1449,8 +1452,8 @@ lazy val emberDemo =
       emberTableJS
     )
     .settings(
-      name                                 := "scalajs-ember-demo",
-      moduleName                           := "scalajs-ember-demo",
+      name                                 := "scala-ee-ui-ember-demo",
+      moduleName                           := "scala-ee-ui-ember-demo",
       description                          := "Runnable demo of the Ember editor. Never published.",
       scalaJSUseMainModuleInitializer      := false,
       publish / skip                       := true,
@@ -1470,23 +1473,23 @@ lazy val emberDemo =
     .settings(
       boundarySettings(
         allowedProjects = Seq(
-          "scalajs-ember-core",
-          "scalajs-ember-rich-text",
-          "scalajs-ember-list",
-          "scalajs-ember-link",
-          "scalajs-ember-code",
-          "scalajs-ember-image",
-          "scalajs-ember-json",
-          "scalajs-ember-history",
-          "scalajs-ember-html",
-          "scalajs-ember-ui",
-          "scalajs-ember-browser",
-          "scalajs-ember-browser-support",
-          "scalajs-ember-clipboard",
-          "scalajs-ember-toolbar",
-          "scalajs-ember-standard",
-          "scalajs-ember-code-highlighting",
-          "scalajs-ember-table"
+          "ember-core",
+          "ember-rich-text",
+          "ember-list",
+          "ember-link",
+          "ember-code",
+          "ember-image",
+          "ember-json",
+          "ember-history",
+          "ember-html",
+          "ember-ui",
+          "ember-browser",
+          "ember-browser-support",
+          "ember-clipboard",
+          "ember-toolbar",
+          "ember-standard",
+          "ember-code-highlighting",
+          "ember-table"
         ),
         forbiddenImports = forbiddenUpwardImports
           .filterNot(name =>
@@ -1497,7 +1500,7 @@ lazy val emberDemo =
     )
 
 def editorProfile(profile: String): Project =
-  Project(id = s"scalajs-ember-profile-$profile", base = file(s"benchmarks/profiles/$profile"))
+  Project(id = s"ember-profile-$profile", base = file(s"benchmarks/profiles/$profile"))
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(
       emberCoreJS,
@@ -1636,7 +1639,7 @@ lazy val emberFxTestkit =
 // map, caret and selection, the viewport cull, basic accessibility, and the Scala EE UI component. No node type but
 // the root: those are `fx-standard`'s.
 lazy val emberFx =
-  Project(id = "scalajs-ember-fx", base = file("ember-fx"))
+  Project(id = "ember-fx", base = file("ember-fx"))
     .dependsOn(
       emberCore.jvm(scalaV),
       emberView.jvm(scalaV),
@@ -1644,8 +1647,8 @@ lazy val emberFx =
       emberFxTestkit            % "test->compile"
     )
     .settings(
-      name        := "scalajs-ember-fx",
-      moduleName  := "scalajs-ember-fx",
+      name        := "scala-ee-ui-ember-fx",
+      moduleName  := "scala-ee-ui-ember-fx",
       description := "The Ember editor's document view on JavaFX with Scala EE UI."
     )
     .settings(testSettings)
@@ -1654,9 +1657,9 @@ lazy val emberFx =
     .settings(
       boundarySettings(
         allowedProjects = Seq(
-          "scalajs-ember-coreJVM",
-          "scalajs-ember-viewJVM",
-          "scalajs-ember-rich-textJVM",
+          "ember-coreJVM",
+          "ember-viewJVM",
+          "ember-rich-textJVM",
           "ember-fx-testkit"
         ),
         forbiddenImports = fxForbiddenImports,
@@ -1667,7 +1670,7 @@ lazy val emberFx =
 // The JavaFX views of the standard nodes: paragraph, heading, quote, break, list, link, image, code block, table, and
 // the standard marks' styles.
 lazy val emberFxStandard =
-  Project(id = "scalajs-ember-fx-standard", base = file("ember-fx-standard"))
+  Project(id = "ember-fx-standard", base = file("ember-fx-standard"))
     .dependsOn(
       emberFx,
       emberCore.jvm(scalaV),
@@ -1680,8 +1683,8 @@ lazy val emberFxStandard =
       emberFxTestkit % "test->compile"
     )
     .settings(
-      name        := "scalajs-ember-fx-standard",
-      moduleName  := "scalajs-ember-fx-standard",
+      name        := "scala-ee-ui-ember-fx-standard",
+      moduleName  := "scala-ee-ui-ember-fx-standard",
       description := "JavaFX views of Ember's standard nodes."
     )
     .settings(testSettings)
@@ -1690,14 +1693,14 @@ lazy val emberFxStandard =
     .settings(
       boundarySettings(
         allowedProjects = Seq(
-          "scalajs-ember-fx",
-          "scalajs-ember-coreJVM",
-          "scalajs-ember-rich-textJVM",
-          "scalajs-ember-listJVM",
-          "scalajs-ember-linkJVM",
-          "scalajs-ember-imageJVM",
-          "scalajs-ember-codeJVM",
-          "scalajs-ember-tableJVM",
+          "ember-fx",
+          "ember-coreJVM",
+          "ember-rich-textJVM",
+          "ember-listJVM",
+          "ember-linkJVM",
+          "ember-imageJVM",
+          "ember-codeJVM",
+          "ember-tableJVM",
           "ember-fx-testkit"
         ),
         forbiddenImports = fxForbiddenImports,
@@ -1709,7 +1712,7 @@ lazy val emberFxStandard =
 // FX4 of docs/JAVAFX-PLAN.md: keyboard, mouse, input methods, clipboard and drag and drop for the JavaFX view, over
 // the same binding tables as the browser (`ember-input-support`) and the platform-neutral clipboard.
 lazy val emberFxInput =
-  Project(id = "scalajs-ember-fx-input", base = file("ember-fx-input"))
+  Project(id = "ember-fx-input", base = file("ember-fx-input"))
     .dependsOn(
       emberFx,
       emberCore.jvm(scalaV),
@@ -1730,8 +1733,8 @@ lazy val emberFxInput =
       emberFxTestkit            % "test->compile"
     )
     .settings(
-      name        := "scalajs-ember-fx-input",
-      moduleName  := "scalajs-ember-fx-input",
+      name        := "scala-ee-ui-ember-fx-input",
+      moduleName  := "scala-ee-ui-ember-fx-input",
       description := "Keyboard, mouse, input methods, clipboard and drag and drop for Ember's JavaFX view."
     )
     .settings(testSettings)
@@ -1740,22 +1743,22 @@ lazy val emberFxInput =
     .settings(
       boundarySettings(
         allowedProjects = Seq(
-          "scalajs-ember-fx",
-          "scalajs-ember-coreJVM",
-          "scalajs-ember-rich-textJVM",
-          "scalajs-ember-historyJVM",
-          "scalajs-ember-inputJVM",
-          "scalajs-ember-input-supportJVM",
-          "scalajs-ember-clipboard-coreJVM",
-          "scalajs-ember-fx-standard",
-          "scalajs-ember-standard-formatsJVM",
-          "scalajs-ember-listJVM",
-          "scalajs-ember-linkJVM",
-          "scalajs-ember-imageJVM",
-          "scalajs-ember-codeJVM",
-          "scalajs-ember-tableJVM",
-          "scalajs-ember-jsonJVM",
-          "scalajs-ember-htmlJVM",
+          "ember-fx",
+          "ember-coreJVM",
+          "ember-rich-textJVM",
+          "ember-historyJVM",
+          "ember-inputJVM",
+          "ember-input-supportJVM",
+          "ember-clipboard-coreJVM",
+          "ember-fx-standard",
+          "ember-standard-formatsJVM",
+          "ember-listJVM",
+          "ember-linkJVM",
+          "ember-imageJVM",
+          "ember-codeJVM",
+          "ember-tableJVM",
+          "ember-jsonJVM",
+          "ember-htmlJVM",
           "ember-fx-testkit"
         ),
         // `ember.editor.browser` is also the package of `ember-input`'s platform-neutral intents and chords, which
@@ -1770,7 +1773,7 @@ lazy val emberFxInput =
 // FX5: the command toolbar and the editor dialogs on Scala EE UI's JavaFX controls, over the browser's toolbar model
 // (`ember-toolbar-core`).
 lazy val emberFxToolbar =
-  Project(id = "scalajs-ember-fx-toolbar", base = file("ember-fx-toolbar"))
+  Project(id = "ember-fx-toolbar", base = file("ember-fx-toolbar"))
     .dependsOn(
       emberCore.jvm(scalaV),
       emberLink.jvm(scalaV),
@@ -1779,8 +1782,8 @@ lazy val emberFxToolbar =
       emberFxTestkit           % "test->compile"
     )
     .settings(
-      name        := "scalajs-ember-fx-toolbar",
-      moduleName  := "scalajs-ember-fx-toolbar",
+      name        := "scala-ee-ui-ember-fx-toolbar",
+      moduleName  := "scala-ee-ui-ember-fx-toolbar",
       description := "Ember's command toolbar and editor dialogs on JavaFX with Scala EE UI.",
       libraryDependencies += "com.anjunar" %% "scala-ee-ui-javafx-controls" % scalaEeUiV
     )
@@ -1790,10 +1793,10 @@ lazy val emberFxToolbar =
     .settings(
       boundarySettings(
         allowedProjects = Seq(
-          "scalajs-ember-coreJVM",
-          "scalajs-ember-linkJVM",
-          "scalajs-ember-toolbar-coreJVM",
-          "scalajs-ember-historyJVM",
+          "ember-coreJVM",
+          "ember-linkJVM",
+          "ember-toolbar-coreJVM",
+          "ember-historyJVM",
           "ember-fx-testkit"
         ),
         // `ember.editor.toolbar` is also the package of `ember-toolbar-core`; the DOM toolbar is kept out by the
@@ -1806,7 +1809,7 @@ lazy val emberFxToolbar =
 // FX5: the editor as a form control of Scala EE UI on JavaFX, Markdown as its value: `ember-control`'s counterpart,
 // on the same dialect, commands and messages (`ember-control-core`).
 lazy val emberFxControl =
-  Project(id = "scalajs-ember-fx-control", base = file("ember-fx-control"))
+  Project(id = "ember-fx-control", base = file("ember-fx-control"))
     // The suites' form model is marked @reflect; the plug-in lists the described classes of the test program.
     .enablePlugins(ScalaEeReflectionPlugin)
     .dependsOn(
@@ -1820,8 +1823,8 @@ lazy val emberFxControl =
       emberFxTestkit % "test->compile"
     )
     .settings(
-      name            := "scalajs-ember-fx-control",
-      moduleName      := "scalajs-ember-fx-control",
+      name            := "scala-ee-ui-ember-fx-control",
+      moduleName      := "scala-ee-ui-ember-fx-control",
       reflectionScope := ReflectionScope.Annotated,
       description     := "The Ember editor as a form control of Scala EE UI on JavaFX, with Markdown as its value.",
       libraryDependencies ++= Seq(
@@ -1835,13 +1838,13 @@ lazy val emberFxControl =
     .settings(
       boundarySettings(
         allowedProjects = Seq(
-          "scalajs-ember-fx",
-          "scalajs-ember-fx-standard",
-          "scalajs-ember-fx-input",
-          "scalajs-ember-fx-toolbar",
-          "scalajs-ember-control-coreJVM",
-          "scalajs-ember-input-supportJVM",
-          "scalajs-ember-standard-formatsJVM",
+          "ember-fx",
+          "ember-fx-standard",
+          "ember-fx-input",
+          "ember-fx-toolbar",
+          "ember-control-coreJVM",
+          "ember-input-supportJVM",
+          "ember-standard-formatsJVM",
           "ember-fx-testkit"
         ),
         // The packages that are also those of cross modules: `ember-input` (`browser`), `ember-forms-core`,
@@ -1886,7 +1889,7 @@ lazy val fxModules =
 
 // Both rows of every cross module, then the Scala.js-only modules. `Test/testOnly *` and
 // `publishLocal` from here cover both platforms.
-lazy val root = Project(id = "scalajs-ember-root", base = file("."))
+lazy val root = Project(id = "ember-root", base = file("."))
   .aggregate(
     (crossModules.flatMap(_.projectRefs) ++ Seq[ProjectReference](
       emberClipboard,
@@ -1906,7 +1909,7 @@ lazy val root = Project(id = "scalajs-ember-root", base = file("."))
     ) ++ fxModules.map(m => m: ProjectReference))*
   )
   .settings(
-    name           := "scalajs-ember",
+    name           := "scala-ee-ui-ember",
     publish / skip := true,
     // The JVM rows alone (FX0), e.g. `sbt --server testJVM`.
     addCommandAlias(

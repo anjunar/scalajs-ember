@@ -1,4 +1,4 @@
-# scalajs-ember-toolbar-core
+# scala-ee-ui-ember-toolbar-core
 
 The toolbar model of [`ember-toolbar`](../ember-toolbar/README.md) without its components: actions, groups and
 their states, and the document side of the link and image dialogs. Headless and cross-built, so the browser's
@@ -6,16 +6,17 @@ toolbar and the JavaFX one ([`ember-fx-toolbar`](../ember-fx-toolbar/README.md))
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-toolbar-core` (JVM row: sbt ID `scalajs-ember-toolbar-coreJVM`) |
+| sbt ID | `ember-toolbar-core` (JVM row `ember-toolbar-coreJVM`) |
+| Artifact | `com.anjunar:scala-ee-ui-ember-toolbar-core` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`) |
 | Scala package | `ember.editor.toolbar` |
-| Production dependencies | `scalajs-ember-core`, `-rich-text`, `-link`, `-image`, `-clipboard-core` (`scalajs-ember-history` for tests) |
+| Production dependencies | `scala-ee-ui-ember-core`, `-rich-text`, `-link`, `-image`, `-clipboard-core` (`scala-ee-ui-ember-history` for tests) |
 
 ## Overview
 
 Until 2.0 these files were part of `ember-toolbar`. 2.1 moved them (the word-processor plan's XT-WL4); the package
 stays `ember.editor.toolbar`, and `ember-toolbar` depends on this module, so code that uses
-`scalajs-ember-toolbar` compiles unchanged (TASTy-checked against 2.0.0).
+`scala-ee-ui-ember-toolbar` compiles unchanged (TASTy-checked against 2.0.0).
 
 | Type | Role |
 | --- | --- |
@@ -31,7 +32,7 @@ stays `ember.editor.toolbar`, and `ember-toolbar` depends on this module, so cod
 Available from 2.1.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-toolbar-core" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-toolbar-core" % "3.0.0"
 ```
 
 ## Tests

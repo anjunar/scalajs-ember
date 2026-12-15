@@ -15,7 +15,7 @@ const output = new URL('../../target/ember-browser-tests/main.js', import.meta.u
 await readFile(output).catch(() => {
   console.error(
     'Kein Linkeroutput. Zuerst:\n' +
-      '  sbt --server "scalajs-ember-integration/fullLinkJS"'
+      '  sbt --server "ember-integration/fullLinkJS"'
   )
   process.exit(1)
 })

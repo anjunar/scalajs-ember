@@ -1,13 +1,14 @@
-# scalajs-ember-code
+# scala-ee-ui-ember-code
 
 Code blocks with typed language metadata — independent of highlighting. Headless and optional.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-code` (JVM row: sbt ID `scalajs-ember-codeJVM`) |
+| sbt ID | `ember-code` (JVM row `ember-codeJVM`) |
+| Artifact | `com.anjunar:scala-ee-ui-ember-code` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.code` |
-| Production dependencies | `scalajs-ember-core`, `scalajs-ember-rich-text` |
+| Production dependencies | `scala-ee-ui-ember-core`, `scala-ee-ui-ember-rich-text` |
 
 ## Overview
 
@@ -17,7 +18,7 @@ and two normalization rules to the [rich-text](../ember-rich-text/README.md) pro
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-code" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-code" % "3.0.0"
 ```
 
 ## Quick start
@@ -103,7 +104,7 @@ converting a listing back is expected to produce paragraphs.
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-code/Test/testOnly *"
+sbt --server "ember-code/Test/testOnly *"
 ```
 
 `CodeSpec` covers the info string, the content model and its repairs, Enter and exit, indent and

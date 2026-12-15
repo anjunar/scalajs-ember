@@ -1,13 +1,14 @@
-# scalajs-ember-control
+# scala-ee-ui-ember-control
 
 The Ember editor as a form control of [Scala EE UI](https://github.com/anjunar/scala-ee-ui), with Markdown as its
 value.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-control` |
+| sbt ID | `ember-control` |
+| Artifact | `com.anjunar:scala-ee-ui-ember-control` |
 | Scala package | `ember.editor.control` |
-| Production dependencies | `scalajs-ember-control-core`, `scalajs-ember-browser-support`, `scalajs-ember-standard`, `scalajs-ember-toolbar`, `scalajs-ember-forms`, `scalajs-ember-table`, `scalajs-ember-code-highlighting`, `com.anjunar:scala-ee-ui-browser-forms`, `com.anjunar:scala-ee-ui-browser-viewport` |
+| Production dependencies | `scala-ee-ui-ember-control-core`, `scala-ee-ui-ember-browser-support`, `scala-ee-ui-ember-standard`, `scala-ee-ui-ember-toolbar`, `scala-ee-ui-ember-forms`, `scala-ee-ui-ember-table`, `scala-ee-ui-ember-code-highlighting`, `com.anjunar:scala-ee-ui-browser-forms`, `com.anjunar:scala-ee-ui-browser-viewport` |
 
 ## Overview
 
@@ -28,7 +29,7 @@ nothing below it knows it exists.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-control" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-control" % "3.0.0"
 ```
 
 A form over a model binds through the model's description, so an application with typed forms also enables
@@ -65,5 +66,5 @@ imports to this package together with the rest of a `scalajs-ui` 1.1 application
 
 ## Tests
 
-`sbt --server "scalajs-ember-control/test"` runs the suites on Node.js with Scala EE UI's test kit. The browser
+`sbt --server "ember-control/test"` runs the suites on Node.js with Scala EE UI's test kit. The browser
 suites (`editor-control*.spec.mjs`) run in [`ember-integration`](../ember-integration/README.md).

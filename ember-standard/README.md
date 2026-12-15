@@ -1,14 +1,15 @@
-# scalajs-ember-standard
+# scala-ee-ui-ember-standard
 
 The standard adapters of the Ember editor: the one place node types and renderers know each
 other. Individually selectable, never registered as one bundle.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-standard` |
+| sbt ID | `ember-standard` |
+| Artifact | `com.anjunar:scala-ee-ui-ember-standard` |
 | Scala package | `ember.editor.standard` |
 | Platforms | Scala.js only (the views need `ember-ui`) |
-| Production dependencies | `scalajs-ember-standard-formats`, `scalajs-ember-core`, `scalajs-ember-rich-text`, `scalajs-ember-list`, `scalajs-ember-link`, `scalajs-ember-code`, `scalajs-ember-image`, `scalajs-ember-table`, `scalajs-ember-markdown`, `scalajs-ember-json`, `scalajs-ember-html`, `scalajs-ember-ui` |
+| Production dependencies | `scala-ee-ui-ember-standard-formats`, `scala-ee-ui-ember-core`, `scala-ee-ui-ember-rich-text`, `scala-ee-ui-ember-list`, `scala-ee-ui-ember-link`, `scala-ee-ui-ember-code`, `scala-ee-ui-ember-image`, `scala-ee-ui-ember-table`, `scala-ee-ui-ember-markdown`, `scala-ee-ui-ember-json`, `scala-ee-ui-ember-html`, `scala-ee-ui-ember-ui` |
 
 ## Overview
 
@@ -33,7 +34,7 @@ Since 2.1 every one of these objects adds only its views: the semantics are
 Two more adapter families deliberately do **not** produce HTML. Since 2.1 they live, with the HTML
 import rules and `StandardMarkTags`, in
 [`ember-standard-formats`](../ember-standard-formats/README.md): the same package, a dependency of
-this module, and built for the JVM too. Code that uses `scalajs-ember-standard` compiles unchanged.
+this module, and built for the JVM too. Code that uses `scala-ee-ui-ember-standard` compiles unchanged.
 
 | | |
 | --- | --- |
@@ -65,7 +66,7 @@ gets `u`, not because HTML has a good answer for it, but because the mark exists
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-standard" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-standard" % "3.0.0"
 ```
 
 ## Why this is a separate module
@@ -132,7 +133,7 @@ DocumentView.renderToHtml(document, ParagraphSupport.views)
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-standard/Test/testOnly *"
+sbt --server "ember-standard/Test/testOnly *"
 ```
 
 `MarkdownDocumentSpec` (source → syntax → nodes and back in one pass, with no HTML and no DOM in

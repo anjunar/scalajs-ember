@@ -1,13 +1,14 @@
-# scalajs-ember-table
+# scala-ee-ui-ember-table
 
 Tables with a dedicated rectangular cell-selection contract. Headless and optional.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-table` (JVM row: sbt ID `scalajs-ember-tableJVM`) |
+| sbt ID | `ember-table` (JVM row `ember-tableJVM`) |
+| Artifact | `com.anjunar:scala-ee-ui-ember-table` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.table` |
-| Production dependencies | `scalajs-ember-core`, `scalajs-ember-rich-text` (`scalajs-ember-history` for tests) |
+| Production dependencies | `scala-ee-ui-ember-core`, `scala-ee-ui-ember-rich-text` (`scala-ee-ui-ember-history` for tests) |
 
 ## Overview
 
@@ -22,7 +23,7 @@ application opts in explicitly.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-table" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-table" % "3.0.0"
 ```
 
 ## Quick start
@@ -127,7 +128,7 @@ and code keep the key.
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-table/Test/testOnly *"
+sbt --server "ember-table/Test/testOnly *"
 ```
 
 | Suite | Covers |

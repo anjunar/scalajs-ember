@@ -1,4 +1,4 @@
-# scalajs-ember-demo
+# ember-demo
 
 A standalone Scala.js showcase application for the Ember editor, structured like the demo in
 `scalajs-ui`: navigation, real UI components, sample documents, and viewport windows. **Not
@@ -18,14 +18,14 @@ From the repository root:
 npm --prefix ember-demo run dev
 ```
 
-This runs `sbt --server "scalajs-ember-demo/fastLinkJS"` and then starts
+This runs `sbt --server "ember-demo/fastLinkJS"` and then starts
 [http://127.0.0.1:4200](http://127.0.0.1:4200). No `npm install` is needed for a normal start —
 the small build/server scripts only need Node.js itself.
 
 Alternatively, split into two terminals for a faster edit loop:
 
 ```bash
-sbt --server "~scalajs-ember-demo/fastLinkJS"
+sbt --server "~ember-demo/fastLinkJS"
 ```
 
 ```bash

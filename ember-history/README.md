@@ -1,14 +1,15 @@
-# scalajs-ember-history
+# scala-ee-ui-ember-history
 
 Undo and redo for the Ember editor: structurally shared snapshots, explicit grouping rules, and
 retention limits. Headless and optional — an application without undo never links this module.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-history` (JVM row: sbt ID `scalajs-ember-historyJVM`) |
+| sbt ID | `ember-history` (JVM row `ember-historyJVM`) |
+| Artifact | `com.anjunar:scala-ee-ui-ember-history` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.history` |
-| Production dependencies | `scalajs-ember-core` |
+| Production dependencies | `scala-ee-ui-ember-core` |
 
 ## Overview
 
@@ -19,7 +20,7 @@ state as a single commit. It depends only on the kernel.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-history" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-history" % "3.0.0"
 ```
 
 ## Quick start
@@ -122,7 +123,7 @@ import resets history anyway).
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-history/Test/testOnly *"
+sbt --server "ember-history/Test/testOnly *"
 ```
 
 `HistorySpec` covers undo, redo, every grouping rule, the typed metadata, the commands and

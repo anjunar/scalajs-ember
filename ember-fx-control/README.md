@@ -1,4 +1,4 @@
-# scalajs-ember-fx-control
+# scala-ee-ui-ember-fx-control
 
 The Ember editor as a form control of [Scala EE UI](https://github.com/anjunar/scala-ee-ui) on JavaFX, with
 Markdown as its value: the counterpart of [`ember-control`](../ember-control/README.md), with the same dialect,
@@ -6,10 +6,11 @@ commands and messages.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-fx-control` |
+| sbt ID | `ember-fx-control` |
+| Artifact | `com.anjunar:scala-ee-ui-ember-fx-control` |
 | Platforms | JVM (`_3`), JavaFX 25 |
 | Scala package | `ember.editor.fxcontrol` |
-| Production dependencies | `scalajs-ember-fx`, `-fx-standard`, `-fx-input`, `-fx-toolbar`, `-control-core`, `-input-support`, `-standard-formats` (JVM rows), `com.anjunar:scala-ee-ui-forms`, `com.anjunar:scala-ee-ui-javafx-controls` |
+| Production dependencies | `scala-ee-ui-ember-fx`, `-fx-standard`, `-fx-input`, `-fx-toolbar`, `-control-core`, `-input-support`, `-standard-formats` (JVM rows), `com.anjunar:scala-ee-ui-forms`, `com.anjunar:scala-ee-ui-javafx-controls` |
 
 This is part of phase FX5 of [the JavaFX plan](../docs/JAVAFX-PLAN.md).
 
@@ -73,7 +74,7 @@ plug-in (`sbt-scala-ee-reflection`), as for Scala EE UI's forms in the browser.
 Available from 2.1.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-fx-control" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-fx-control" % "3.0.0"
 ```
 
 ## Limits

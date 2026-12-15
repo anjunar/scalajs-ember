@@ -6,10 +6,12 @@ hydrated editor in the browser; there is no `contenteditable` command layer unde
 | Version | Platform | Scala | License |
 | --- | --- | --- | --- |
 | 2.0.0 | Scala.js | 3.9 | MIT |
-| 2.1.0 (in development) | Scala.js; the headless modules also on the JVM; a JavaFX editor (JVM) | 3.9 | MIT |
+| 2.1.0 | Scala.js; the headless modules also on the JVM; a JavaFX editor (JVM) | 3.9 | MIT |
+| 3.0.0 (in development) | as 2.1, now as `com.anjunar:scala-ee-ui-ember-*` ([migration guide](docs/MIGRATION-3.0.md)) | 3.9 | MIT |
 
 2.0 renders through [Scala EE UI](https://github.com/anjunar/scala-ee-ui) 1.1 instead of `scalajs-ui` 1.1, and takes
-in the editor as a form control (`scalajs-ember-control`, formerly `scalajs-ui-editor`). See
+in the editor as a form control (`scalajs-ember-control` in 2.x, `scala-ee-ui-ember-control` from 3.0, formerly
+`scalajs-ui-editor`). See
 [Moving from 1.x](#moving-from-1x).
 
 **Documentation: [docs.anjunar.com/en/guides/ui/ember](https://docs.anjunar.com/en/guides/ui/ember)**  
@@ -29,17 +31,17 @@ addSbtPlugin("org.scala-js" % "sbt-scalajs" % "1.23.0")
 enablePlugins(ScalaJSPlugin)
 
 libraryDependencies ++= Seq(
-  "com.anjunar" %% "scalajs-ember-core"      % "2.1.0",
-  "com.anjunar" %% "scalajs-ember-rich-text" % "2.1.0",
-  "com.anjunar" %% "scalajs-ember-html"      % "2.1.0",
-  "com.anjunar" %% "scalajs-ember-ui"        % "2.1.0"
+  "com.anjunar" %% "scala-ee-ui-ember-core"      % "3.0.0",
+  "com.anjunar" %% "scala-ee-ui-ember-rich-text" % "3.0.0",
+  "com.anjunar" %% "scala-ee-ui-ember-html"      % "3.0.0",
+  "com.anjunar" %% "scala-ee-ui-ember-ui"        % "3.0.0"
 )
 ```
 
 The whole editor as a field of a Scala EE UI form, with Markdown as its value, is one module:
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-control" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-control" % "3.0.0"
 ```
 
 From 2.1.0 the headless modules (see [Modules](#modules)) are also built for the JVM, under the same names with
@@ -50,9 +52,9 @@ lines:
 
 ```scala
 libraryDependencies ++= Seq(
-  "com.anjunar" %% "scalajs-ember-core"             % "2.1.0",
-  "com.anjunar" %% "scalajs-ember-rich-text"        % "2.1.0",
-  "com.anjunar" %% "scalajs-ember-standard-formats" % "2.1.0"
+  "com.anjunar" %% "scala-ee-ui-ember-core"             % "3.0.0",
+  "com.anjunar" %% "scala-ee-ui-ember-rich-text"        % "3.0.0",
+  "com.anjunar" %% "scala-ee-ui-ember-standard-formats" % "3.0.0"
 )
 ```
 
@@ -160,12 +162,13 @@ editable.
 
 ## Modules
 
-Directory `ember-<module>`, sbt ID and artifact `scalajs-ember-<module>`, Scala package `ember.editor.<module>`. A
+Directory and sbt ID `ember-<module>`, artifact `com.anjunar:scala-ee-ui-ember-<module>` (up to 2.1
+`scalajs-ember-<module>`, see the [migration guide](docs/MIGRATION-3.0.md)), Scala package `ember.editor.<module>`. A
 dependency-boundary lint (`boundaryCheck` in [`build.sbt`](build.sbt)) enforces the allowed edges between modules as a
 build gate.
 
 The modules marked JS + JVM are cross-built (from 2.1.0): one source tree, a Scala.js row (sbt ID
-`scalajs-ember-<module>`, artifact `_sjs1_3`) and a JVM row (sbt ID `scalajs-ember-<module>JVM`, artifact `_3`). Code
+`ember-<module>`, artifact `_sjs1_3`) and a JVM row (sbt ID `ember-<module>JVM`, artifact `_3`). Code
 that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`; the boundary lint keeps
 `org.scalajs` and `javafx` out of the shared sources, and `scala.scalajs` out of the JVM row.
 
@@ -231,13 +234,13 @@ no display.
   a render root instead of a cursor (`DocumentView.mount(session, new DomRoot(element), views)`, or `mountChild`
   under a parent component), and `renderToHtml` renders on Scala EE UI's server environment.
 - **The editor control.** `scalajs-ui` 1.1.7's editor (`scalajs-ui-editor`, package `ui.editor`) moved here as
-  `scalajs-ember-control`, package `ember.editor.control`. Its DSL stays.
+  `scalajs-ember-control` (`scala-ee-ui-ember-control` from 3.0), package `ember.editor.control`. Its DSL stays.
 - **Migrating code.** Scala EE UI's Scalafix rules (`"com.anjunar" %% "scala-ee-ui-rules"`, rule `ScalaEeUi`) move
   `scalajs-ui` 1.1 code, editor imports included, to Scala EE UI and to this module; their guide lists what is left
   to do by hand
   ([migrating-from-scalajs-ui.md](https://github.com/anjunar/scala-ee-ui/blob/master/docs/guide/migrating-from-scalajs-ui.md)).
 - **Build.** Scala 3.9, Scala.js 1.23 and the Scala EE family at 1.1.0. A form over a model binds through the model's description, so an
-  application using `scalajs-ember-control` with typed forms also enables `sbt-scala-ee-reflection`.
+  application using `scala-ee-ui-ember-control` with typed forms also enables `sbt-scala-ee-reflection`.
 
 ## Development
 
@@ -262,7 +265,7 @@ npm --prefix ember-demo run dev
 The real-browser acceptance suite runs in Chromium, Firefox and WebKit:
 
 ```bash
-sbt --server "scalajs-ember-integration/fullLinkJS"
+sbt --server "ember-integration/fullLinkJS"
 cd ember-integration/browser && npm ci && npm run verify
 ```
 
@@ -271,7 +274,7 @@ See [`ember-integration`](ember-integration/README.md) for the suite list and a 
 
 ### Releasing
 
-Library modules publish as `com.anjunar:scalajs-ember-*`, the cross-built ones in both rows (`_sjs1_3` and `_3`);
+Library modules publish as `com.anjunar:scala-ee-ui-ember-*`, the cross-built ones in both rows (`_sjs1_3` and `_3`);
 the demo, harness and benchmark profiles are `publish / skip`. The script signs with `sbt-pgp`, stages under
 `target/sona-staging` and uploads to the Central Portal:
 

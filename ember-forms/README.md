@@ -1,13 +1,14 @@
-# scalajs-ember-forms
+# scala-ee-ui-ember-forms
 
 The editor as a form field: exactly one named textarea carries the value, a protected source
 draft, and a path that works without JavaScript.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-forms` |
+| sbt ID | `ember-forms` |
+| Artifact | `com.anjunar:scala-ee-ui-ember-forms` |
 | Scala package | `ember.editor.forms` |
-| Production dependencies | `scalajs-ember-forms-core`, `scalajs-ember-core`, `scalajs-ember-markdown`, `scalajs-ember-json`, `scalajs-ember-html`, `scalajs-ember-ui`, `scalajs-ember-browser`, `scalajs-ember-image`, `scalajs-ember-clipboard` (`scalajs-ember-history` for tests) |
+| Production dependencies | `scala-ee-ui-ember-forms-core`, `scala-ee-ui-ember-core`, `scala-ee-ui-ember-markdown`, `scala-ee-ui-ember-json`, `scala-ee-ui-ember-html`, `scala-ee-ui-ember-ui`, `scala-ee-ui-ember-browser`, `scala-ee-ui-ember-image`, `scala-ee-ui-ember-clipboard` (`scala-ee-ui-ember-history` for tests) |
 
 ## Overview
 
@@ -23,7 +24,7 @@ upload path for picker/paste/drop, mapped targets, cancellation and resource rel
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-forms" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-forms" % "3.0.0"
 ```
 
 ## Quick start
@@ -124,7 +125,7 @@ string — linear in document size, on every commit. That is not a bug to optimi
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-forms/Test/testOnly *"
+sbt --server "ember-forms/Test/testOnly *"
 ```
 
 `EditorFieldSpec` covers the contract headless: ownership, baseline, atomicity, the format

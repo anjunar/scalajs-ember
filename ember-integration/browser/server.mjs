@@ -12,7 +12,7 @@ const output = new URL('../../target/ember-browser-tests/', import.meta.url)
 await readFile(new URL('main.js', output)).catch(() => {
   console.error(
     'Kein Linkeroutput. Zuerst:\n' +
-      '  sbt --server "scalajs-ember-integration/fullLinkJS"'
+      '  sbt --server "ember-integration/fullLinkJS"'
   )
   process.exit(1)
 })
@@ -124,7 +124,7 @@ const server = createServer(async (request, response) => {
   if (path === '/acceptance-build.json') {
     const root = fileURLToPath(new URL('../../', import.meta.url))
     let metadata = null
-    try { metadata = JSON.parse(await readFile(new URL('../../target/editor-metadata/scalajs-ember-integration.json', import.meta.url), 'utf8')) }
+    try { metadata = JSON.parse(await readFile(new URL('../../target/editor-metadata/ember-integration.json', import.meta.url), 'utf8')) }
     catch (error) { if (error.code !== 'ENOENT') throw error }
     // Hash linked bytes for provenance only; never inspect generated source.
     const integrationSha256 = createHash('sha256').update(await readFile(new URL('main.js', output))).digest('hex')

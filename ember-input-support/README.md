@@ -1,4 +1,4 @@
-# scalajs-ember-input-support
+# scala-ee-ui-ember-input-support
 
 Which input intent and which key becomes which feature command, on every surface: the binding tables of
 [`ember-browser-support`](../ember-browser-support/README.md) without the browser. Also the caret motion of the
@@ -8,10 +8,11 @@ the same tables.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-input-support` (JVM row: sbt ID `scalajs-ember-input-supportJVM`) |
+| sbt ID | `ember-input-support` (JVM row `ember-input-supportJVM`) |
+| Artifact | `com.anjunar:scala-ee-ui-ember-input-support` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`) |
 | Scala package | `ember.editor.inputsupport` |
-| Production dependencies | `scalajs-ember-core`, `-input`, `-rich-text`, `-list`, `-link`, `-code`, `-table`, `-history` |
+| Production dependencies | `scala-ee-ui-ember-core`, `-input`, `-rich-text`, `-list`, `-link`, `-code`, `-table`, `-history` |
 
 ## Overview
 
@@ -39,13 +40,13 @@ stay.
 The module exists from 2.1.0.
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-input-support" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-input-support" % "3.0.0"
 ```
 
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-input-support/Test/testOnly *" "scalajs-ember-input-supportJVM/Test/testOnly *"
+sbt --server "ember-input-support/Test/testOnly *" "ember-input-supportJVM/Test/testOnly *"
 ```
 
 `FeatureInputSpec` checks the tables against a session (order, Tab only with an exit, the composition group);

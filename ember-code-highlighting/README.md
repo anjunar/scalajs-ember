@@ -1,12 +1,13 @@
-# scalajs-ember-code-highlighting
+# scala-ee-ui-ember-code-highlighting
 
 Syntax highlighting for code blocks — a derived view state, not a document. Optional.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-code-highlighting` |
+| sbt ID | `ember-code-highlighting` |
+| Artifact | `com.anjunar:scala-ee-ui-ember-code-highlighting` |
 | Scala package | `ember.editor.codehighlighting` |
-| Production dependencies | `scalajs-ember-core`, `scalajs-ember-code`, `scalajs-ember-ui` |
+| Production dependencies | `scala-ee-ui-ember-core`, `scala-ee-ui-ember-code`, `scala-ee-ui-ember-ui` |
 
 ## Overview
 
@@ -18,7 +19,7 @@ can be added without changing this contract.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scalajs-ember-code-highlighting" % "2.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-code-highlighting" % "3.0.0"
 ```
 
 ## Usage
@@ -76,7 +77,7 @@ string.
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-code-highlighting/Test/testOnly *"
+sbt --server "ember-code-highlighting/Test/testOnly *"
 ```
 
 `LexerSpec` and `IncrementalLexingSpec` cover the grammars and incremental relexing;
