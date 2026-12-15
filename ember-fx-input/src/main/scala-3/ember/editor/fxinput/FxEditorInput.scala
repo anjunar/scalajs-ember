@@ -427,7 +427,9 @@ final class FxEditorInput private (val view: FxDocumentView, val options: FxInpu
       }
     }
 
-  /** Selects the whole document, from the start of the first text block to the end of the last. */
+  /** Selects the whole body story, from the start of its first text block to the end of its last
+    * ([[FxDocumentView.textBlocks]]): never into a note's text, which is another story (C-WL16).
+    */
   def selectAll(): Unit =
     if live then
       for

@@ -87,6 +87,37 @@ final class TableStoriesSpec extends AnyFlatSpec with Matchers:
     session.document.contains(id("n")) shouldBe true
   }
 
+  "A range that leaves a table" should "take a note in a cell with the text, not empty it" in {
+    // F-WL1-5: a note is isolating, as a cell is, but opaque as well. A range that leaves the
+    // table keeps the cells and empties them; a note it covers goes as a whole, like a picture.
+    val session = open(
+      Vector[EditorNode](
+        RootNode(id("root"), Vector(id("p"), id("t"))),
+        ParagraphNode(id("p"), Vector(id("p-t"))),
+        TextNode(id("p-t"), "Vorher"),
+        TableNode(
+          id("t"),
+          Vector(id("r")),
+          header = false,
+          Vector(ColumnAlignment.Default, ColumnAlignment.Default)
+        ),
+        TableRowNode(id("r"), Vector(id("c0"), id("c1")))
+      ) ++ cell("c0", runs("c0-t" -> "A")) ++
+        cell("c1", note("n1", "Letzte Note") ++ runs("c1-t" -> "B"))
+    )
+    TableTestKit.range(session, "p-t" -> 3, "c1-t" -> 0)
+
+    TableTestKit.exec(session, RichText.DeleteBackward) shouldBe CommandResult.Handled
+
+    val document = session.document
+    document.contains(id("n1")) shouldBe false
+    document.contains(id("n1/t")) shouldBe false
+    document.childrenOf(id("c1-p")) shouldBe Vector(id("c1-t"))
+    TableTestKit.textOf(document, id("p")) shouldBe "Vor"
+    TableTestKit.textOf(document, id("c1")) shouldBe "B"
+    document.contains(id("c0")) shouldBe true
+  }
+
 object TableStoriesSpec:
 
   /** A note: a story of its own, and one unit in the paragraph that holds it. */

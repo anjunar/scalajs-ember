@@ -39,6 +39,13 @@ final case class FxViewOptions(
 trait FxCullingRoot:
   def viewportCull: FxViewportCull
 
+/** A root view that places text fragments itself, a page view, and so finds the fragment under or
+  * nearest to a point of the content for the position map (spike S-WL3 of docs/WORD-LEVEL-PLAN.md).
+  * A root view without it is searched block by block.
+  */
+trait FxFragmentRoot:
+  def fragmentNear(x: Double, y: Double): Option[FxTextFragment]
+
 /** An editor session shown on JavaFX: the document projected onto JavaFX nodes, the caret and the
   * selection drawn over it, in a scroll pane.
   *
@@ -233,15 +240,22 @@ final class FxDocumentView private (
   // Text blocks in document order
   // -----------------------------------------------------------------------------------------
 
-  /** Every text block, in document order. Computed when first asked after a structural change. */
+  /** Every text block of the body story, in document order. Computed when first asked after a
+    * structural change.
+    *
+    * The walk does not go into an opaque element without a view: what is inside one, a note's text,
+    * is another story (docs/WORD-LEVEL-PLAN.md, 5.2.1; C-WL16). The accessible text, the caret's
+    * neighbours and select-all all read this order, and so stay in the body.
+    */
   def textBlocks: Vector[NodeId] =
     if order == null then
       val all                     = Vector.newBuilder[NodeId]
       val document                = session.document
       def visit(id: NodeId): Unit =
         engine.viewFor(id) match
-          case Some(_: FxTextBlock) => all += id
-          case _                    => document.childrenOf(id).foreach(visit)
+          case Some(_: FxTextBlock)                         => all += id
+          case None if FxPositionMap.isOpaque(document, id) => ()
+          case _ => document.childrenOf(id).foreach(visit)
       visit(document.rootId)
       order = all.result()
       orderIndex.clear()
@@ -253,14 +267,15 @@ final class FxDocumentView private (
     textBlocks
     orderIndex.get(id)
 
-  /** The text blocks in a node's subtree, in document order. */
+  /** The text blocks in a node's subtree, in document order, outside opaque elements. */
   private def textBlocksIn(id: NodeId): Vector[NodeId] =
     val all                          = Vector.newBuilder[NodeId]
     val document                     = session.document
     def visit(current: NodeId): Unit =
       engine.viewFor(current) match
-        case Some(_: FxTextBlock) => all += current
-        case _                    => document.childrenOf(current).foreach(visit)
+        case Some(_: FxTextBlock)                              => all += current
+        case None if FxPositionMap.isOpaque(document, current) => ()
+        case _ => document.childrenOf(current).foreach(visit)
     visit(id)
     all.result()
 
@@ -268,8 +283,8 @@ final class FxDocumentView private (
   // Accessibility: the document as one text
   // -----------------------------------------------------------------------------------------
 
-  /** The document's text for assistive technology: the text blocks in document order, one line
-    * each.
+  /** The document's text for assistive technology: the text blocks of the body story in document
+    * order ([[textBlocks]]), one line each.
     */
   def accessibleText: String = accessibleState._1
 
@@ -399,9 +414,12 @@ final class FxDocumentView private (
     (positions.locate(start), positions.locate(end)) match
       case (Some(from), Some(to)) =>
         def draw(block: FxTextBlock, a: Int, b: Int): Unit =
-          val fragment = block.fragmentAt(a)
-          val at       = positions.origin(fragment)
-          out ++= FxPositionMap.translate(fragment.rangeShape(a, b), at.getX, at.getY)
+          block.fragments.foreach { fragment =>
+            val shape = fragment.rangeShape(a, b)
+            if shape.nonEmpty then
+              val at = positions.origin(fragment)
+              out ++= FxPositionMap.translate(shape, at.getX, at.getY)
+          }
         if from.block == to.block then textBlock(from.block).foreach(draw(_, from.index, to.index))
         else
           textBlocks

@@ -20,11 +20,18 @@ final case class FxLocation(block: NodeId, index: Int)
   * The JavaFX counterpart of `ember-browser`'s `DomPositionMap`. Coordinates are the content
   * region's ([[FxDocumentView.content]]); a fragment's own coordinates are its flow's, and
   * [[origin]] converts.
+  *
+  * ==Stories==
+  *
+  * The view shows the body story (docs/WORD-LEVEL-PLAN.md, 5.2.1; C-WL16). The inside of an opaque
+  * element -- a note's text -- is another story and has no place here: a point in it is located
+  * nowhere, and no walk from a point between blocks goes into one.
   */
 final class FxPositionMap private[fx] (view: FxDocumentView):
 
   /** The text block that draws a node: the node's own view if it is one, otherwise the nearest
-    * ancestor with a view, if that is a text block.
+    * ancestor with a view, if that is a text block. `None` for a node inside an opaque element
+    * without a view of its own: it is part of another story.
     */
   def textBlockOf(id: NodeId): Option[FxTextBlock] =
     ownerOf(id).flatMap(view.viewFor).collect { case block: FxTextBlock => block }
@@ -55,9 +62,9 @@ final class FxPositionMap private[fx] (view: FxDocumentView):
   def pointAt(location: FxLocation): Option[Point] =
     view.textBlock(location.block).map(_.pointAt(location.index))
 
-  /** The fragment that draws a location. */
-  def fragmentOf(location: FxLocation): Option[FxTextFragment] =
-    view.textBlock(location.block).map(_.fragmentAt(location.index))
+  /** The fragment that draws a location; `atLineEnd` chooses where two fragments meet. */
+  def fragmentOf(location: FxLocation, atLineEnd: Boolean = false): Option[FxTextFragment] =
+    view.textBlock(location.block).map(_.fragmentAt(location.index, atLineEnd))
 
   /** The top left corner of a fragment's flow, in the content's coordinates. */
   def origin(fragment: FxTextFragment): Point2D = view.offsetOf(fragment.flow)
@@ -68,22 +75,43 @@ final class FxPositionMap private[fx] (view: FxDocumentView):
 
   /** The caret at a location, in the content's coordinates. */
   def caretShape(location: FxLocation, atLineEnd: Boolean): Vector[PathElement] =
-    fragmentOf(location).toVector.flatMap { fragment =>
+    fragmentOf(location, atLineEnd).toVector.flatMap { fragment =>
       val at = origin(fragment)
       FxPositionMap.translate(fragment.caretShape(location.index, atLineEnd), at.getX, at.getY)
     }
 
   /** The location under a point of the content, and whether it is the end of the wrapped line the
     * point is on. A point beside the text finds the nearest text block: above the first, below the
-    * last, between two.
+    * last, between two. A root view that places fragments itself ([[FxFragmentRoot]], a page view)
+    * finds the fragment.
     */
   def hit(x: Double, y: Double): Option[(FxLocation, Boolean)] =
-    view.rootView.flatMap(root => descend(root, x, y)).map { block =>
-      val fragment     = block.fragments.head
+    val fragment = view.rootView match
+      case Some(root: FxFragmentRoot) => root.fragmentNear(x, y)
+      case Some(root)                 => descend(root, x, y).map(nearestFragment(_, y))
+      case None                       => None
+    fragment.map { fragment =>
       val at           = origin(fragment)
       val (index, end) = fragment.hit(x - at.getX, y - at.getY)
-      (FxLocation(block.nodeId, index), end)
+      (FxLocation(fragment.block.nodeId, index), end)
     }
+
+  /** The text block under or nearest to a point, among a container's blocks and theirs: for a root
+    * view that places blocks itself and finds a container under a point.
+    */
+  def blockNear(container: FxContainerView, x: Double, y: Double): Option[FxTextBlock] =
+    descend(container, x, y)
+
+  /** The fragment of a block nearest to a height of the content. */
+  def nearestFragment(block: FxTextBlock, y: Double): FxTextFragment =
+    if block.fragments.length == 1 then block.fragments.head
+    else
+      block.fragments.minBy { fragment =>
+        val at     = origin(fragment).getY
+        val top    = at + fragment.top
+        val bottom = at + fragment.bottom
+        if y < top then top - y else if y > bottom then y - bottom else 0.0
+      }
 
   /** The model point under a point of the content. */
   def pointAt(x: Double, y: Double): Option[Point] =
@@ -91,31 +119,37 @@ final class FxPositionMap private[fx] (view: FxDocumentView):
 
   // -----------------------------------------------------------------------------------------
 
-  /** The nearest node with a view, from `id` up. */
+  /** The nearest node with a view, from `id` up, in `id`'s story: the walk does not leave an opaque
+    * element it started inside of. An opaque element itself is a unit of the story around it, and
+    * is drawn by its owner there.
+    */
   private[fx] def ownerOf(id: NodeId): Option[NodeId] =
     val document                                     = view.session.document
     @tailrec def up(current: NodeId): Option[NodeId] =
       if view.viewFor(current).isDefined then Some(current)
+      else if current != id && FxPositionMap.isOpaque(document, current) then None
       else
         document.parentOf(current) match
           case Some(parent) => up(parent)
           case None         => None
     up(id)
 
-  /** The first text block in a node's subtree, in document order. */
+  /** The first text block in a node's subtree, in document order, outside opaque elements. */
   private def firstBlockIn(id: NodeId, document: DocumentRead): Option[NodeId] =
     view.viewFor(id) match
-      case Some(_: FxTextBlock) => Some(id)
-      case _                    =>
+      case Some(_: FxTextBlock)                         => Some(id)
+      case None if FxPositionMap.isOpaque(document, id) => None
+      case _                                            =>
         document.childrenOf(id).iterator.map(firstBlockIn(_, document)).collectFirst {
           case Some(found) => found
         }
 
-  /** The last text block in a node's subtree, in document order. */
+  /** The last text block in a node's subtree, in document order, outside opaque elements. */
   private def lastBlockIn(id: NodeId, document: DocumentRead): Option[NodeId] =
     view.viewFor(id) match
-      case Some(_: FxTextBlock) => Some(id)
-      case _                    =>
+      case Some(_: FxTextBlock)                         => Some(id)
+      case None if FxPositionMap.isOpaque(document, id) => None
+      case _                                            =>
         document.childrenOf(id).reverseIterator.map(lastBlockIn(_, document)).collectFirst {
           case Some(found) => found
         }
@@ -152,6 +186,12 @@ final class FxPositionMap private[fx] (view: FxDocumentView):
           }
 
 object FxPositionMap:
+
+  /** Whether a node is an opaque element: its inside is another story, which this view does not
+    * show.
+    */
+  private[fx] def isOpaque(document: DocumentRead, id: NodeId): Boolean =
+    document.node(id).exists(_.isInstanceOf[OpaqueElementNode])
 
   /** A path's elements moved by `(dx, dy)`. */
   def translate(elements: Vector[PathElement], dx: Double, dy: Double): Vector[PathElement] =

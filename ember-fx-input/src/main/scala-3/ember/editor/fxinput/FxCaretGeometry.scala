@@ -11,6 +11,9 @@ import ember.editor.inputsupport.*
   */
 final class FxCaretGeometry(view: FxDocumentView) extends CaretGeometry:
 
+  /** The text block before or after one in the body story's order ([[FxDocumentView.textBlocks]]):
+    * the caret keys never step into a note's text, which is another story (C-WL16).
+    */
   def neighbour(block: NodeId, forward: Boolean): Option[NodeId] =
     view
       .textBlockIndex(block)
@@ -22,8 +25,11 @@ final class FxCaretGeometry(view: FxDocumentView) extends CaretGeometry:
   def text(block: NodeId): String = view.textBlock(block).map(_.plainText).getOrElse("")
 
   def lines(block: NodeId): Vector[VisualLine] =
+    // Every fragment's flow lays the block out alike (spike S-WL3): their lines together are the
+    // block's, in one coordinate system.
     view.textBlock(block).toVector.flatMap { shown =>
-      shown.fragments.head.lines
+      shown.fragments
+        .flatMap(_.lines)
         .map(line => VisualLine(line.start, line.end, line.top, line.bottom))
     }
 
@@ -36,7 +42,7 @@ final class FxCaretGeometry(view: FxDocumentView) extends CaretGeometry:
   def placeAt(block: NodeId, line: VisualLine, x: Double): CaretPlace =
     view.textBlock(block) match
       case Some(shown) =>
-        val fragment     = shown.fragments.head
+        val fragment     = shown.fragmentAt(line.start)
         val origin       = view.positions.origin(fragment)
         val (index, end) = fragment.hit(x - origin.getX, line.middle)
         CaretPlace(block, index, end)

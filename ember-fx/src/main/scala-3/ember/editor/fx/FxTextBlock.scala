@@ -37,23 +37,25 @@ final case class FxComposition(at: Int, text: String, caret: Int)
   *
   * A `TextFlow` lays out a flat list of `Text` nodes and embedded nodes. A link is not a node of
   * its own there, so the block renders its whole inline subtree itself: one `Text` per run, styled
-  * by its marks and the inline elements around it, and one node per inline atom (an image, a
-  * break). The projection keeps no view for any of them; when one changes, it asks the block to
-  * render again ([[render]]), and the block compares node instances -- the document shares what did
-  * not change -- and writes only what differs. A run keeps its `Text` while it is typed in.
+  * by its marks and the inline elements around it, and one node per inline atom (an image, a break)
+  * and per opaque element (a note, whose text is a story of its own). The projection keeps no view
+  * for any of them; when one changes, it asks the block to render again ([[render]]), and the block
+  * compares node instances -- the document shares what did not change -- and writes only what
+  * differs. A run keeps its `Text` while it is typed in.
   *
   * ==Indexes==
   *
   * A ''model index'' is a UTF-16 offset into the block's inline content: the runs one after
-  * another, an inline atom one index wide. [[indexOf]] and [[pointAt]] convert between model points
-  * and model indexes. A running composition (FX4) is shown inline but is not in the model; the
-  * geometry of [[fragments]] takes model indexes and accounts for it.
+  * another, an inline atom or an opaque element one index wide. [[indexOf]] and [[pointAt]] convert
+  * between model points and model indexes. A running composition (FX4) is shown inline but is not
+  * in the model; the geometry of [[fragments]] takes model indexes and accounts for it.
   *
   * ==Fragments==
   *
-  * The geometry -- caret, range, hit test, visual lines -- is per [[FxTextFragment]]. Today a block
-  * is always one fragment; a paragraph that crosses a page edge in a later page view is two (XT-WL1
-  * of docs/WORD-LEVEL-PLAN.md), and nothing that asks for geometry assumes one.
+  * The geometry -- caret, range, hit test, visual lines -- is per [[FxTextFragment]]. A block is
+  * one fragment until a page view splits it ([[split]]): a paragraph that crosses a page edge is
+  * two, each a flow of the whole paragraph seen through a window on its lines (XT-WL1 of
+  * docs/WORD-LEVEL-PLAN.md, measured in spike S-WL3). Nothing that asks for geometry assumes one.
   */
 final class FxTextBlock(
     val nodeId: NodeId,
@@ -85,8 +87,41 @@ final class FxTextBlock(
 
   def node: Node = frame
 
-  /** The block's fragments: one today, see the class comment. */
-  val fragments: Vector[FxTextFragment] = Vector(new FxTextFragment(this, flow, 0))
+  private var parts: Vector[FxTextFragment] = Vector(new FxTextFragment(this, flow, 0, 0, None))
+  private var mirrors: Vector[TextFlow]     = Vector.empty
+
+  /** The block's fragments, in order: one, unless a page view has split the block ([[split]]). */
+  def fragments: Vector[FxTextFragment] = parts
+
+  /** Shows the block as several fragments, for a page view (spike S-WL3, 5.7.5 of
+    * docs/WORD-LEVEL-PLAN.md): `starts` are the first lines of the fragments after the first, in
+    * ascending order; empty makes the block one fragment again.
+    *
+    * The first fragment draws in [[flow]]. Every other one draws in a flow of its own, a mirror
+    * with the same content, frame and width, so that it breaks the same lines; the page view clips
+    * and shifts each flow to its fragment's lines.
+    */
+  def split(starts: Vector[Int]): Vector[FxTextFragment] =
+    if starts != parts.drop(1).map(_.fromLine) then
+      while mirrors.length < starts.length do mirrors :+= new TextFlow()
+      mirrors.drop(starts.length).foreach(_.getChildren.clear())
+      mirrors = mirrors.take(starts.length)
+      val bounds = 0 +: starts
+      parts = bounds.indices.toVector.map { k =>
+        new FxTextFragment(
+          this,
+          if k == 0 then flow else mirrors(k - 1),
+          k,
+          bounds(k),
+          bounds.lift(k + 1)
+        )
+      }
+      syncMirrors()
+    parts
+
+  /** The flows of the fragments after the first: copies of [[flow]]'s frame and children. */
+  private def syncMirrors(): Unit =
+    mirrors.foreach(mirror => FxTextBlock.mirror(flow, mirror))
 
   private var blockStyle: FxBlockStyle = null
   private var dirty                    = true
@@ -108,6 +143,7 @@ final class FxTextBlock(
       flow.setTextAlignment(next.alignment)
       flow.setLineSpacing(next.lineSpacing)
       dirty = true
+      syncMirrors()
 
   /** A small text above the block's top right corner, for a code block's language. Only for a
     * captioned block; empty hides it.
@@ -210,6 +246,19 @@ final class FxTextBlock(
       }
       inserted = true
 
+    // An inline atom, or an opaque element: one model index, one character or node in the flow.
+    // An opaque element -- a note -- is a unit of this block's story; its own text is another
+    // story and is not shown here (docs/WORD-LEVEL-PLAN.md, 5.2.1; C-WL16).
+    def unit(node: EditorNode, style: FxTextStyle, parent: NodeId, index: Int): Unit =
+      if !inserted && running.exists(_.at == position) then composing()
+      val shownAs = atomNode(node, style)
+      pieces += shownAs._1
+      usedAtoms += node.id
+      segs += Segment(node.id, position, 1, text = false, parent, index)
+      text.append(shownAs._2)
+      lastChar = shownAs._2
+      position += 1
+
     def walk(parent: ElementNode, style: FxTextStyle): Unit =
       val marks = Vector.newBuilder[Int]
       parent.children.zipWithIndex.foreach { (childId, index) =>
@@ -233,18 +282,11 @@ final class FxTextBlock(
             text.append(value)
             if value.nonEmpty then lastChar = value.last
             position += value.length
-          case Some(inline: ElementNode) =>
+          case Some(opaque: OpaqueElementNode) => unit(opaque, style, parent.id, index)
+          case Some(inline: ElementNode)       =>
             walk(inline, context.support.inlineStyle(inline, style))
-          case Some(atom) =>
-            if !inserted && running.exists(_.at == position) then composing()
-            val shownAs = atomNode(atom, style)
-            pieces += shownAs._1
-            usedAtoms += atom.id
-            segs += Segment(atom.id, position, 1, text = false, parent.id, index)
-            text.append(shownAs._2)
-            lastChar = shownAs._2
-            position += 1
-          case None => ()
+          case Some(atom) => unit(atom, style, parent.id, index)
+          case None       => ()
       }
       marks += position
       bounds += parent.id -> marks.result()
@@ -273,6 +315,7 @@ final class FxTextBlock(
       case _          => 1
     }.sum
     FxTextBlock.place(flow.getChildren, nodes)
+    syncMirrors()
 
   /** The `Text` of a run, kept while the run lives: typing changes its text, not the node. */
   private def runText(id: NodeId, value: String, style: FxTextStyle): Text =
@@ -328,8 +371,13 @@ final class FxTextBlock(
             )
           case None => Point.childrenBefore(nodeId, 0)
 
-  /** The fragment that shows a model index. */
-  def fragmentAt(index: Int): FxTextFragment = fragments.head
+  /** The fragment that shows a model index. Where two fragments meet, one index is the end of the
+    * first's last line and the start of the next's first line: `atLineEnd` chooses the first, as it
+    * does between two wrapped lines.
+    */
+  def fragmentAt(index: Int, atLineEnd: Boolean = false): FxTextFragment =
+    if parts.length == 1 then parts.head
+    else parts.find(_.shows(index, atLineEnd)).getOrElse(parts.last)
 
   // -----------------------------------------------------------------------------------------
   // For the fragments: from model indexes to the flow's characters and back
@@ -370,6 +418,64 @@ object FxTextBlock:
     visit(element)
     all.result()
 
+  /** Makes `target` show what `source` shows, so that it lays out alike: the frame, and a copy of
+    * each child. A `Text` is copied with everything that changes its glyphs or their place; an
+    * embedded node, which cannot have two parents, by an empty region of its size. Children that
+    * match by kind are written only where they differ: typing in a split paragraph writes one
+    * `Text` in each flow.
+    */
+  private[fx] def mirror(source: TextFlow, target: TextFlow): Unit =
+    if target.getPadding != source.getPadding then target.setPadding(source.getPadding)
+    if target.getBackground != source.getBackground then target.setBackground(source.getBackground)
+    if target.getTextAlignment != source.getTextAlignment then
+      target.setTextAlignment(source.getTextAlignment)
+    if target.getLineSpacing != source.getLineSpacing then
+      target.setLineSpacing(source.getLineSpacing)
+    if target.getTabStopPolicy != source.getTabStopPolicy then
+      target.setTabStopPolicy(source.getTabStopPolicy)
+    val from = source.getChildren
+    val to   = target.getChildren
+    val same = from.size == to.size && (0 until from.size).forall { i =>
+      (from.get(i), to.get(i)) match
+        case (_: Text, _: Text)                                       => true
+        case (a, b) if !a.isInstanceOf[Text] && !b.isInstanceOf[Text] => true
+        case _                                                        => false
+    }
+    if !same then to.setAll(from.asScala.map(copy).asJava)
+    else
+      (0 until from.size).foreach { i =>
+        (from.get(i), to.get(i)) match
+          case (a: Text, b: Text)                 => copyText(a, b)
+          case (a, b: javafx.scene.layout.Region) =>
+            val bounds = a.getLayoutBounds
+            if b.getPrefWidth != bounds.getWidth || b.getPrefHeight != bounds.getHeight then
+              b.setMinSize(bounds.getWidth, bounds.getHeight)
+              b.setPrefSize(bounds.getWidth, bounds.getHeight)
+              b.setMaxSize(bounds.getWidth, bounds.getHeight)
+          case _ => ()
+      }
+
+  private def copy(node: Node): Node = node match
+    case text: Text =>
+      val twin = new Text()
+      copyText(text, twin)
+      twin
+    case other =>
+      val bounds = other.getLayoutBounds
+      val twin   = new javafx.scene.layout.Region()
+      twin.setMinSize(bounds.getWidth, bounds.getHeight)
+      twin.setPrefSize(bounds.getWidth, bounds.getHeight)
+      twin.setMaxSize(bounds.getWidth, bounds.getHeight)
+      twin
+
+  private def copyText(from: Text, to: Text): Unit =
+    if to.getText != from.getText then to.setText(from.getText)
+    if to.getFont ne from.getFont then to.setFont(from.getFont)
+    if to.getFill != from.getFill then to.setFill(from.getFill)
+    if to.isUnderline != from.isUnderline then to.setUnderline(from.isUnderline)
+    if to.isStrikethrough != from.isStrikethrough then to.setStrikethrough(from.isStrikethrough)
+    if to.getTranslateY != from.getTranslateY then to.setTranslateY(from.getTranslateY)
+
   /** Makes `list` hold `wanted`, touching only the middle that differs. */
   private[fx] def place(list: javafx.collections.ObservableList[Node], wanted: Vector[Node]): Unit =
     val size = list.size
@@ -389,11 +495,49 @@ object FxTextBlock:
   *
   * JavaFX 25's `getCaretShape`, `getRangeShape` and `getHitInfo` honour the flow's padding and
   * border (JDK-8341438, F-FX1-5 of docs/JAVAFX-PLAN.md), so a block may have both.
+  *
+  * A fragment shows the lines from `fromLine` up to `toLine` (exclusive; `None` to the end). Every
+  * flow of a block lays out the whole block alike (spike S-WL3): line `n` has the same text and the
+  * same bounds in each, and a fragment is its flow seen through a window on its lines.
   */
-final class FxTextFragment private[fx] (val block: FxTextBlock, val flow: TextFlow, val index: Int):
+final class FxTextFragment private[fx] (
+    val block: FxTextBlock,
+    val flow: TextFlow,
+    val index: Int,
+    val fromLine: Int = 0,
+    val toLine: Option[Int] = None
+):
+
+  /** Whether the fragment shows the whole block. */
+  def isWhole: Boolean = fromLine == 0 && toLine.isEmpty
 
   /** The first and the last model index this fragment shows. One fragment shows the whole block. */
-  def range: (Int, Int) = (0, block.length)
+  def range: (Int, Int) =
+    if isWhole then (0, block.length)
+    else
+      val own = lines
+      if own.isEmpty then (0, block.length)
+      else (own.head.start, if toLine.isEmpty then block.length else own.last.end)
+
+  /** Where the fragment's window on its flow begins and ends, in the flow's coordinates: the top of
+    * its first line (0 for the first fragment, which shows the flow's top inset) and the bottom of
+    * its last (the flow's height for the last fragment).
+    */
+  def top: Double =
+    if fromLine == 0 then 0.0 else lines.headOption.map(_.top).getOrElse(0.0)
+
+  def bottom: Double =
+    if toLine.isEmpty then flow.getHeight
+    else lines.lastOption.map(_.bottom).getOrElse(flow.getHeight)
+
+  /** Whether this fragment shows a model index; see [[FxTextBlock.fragmentAt]]. */
+  def shows(index: Int, atLineEnd: Boolean): Boolean =
+    val (start, end) = range
+    if index > start && index < end then true
+    else if index == start && index == end then true
+    else if index == start then !(atLineEnd && fromLine > 0)
+    else if index == end then toLine.isEmpty || atLineEnd
+    else false
 
   /** The caret at a model index. `atLineEnd` draws it after the character before it, so that a
     * caret at the end of a wrapped line stays on that line; during a composition, the input
@@ -410,23 +554,34 @@ final class FxTextFragment private[fx] (val block: FxTextBlock, val flow: TextFl
     else if display < total then flow.getCaretShape(display, true).toVector
     else flow.getCaretShape(total - 1, false).toVector
 
-  /** The shape of the model range from `start` to `end`. */
+  /** The shape of the model range from `start` to `end`, where this fragment shows it. */
   def rangeShape(start: Int, end: Int): Vector[PathElement] =
-    val from = block.displayIndex(start)
-    val to   = math.min(block.displayIndex(end), block.shownLength)
+    val (first, last) = range
+    val from          = block.displayIndex(math.max(start, first))
+    val to            = math.min(block.displayIndex(math.min(end, last)), block.shownLength)
     if to <= from then Vector.empty else flow.getRangeShape(from, to, false).toVector
 
   /** The model index nearest to a point in the flow's coordinates, and whether that index is the
-    * end of a wrapped line the point is on: the same index starts the next line too.
+    * end of a wrapped line the point is on: the same index starts the next line too. A point above
+    * or below the fragment's lines counts as on its first or last line.
     */
   def hit(x: Double, y: Double): (Int, Boolean) =
-    val display = flow.getHitInfo(new Point2D(x, y)).getInsertionIndex
+    val own = lines
+    val at  =
+      if isWhole || own.isEmpty then y
+      else math.max(own.head.top + 0.5, math.min(y, own.last.bottom - 0.5))
+    val display = flow.getHitInfo(new Point2D(x, at)).getInsertionIndex
     val index   = block.modelIndex(display)
-    val line    = lines.find(line => y >= line.top && y < line.bottom)
+    val line    = own.find(line => at >= line.top && at < line.bottom)
     (index, line.exists(line => index == line.end && index < block.length))
 
   /** The visual lines of this fragment, in model indexes. */
   def lines: Vector[FxLine] =
+    val all = allLines
+    if isWhole then all else all.slice(fromLine, toLine.getOrElse(all.length))
+
+  /** Every visual line of the flow, the block's lines. */
+  def allLines: Vector[FxLine] =
     flow.getLayoutInfo
       .getTextLines(false)
       .asScala

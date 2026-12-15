@@ -26,12 +26,13 @@ final class FxFixture(
     width: Double = 800,
     height: Double = 600,
     options: FxViewOptions = FxViewOptions(blink = false, caretWhenUnfocused = true),
-    support: FxViewSupport = FxStandardViews.support
+    support: FxViewSupport = FxStandardViews.support,
+    extensions: Vector[Extension] = Vector.empty
 ):
 
   var lastError: String = ""
 
-  val session: EditorSession = FxFixture.session(nodes, error => lastError = error)
+  val session: EditorSession = FxFixture.session(nodes, error => lastError = error, extensions)
 
   var stage: Stage = null
 
@@ -96,8 +97,12 @@ final class FxFixture(
 
 object FxFixture:
 
-  /** A session with every standard extension over a document of fixed IDs. */
-  def session(nodes: Vector[EditorNode], errors: String => Unit = _ => ()): EditorSession =
+  /** A session with every standard extension, and `extensions`, over a document of fixed IDs. */
+  def session(
+      nodes: Vector[EditorNode],
+      errors: String => Unit = _ => (),
+      extensions: Vector[Extension] = Vector.empty
+  ): EditorSession =
     val generator = NodeIdGenerator.sequential("g")
     val resolved  = ExtensionResolver.resolve(
       Vector(
@@ -107,7 +112,7 @@ object FxFixture:
         ImageExtension(generator),
         CodeExtension(generator),
         TableExtension(generator)
-      )
+      ) ++ extensions
     ) match
       case Right(value)   => value
       case Left(problems) => throw new AssertionError(problems.map(_.render).mkString("; "))
