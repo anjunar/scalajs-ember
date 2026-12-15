@@ -7,7 +7,7 @@ import ember.editor.link.*
 import ember.editor.list.ListExtension
 import ember.editor.code.CodeExtension
 import ember.editor.table.{TableExtension, TableNode}
-import ember.editor.standard.{MarkdownSupports, TableSupport}
+import ember.editor.standard.{MarkdownSupports, TableFormats}
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 import com.anjunar.scalaee.ui.i18n.{I18n, I18nLocale, I18nResolver, I18nRuntime, MessageCatalog}
@@ -33,7 +33,7 @@ final class UiMarkdownCodecSpec extends AnyFlatSpec with Matchers {
     .toOption
     .get
   private val codec = new UiMarkdownCodec(
-    MarkdownSupports.everything(media = nativePolicy) ++ TableSupport.markdownRules,
+    MarkdownSupports.everything(media = nativePolicy) ++ TableFormats.markdownRules,
     generator,
     EditorMediaUrlPolicy.internal
   )
@@ -74,7 +74,7 @@ final class UiMarkdownCodecSpec extends AnyFlatSpec with Matchers {
         Some(MediaReference(if (src == "/alias") "/media/cat.webp" else src))
     }
     val canonical = new UiMarkdownCodec(
-      MarkdownSupports.everything(media = nativePolicy) ++ TableSupport.markdownRules,
+      MarkdownSupports.everything(media = nativePolicy) ++ TableFormats.markdownRules,
       generator,
       policy
     )
@@ -102,7 +102,7 @@ final class UiMarkdownCodecSpec extends AnyFlatSpec with Matchers {
       )
     )
     val localized = new UiMarkdownCodec(
-      MarkdownSupports.everything(media = nativePolicy) ++ TableSupport.markdownRules,
+      MarkdownSupports.everything(media = nativePolicy) ++ TableFormats.markdownRules,
       generator,
       EditorMediaUrlPolicy.internal,
       new EditorText(runtime)

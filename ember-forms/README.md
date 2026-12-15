@@ -7,9 +7,14 @@ draft, and a path that works without JavaScript.
 | --- | --- |
 | sbt ID / artifact | `scalajs-ember-forms` |
 | Scala package | `ember.editor.forms` |
-| Production dependencies | `scalajs-ember-core`, `scalajs-ember-markdown`, `scalajs-ember-json`, `scalajs-ember-html`, `scalajs-ember-ui`, `scalajs-ember-browser`, `scalajs-ember-image`, `scalajs-ember-clipboard` (`scalajs-ember-history` for tests) |
+| Production dependencies | `scalajs-ember-forms-core`, `scalajs-ember-core`, `scalajs-ember-markdown`, `scalajs-ember-json`, `scalajs-ember-html`, `scalajs-ember-ui`, `scalajs-ember-browser`, `scalajs-ember-image`, `scalajs-ember-clipboard` (`scalajs-ember-history` for tests) |
 
 ## Overview
+
+From 2.1 the field's value, codecs, source draft and media coordinator are in
+[`ember-forms-core`](../ember-forms-core/README.md), same package, which this module depends on: what is described
+here holds for both, and the JavaFX form control ([`ember-fx-control`](../ember-fx-control/README.md)) uses the
+core. This module keeps the field's view, the no-JavaScript path and the browser's file picker.
 
 The textarea comes from `ui-core`, not from a forms runtime — this module has no dependency on
 one. `MediaService`, `MediaCoordinator`, `MediaStatus` and `BrowserMediaPicker` provide a shared

@@ -9,7 +9,7 @@ import scala.collection.mutable
 /** The UI's persisted Markdown dialect: CommonMark plus image {width=N}. Media IDs are resolved
   * from application URLs, never serialized as transport metadata.
   */
-private[control] final class UiMarkdownCodec(
+private[editor] final class UiMarkdownCodec(
     rules: MarkdownSupport,
     generator: NodeIdGenerator,
     policy: MediaUrlPolicy,

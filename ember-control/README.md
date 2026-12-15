@@ -7,7 +7,7 @@ value.
 | --- | --- |
 | sbt ID / artifact | `scalajs-ember-control` |
 | Scala package | `ember.editor.control` |
-| Production dependencies | `scalajs-ember-browser-support`, `scalajs-ember-standard`, `scalajs-ember-toolbar`, `scalajs-ember-forms`, `scalajs-ember-table`, `scalajs-ember-code-highlighting`, `com.anjunar:scala-ee-ui-browser-forms`, `com.anjunar:scala-ee-ui-browser-viewport` |
+| Production dependencies | `scalajs-ember-control-core`, `scalajs-ember-browser-support`, `scalajs-ember-standard`, `scalajs-ember-toolbar`, `scalajs-ember-forms`, `scalajs-ember-table`, `scalajs-ember-code-highlighting`, `com.anjunar:scala-ee-ui-browser-forms`, `com.anjunar:scala-ee-ui-browser-viewport` |
 
 ## Overview
 
@@ -16,6 +16,11 @@ DSL stays; its package is `ember.editor.control`. Markdown is the public value i
 the read-only editor renders Markdown's HTML and the editable one a textarea; in the browser both are enhanced to the
 Ember surface after compose. The editor is a `FieldControl[String]` of Scala EE UI's forms, so it binds to a model's
 `String` property like any other field.
+
+From 2.1 the Markdown dialect, the messages and the media references are in
+[`ember-control-core`](../ember-control-core/README.md), same package, together with the session, toolbar and
+dialogs this control and the JavaFX one ([`ember-fx-control`](../ember-fx-control/README.md)) are built from, so
+the two cannot drift apart.
 
 It is the topmost library module: it may import every module below it and the framework's forms and viewport, and
 nothing below it knows it exists.

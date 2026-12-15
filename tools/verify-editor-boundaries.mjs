@@ -19,7 +19,7 @@ for (const project of projects) {
   }
   for (const module of project.compileModules) {
     const name = module.split(':')[1]
-    if (project.forbiddenModules.some(banned => name.includes(banned)) && !project.allowedModules.some(allowed => name === `${allowed.replace(/_$/, '')}_sjs1_3`)) {
+    if (project.forbiddenModules.some(banned => name.includes(banned)) && !project.allowedModules.some(allowed => [`${allowed.replace(/_$/, '')}_sjs1_3`, `${allowed.replace(/_$/, '')}_3`].includes(name))) {
       errors.push(`${project.id}: forbidden compile module ${module}`)
     }
   }

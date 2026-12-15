@@ -47,37 +47,18 @@ private[control] final class NativeEditorAdapter(
     onFocusChanged: Boolean => Unit
 ) extends AutoCloseable {
   private given ExecutionContext = JSExecutionContext.queue
-  private val generator          = NodeIdGenerator.sequential("editor")
-  private val history            = new History()
   private val holder             = new CompositionHolder()
-  private val mediaPolicy        = NativeMediaPolicy(schemes = Set.empty)
-  private val rules = MarkdownSupports.everything(media = mediaPolicy) ++ TableSupport.markdownRules
-  private val markdownCodec = new UiMarkdownCodec(rules, generator, mediaUrlPolicy, labels)
-  private val field         = new EditorField(name, markdownCodec)
-  private val gate          = new Extension {
+  private val gate               = new Extension {
     val id                  = ExtensionId("ui.editor.composition")
     override def contribute =
       ExtensionContributions(preCommitRules = Vector(BrowserInputController.busyRule(holder)))
   }
-  private val resolved = ExtensionResolver
-    .resolve(
-      Vector(
-        RichText(generator),
-        ListExtension(generator),
-        CodeExtension(generator),
-        LinkExtension(generator),
-        ImageExtension(generator, mediaPolicy),
-        TableExtension(generator),
-        new ClipboardExtension(generator),
-        history,
-        new FormFieldExtension(field),
-        gate
-      )
-    )
-    .fold(
-      errors => throw new IllegalArgumentException(errors.map(_.render).mkString("; ")),
-      identity
-    )
+  private val editing       = new ControlEditing(name, mediaUrlPolicy, labels, Vector(gate))
+  private val generator     = editing.generator
+  private val history       = editing.history
+  private val mediaPolicy   = editing.mediaPolicy
+  private val markdownCodec = editing.codec
+  private val resolved      = editing.resolved
   private var session: EditorSession                    = null
   private var view: DocumentView                        = null
   private var selection: SelectionPort                  = null
@@ -86,6 +67,7 @@ private[control] final class NativeEditorAdapter(
   private var dialogWindow: Option[Viewport.WindowConf] = None
   private var closeDialog: () => Unit                   = () => ()
   private var dialogService: EditorDialogService        = null
+  private var dialogs: ControlDialogs                   = null
   private var clipboard: BrowserClipboardController     = null
   private var media: NativeMediaCoordinator[dom.File]   = null
   private var picker: BrowserMediaPicker                = null
@@ -96,40 +78,7 @@ private[control] final class NativeEditorAdapter(
   private val fileInput                                 =
     surface.ownerDocument.createElement("input").asInstanceOf[dom.HTMLInputElement]
 
-  private def decode(source: String): Document = {
-    val document = markdownCodec
-      .decode(source, resolved.schema, NodeId("document"))
-      .fold(error => throw new IllegalArgumentException(error.message), identity)
-    if (hasBlocks(document)) document else editableEmpty(document.rootId)
-  }
-
-  private def hasBlocks(document: Document): Boolean =
-    document.node(document.rootId).exists {
-      case root: RootNode => root.children.nonEmpty
-      case _              => true
-    }
-
-  // Empty Markdown decodes to a bare root, which has no caret position: typing into it does
-  // nothing. The rich-text profile asks for one empty paragraph instead (RichText.emptyDocument),
-  // kept under this editor's root id.
-  private def editableEmpty(rootId: NodeId): Document = {
-    val paragraphId = generator.next(_ == rootId)
-    val textId      = generator.next(id => id == rootId || id == paragraphId)
-    Document
-      .build(
-        resolved.schema,
-        rootId,
-        Vector(
-          RootNode(rootId, Vector(paragraphId)),
-          ParagraphNode(paragraphId, Vector(textId)),
-          TextNode(textId, "")
-        )
-      )
-      .fold(
-        violations => throw new IllegalArgumentException(violations.map(_.render).mkString("; ")),
-        identity
-      )
-  }
+  private def decode(source: String): Document = editing.decode(source)
 
   def mount(markdown: String, editable: Boolean): Unit = {
     require(!closed && session == null)
@@ -169,6 +118,7 @@ private[control] final class NativeEditorAdapter(
     toolbar.parentNode.appendChild(fileInput)
     dialogService =
       new EditorDialogService(session, generator, () => available, mediaPolicy = mediaPolicy)
+    dialogs = new ControlDialogs(dialogService, generator, mediaUrlPolicy, mediaPolicy, labels)
     val uploader = new MediaService[dom.File] {
       def upload(file: dom.File, token: MediaCancellation): Future[NativeMediaReference] = {
         val abort  = new dom.AbortController()
@@ -243,209 +193,18 @@ private[control] final class NativeEditorAdapter(
       report = result => result.left.foreach(e => announce(e.message)),
       files = picker.receive
     )
-    val enabledPlugins =
-      if (plugins.isEmpty) Set("base", "heading", "list", "link", "image", "code", "horizontalRule")
-      else plugins.map(_.name).toSet
-    def enabled = CommandState(
-      available && session.selection.exists(_.isInstanceOf[RangeSelection])
+    val toolbarModel = new ControlToolbar(
+      session,
+      history,
+      if (plugins.isEmpty) ControlToolbar.defaultPlugins else plugins.map(_.name).toSet,
+      labels,
+      () => available
     )
-    def command[A](id: String, label: String, command: EditorCommand[A], payload: A) =
-      ToolbarAction.command(id, label, session, command, payload, () => blockState(id, enabled))
-    // Enabled only with the caret or a selection inside a table -- Tables.contextAt is the same
-    // check ember-table's own demo ribbon uses, so a row/column command never fires outside one.
-    def inTable[A](id: String, label: String, cmd: EditorCommand[A], payload: A) =
-      ToolbarAction.command(
-        id,
-        label,
-        session,
-        cmd,
-        payload,
-        () =>
-          CommandState(available && Tables.contextAt(session.document, session.selection).isDefined)
-      )
-    def mark(id: String, label: String, value: TextMark) =
-      ToolbarAction.command(
-        id,
-        label,
-        session,
-        RichText.ToggleMark,
-        value,
-        () => ToolbarState.mark(session.state, value, available)
-      )
-    def groups = Vector(
-      ToolbarGroup(
-        labels.now(EditorMessages.history),
-        Vector(
-          ToolbarAction.command(
-            "undo",
-            labels.now(EditorMessages.undo),
-            session,
-            HistoryCommands.Undo,
-            (),
-            () => CommandState(available && history.canUndo)
-          ),
-          ToolbarAction.command(
-            "redo",
-            labels.now(EditorMessages.redo),
-            session,
-            HistoryCommands.Redo,
-            (),
-            () => CommandState(available && history.canRedo)
-          )
-        )
-      ),
-      ToolbarGroup(
-        labels.now(EditorMessages.text),
-        if (enabledPlugins("base"))
-          Vector(
-            mark("bold", labels.now(EditorMessages.bold), StandardMarks.Strong),
-            mark("italic", labels.now(EditorMessages.italic), StandardMarks.Emphasis),
-            mark("inline-code", labels.now(EditorMessages.inlineCode), StandardMarks.InlineCode)
-          )
-        else Vector.empty
-      ),
-      ToolbarGroup(
-        labels.now(EditorMessages.paragraph),
-        if (enabledPlugins("heading"))
-          Vector(
-            command("paragraph", labels.now(EditorMessages.paragraph), RichText.SetHeading, None),
-            command(
-              "heading-1",
-              labels.now(EditorMessages.heading1),
-              RichText.SetHeading,
-              HeadingLevel.fromInt(1)
-            ),
-            command(
-              "heading-2",
-              labels.now(EditorMessages.heading2),
-              RichText.SetHeading,
-              HeadingLevel.fromInt(2)
-            ),
-            command(
-              "heading-3",
-              labels.now(EditorMessages.heading3),
-              RichText.SetHeading,
-              HeadingLevel.fromInt(3)
-            ),
-            command("quote", labels.now(EditorMessages.quote), RichText.Quote, ()),
-            command("unquote", labels.now(EditorMessages.unquote), RichText.Unquote, ())
-          )
-        else Vector.empty
-      ),
-      ToolbarGroup(
-        labels.now(EditorMessages.lists),
-        if (enabledPlugins("list"))
-          Vector(
-            command(
-              "bullet-list",
-              labels.now(EditorMessages.bulletList),
-              ListCommands.ToggleList,
-              ListKind.Unordered
-            ),
-            command(
-              "ordered-list",
-              labels.now(EditorMessages.orderedList),
-              ListCommands.ToggleList,
-              ListKind.Ordered
-            ),
-            command("indent", labels.now(EditorMessages.indent), ListCommands.Indent, ()),
-            command("outdent", labels.now(EditorMessages.outdent), ListCommands.Outdent, ())
-          )
-        else Vector.empty
-      ),
-      ToolbarGroup(
-        labels.now(EditorMessages.insert),
-        Vector(
-          Option.when(enabledPlugins("link"))(
-            ToolbarAction("link", labels.now(EditorMessages.link), () => enabled, () => openLink())
-          ),
-          Option.when(enabledPlugins("image"))(
-            ToolbarAction(
-              "image",
-              labels.now(EditorMessages.editImage),
-              () => CommandState(available && session.selection.nonEmpty),
-              () => openImage()
-            )
-          ),
-          Option.when(enabledPlugins("code"))(
-            command(
-              "code-block",
-              labels.now(EditorMessages.codeBlock),
-              CodeCommands.ToggleCodeBlock,
-              CodeInfo()
-            )
-          ),
-          Option.when(enabledPlugins("table"))(
-            command(
-              "table-insert",
-              labels.now(EditorMessages.insertTable),
-              TableCommands.InsertTable,
-              TableSize(rows = 3, columns = 3)
-            )
-          ),
-          Option.when(enabledPlugins("image") && mediaUploader.nonEmpty)(
-            ToolbarAction(
-              "upload-image",
-              labels.now(EditorMessages.uploadImage),
-              () => enabled,
-              () => picker.open()
-            )
-          ),
-          Option.when(enabledPlugins("horizontalRule"))(
-            command("rule", labels.now(EditorMessages.rule), RichText.InsertThematicBreak, ())
-          )
-        ).flatten
-      ),
-      ToolbarGroup(
-        labels.now(EditorMessages.table),
-        if (enabledPlugins("table"))
-          Vector(
-            inTable(
-              "table-row-above",
-              labels.now(EditorMessages.rowAbove),
-              TableCommands.InsertRow,
-              RowPosition.Above
-            ),
-            inTable(
-              "table-row-below",
-              labels.now(EditorMessages.rowBelow),
-              TableCommands.InsertRow,
-              RowPosition.Below
-            ),
-            inTable(
-              "table-column-before",
-              labels.now(EditorMessages.columnBefore),
-              TableCommands.InsertColumn,
-              ColumnPosition.Before
-            ),
-            inTable(
-              "table-column-after",
-              labels.now(EditorMessages.columnAfter),
-              TableCommands.InsertColumn,
-              ColumnPosition.After
-            ),
-            inTable(
-              "table-delete-row",
-              labels.now(EditorMessages.deleteRow),
-              TableCommands.DeleteRow,
-              ()
-            ),
-            inTable(
-              "table-delete-column",
-              labels.now(EditorMessages.deleteColumn),
-              TableCommands.DeleteColumn,
-              ()
-            ),
-            inTable(
-              "table-delete",
-              labels.now(EditorMessages.deleteTable),
-              TableCommands.DeleteTable,
-              ()
-            )
-          )
-        else Vector.empty
-      )
-    ).filter(_.actions.nonEmpty)
+    def groups = toolbarModel.groups(
+      () => openLink(),
+      () => openImage(),
+      Option.when(mediaUploader.nonEmpty)(() => picker.open())
+    )
     // Keep the native ribbon visually and semantically aligned with ember-demo's DemoRibbon.
     // EditorToolbar puts the full, localised action label in aria-label/title, so icon ligatures
     // retain an accessible name instead of falling back to abbreviated visible text.
@@ -574,121 +333,15 @@ private[control] final class NativeEditorAdapter(
     input != null && input.mode == EditorMode.Editable && input.state == ControllerState.Ready && !closed
   private def announce(message: String): Unit = if (bar != null) bar.announce(message)
 
-  private def blockState(id: String, base: CommandState): CommandState = {
-    def ancestors(start: NodeId): Vector[EditorNode] = {
-      val result  = Vector.newBuilder[EditorNode]
-      var current = Option(start)
-      while (current.nonEmpty) {
-        session.document.node(current.get).foreach(result += _)
-        current = session.document.parentOf(current.get)
-      }
-      result.result()
-    }
-    val paths = session.selection.toVector.collect { case range: RangeSelection =>
-      if (range.isCollapsed) Vector(ancestors(range.focus.owner))
-      else RangeFormatting.runsIn(session.document, range).map(run => ancestors(run.id))
-    }.flatten
-    def pressed(test: Vector[EditorNode] => Boolean): CommandState = {
-      val count = paths.count(test)
-      base.copy(pressed =
-        Some(if (count == 0) "false" else if (count == paths.size) "true" else "mixed")
-      )
-    }
-    id match {
-      case "paragraph" => pressed(_.exists(_.isInstanceOf[ParagraphNode]))
-      case "heading-1" | "heading-2" | "heading-3" =>
-        pressed(_.exists {
-          case h: HeadingNode => h.level == HeadingLevel.fromInt(id.last.asDigit).get;
-          case _              => false
-        })
-      case "quote"   => pressed(_.exists(_.isInstanceOf[QuoteNode]))
-      case "unquote" =>
-        base.copy(enabled = base.enabled && paths.exists(_.exists(_.isInstanceOf[QuoteNode])))
-      case "indent" =>
-        base.copy(enabled =
-          base.enabled && paths.exists(
-            _.collectFirst { case item: ListItemNode => item }
-              .exists(item => session.document.indexOfChild(item.id).exists(_ > 0))
-          )
-        )
-      case "outdent" =>
-        base.copy(enabled = base.enabled && paths.exists(_.exists(_.isInstanceOf[ListItemNode])))
-      case "code-block"  => pressed(_.exists(_.isInstanceOf[CodeBlockNode]))
-      case "bullet-list" =>
-        pressed(_.exists { case l: ListNode => l.kind == ListKind.Unordered; case _ => false })
-      case "ordered-list" =>
-        pressed(_.exists { case l: ListNode => l.kind == ListKind.Ordered; case _ => false })
-      case _ => base
-    }
-  }
-
-  private def openLink(): Either[EditorError, Unit] = {
-    val link = session.selection
-      .collect { case range: RangeSelection => range.focus }
-      .flatMap(Links.linkAt(session.document, _))
-    openWindow(
-      EditorMessages.editLink,
-      Vector(
-        EditorMessages.address -> link.map(_.target.url.value).getOrElse(""),
-        EditorMessages.title   -> link.flatMap(_.target.title).getOrElse("")
-      )
-    )(
-      (target, values) => dialogService.setLink(target, values(0), values(1)),
-      Option.when(link.nonEmpty)(
-        EditorMessages.removeLink -> ((target: DialogTarget, _: Vector[String]) =>
-          dialogService.removeLink(target)
-        )
-      )
-    )
-  }
+  private def openLink(): Either[EditorError, Unit] = openForm(dialogs.link)
 
   private def openImage(): Either[EditorError, Unit] = {
     if (selection.scope.focusWithin) selection.importPendingNative()
-    val image = dialogService.selectedImage
-    openWindow(
-      if (image.nonEmpty) EditorMessages.editImage else EditorMessages.insertImage,
-      Vector(
-        EditorMessages.imageAddress    -> image.map(_.src.value).getOrElse(""),
-        EditorMessages.alternativeText -> image.map(_.alt).getOrElse(""),
-        EditorMessages.title           -> image.flatMap(_.title).getOrElse(""),
-        EditorMessages.imageWidth      -> image
-          .flatMap(_.width)
-          .map(_.value.toString)
-          .getOrElse("")
-      )
-    )((target, values) =>
-      MediaUrlPolicy.checked(mediaUrlPolicy, values(0)) match {
-        case Some(reference) =>
-          val width  = Option(values(3).trim).filter(_.nonEmpty)
-          val pixels = width.flatMap(_.toIntOption).flatMap(PositivePixels.parse)
-          if (width.nonEmpty && pixels.isEmpty)
-            Left(ToolbarFailure(labels.now(EditorMessages.invalidWidth)))
-          else
-            mediaPolicy.parse(reference.src).flatMap { src =>
-              val source = NativeMediaReference(src, reference.mediaId.flatMap(MediaId.parse))
-              val title  = Option(values(2).trim).filter(_.nonEmpty)
-              dialogService.run(target) { tx =>
-                target.image match {
-                  case Some(current) =>
-                    tx.select(NodeSelection(Set(current.id)))
-                    tx.dispatch(
-                      ImageCommands.UpdateImage,
-                      image =>
-                        image.copy(source = source, alt = values(1), title = title, width = pixels)
-                    )
-                  case None =>
-                    if (!target.range.isCollapsed) tx.dispatch(ClipboardCommands.DeleteSelection)
-                    tx.dispatch(
-                      ImageCommands.InsertImage,
-                      ImageNode(generator.nextFor(tx.document), source, values(1), title, pixels)
-                    )
-                }
-              }
-            }
-        case None => Left(ToolbarFailure(labels.now(EditorMessages.invalidImageAddress)))
-      }
-    )
+    openForm(dialogs.image)
   }
+
+  private def openForm(form: ControlDialogForm): Either[EditorError, Unit] =
+    openWindow(form.title, form.fields)(form.submit, form.extra)
 
   private def openWindow(title: RuntimeMessage, fields: Vector[(RuntimeMessage, String)])(
       submit: (DialogTarget, Vector[String]) => Either[EditorError, Unit],

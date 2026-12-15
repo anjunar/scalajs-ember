@@ -76,7 +76,8 @@ lazy val crossForbiddenModules = Seq("org.openjfx:")
 def crossRows(
     allowedProjects: Seq[String],
     forbiddenImports: Seq[String],
-    forbiddenModules: Seq[String] = forbiddenArtifacts :+ "scalajs-dom"
+    forbiddenModules: Seq[String] = forbiddenArtifacts :+ "scalajs-dom",
+    allowedModules: Seq[String] = Seq.empty
 )(matrix: ProjectMatrix): ProjectMatrix =
   matrix
     .defaultAxes(scalaJsFirst*)
@@ -85,7 +86,8 @@ def crossRows(
       settings = commonJsSettings ++ platformSources("js") ++ boundarySettings(
         allowedProjects = allowedProjects,
         forbiddenImports = forbiddenImports ++ crossForbiddenImports,
-        forbiddenModules = forbiddenModules ++ crossForbiddenModules
+        forbiddenModules = forbiddenModules ++ crossForbiddenModules,
+        allowedModules = allowedModules
       )
     )
     .jvmPlatform(
@@ -93,7 +95,8 @@ def crossRows(
       settings = platformSources("jvm") ++ boundarySettings(
         allowedProjects = allowedProjects.map(_ + "JVM"),
         forbiddenImports = forbiddenImports ++ crossForbiddenImports :+ "scala.scalajs",
-        forbiddenModules = forbiddenModules ++ crossForbiddenModules :+ "org.scala-js:"
+        forbiddenModules = forbiddenModules ++ crossForbiddenModules :+ "org.scala-js:",
+        allowedModules = allowedModules
       )
     )
 
@@ -714,7 +717,9 @@ lazy val emberForms =
       emberBrowser,
       emberImageJS,
       emberClipboard,
-      emberHistoryJS % "test->compile"
+      // FX5: the DOM-free half; its test fixtures (the test profile and rules) serve the view's suite too.
+      emberFormsCoreJS % "compile->compile;test->test",
+      emberHistoryJS   % "test->compile"
     )
     .settings(
       name        := "scalajs-ember-forms",
@@ -735,7 +740,8 @@ lazy val emberForms =
           "scalajs-ember-browser",
           "scalajs-ember-image",
           "scalajs-ember-clipboard",
-          "scalajs-ember-history"
+          "scalajs-ember-history",
+          "scalajs-ember-forms-core"
         ),
         // `ui` und `browser` fehlen hier mit Absicht: ein Formularfeld traegt eine Vorschau
         // (eine DocumentView) und aktiviert sie per Hydration (P20). `ui` bleibt verboten.
@@ -970,6 +976,127 @@ lazy val emberClipboardCore = projectMatrix
     )
   )
 
+// FX5: the platform-neutral half of `ember-forms` -- the field codecs, the encoded field value, source drafts, submit
+// and intent policies, and the media coordinator -- in the same package, so that code using `scalajs-ember-forms`
+// compiles unchanged. The DOM parts (the field's view, the browser's file picker and previews) stay there.
+lazy val emberFormsCore = projectMatrix
+  .in(file("ember-forms-core"))
+  .withId("scalajs-ember-forms-core")
+  .dependsOn(emberCore, emberMarkdown, emberJson, emberImage, emberClipboardCore, emberHistory % "test->compile")
+  .settings(
+    name        := "scalajs-ember-forms-core",
+    moduleName  := "scalajs-ember-forms-core",
+    description := "Form field codecs, source drafts and the media coordinator of Ember, without a browser."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "scalajs-ember-core",
+        "scalajs-ember-markdown",
+        "scalajs-ember-json",
+        "scalajs-ember-image",
+        "scalajs-ember-clipboard-core",
+        "scalajs-ember-history"
+      ),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports.filterNot(_ == "ember.editor.forms")
+    )
+  )
+
+// FX5, XT-WL4 of the word-processor plan: the platform-neutral half of `ember-toolbar` -- the toolbar model
+// (`ToolbarAction`, `ToolbarGroup`, `CommandState`, `ToolbarState`, `ToolbarFailure`) and the dialogs' document
+// operations (`EditorDialogService`, `DialogTarget`) -- in the same package, so that the browser's toolbar and the
+// JavaFX one share one model. The DOM components stay in `ember-toolbar`.
+lazy val emberToolbarCore = projectMatrix
+  .in(file("ember-toolbar-core"))
+  .withId("scalajs-ember-toolbar-core")
+  .dependsOn(emberCore, emberRichText, emberLink, emberImage, emberClipboardCore, emberHistory % "test->compile")
+  .settings(
+    name        := "scalajs-ember-toolbar-core",
+    moduleName  := "scalajs-ember-toolbar-core",
+    description := "The command toolbar's model and the editor dialogs' document operations, on any platform."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "scalajs-ember-core",
+        "scalajs-ember-rich-text",
+        "scalajs-ember-link",
+        "scalajs-ember-image",
+        "scalajs-ember-clipboard-core",
+        "scalajs-ember-history"
+      ),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports.filterNot(_ == "ember.editor.toolbar") ++
+        Seq("ember.editor.standard", "ember.editor.markdown", "ember.editor.html")
+    )
+  )
+
+// FX5: the platform-neutral half of `ember-control`: the persisted Markdown dialect (`UiMarkdownCodec`, the image
+// grammar with `{width=N}`, the media URL policy), the control's message keys, its command groups and the content of
+// its link and image dialogs, in the same package. The browser's control and the JavaFX one (`ember-fx-control`)
+// read and write the same Markdown, offer the same commands and share one catalogue of messages. It knows Scala EE
+// UI's core (i18n, components), nothing of a platform.
+lazy val emberControlCore = projectMatrix
+  .in(file("ember-control-core"))
+  .withId("scalajs-ember-control-core")
+  .dependsOn(
+    emberCore,
+    emberRichText,
+    emberList,
+    emberLink,
+    emberImage,
+    emberCode,
+    emberTable,
+    emberHistory,
+    emberMarkdown,
+    emberFormsCore,
+    emberToolbarCore,
+    emberStandardFormats
+  )
+  .settings(
+    name        := "scalajs-ember-control-core",
+    moduleName  := "scalajs-ember-control-core",
+    description := "The Markdown dialect and the messages of Ember's form control, on any platform.",
+    libraryDependencies += "com.anjunar" %% "scala-ee-ui-core" % scalaEeUiV
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "scalajs-ember-core",
+        "scalajs-ember-rich-text",
+        "scalajs-ember-list",
+        "scalajs-ember-link",
+        "scalajs-ember-image",
+        "scalajs-ember-code",
+        "scalajs-ember-table",
+        "scalajs-ember-history",
+        "scalajs-ember-markdown",
+        "scalajs-ember-forms-core",
+        "scalajs-ember-toolbar-core",
+        "scalajs-ember-standard-formats"
+      ),
+      // Scala EE UI's core alone: i18n, components and Property. No platform of it, and nothing above Ember's forms.
+      forbiddenImports = Seq(
+        "org.scalajs.dom",
+        "com.anjunar.scalaee.ui.browser",
+        "com.anjunar.scalaee.ui.html",
+        "com.anjunar.scalaee.ui.ssr",
+        "com.anjunar.scalaee.ui.javafx",
+        "com.anjunar.scalaee.ui.forms",
+        "com.anjunar.scalaee.ui.viewport",
+        "ember.editor.ui",
+        "ember.editor.browser",
+        "ember.editor.html"
+      ),
+      allowedModules = Seq("scala-ee-ui-core_")
+    )
+  )
+
 // The Scala.js rows of the cross modules, for the browser-only modules below.
 lazy val emberCoreJS            = emberCore.js(scalaV)
 lazy val emberRichTextJS        = emberRichText.js(scalaV)
@@ -987,6 +1114,9 @@ lazy val emberInputJS           = emberInput.js(scalaV)
 lazy val emberStandardFormatsJS = emberStandardFormats.js(scalaV)
 lazy val emberInputSupportJS    = emberInputSupport.js(scalaV)
 lazy val emberClipboardCoreJS   = emberClipboardCore.js(scalaV)
+lazy val emberFormsCoreJS       = emberFormsCore.js(scalaV)
+lazy val emberToolbarCoreJS     = emberToolbarCore.js(scalaV)
+lazy val emberControlCoreJS     = emberControlCore.js(scalaV)
 
 /** Every cross module; their rows are aggregated by the root and named by `jvmRows`. */
 lazy val crossModules = Seq(
@@ -1005,7 +1135,10 @@ lazy val crossModules = Seq(
   emberInput,
   emberStandardFormats,
   emberInputSupport,
-  emberClipboardCore
+  emberClipboardCore,
+  emberFormsCore,
+  emberToolbarCore,
+  emberControlCore
 )
 
 /** The sbt IDs of the JVM rows, for the `testJVM` and `publishLocalJVM` aliases. */
@@ -1111,7 +1244,8 @@ lazy val emberToolbar =
       emberImageJS,
       emberClipboard,
       emberUi,
-      emberBrowser
+      emberBrowser,
+      emberToolbarCoreJS
     )
     .settings(
       name        := "scalajs-ember-toolbar",
@@ -1133,7 +1267,8 @@ lazy val emberToolbar =
           "scalajs-ember-image",
           "scalajs-ember-clipboard",
           "scalajs-ember-ui",
-          "scalajs-ember-browser"
+          "scalajs-ember-browser",
+          "scalajs-ember-toolbar-core"
         ),
         forbiddenImports = Seq("ember.editor.forms", "ui.forms", "ui.control", "ui.viewport"),
         allowedModules = uiModules
@@ -1154,7 +1289,9 @@ lazy val emberControl =
       emberToolbar,
       emberForms,
       emberTableJS,
-      emberCodeHighlighting
+      emberCodeHighlighting,
+      // FX5: the Markdown dialect and the messages, shared with the JavaFX control.
+      emberControlCoreJS
     )
     .settings(
       name        := "scalajs-ember-control",
@@ -1182,7 +1319,8 @@ lazy val emberControl =
           "scalajs-ember-toolbar",
           "scalajs-ember-forms",
           "scalajs-ember-table",
-          "scalajs-ember-code-highlighting"
+          "scalajs-ember-code-highlighting",
+          "scalajs-ember-control-core"
         ),
         forbiddenImports = Seq.empty,
         allowedModules = uiModules ++ Seq(
@@ -1610,7 +1748,101 @@ lazy val emberFxInput =
       )
     )
 
-lazy val fxModules =Seq(emberFxTestkit, emberFx, emberFxStandard, emberFxInput)
+// FX5: the command toolbar and the editor dialogs on Scala EE UI's JavaFX controls, over the browser's toolbar model
+// (`ember-toolbar-core`).
+lazy val emberFxToolbar =
+  Project(id = "scalajs-ember-fx-toolbar", base = file("ember-fx-toolbar"))
+    .dependsOn(
+      emberCore.jvm(scalaV),
+      emberLink.jvm(scalaV),
+      emberToolbarCore.jvm(scalaV),
+      emberHistory.jvm(scalaV) % "test->compile",
+      emberFxTestkit           % "test->compile"
+    )
+    .settings(
+      name        := "scalajs-ember-fx-toolbar",
+      moduleName  := "scalajs-ember-fx-toolbar",
+      description := "Ember's command toolbar and editor dialogs on JavaFX with Scala EE UI.",
+      libraryDependencies += "com.anjunar" %% "scala-ee-ui-javafx-controls" % scalaEeUiV
+    )
+    .settings(testSettings)
+    .settings(publishSettings)
+    .settings(fxSettings)
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "scalajs-ember-coreJVM",
+          "scalajs-ember-linkJVM",
+          "scalajs-ember-toolbar-coreJVM",
+          "scalajs-ember-historyJVM",
+          "ember-fx-testkit"
+        ),
+        // `ember.editor.toolbar` is also the package of `ember-toolbar-core`; the DOM toolbar is kept out by the
+        // allowed projects above.
+        forbiddenImports = fxForbiddenImports.filterNot(_ == "ember.editor.toolbar"),
+        forbiddenModules = fxForbiddenModules
+      )
+    )
+
+// FX5: the editor as a form control of Scala EE UI on JavaFX, Markdown as its value: `ember-control`'s counterpart,
+// on the same dialect, commands and messages (`ember-control-core`).
+lazy val emberFxControl =
+  Project(id = "scalajs-ember-fx-control", base = file("ember-fx-control"))
+    // The suites' form model is marked @reflect; the plug-in lists the described classes of the test program.
+    .enablePlugins(ScalaEeReflectionPlugin)
+    .dependsOn(
+      emberFx,
+      emberFxStandard,
+      emberFxInput,
+      emberFxToolbar,
+      emberControlCore.jvm(scalaV),
+      emberInputSupport.jvm(scalaV),
+      emberStandardFormats.jvm(scalaV),
+      emberFxTestkit % "test->compile"
+    )
+    .settings(
+      name            := "scalajs-ember-fx-control",
+      moduleName      := "scalajs-ember-fx-control",
+      reflectionScope := ReflectionScope.Annotated,
+      description     := "The Ember editor as a form control of Scala EE UI on JavaFX, with Markdown as its value.",
+      libraryDependencies ++= Seq(
+        "com.anjunar" %% "scala-ee-ui-forms"           % scalaEeUiV,
+        "com.anjunar" %% "scala-ee-ui-javafx-controls" % scalaEeUiV
+      )
+    )
+    .settings(testSettings)
+    .settings(publishSettings)
+    .settings(fxSettings)
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "scalajs-ember-fx",
+          "scalajs-ember-fx-standard",
+          "scalajs-ember-fx-input",
+          "scalajs-ember-fx-toolbar",
+          "scalajs-ember-control-coreJVM",
+          "scalajs-ember-input-supportJVM",
+          "scalajs-ember-standard-formatsJVM",
+          "ember-fx-testkit"
+        ),
+        // The packages that are also those of cross modules: `ember-input` (`browser`), `ember-forms-core`,
+        // `ember-toolbar-core`, `ember-control-core` and `ember-standard-formats`. The DOM modules of those packages
+        // are kept out by the allowed projects above.
+        forbiddenImports = fxForbiddenImports.filterNot(name =>
+          Set(
+            "ember.editor.browser",
+            "ember.editor.forms",
+            "ember.editor.toolbar",
+            "ember.editor.control",
+            "ember.editor.standard"
+          )(name)
+        ),
+        forbiddenModules = fxForbiddenModules
+      )
+    )
+
+lazy val fxModules =
+  Seq(emberFxTestkit, emberFx, emberFxStandard, emberFxInput, emberFxToolbar, emberFxControl)
 
 // Both rows of every cross module, then the Scala.js-only modules. `Test/testOnly *` and
 // `publishLocal` from here cover both platforms.
@@ -1643,6 +1875,8 @@ lazy val root = Project(id = "scalajs-ember-root", base = file("."))
     ),
     addCommandAlias(
       "publishLocalJVM",
-      (jvmRows ++ Seq(emberFx.id, emberFxStandard.id, emberFxInput.id)).map(_ + "/publishLocal").mkString(";", ";", "")
+      (jvmRows ++ Seq(emberFx.id, emberFxStandard.id, emberFxInput.id, emberFxToolbar.id, emberFxControl.id))
+        .map(_ + "/publishLocal")
+        .mkString(";", ";", "")
     )
   )

@@ -5,12 +5,12 @@ import com.anjunar.scalaee.ui.i18n.{I18nLocale, I18nResolver, I18nRuntime, Messa
 import com.anjunar.scalaee.property.{Property, ReadOnlyProperty}
 
 /** Resolves native Ember labels and detached Viewport dialogs in the owning editor's locale. */
-private[control] final class EditorText(val runtime: I18nRuntime) {
+private[editor] final class EditorText(val runtime: I18nRuntime) {
   def now(message: RuntimeMessage): String                    = runtime.resolveNow(message)
   def text(message: RuntimeMessage): ReadOnlyProperty[String] = runtime.text(message)
 }
 
-private[control] object EditorText {
+private[editor] object EditorText {
   def fallback: EditorText = new EditorText(
     I18nRuntime(Property(I18nLocale.En), I18nResolver(MessageCatalog.empty))
   )

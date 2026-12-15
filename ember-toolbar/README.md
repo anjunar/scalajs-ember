@@ -6,9 +6,14 @@ An optional accessible command toolbar plus native Link/Image editing dialogs.
 | --- | --- |
 | sbt ID / artifact | `scalajs-ember-toolbar` |
 | Scala package | `ember.editor.toolbar` |
-| Production dependencies | `scalajs-ember-core`, `scalajs-ember-rich-text`, `scalajs-ember-history`, `scalajs-ember-link`, `scalajs-ember-image`, `scalajs-ember-clipboard`, `scalajs-ember-ui`, `scalajs-ember-browser`, `com.anjunar:scala-ee-ui-browser` |
+| Production dependencies | `scalajs-ember-toolbar-core`, `scalajs-ember-core`, `scalajs-ember-rich-text`, `scalajs-ember-history`, `scalajs-ember-link`, `scalajs-ember-image`, `scalajs-ember-clipboard`, `scalajs-ember-ui`, `scalajs-ember-browser`, `com.anjunar:scala-ee-ui-browser` |
 
 ## Overview
+
+From 2.1 the model (`ToolbarAction`, `ToolbarGroup`, `ToolbarState`, `CommandState`, `ToolbarFailure`,
+`EditorDialogService`, `DialogTarget`) is in [`ember-toolbar-core`](../ember-toolbar-core/README.md), same
+package, which this module depends on; [`ember-fx-toolbar`](../ember-fx-toolbar/README.md) draws the same model on
+JavaFX. This module keeps the browser's components.
 
 The module consumes typed core commands; document changes only ever run through transactions.
 [`ember-core`](../ember-core/README.md), [`ember-ui`](../ember-ui/README.md),

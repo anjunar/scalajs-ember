@@ -247,7 +247,7 @@ final class FxKeyboardSpec extends AnyFunSuite:
       f.key(KeyCode.END)
       val (_, end) = f.caret.get
       assert(end > 0 && end < long.length, "End of the first visual line, not of the block")
-      assert(f.fx(f.view.caretAtLineEnd))
+      assert(f.fx(f.view.caretAtLineEnd) == true)
       f.key(KeyCode.HOME)
       assert(f.caret.contains(("p2", 0)), "Home from the end of a wrapped line stays on it")
     }

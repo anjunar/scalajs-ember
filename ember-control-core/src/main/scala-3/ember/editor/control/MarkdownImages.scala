@@ -4,7 +4,7 @@ import scala.util.matching.Regex
 import scala.collection.mutable
 
 /** The same image grammar is used by Ember, SSR and document validation. */
-private[control] object MarkdownImages {
+private[editor] object MarkdownImages {
   val pattern: String =
     """!\[((?:\\.|[^\]\\])*)\]\((<[^>\r\n]+>|(?:\\.|[^\s()\\]|\((?:\\.|[^()\\])*\))+)(?:\s+"((?:\\.|[^"\\])*)")?\)(?:\{width=([^}\r\n]*)\})?"""
   val regex: Regex = pattern.r

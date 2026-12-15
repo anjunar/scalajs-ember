@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.9 (2026-12-15). **FX0, FX2a, FX2, FX1, FX3 and FX4 done** (section 5, evidence in appendices C to H). FX3 built the view (`ember-view`, `ember-fx`, `ember-fx-standard`), FX4 the input: `ember-fx-input` (keyboard, mouse, input methods, clipboard, drag and drop) on two new cross modules, `ember-input-support` (the feature tables keyed by a neutral `KeyChord`, caret motion, selection shapes) and `ember-clipboard-core` (the DOM-free half of `ember-clipboard`). JS API unchanged against 2.0.0 (TASTy-MiMa). Q-FX1 to Q-FX5 decided (section 8). XT-WL items: section 4.1. Next: the owner's hand test of FX4 (appendix H.6), then FX5. |
+| Status | Draft 0.10 (2026-12-15). **FX0, FX2a, FX2, FX1, FX3, FX4 and FX5 done** (section 5, evidence in appendices C to I). FX3 built the view (`ember-view`, `ember-fx`, `ember-fx-standard`), FX4 the input (`ember-fx-input` on `ember-input-support` and `ember-clipboard-core`; the owner's hand test passed, H.6), FX5 the toolbar and the form control: `ember-fx-toolbar` and `ember-fx-control` on three new cross modules, `ember-forms-core`, `ember-toolbar-core` (XT-WL4) and `ember-control-core` (appendix I). JS API unchanged against 2.0.0 (TASTy-MiMa). Q-FX1 to Q-FX5 decided (section 8). XT-WL items: section 4.1. One new cross-repository item, XR-FX4 (a JavaFX form in Scala EE UI). Next: FX6 (demo, docs, the release checklist for 2.1.0). |
 | Subject | `scala-ee/scalajs-ember`, branch `master`, `2173893` (2.0.0 released as `26f5b26`) |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1 (`dccf218`): core on JVM/JS/Native; `scala-ee-ui-javafx`, `-javafx-controls`, `-javafx-richtext`, `-javafx-terminal` on OpenJFX 25.0.5.1 |
 | Toolchain | Scala 3.9.0, sbt 2.1.2, Scala.js 1.23 |
@@ -84,11 +84,14 @@ Scala.js and the JVM with sbt 2's `projectMatrix`, as `scala-ee-ui` already does
 | **fx** (new, FX3 done) | JVM | `FxDocumentView`: projection onto JavaFX nodes (`TextFlow`/`Text`) through `view`'s engine, `FxPositionMap` (Point to block index and back), caret and selection overlay, scrolling with a viewport cull (appendix F), basic accessibility, the Scala EE UI component; later virtualization | new |
 | fx-testkit (new, not published) | JVM | a copy of Scala EE UI's `FxTestRuntime` until XR-FX1 | new |
 | **input-support** (new, FX4 done) | JS + JVM | the binding tables of `browser-support` keyed by `input`'s neutral `KeyChord`, `CaretMotion` over a `CaretGeometry`, `SelectionShape` (appendix H); `browser-support` forwards to them | tables moved |
+| **forms-core** (new, FX5 done) | JS + JVM | the 24 DOM-free files of `ember-forms` (the field codecs, `EditorField`, `FormFieldExtension`, the source draft, the media coordinator), same package `ember.editor.forms`; `forms` depends on it | files moved |
+| **toolbar-core** (new, FX5 done) | JS + JVM | the toolbar model of `ember-toolbar`: `ToolbarAction`, `ToolbarGroup`, `ToolbarState`, `CommandState`, `ToolbarFailure`, `DialogTarget`, `EditorDialogService` (XT-WL4), same package; `toolbar` depends on it | files moved |
+| **control-core** (new, FX5 done) | JS + JVM | what the browser's and the JavaFX editor control share: the Markdown dialect (`UiMarkdownCodec`, `MarkdownImages`, `MediaUrlPolicy`), the messages (`EditorMessages`, `EditorText`), and, `private[editor]`, the session setup (`ControlEditing`), the toolbar's commands (`ControlToolbar`) and the link and image dialogs' logic (`ControlDialogs`); same package `ember.editor.control`, on `scala-ee-ui-core` for the messages | files moved, logic extracted |
 | **clipboard-core** (new, FX4 done) | JS + JVM | the 15 DOM-free files of `ember-clipboard` (fragments, codec, service, ports), same package `ember.editor.clipboard`; `clipboard` depends on it | files moved |
 | **fx-input** (new, FX4 done) | JVM | key bindings, typing, IME (`InputMethodRequests`), mouse selection, clipboard (`javafx.scene.input.Clipboard`, Ember JSON + HTML + plain text), drag and drop | new |
 | **fx-standard** (new, FX3 done) | JVM | FX node views for paragraph, heading, quote, break, thematic break, list, link, image, code block, table and cell selection; the standard marks' styles | new |
-| **fx-toolbar** (new) | JVM | command toolbar and dialogs on `scala-ee-ui-javafx-controls` | new |
-| **fx-control** (new) | JVM | the editor as a form control of Scala EE UI on JavaFX, Markdown as its value, like `ember-control` | new |
+| **fx-toolbar** (new, FX5 done) | JVM | command toolbar and dialogs on `scala-ee-ui-javafx-controls`, over `toolbar-core` | new |
+| **fx-control** (new, FX5 done) | JVM | the editor as a form control of Scala EE UI on JavaFX, Markdown as its value, like `ember-control`; a minimal JavaFX form (`FxForm`) until XR-FX4 | new |
 | fx-demo, fx-integration (new, not published) | JVM | runnable demo; tests on the FX thread | new |
 
 The boundary lint (`boundaryCheck`) gets one more rule: nothing below `fx` may import `javafx.*`, and nothing in
@@ -117,7 +120,7 @@ The relayed items XT-WL1 to XT-WL6 of that plan (its section 12), and what was t
 | XT-WL5: the viewport cull behind a small interface | FX3 | **taken** | `FxViewportCull` (`cull`, `near`, `invalidate`, `showAll`) with `FxBlockCull` for the flow view; `FxCullingRoot` for a root view with its own |
 | XT-WL3: the neutral `Shortcut` twin and the binding tables in a cross module | FX4 | **taken** | `KeyChord`, `ChordBinding`, `ChordBindings` in `ember-input`; the tables in the new cross module `ember-input-support` (`RichTextInput`, `HistoryInput`, `ListInput`, `CodeInput`, `LinkInput`, `TableInput`, `StandardInput`); `ember-browser-support`'s values forward through `KeyboardBindings.fromChords`, names and types unchanged; `Shortcut.chord` and `Shortcut.fromChord` translate. Additive: TASTy-MiMa clean |
 | XT-WL6: visual-line caret movement free of JavaFX types where possible | FX4 | **taken** | `CaretMotion.move(geometry, from, move, goal)` in `ember-input-support` holds the rules (graphemes, words, lines at a kept column, a wrapped line's end, document edges); a surface implements `CaretGeometry` (blocks, text, `VisualLine`s, x positions, hit tests): `FxCaretGeometry` on JavaFX, a grid in `CaretMotionSpec`. A paged surface answers the same questions per page |
-| XT-WL4: extract the neutral part of `ToolbarAction`, `ToolbarGroup`, `ToolbarState`, `CommandState` | FX5 | noted for FX5 | belongs to fx-toolbar; nothing in FX3 or FX4 writes a toolbar model |
+| XT-WL4: extract the neutral part of `ToolbarAction`, `ToolbarGroup`, `ToolbarState`, `CommandState` | FX5 | **taken** | the new cross module `ember-toolbar-core` holds the four, `ToolbarFailure`, `DialogTarget` and `EditorDialogService` (`git mv`, same package); the DOM imports `ToolbarAction` and `ToolbarGroup` carried were unused. `ember-toolbar` depends on it and keeps its components; `ember-fx-toolbar` draws the same model on JavaFX. Additive: TASTy-MiMa clean (`toolbar` against `toolbar` and `toolbar-core` merged) |
 
 ## 5. Phases
 
@@ -128,8 +131,8 @@ The relayed items XT-WL1 to XT-WL6 of that plan (its section 12), and what was t
 | **FX1** Spike S-FX1 (surface) (**done** 2026-12-15, appendix F; the owner's first hand test found a white editor after scrolling, fixed (F-FX1-8); his second hand test passed and confirmed Q-FX1) | throwaway prototype of F1: typing, delete, caret left/right/up/down/home/end by visual line, mouse and shift selection, German dead keys, a Windows IME (Japanese or Chinese), 1,000 and 10,000 paragraphs | the owner sees it run; keystroke latency and scrolling measured; decides Q-FX1 |
 | **FX2** input (**done** 2026-12-15, appendix E) | move the neutral half of `ember-browser` into `ember-input` | browser suites and the Playwright suite unchanged and green |
 | **FX3** fx + fx-standard (**done** 2026-12-15, appendix G) | the view, position map, caret/selection overlay, standard node views; `DocumentProjection` generalized | Ember's projection tests rerun against the FX view on the FX thread |
-| **FX4** fx-input (**done** 2026-12-15, appendix H; the owner's hand test open) | keyboard, IME, mouse, clipboard, drag and drop, history grouping for typing and composition | an FX acceptance suite mirroring the browser suite's intent cases |
-| **FX5** fx-toolbar + fx-control | toolbar, dialogs, form control with Markdown value | a form in `scala-ee-ui-forms` on JavaFX edits and submits Markdown |
+| **FX4** fx-input (**done** 2026-12-15, appendix H; the owner's hand test passed the same day) | keyboard, IME, mouse, clipboard, drag and drop, history grouping for typing and composition | an FX acceptance suite mirroring the browser suite's intent cases |
+| **FX5** fx-toolbar + fx-control (**done** 2026-12-15, appendix I) | toolbar, dialogs, form control with Markdown value | a form in `scala-ee-ui-forms` on JavaFX edits and submits Markdown |
 | **FX6** demo, docs, release | fx-demo, README, docs site page | release as 2.1.0 (Q-FX2), signed and uploaded by the owner |
 | later | virtualization for very long documents, accessibility beyond the basics, spell checking, page layout (see the Word-like editor answer of the same day) | |
 
@@ -155,6 +158,7 @@ None is needed for FX0 to FX2.
 | XR-FX1 | scala-ee-ui | publish the JavaFX test runtime (`FxTestRuntime`, today in `javafx`'s test sources) as a test kit, so Ember can run suites on the FX thread | open; FX3 keeps a copy of 1.1.0's in `ember-fx-testkit` (not published), which goes when the test kit exists |
 | XR-FX2 | scala-ee-ui | optional: an input-method hook in the JavaFX DSL | not needed; Ember sets it on its own node |
 | XR-FX3 | scala-ee-ui | optional: keyed children in the core (Ember keeps its own `KeyedChildren`, which imports browser types) | not needed: FX3 wrote `FxKeyedChildren` in `ember-fx` |
+| XR-FX4 | scala-ee-ui | a form component of `scala-ee-ui-forms` on JavaFX: a `Formular` in a JavaFX layout and the context its controls register with (the browser has `Form` and `Form.FormContext` in `scala-ee-ui-browser-forms`; 1.1 has the forms' model on the JVM, but no JavaFX form) | open; FX5 wrote the smallest one in `ember-fx-control` (`FxForm`, `FxForm.FormContext`), which goes, or forwards, when Scala EE UI has its own |
 
 ## 8. Questions and decisions
 
@@ -789,3 +793,109 @@ in the console. To try:
    (copies), drag a selection into Word or Notepad (a copy, the source stays), drag a file from Explorer (the console
    prints its name, the document stays as it was).
 7. Optional: Windows Narrator (Ctrl+Win+Enter) on the editor reads its text and does not call it read-only.
+
+**Result (2026-12-15, 10:07 local).** The owner ran the demo and answered "jupp läuft super": the hand test passed.
+Microsoft Word is not installed on his machine, so the points that name Word (copy bold text to Word, paste from
+Word, drag a selection into Word) were not tried with Word; Word interop stays untested. The other applications in
+those points stand in for it as far as they were tried.
+
+## Appendix I. FX5: toolbar and form control, evidence (2026-12-15)
+
+**What was built.**
+
+* **`ember-forms-core`** (new, JS + JVM): the 24 files of `ember-forms` that need no browser (`git mv`, history
+  kept), same package `ember.editor.forms`: the field codecs, `EditorField`, `FormFieldExtension`, the source draft,
+  the media coordinator and its types. `ember-forms` depends on it and keeps `EditorFieldView`, `BrowserMediaPicker`,
+  `BrowserMediaPreviews` and `MediaFilePolicy`.
+* **`ember-toolbar-core`** (new, JS + JVM): the toolbar model, XT-WL4 (section 4.1). `ember-toolbar` keeps its
+  components (`EditorToolbar`, `MenuToolbar`, `FloatingToolbar`, the buttons, `EditorDialog`, `EditorDialogHost`,
+  `LinkDialog`, `ImageDialog`).
+* **`ember-control-core`** (new, JS + JVM): 11 files of `ember-control` (the Markdown dialect, the messages, the
+  media references), same package `ember.editor.control`, on `scala-ee-ui-core` for `i18n` and the runtime messages.
+  Three pieces of `NativeEditorAdapter` became classes here, `private[editor]`, so that the browser's control and the
+  JavaFX one cannot drift: `ControlEditing` (the extensions, the history, the form field, the codec, and the
+  document of a Markdown value, an empty value being one empty paragraph), `ControlToolbar` (the groups, IDs, labels
+  and plug-in names of the browser control's toolbar, and the pressed state of block commands) and `ControlDialogs`
+  (the link and image dialogs' fields and what Apply does, with the image width check and the media URL policy).
+  The adapter builds from them; its behaviour is unchanged (`ember-control`'s 19 tests, the browser suite in the
+  gate).
+* **`ember-fx-toolbar`** (new, JVM, package `ember.editor.fxtoolbar`): `FxEditorToolbar`, a Scala EE UI `ToolBar`
+  with one `Button` or `ToggleButton` per action and a `Separator` between groups; `FxDialogHost` and `FxOpenDialog`,
+  the editor dialogs as Scala EE UI `Dialog`s over the browser's `EditorDialogService`; `FxLinkDialog` and
+  `FxImageDialog`, the browser's `LinkDialog` and `ImageDialog` on them.
+* **`ember-fx-control`** (new, JVM, package `ember.editor.fxcontrol`): `FxEditor`, a `VBox` and a
+  `FieldControl[String]` of `scala-ee-ui-forms` (toolbar, `FxEditableComponent`, a status line), with the browser
+  control's DSL (`editor(name) { basePlugin(); linkPlugin() }`, `value`, `mediaUrlPolicy`, `markdownMode`,
+  `editable`); and `FxForm`, the smallest JavaFX form it can register with (XR-FX4).
+* **`tools/verify-editor-boundaries.mjs`**: an allowed module (`allowedModules`) is accepted as its JVM artifact
+  (`_3`) too, not only as its Scala.js one (F-FX5-4).
+
+**Decisions inside FX5** (clear choices, made without a question):
+
+* **One toolbar model, two drawings.** The JavaFX control's commands, IDs, labels and plug-in names are the
+  browser's (`ControlToolbar`), its texts the same `EditorMessages` keys, so a translation serves both. A JavaFX
+  button shows a short text (`B`, `I`, `H1`, `•`, `1.`, …; `FxEditor.shortLabels`), its label is the tooltip and the
+  accessible text. Icons are not drawn: the browser's icon map is SVG in the DOM.
+* **Focus as in the browser.** The toolbar is one Tab stop (roving: the current enabled button), the arrows, Home
+  and End move over the enabled buttons, Escape returns to the editor. A click gives the focus back to the editor;
+  Enter or Space on a focused button keeps it in the toolbar.
+* **Dialogs.** Window-modal, one at a time, over the dialog service's captured target, so a change in between is
+  mapped or refused, as in the browser. A failing Apply keeps the dialog open with the reason (the button's action
+  event is consumed); Cancel, Escape, a read-only switch and unmounting the owner close it, and the focus goes back to
+  the editor. The standalone `FxLinkDialog` and `FxImageDialog` default to the browser dialogs' texts; the control's
+  dialogs take `EditorMessages`, like the browser control's.
+* **The control's value.** The persisted dialect is the browser control's (CommonMark with tables, `{width=N}`,
+  internal image addresses). An edit publishes Markdown and marks the field dirty; a value from the model restores
+  the document as an import (no history step, not dirty). The checks are the browser's: an image outside the policy
+  is a field message (`MarkdownImages.validationError`), embedded images are dropped from the value.
+* **Read-only** hides the toolbar, closes an open dialog and keeps the document view, read-only; Markdown the
+  visual editor cannot show (raw HTML, extra text marks, an image outside the policy) is shown as its source in a
+  text area, with the reason in the status line, as the browser's fallback. `markdownModeProperty` switches by hand.
+* **No upload on JavaFX yet.** The browser control's upload button needs a `MediaUploader` (a picker and a
+  transport); the JavaFX image dialog takes an address. The toolbar leaves the button out.
+
+**Acceptance: a form in `scala-ee-ui-forms` on JavaFX edits and submits Markdown.** `FxEditorSpec` (11 tests, on
+the FX thread, in a shown window): an `FxForm` over a model marked `@reflect` with an `FxEditor` for its `body`;
+the toolbar's bold makes `**Hello** world`, its heading `# **Hello** world`, typed key events add `!`, `validate()`
+answers true and the model holds the Markdown. Also: the toolbar's IDs, short texts and labels; plug-ins choose the
+commands; the link dialog makes `Hello [world](https://example.com/)`; the image dialog refuses an outside address
+with "The image address is not allowed." and inserts `![Cat](/media/cat.webp){width=320}`; a value from the model
+reaches the document without making the field dirty; `<div>Text</div>` shows as source with the reason, an edit
+there reaches the model and the visual editor takes it back; an outside image fails the form's validation with its
+message; read-only and back; unmounting leaves the form and disposes the session; `standalone` outside a form, and
+the error without one.
+
+`FxEditorToolbarSpec` (5): buttons, toggle buttons and separators; states follow the commits and `refresh`; a click
+runs the action and returns the focus, a failure is reported; the keyboard; unmounting stops following the session.
+`FxDialogHostSpec` (5): link set and removed, a failing Apply and Cancel, an image inserted and edited, one dialog at
+a time, none while read-only, unmounting the owner closes it. The moved suites run on both rows: `ember-forms-core`
+54, `ember-toolbar-core` 14, `ember-control-core` 17 tests.
+
+**Checks before the commit.** TASTy-MiMa against 2.0.0, JS rows: all 20 modules compatible, `forms`, `toolbar` and
+`control` each against itself and its new core merged; the negative controls fail as they should (`forms-alone` 49
+problems, `toolbar-alone` 28, `control-alone` 36, `browser-alone` 106, `clipboard-alone` 28). Boundary lint:
+`editorMetadata`, `boundaryCheck`, `tools/verify-editor-boundaries.mjs`, 59 projects, no cycles, forbidden edges,
+modules or imports. `ember-control` 19, `ember-forms` 10, `ember-fx-input` 61 tests green; `ember-demo` and
+`ember-integration` compile. The gate on the commit follows at the end of this appendix.
+
+**Found on the way.**
+
+* **F-FX5-1, no JavaFX form in Scala EE UI 1.1.** `scala-ee-ui-forms` has `Formular`, `FieldControl` and
+  `FormController` on both platforms, but the form component and the context controls register with
+  (`Form.FormContext`) are in `scala-ee-ui-browser-forms`. `ember-fx-control` has its own (`FxForm`), the smallest
+  one: XR-FX4 (section 7).
+* **F-FX5-2, unmounting a dialog's owner hides it without the dialog's hidden handler.** Scala EE UI closes an
+  owner's dialogs by hiding their window; `Dialog.onHidden` did not run then, so the host thought the dialog open.
+  The host watches the dialog's `showing` instead.
+* **F-FX5-3, ScalaTest's `assert` takes `a.m(b)` apart and evaluates `b` first.** `assert(f.fx(x))` ran `x` on the
+  test thread, not through `fx` (seen as "Not on FX application thread" from a form's `validate()`). The FX5 suites
+  write `assert(f.fx(x) == true)`; one read of that shape in FX4's `FxKeyboardSpec` is changed the same way.
+* **F-FX5-4, the boundary verifier knew allowed modules only as Scala.js artifacts**, and refused
+  `ember-control-core`'s JVM row for `scala-ee-ui-core_3`.
+* **F-FX5-5, dead imports.** `ToolbarAction`, `ToolbarGroup`, `MediaUrlPolicy`, `MediaReference`,
+  `UploadedMediaReference` and `MediaUploadStatus` imported DOM or browser types they did not use; without them the
+  files are platform-neutral as they were.
+
+**Not in FX5:** media upload on JavaFX (the button is left out); the browser's menu and floating toolbar layouts
+and its icons; the browser control's mode links (edit and read-only views by URL): on JavaFX the application sets
+`editable` and `markdownMode`; a placeholder. The hand test of the form control comes with FX6's demo.
