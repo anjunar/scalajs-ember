@@ -99,7 +99,12 @@ object HtmlFragmentParser:
     var overflow: Option[HtmlParseError] = None
 
     /** One element being built. `kept = false` means it and its children are being discarded. */
-    final class Open(val tag: String, val attributes: Vector[HtmlAttribute], val kept: Boolean):
+    final class Open(
+        val tag: String,
+        val attributes: Vector[HtmlAttribute],
+        val presentation: Vector[CssDeclaration],
+        val kept: Boolean
+    ):
       val children = mutable.ArrayBuffer.empty[HtmlFragment]
 
     val stack = mutable.ArrayBuffer.empty[Open]
@@ -120,21 +125,38 @@ object HtmlFragmentParser:
     def finish(): Unit =
       val open = stack.remove(stack.length - 1)
       if open.kept then
-        append(HtmlFragment.Element(open.tag, open.attributes, open.children.toVector))
+        append(
+          HtmlFragment.Element(open.tag, open.attributes, open.children.toVector, open.presentation)
+        )
 
     def closeThrough(tag: String): Unit =
       val depth = stack.lastIndexWhere(_.tag == tag)
       if depth >= 0 then while stack.length > depth do finish()
 
-    /** Reads the attributes the profile allows, reporting the ones with a reason. */
+    /** Reads the attributes the profile allows, reporting the ones with a reason. `style` is not
+      * one of them: [[presentationOf]] reads it.
+      */
     def attributesOf(tag: String, raw: Vector[(String, String)]): Vector[HtmlAttribute] =
-      raw.flatMap { (name, value) =>
+      raw.filterNot(_._1 == "style").flatMap { (name, value) =>
         policy.attribute(name, value) match
           case Right(attribute) => Some(attribute)
           case Left(reason)     =>
             if reason != HtmlImportPolicy.Silent then
               diagnostics += HtmlDiagnostic(HtmlLoss.DroppedAttribute, s"<$tag $name>: $reason")
             None
+      }
+
+    /** The declarations of the closed list in a `style` attribute (C-WL9); each part dropped is
+      * reported. §19.1 still holds: what comes out is typed and rebuilt, never the attribute's
+      * text.
+      */
+    def presentationOf(tag: String, raw: Vector[(String, String)]): Vector[CssDeclaration] =
+      raw.filter(_._1 == "style").flatMap { (_, value) =>
+        val reading = CssReader.read(value)
+        reading.dropped.foreach(part =>
+          diagnostics += HtmlDiagnostic(HtmlLoss.DroppedAttribute, s"<$tag style> $part")
+        )
+        reading.declarations
       }
 
     tokens.foreach { token =>
@@ -158,8 +180,17 @@ object HtmlFragmentParser:
                 HtmlParseError.LimitExceeded("maxDepth", policy.limits.maxDepth, stack.length + 1)
               )
             else if voidTags.contains(tag) || selfClosing then
-              if kept then append(HtmlFragment.Element(tag, attributesOf(tag, raw)))
-            else stack += new Open(tag, if kept then attributesOf(tag, raw) else Vector.empty, kept)
+              if kept then
+                append(
+                  HtmlFragment.Element(
+                    tag,
+                    attributesOf(tag, raw),
+                    presentation = presentationOf(tag, raw)
+                  )
+                )
+            else if kept then
+              stack += new Open(tag, attributesOf(tag, raw), presentationOf(tag, raw), kept)
+            else stack += new Open(tag, Vector.empty, Vector.empty, kept)
 
           case HtmlToken.Close(tag) =>
             // A void element has no end tag to honour; `</br>` is a Word artefact, not a boundary.
@@ -182,5 +213,5 @@ object HtmlFragmentParser:
     * diagnosis; losing the words is not acceptable.
     */
   def textOf(fragment: HtmlFragment): String = fragment match
-    case HtmlFragment.Text(value)         => value
-    case HtmlFragment.Element(_, _, kids) => kids.map(textOf).mkString
+    case HtmlFragment.Text(value)            => value
+    case HtmlFragment.Element(_, _, kids, _) => kids.map(textOf).mkString

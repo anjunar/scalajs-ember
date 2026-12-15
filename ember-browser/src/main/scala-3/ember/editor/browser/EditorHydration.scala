@@ -92,8 +92,8 @@ object EditorHydration:
 
     def compare(node: EditorNode, shape: HtmlShape, element: dom.Element): Unit =
       val expectedTag = shape match
-        case HtmlShape.Element(tag, _, _, _) => tag
-        case HtmlShape.TextRun(tag, _, _, _) => tag
+        case HtmlShape.Element(tag, _, _, _, _) => tag
+        case HtmlShape.TextRun(tag, _, _, _, _) => tag
 
       val actualTag = element.tagName.toLowerCase
 
@@ -101,8 +101,8 @@ object EditorHydration:
         fail(HydrationProblem.TagMismatch(node.id, expectedTag, actualTag))
       else
         val attributes = shape match
-          case HtmlShape.Element(_, given_, _, _) => given_
-          case HtmlShape.TextRun(_, _, given_, _) => given_
+          case HtmlShape.Element(_, given_, _, _, _) => given_
+          case HtmlShape.TextRun(_, _, given_, _, _) => given_
 
         // Nur die Attribute pruefen, die die Semantik '''nennt'''. Ein Server darf eigene
         // hinzufuegen -- eine Klasse fuers Layout, ein Analytics-Attribut --, und ein Editor,
@@ -121,14 +121,14 @@ object EditorHydration:
         }
 
         shape match
-          case HtmlShape.TextRun(_, expected, _, _) =>
+          case HtmlShape.TextRun(_, expected, _, _, _) =>
             // §17.5 nennt den Textinhalt ausdruecklich. Ein Lauf mit richtiger ID und anderem
             // Text ist der Fall, den eine reine Strukturpruefung durchlaesst.
             val actual = element.textContent
             if actual != expected then
               fail(HydrationProblem.TextMismatch(node.id, expected, actual))
 
-          case HtmlShape.Element(_, _, inner, textBlock) =>
+          case HtmlShape.Element(_, _, inner, textBlock, _) =>
             val children = childrenOf(node, document)
             var content  = element
             inner.foreach { tag =>

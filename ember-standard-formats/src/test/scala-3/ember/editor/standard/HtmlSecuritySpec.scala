@@ -61,9 +61,11 @@ final class HtmlSecuritySpec extends AnyFlatSpec with Matchers {
       case Left(error)   => fail(error.render)
 
   private def collect(fragment: HtmlFragment): Vector[String] = fragment match
-    case HtmlFragment.Text(_)                          => Vector.empty
-    case HtmlFragment.Element(_, attributes, children) =>
-      attributes.map(a => s"${a.name}=${a.value}") ++ children.flatMap(collect)
+    case HtmlFragment.Text(_)                                        => Vector.empty
+    case HtmlFragment.Element(_, attributes, children, presentation) =>
+      attributes.map(a => s"${a.name}=${a.value}") ++
+        Option.when(presentation.nonEmpty)(s"style=${Css.styleText(presentation)}") ++
+        children.flatMap(collect)
 
   private def text(html: String): String =
     val result = imported(html)
@@ -143,11 +145,21 @@ final class HtmlSecuritySpec extends AnyFlatSpec with Matchers {
     losses("""<p onclick="x()">a</p>""") should include("Eventattribut")
   }
 
-  "A style attribute" should "never survive" in {
+  "A style attribute" should "never survive as written" in {
     // §19.1 rules out arbitrary CSS as a document format, and the reason is not taste: `style`
-    // carries `position`, `url(...)` and everything else the cascade can do.
+    // carries `position`, `url(...)` and everything else the cascade can do. Since 3.0 (C-WL9)
+    // the declarations of a closed list are read into typed values and written anew; the rest
+    // goes, each part with a loss.
     attributes("""<p style="position:fixed;top:0">a</p>""") shouldBe empty
-    losses("""<p style="x">a</p>""") should include("freies CSS")
+    attributes("""<p style="position:fixed;COLOR:Red;background:url(x)">a</p>""") shouldBe
+      Vector("style=color: #ff0000")
+    losses("""<p style="position:fixed">a</p>""") should include(
+      "position: not a property Ember reads"
+    )
+    losses("""<p style="color:expression(alert(1))">a</p>""") should include(
+      "not a value Ember reads"
+    )
+    losses("""<p style="x">a</p>""") should include("x: not a declaration")
   }
 
   "An editor attribute" should "not come in from outside" in {

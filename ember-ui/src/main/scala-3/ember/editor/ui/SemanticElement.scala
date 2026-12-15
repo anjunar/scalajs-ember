@@ -18,7 +18,11 @@ abstract class SemanticElement(val tagName: String) extends ElementComponent:
 
   private var applied = Vector.empty[HtmlAttribute]
 
-  override def compose(): Unit = write(applied)
+  private var presented = Vector.empty[CssDeclaration]
+
+  override def compose(): Unit =
+    write(applied)
+    present(presented)
 
   /** Fuehrt die Attribute nach. Unveraenderte werden nicht erneut geschrieben. */
   def setAttributes(next: Vector[HtmlAttribute]): Unit =
@@ -34,3 +38,20 @@ abstract class SemanticElement(val tagName: String) extends ElementComponent:
 
   private def write(attributes: Vector[HtmlAttribute]): Unit =
     attributes.foreach(attribute => host.setAttribute(attribute.name, attribute.value))
+
+  /** Brings the node's presentation up to date (C-WL9): through `setStyle`, one declaration at a
+    * time, so that the closed attribute list never has to let `style` through. Unchanged
+    * declarations are not written again.
+    */
+  def setPresentation(next: Vector[CssDeclaration]): Unit =
+    if next != presented then
+      val previous = presented
+      presented = next
+      if isBound then
+        previous
+          .filterNot(declaration => next.exists(_.property eq declaration.property))
+          .foreach(declaration => host.removeStyle(declaration.property.name))
+        present(next.filterNot(previous.contains))
+
+  private def present(declarations: Vector[CssDeclaration]): Unit =
+    declarations.foreach(declaration => host.setStyle(declaration.property.name, declaration.value))

@@ -12,13 +12,17 @@ package ember.editor.html
   *
   * Der Importparser folgt mit P24. Bis dahin dient dieser Typ der Ausgabeseite: die Serialisierung
   * nach HTML, gegen die sich SSR und Browser vergleichen lassen.
+  *
+  * An element's `presentation` is its `style`, read into typed declarations by [[CssReader]] on
+  * import and written back as `style` (docs/WORD-LEVEL-PLAN.md, C-WL9).
   */
 enum HtmlFragment:
 
   case Element(
       tag: String,
       attributes: Vector[HtmlAttribute] = Vector.empty,
-      children: Vector[HtmlFragment] = Vector.empty
+      children: Vector[HtmlFragment] = Vector.empty,
+      presentation: Vector[CssDeclaration] = Vector.empty
   )
 
   case Text(value: String)
@@ -49,9 +53,12 @@ object HtmlFragment:
     * nicht gibt.
     */
   def render(fragment: HtmlFragment): String = fragment match
-    case Text(value)                        => escapeText(value)
-    case Element(tag, attributes, children) =>
-      val open = s"<$tag${attributes.map(renderAttribute).mkString}>"
+    case Text(value)                                      => escapeText(value)
+    case Element(tag, attributes, children, presentation) =>
+      val style =
+        if presentation.isEmpty then ""
+        else s""" style="${escapeAttribute(Css.styleText(presentation))}""""
+      val open = s"<$tag${attributes.map(renderAttribute).mkString}$style>"
       if voidTags.contains(tag) then
         if children.nonEmpty then
           throw new IllegalArgumentException(

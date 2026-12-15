@@ -412,14 +412,14 @@ private object SemanticHtml:
     def node(id: NodeId): Unit =
       val current = document.node(id).getOrElse(sys.error(s"no node ${id.value}"))
       support.shapeOf(current, RenderProfile.Content) match
-        case Some(HtmlShape.Element(tag, attrs, inner, _)) =>
+        case Some(HtmlShape.Element(tag, attrs, inner, _, _)) =>
           out ++= s"<$tag${attributes(attrs)}>"
           if !void(tag) then
             inner.foreach(name => out ++= s"<$name>")
             document.childrenOf(id).foreach(node)
             inner.reverse.foreach(name => out ++= s"</$name>")
             out ++= s"</$tag>"
-        case Some(HtmlShape.TextRun(tag, value, attrs, marks)) =>
+        case Some(HtmlShape.TextRun(tag, value, attrs, marks, _)) =>
           out ++= s"<$tag${attributes(attrs)}>"
           marks.foreach(name => out ++= s"<$name>")
           out ++= escape(value)

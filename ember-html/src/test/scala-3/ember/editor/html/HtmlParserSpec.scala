@@ -27,10 +27,11 @@ final class HtmlParserSpec extends AnyFlatSpec with Matchers {
 
   /** A fragment as `p[text]`, so a test reads like the markup it came from. */
   private def shape(fragment: HtmlFragment): String = fragment match
-    case HtmlFragment.Text(value)                        => s""""$value""""
-    case HtmlFragment.Element(tag, attributes, children) =>
-      val shown = attributes.map(a => s"@${a.name}=${a.value}").mkString(" ")
-      val head  = if shown.isEmpty then tag else s"$tag($shown)"
+    case HtmlFragment.Text(value)                                      => s""""$value""""
+    case HtmlFragment.Element(tag, attributes, children, presentation) =>
+      val shown = (attributes.map(a => s"@${a.name}=${a.value}") ++
+        Option.when(presentation.nonEmpty)(s"{${Css.styleText(presentation)}}")).mkString(" ")
+      val head = if shown.isEmpty then tag else s"$tag($shown)"
       if children.isEmpty then head else s"$head[${children.map(shape).mkString(",")}]"
 
   private def shapes(html: String): String = parse(html).map(shape).mkString(",")

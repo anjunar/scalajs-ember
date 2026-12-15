@@ -156,11 +156,17 @@ final class ClipboardCodec(
     var complete = true
     document.inDocumentOrder.toVector.reverse.filterNot(_.id == document.rootId).foreach { node =>
       html.shapeOf(node, RenderProfile.Content) match
-        case Some(HtmlShape.TextRun(_, value, _, marks)) =>
-          values(node.id) = marks.foldRight[HtmlFragment](HtmlFragment.Text(value))((tag, inner) =>
+        case Some(HtmlShape.TextRun(_, value, _, marks, presentation)) =>
+          val marked = marks.foldRight[HtmlFragment](HtmlFragment.Text(value))((tag, inner) =>
             HtmlFragment.Element(tag, children = Vector(inner))
           )
-        case Some(HtmlShape.Element(tag, attributes, inner, _)) =>
+          // A run's look goes inline on a span of its own (C-WL9): mail clients and word
+          // processors read `style` on the element and nothing else.
+          values(node.id) =
+            if presentation.isEmpty then marked
+            else
+              HtmlFragment.Element("span", children = Vector(marked), presentation = presentation)
+        case Some(HtmlShape.Element(tag, attributes, inner, _, presentation)) =>
           val content = document.childrenOf(node.id).flatMap(values.get)
           val wrapped = inner.foldRight(content)((tag, children) =>
             Vector(HtmlFragment.Element(tag, children = children))
@@ -168,7 +174,8 @@ final class ClipboardCodec(
           values(node.id) = HtmlFragment.Element(
             tag,
             attributes.filterNot(_.name.startsWith("data-ember-")),
-            wrapped
+            wrapped,
+            presentation
           )
         case None => complete = false
     }

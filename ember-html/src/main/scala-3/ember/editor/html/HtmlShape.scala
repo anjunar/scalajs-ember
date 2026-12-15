@@ -8,6 +8,13 @@ import ember.editor.core.*
   * mitbeschreiben, waere sie ein View-Baum, und die Projektion muesste ihn diffen -- also genau das
   * zweite Rendering-System, das §2 ausschliesst. So beschreibt jeder Knoten sich selbst, und wer
   * die Kinder haelt, ist die UI-Runtime.
+  *
+  * ==Presentation==
+  *
+  * Since 3.0 a shape also says how its node looks: `presentation` holds typed [[CssDeclaration]]s
+  * (docs/WORD-LEVEL-PLAN.md, 5.3.6 and C-WL9). The editor writes them with `HostElement.setStyle`,
+  * the HTML output as the element's `style`; the closed attribute list keeps refusing `style` as an
+  * attribute. Empty for every node of the content profile, which therefore renders as before.
   */
 enum HtmlShape:
 
@@ -32,7 +39,9 @@ enum HtmlShape:
       attributes: Vector[HtmlAttribute] = Vector.empty,
       inner: Vector[String] = Vector.empty,
       // Rendering metadata: inline-content blocks need spaces and empty caret lines.
-      textBlock: Boolean = false
+      textBlock: Boolean = false,
+      // How the node looks, from its resolved format (C-WL9); written as its `style`.
+      presentation: Vector[CssDeclaration] = Vector.empty
   )
 
   /** Ein Textlauf in seinem eigenen Wrapper.
@@ -62,5 +71,7 @@ enum HtmlShape:
       tag: String,
       value: String,
       attributes: Vector[HtmlAttribute] = Vector.empty,
-      marks: Vector[String] = Vector.empty
+      marks: Vector[String] = Vector.empty,
+      // How the run looks, from its resolved marks (C-WL9); written as the wrapper's `style`.
+      presentation: Vector[CssDeclaration] = Vector.empty
   )

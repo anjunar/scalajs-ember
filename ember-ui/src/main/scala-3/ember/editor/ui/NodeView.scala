@@ -64,32 +64,40 @@ object NodeView:
 
       def create(node: N, profile: RenderProfile): AbstractComponent =
         semantics.shapeOf(node, profile) match
-          case HtmlShape.Element(tag, attributes, inner, textBlock) =>
+          case HtmlShape.Element(tag, attributes, inner, textBlock, presentation) =>
             val element = new ContainerElement(tag, profile == RenderProfile.Editor && textBlock)
             element.setAttributes(attributes)
+            element.setPresentation(presentation)
             element.setInner(inner)
             element
-          case HtmlShape.TextRun(tag, value, attributes, marks) =>
+          case HtmlShape.TextRun(tag, value, attributes, marks, presentation) =>
             val element = new TextRunElement(tag)
             element.setAttributes(attributes)
+            element.setPresentation(presentation)
             element.setMarkTags(marks)
             element.setText(value)
             element
 
       def accepts(component: AbstractComponent, node: N, profile: RenderProfile): Boolean =
         (semantics.shapeOf(node, profile), component) match
-          case (HtmlShape.Element(tag, _, inner, textBlock), element: ContainerElement) =>
+          case (HtmlShape.Element(tag, _, inner, textBlock, _), element: ContainerElement) =>
             tag == element.tagName && inner == element.innerTags &&
             element.editingTextBlock == (profile == RenderProfile.Editor && textBlock)
-          case (HtmlShape.TextRun(tag, _, _, _), element: TextRunElement) => tag == element.tagName
-          case _                                                          => false
+          case (HtmlShape.TextRun(tag, _, _, _, _), element: TextRunElement) =>
+            tag == element.tagName
+          case _ => false
 
       def update(component: AbstractComponent, node: N, profile: RenderProfile): Unit =
         (semantics.shapeOf(node, profile), component) match
-          case (HtmlShape.Element(_, attributes, _, _), element: ContainerElement) =>
+          case (HtmlShape.Element(_, attributes, _, _, presentation), element: ContainerElement) =>
             element.setAttributes(attributes)
-          case (HtmlShape.TextRun(_, value, attributes, marks), element: TextRunElement) =>
+            element.setPresentation(presentation)
+          case (
+                HtmlShape.TextRun(_, value, attributes, marks, presentation),
+                element: TextRunElement
+              ) =>
             element.setAttributes(attributes)
+            element.setPresentation(presentation)
             // Before the text: rebuilding the chain replaces the text component, so a value
             // written first would be thrown away with it.
             element.setMarkTags(marks)
