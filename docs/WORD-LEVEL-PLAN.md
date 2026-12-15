@@ -1,0 +1,3329 @@
+# Ember at Word level: architecture plan
+
+| | |
+| --- | --- |
+| Status | Draft 0.9 (2026-12-15). **WL1 has started** (section 9): on 2026-12-15 at 14:54 local time the owner wrote "Bitte WL1 starten, wir warten nicht auf den maven release". It is built on the local branch `wl1` in the git worktree `scala-ee/scalajs-ember-wl1`, cut from `master` at `7114c2a` (the release commit of 2.1.0), as 3.0.0-SNAPSHOT, and reaches `master` only after the release of 2.1.0 is complete. From draft 0.9 on, this file on `wl1` is the authoritative copy of the plan; appendix K collects WL1's evidence. WL0 is complete: the five spikes have run, and the owner did both hand tests, of S-WL2 and of S-WL3, and reported no fault (appendices F and I). What WL0 leaves open are the nine resolution questions that need Word (appendix H.2), which wait for WL2 and DX1. The results of the spikes, as draft 0.8 summed them up: **Spike S-WL1 is done (appendix E): the head as a second root and stories read through `Flow` hold in the code, D-WL4 and D-WL5 are confirmed, and the break list of the foundation is exact (6.1.1). Spike S-WL2 is done (appendix F): the page view of fragments, option P3, holds in Chromium, Firefox and WebKit; D-WL12 is confirmed for the browser, the fallback P2 is needed in no engine, and 5.7.3 and 5.7.4 carry the rules the spike found.** The owner's hand test of it (dead keys, a Japanese input method and the spell check at a paragraph on two pages) found no fault (appendix F). **Spike S-WL4 is done (appendix G): the container, package and XML readers of `ember-docx` work from one source on the JVM and on Scala.js and refuse every hostile file they were given, and a census over the owner's two documents and 1,648 public test documents of Apache POI and LibreOffice has set the order inside DX1 to DX4. The public sets show which constructs exist, not how often people use them (Q-WL11, decided).** **Spike S-WL5 is done as far as it can be without Word (appendix H): a prototype of `FormatResolver` over prototypes of `FormatSet` and `MarkOff` resolves 83 cases derived from ECMA-376 on Scala.js and on the JVM. D-WL1 and D-WL2 are confirmed with additions, the place of numbering in 5.3.5 is corrected, and nine points of resolution stay open with both readings written down, because the standard is silent or Word differs from it and neither Word nor LibreOffice is here to check.** **Spike S-WL3 is done, the owner's hand test included (appendix I): on JavaFX 25 a paragraph on two pages is two `TextFlow`s with the same content, clipped and shifted, and caret, hit, selection, typing, Enter, undo, the mouse, copy and a composition hold across the edge through FX4's input unchanged; after every edit the pages equal a fresh layout. D-WL12 is confirmed for JavaFX. Of the twelve features of section 8 it checked, two are native, five emulations hold, four hold with limits, and character spacing waits, as expected. One page and three pages were printed through `PrinterJob` to the PDF printer without a dialog, and a 300-page document types within a frame.** Patrick added a requirement on 2026-12-15: a mode without visible pages, one continuous surface, for a mail composer (5.7.1, 5.12, 5.3.6); S-WL3 shows that the flow view and the page view swap over one session on JavaFX without losing the selection or the history. No code of the main working tree was changed for the spikes: they live in a git worktree on the branch `wl-spikes`, which is never merged. Patrick decided all questions of section 14 on 2026-12-15 as recommended, ruled out co-editing, and doubled the bundle budget of the foundation to 6 % (6.2). All five spikes have run. The JavaFX track has made the release commit of 2.1.0 ([JAVAFX-PLAN.md](JAVAFX-PLAN.md)). Section 13 lists the design decisions this plan takes by recommendation. |
+| Subject | `scala-ee/scalajs-ember`. WL1: branch `wl1` from `master` at `7114c2a` (2.1.0), version 3.0.0-SNAPSHOT. Before WL1: branch `master`, 2.1.0-SNAPSHOT. Code read at `ad2848d`; `30567b2` (a fix in the spike) followed the same day. FX0, FX1, FX2a and FX2 are done, FX3 is in progress in the working tree. S-WL3 read and merged `master` at `a32f549`, with FX0 to FX6 done (section 12 states the cross-track requests against that code) |
+| Platform under it | `scala-ee/scala-ee-ui` 1.1: browser, server-side rendering and JavaFX (OpenJFX 25) |
+| Toolchain | Scala 3.9.0, sbt 2.1.2, Scala.js 1.23 |
+| Requested by | Patrick, 2026-12-15: "ember erweitern, damit wir auf Word niveau kommen, wenn Java FX fertig ist" |
+| Constraints | extend, do not rebuild; one architecture for the browser and for JavaFX; this plan touches no file of the JavaFX track |
+| Names and IDs | every type, module and command name below is a proposal. Phases `WL…`, spikes `S-WL…`, changes to existing code `C-WL…`, decisions taken here `D-WL…`, questions for the owner `Q-WL…`, cross-repository items `XR-WL…`, requests to the JavaFX track `XT-WL…` |
+
+## 1. Result in one page
+
+Ember can reach Word level by extension. Its foundation is the right one for it: an immutable, validated
+document; seven primitive operations that each produce a change set and a position mapping; transactions,
+transforms and typed session fields; open, typed marks and node types contributed by extensions; and a view that
+is a projection of the model, with the platform (contenteditable in the browser, `TextFlow` on JavaFX) used as an
+event source and a text shaper, never as the owner of the document. None of that has to be replaced.
+
+What is missing falls into five architectural additions. This plan is about getting those five right, because
+the long list of Word features then becomes vocabulary on top of them:
+
+1. **A place for what is not body text** (section 5.2). A Word document is several *stories* (body, headers,
+   footers, footnotes, comments) plus document-wide definitions (styles, numbering, page setup). Ember gets
+   stories as isolated sub-flows that are owned through the ordinary parent/child relation, and a *head*: a
+   second root beside the body for the definitions. Existing code keeps walking from the root and sees exactly
+   what it sees today.
+2. **Formatting as open, typed property sets** (section 5.3). Runs keep marks and gain marks with values (font,
+   size, colour). Blocks gain a `FormatSet`, the twin of `MarkSet` for block properties (alignment, indents,
+   spacing, keep rules, borders, numbering, style reference). Styles are nodes in the head, built from the same
+   two sets, and one pure resolver turns "style chain plus direct formatting" into what views and layout read.
+   One breaking change adds the `format` field to the block nodes; after it every further property is additive.
+3. **A layout stage between projection and screen** (section 5.7). Pages are computed by a shared, pure page
+   composer (headless, cross-built, testable without a UI) that asks the platform only to measure: block heights
+   and line boundaries. The browser shows pages as DOM fragments inside the one editable host; JavaFX shows them
+   as clipped `TextFlow` fragments. No canvas renderer and no own text shaper: the platforms keep doing what
+   they are good at.
+4. **One decoration layer** (section 5.8) for everything that is drawn over the text without being part of it:
+   spelling, search hits, comment ranges, and the code highlighting that exists today.
+5. **A DOCX module that is headless and owned** (section 5.10): a reader and a writer in plain Scala for both
+   platforms, mapping what Ember models and preserving what it does not, with a loss report instead of silent
+   loss.
+
+Review (comments and tracked changes, section 5.9) builds on 1, 2 and 4 and needs no further foundation.
+Co-editing is not part of this plan: the owner ruled it out on 2026-12-15 (section 5.11).
+
+The route, decided with Q-WL2: **3.0** directly after 2.1.0, with all breaking changes in one foundation phase
+(WL1) and an additive 3.x after it. Three releases are natural. **3.0**: formatting, styles, numbering, tables,
+decorations and the first DOCX stages; documents look like Word documents in the continuous view. **3.1**: pages,
+that is sections, the page view on both platforms, headers and footers, footnotes, fields, table of contents,
+print. **3.2**: review and the full DOCX exchange. The long tail (floating objects, hyphenation, mail merge)
+follows on demand. The existing content profile (Markdown, HTML, the form control with its Markdown value) stays
+as it is and does not pay for the new profile, neither in API nor in bundle size.
+
+The largest risks are known, and each has a spike before its phase: the browser page view over one editable host
+in three engines (S-WL2, done: it holds, appendix F), the JavaFX page view and the emulations for what
+`TextFlow` lacks (S-WL3, done: the clipped flows hold and all but character spacing can be emulated, appendix I),
+and the size of the DOCX format (S-WL4, done: the readers hold, and a census of 1,650 documents has counted the
+part of the format that is in use, appendix G). Pages will not break at identical places in the browser and on JavaFX in the first paged
+release, because each platform breaks lines itself. That is accepted for 3.1 (Q-WL4); the architecture keeps a
+seam for an own line breaker should identical pages be required later.
+
+## 2. What "Word level" means
+
+Word has more features than any plan should promise. This plan fixes the meaning in tiers. Each tier is
+releasable; section 9 maps them to phases.
+
+| Tier | What a user can do | Phases |
+| --- | --- | --- |
+| **T1 Formatting** | character formatting (font, size, colour, highlight, super/subscript, capitals, spacing); paragraph formatting (alignment, indents, spacing, line spacing, tab stops, borders, shading, keep rules); styles (paragraph, character, table, list; based-on chains; a style gallery); multilevel numbering and bullets, numbered headings; tables with widths, borders, shading, merged cells, header rows and table styles; inline pictures with a size | WL1 to WL3 |
+| **T2 Pages** | page size, orientation, margins; sections; columns; page and column breaks; widow/orphan and keep rules; headers and footers (first page, odd/even); page numbers and other fields; footnotes and endnotes; table of contents, cross-references, captions; print, and PDF through the platform's print path | WL5, WL6 |
+| **T3 Review and proofing** | find and replace; spelling; comments with replies; tracked changes with accept and reject; display modes | WL4, WL8 |
+| **T4 Exchange** | DOCX import and export with a loss report; paste from Word and from other editors; HTML export with formatting | WL7 (first stages with 3.0) |
+| Later | floating pictures with text wrap, text boxes, table rows that split across pages, balanced columns, hyphenation, line numbers, autocorrect, document protection, mail merge, compare documents, ODT | WL9, WL10 |
+
+Carried through a DOCX round trip but not editable: equations, charts, SmartArt, WordArt, embedded objects,
+content controls, citations and bibliography, index, watermarks. Not supported and not carried: macros, ActiveX,
+rights management, digital signatures (a signature cannot survive an edit anyway).
+
+**Not a goal: co-editing.** Several people editing one document at the same time is not wanted (owner,
+2026-12-15). Review happens by turns, with comments and tracked changes.
+
+**Not a goal: Word's exact line and page breaks.** Word itself does not keep them across machines (fonts,
+printer metrics, version). The goal is the same content, the same formatting vocabulary and the same pagination
+*rules*: a document imported from Word reads and prints as the same document, with breaks that may fall a line
+earlier or later.
+
+## 3. Where Ember stands
+
+| Area | Today (2.1.0-SNAPSHOT) | Gap to Word level |
+| --- | --- | --- |
+| Document model | immutable `Document` (nodes by id, one root, derived parent index), five-stage validator, seven operations with change set and position mapping | no place for document-wide definitions or for text outside the body: everything reachable from the one root is body content |
+| Character formatting | open typed marks; `MarkSet` holds one value per `MarkId`; five payload-free marks (strong, emphasis, underline, strike, inline code) | no marks with values in the standard set; no mark descriptors (the rule "inline code displaces the others" is hard-coded in `StandardMarks.add`); no explicit "off" against a style |
+| Paragraph formatting | `ParagraphNode(id, children)`, `HeadingNode(id, children, level)`: no attributes | everything: alignment, indents, spacing, tab stops, borders, keep rules |
+| Styles | none | style sheet, inheritance, resolution, style-aware commands |
+| Lists | `ListNode(kind, start, tight)` with nested items | numbering definitions, multilevel formats, numbered headings, restart and continue |
+| Tables | rows; cells that hold blocks; header flag; column alignments (GFM level); cell selection | widths, borders, shading, merged cells, row properties, table styles, repeated header rows |
+| Pictures | inline atom with a media reference and a pixel size | crop and rotation carried; floating with wrap (later) |
+| Breaks | soft and hard line break, thematic break | page break, column break, section break |
+| Layout | one continuous flow, laid out by CSS in the browser and by `TextFlow`s in a `VBox` on JavaFX (spike S-FX1) | pages, sections, columns, header and footer areas, note areas, keep rules, print |
+| Overlays | code highlighting through the CSS Custom Highlight API with its own scheduler; a table selection view | a general decoration layer; spelling; search; comment ranges |
+| Review | none | comments, tracked changes |
+| Formats | JSON (versioned envelope, migrations, unknown-node policy); semantic HTML with a closed attribute list (no `style`); Markdown (CommonMark and GFM tables); clipboard fragments | formatting in JSON and HTML; DOCX; paste from Word |
+| History | a pair of snapshots per entry, restored through a document diff | works as it is; one path that is linear in the document can go (5.11) |
+| Co-editing | `Origin.Remote` as a placeholder | not wanted (owner, 2026-12-15); the placeholder stays as it is |
+| Commands and UI | commands by identity with prioritized handlers; browser toolbar and dialogs (`ember-toolbar`); a form control with a Markdown value | many more commands; one action model for two toolbars; style gallery, dialogs, ruler, panes; a document control |
+| Platforms | headless half cross-built for JS and JVM (FX0, FX2a, FX2); browser surface complete; JavaFX surface in progress (FX3 to FX6) | every addition below lands on both |
+
+Appendix A lists the gaps by file.
+
+## 4. Principles
+
+1. **The document stays the single source of truth, and it stays typed.** No CSS strings, no raw OOXML and no
+   HTML as the editing model. What Ember does not understand may be carried as an inert, opaque payload; it is
+   never interpreted and never becomes a second model.
+2. **Persistent things are nodes, or typed values on nodes.** Styles, numbering definitions, sections and
+   comments are nodes. So the seven operations, transactions, undo, change sets, JSON codecs and validation work
+   on them without anything new.
+3. **Derived things are never stored as truth.** List labels, heading numbers, note numbers, page numbers, the
+   entries of a table of contents, resolved formats and the page layout are functions of the document (and, for
+   pages, of measurements). An export may write cached results where the target format expects them; Ember does
+   not read them back as truth.
+4. **Headless first, on both platforms.** Every model, resolver, index, composer and codec lives in a cross-built
+   module with tests on JS and JVM. A view is the last thing a feature gets, never the first.
+5. **One vocabulary for direct formatting and for styles.** A style is made of the same marks and properties a
+   user applies directly. There is no second formatting language.
+6. **Layout is a pure function** of document, formats and measurements. The platform measures and draws; it does
+   not decide where a page ends.
+7. **Additive for today's users.** The content profile (Markdown, HTML, forms) keeps its API after the one step
+   to 3.0, its JSON byte for byte, and its bundle size within a guarded budget. Word-level features live in
+   their own modules and their own profile.
+8. **Loss is reported, never silent.** Every export to a poorer format and every import from a richer one returns
+   what it could not carry, as the HTML import does today (`HtmlLoss`).
+9. **One extension mechanism for our features and for anyone's.** Every Word-level feature is an `Extension`
+   with node types, marks, properties, fields, transforms and commands. Nothing is special-cased in the core
+   beyond the additions of section 6.
+
+## 5. Architecture
+
+### 5.1 Overview
+
+```text
+ Document (immutable, validated)
+ ├─ head   style sheet · numbering · first section · comment threads · settings · preserved parts
+ └─ root   body story: blocks, runs with marks
+           owned stories: notes under their reference, headers and footers under their section
+
+      │  operations · transactions · transforms · history                              (as today)
+      ▼
+ headless, cross-built (JS and JVM)
+   FormatResolver     style chain + direct formatting       →  resolved block and run formats
+   derived indexes    numbering, outline, notes, style use  →  labels, numbers, "who uses this style"
+   DecorationSet      ranges, widgets, margin items         →  mapped through every commit
+   PageComposer       resolved formats + measurements       →  PageLayout: pages → areas → fragments
+ ───────────────────────────────────────────────────────────────────────────────────────────────────
+ platform             browser                               │  JavaFX
+   flow view          DOM in one contenteditable            │  column of TextFlows       ── measure ──▲
+   page view          DOM fragments in page boxes           │  clipped TextFlow fragments
+   painters           Highlight API + overlay layer         │  Path overlay
+   input              beforeinput, composition              │  key and input-method events
+                      → intents → commands                                              (as today)
+```
+
+Everything above the line is headless: new modules, or additions to modules that are already cross-built.
+Below the line, the flow view and the input exist today in the browser and are being built for JavaFX (FX3,
+FX4); the page view and the painters are new on both.
+
+### 5.2 Document structure: stories, the head, sections, notes
+
+```text
+Document
+├─ head: HeadNode
+│   ├─ StyleSheetNode ── StyleNode*
+│   ├─ NumberingNode ── NumberingDefinitionNode*
+│   ├─ SectionNode                                   page setup of the first section
+│   │    ├─ HeaderFooterNode(Header, Default) ── blocks          ← a story
+│   │    └─ HeaderFooterNode(Footer, Default) ── blocks          ← a story
+│   ├─ CommentsNode ── CommentThreadNode* ── CommentNode* ── blocks   ← each comment is a story
+│   ├─ SettingsNode, MetadataNode
+│   └─ PreservedPartNode*                            parts of an imported file, carried uninterpreted
+└─ root: RootNode                                    ← the body story
+    ├─ HeadingNode ── TextNode
+    ├─ ParagraphNode ── TextNode, NoteNode ── ParagraphNode ── TextNode   ← a note: a story under its reference
+    ├─ SectionNode ── HeaderFooterNode*              the next section starts here
+    ├─ TableNode ── …
+    └─ ParagraphNode ── …
+```
+
+#### 5.2.1 Stories
+
+A *story* is a flow of blocks that is edited and laid out on its own: the body, one header, one footnote, one
+comment. Three small concepts carry it.
+
+- **`StoryNode`** (marker trait, `ember-rich-text`): an element whose children are the blocks of a story. It
+  isolates the way a table cell does today (`IsolatingElementNode`): a range selection has both ends in one
+  story, Backspace at its start does not merge outwards, caret movement stops at its edges.
+- **`OpaqueElementNode`** (marker trait, `ember-core`): an element that the flow around it treats as one unit and
+  never descends into. A `NoteNode` is an opaque inline element (its paragraph sees one atom-like thing); a
+  `SectionNode` is an opaque block. `InlineContent.validate`, which today rejects any block below inline
+  content, stops at an opaque element. Spike S-WL1 found that "isolating" and "opaque" are two properties and
+  that editing has to ask for both: a table cell isolates and is walked through, a note isolates and is passed
+  as one unit, like a picture (F-WL1-5).
+- **`Flow`** (API, `ember-rich-text`): `storyOf(node)`, the runs and blocks of a story in order, `previousRun`,
+  `nextRun`, first and last caret position. It walks siblings and parents and stops at story edges and opaque
+  nodes. It replaces the whole-document scans the JavaFX spike found (F-FX1-4: `TextEditing.runsOf` behind
+  `previousRun`, and `RangeFormatting.runOrder`). The first beneficiary of this change is therefore typing speed
+  in long documents, on both platforms and before any Word feature exists. Spike S-WL1 built it (appendix E):
+  seven text walks of the rich-text profile moved onto it, and besides the functions named here it needed the
+  ones that start at a boundary between blocks (`runAtOrAfter`, `runAtOrBefore`, `storyOfPoint`) and
+  `runsBetween` for a range (F-WL1-4).
+
+A node can be both at once: a `NoteNode` is opaque to its paragraph and is the root of the note's story. The
+transform that keeps a block under the root today (`RootNeedsBlock`) generalises to every story. The schema says
+what a story may contain: no note inside a note, a header or a comment, and no section break outside the body.
+
+Stories are owned through parent and child, not through references. Copying a paragraph copies its footnotes;
+deleting a section break deletes its headers; undo brings them back; there is no reference table that could go
+out of step.
+
+A view can mount a projection at any story root, not only at the document root. The page view mounts note
+stories in the note area of the page their reference falls on and header stories in each page's header area;
+the flow view lists notes after the body and shows comments in a panel. Search, spelling and export iterate
+`Flow.stories(document)` instead of the subtree of the root. The platform-neutral projection that FX3 is
+building (`KeyedProjection` in the new module `ember-view`) mounts at the document root; mounting at a given
+node is the addition (C-WL10).
+
+#### 5.2.2 The head
+
+Document-wide definitions need a home that is part of the document but not part of the body.
+
+| Option | How | Verdict |
+| --- | --- | --- |
+| **H1 second root** (taken, D-WL4) | `Document.headId: Option[NodeId]`; a core `HeadNode` whose children are head parts; "reachable" means from the root or from the head | one generalised invariant in the core. All code that walks from `rootId` is untouched by construction. Head parts are ordinary nodes for operations, undo and JSON |
+| H2 pinned first child of the root | a `HeadNode` as child 0 of `RootNode` | no core change, but every walk over the body must skip it: `caretAtStart`, `runOrder`, `RootNeedsBlock`, the Markdown and HTML exports, every third-party extension. Mistakes would be silent |
+| H3 typed fields on `Document` | `document.styles`, `document.numbering`, … outside the node graph | new operations, change-set kinds, history handling and JSON sections per field: a second model beside the first |
+
+How a head comes to exist: `Document.build(schema, rootId, nodes, headId = None)`. A document without a head
+stays valid forever; the content profile never has one. The Word profile *adopts* a document before a session
+starts: a pure function adds a head with the default style sheet. Inside a session the head therefore always
+exists, no operation ever creates or removes a root, and the engine protects the head exactly as it protects the
+root today (`RootIsImmovable`). The JSON envelope gains one optional key, `"head"` (section 6.2).
+
+| Head part | Content | Module |
+| --- | --- | --- |
+| `StyleSheetNode` → `StyleNode`* | styles (5.3.4) | format |
+| `NumberingNode` → `NumberingDefinitionNode`* | numbering definitions (5.4) | list |
+| `SectionNode` (exactly one) | page setup, headers and footers of the first section (5.2.3) | section |
+| `CommentsNode` → `CommentThreadNode`* → `CommentNode`* | comment threads (5.9) | review |
+| `SettingsNode` | default tab stop, default language, odd/even headers, compatibility flags | format, section |
+| `MetadataNode` | title, author, keywords, custom properties | field |
+| `PreservedPartNode`* | parts of an imported file that Ember carries without interpreting (5.10) | docx |
+
+A clipboard fragment is itself a `Document` today, with a synthetic root. It simply gains a head too, carrying
+the styles, numbering definitions and comment threads the copied content uses. Pasting merges them by id, the
+way Word brings styles along.
+
+#### 5.2.3 Sections
+
+A section is a stretch of the body with its own page setup. Three shapes were considered.
+
+| Option | How | Verdict |
+| --- | --- | --- |
+| S1 section containers | root → `SectionNode`* → blocks | changes the shape of every body; all code that expects blocks under the root must learn a level; Markdown and HTML have no such level |
+| S2 Word's shape | section properties as a property of the section's last paragraph; the last section's on the body | hidden coupling: deleting a paragraph mark silently changes the page setup of the text before it. Word users know the surprise |
+| **S3 start markers** (taken, D-WL6) | a `SectionNode` is an opaque block between blocks and says "a new section starts here, with this page setup"; the first section's node lives in the head | the body of a document without section breaks is unchanged; deleting a marker merges the section into the one before, which keeps the setup the reader sees above. Mapping to DOCX is a shift by one position (appendix B) |
+
+`SectionNode` is allowed only as a child of the root (Word allows section breaks only at body level as well)
+and once in the head. Its properties are a `FormatSet` (5.3.2) with the page vocabulary: page size, margins,
+header and footer distance, gutter, columns, how the section starts (next page, continuous, odd or even page),
+page-number format and restart, "different first page", vertical alignment, note placement. Its children are
+`HeaderFooterNode(role, variant)` stories, role header or footer, variant default, first or even. A missing
+variant inherits from the section before, as in Word. In the flow view the marker shows as a labelled line; in
+the page view it is the boundary itself.
+
+#### 5.2.4 Notes
+
+`NoteNode(id, children, kind, marks)` is an opaque inline element with kind footnote or endnote. Its children
+are the blocks of the note. The reference mark the reader sees is the node itself; the number is derived
+(`NoteIndex`), never stored. The alternative, note bodies in the head referenced by id as in DOCX, needs
+reference integrity on every copy, cut, paste, delete and undo, and was rejected for that reason (D-WL7). DOCX
+import and export translate between the two shapes.
+
+### 5.3 Formatting
+
+#### 5.3.1 Runs: marks with values, descriptors, an explicit "off"
+
+Marks stay what they are: open, typed values, one per `MarkId`, compared by value. Three additions.
+
+**Marks with values.** `FontFamily`, `FontSize`, `TextColor`, `Highlight`, `VerticalPosition` (superscript,
+subscript), `AllCaps` and `SmallCaps` (two marks, F-WL5-7), `CharacterSpacing`, `Language`, `Hidden`, `NoProof`,
+`CharacterStyle(StyleId)`, and detail for the existing ones (`UnderlineStyle(kind, colour)` beside `Underline`).
+The model supports this already: `MarkSet` replaces an earlier value of the same `MarkId` with the later one.
+Only the vocabulary and its codecs are missing.
+
+**Mark descriptors.** One `MarkType` per mark, contributed through `ExtensionContributions.marks`.
+
+| Field | Meaning | Today |
+| --- | --- | --- |
+| `kind` | `Semantic` (strong, emphasis, inline code), `Format` (font, colour) or `Annotation` (comment reference, tracked change) | implicit |
+| `inclusive` | whether typing at the end of the marked range continues the mark | always yes |
+| `excludes` | marks that cannot coexist with this one | hard-coded for inline code in `StandardMarks.add` |
+| `resolution` (new with S-WL5, F-WL5-3) | how the values of several levels become one: `Override`, the later level stands (every mark with a value, underline), or `Toggle`, the levels are combined as ECMA-376 17.7.3 says (bold, italic, capitals, small capitals, strike, hidden) | does not exist: nothing is inherited |
+| codecs, presentation | JSON, HTML and CSS, DOCX; how the mark shows on each platform | spread over `MarkSupport` and the views |
+
+Annotation marks are never displaced by another mark and are not picked up by "copy formatting". Inline code
+keeps displacing format marks, now because its descriptor says so. A mark without a descriptor stays legal and
+behaves as today (format, inclusive, no exclusions), so third-party marks keep working.
+
+**An explicit "off".** A presence-only mark cannot say "not bold" inside a style that is bold. `MarkOff(target:
+MarkId)` says it. It has a mark id of its own, made from its target's, so that code which asks for the mark
+does not find the "off", and a set never holds a mark and its "off" together (F-WL5-3). On a run "off" is
+absolute. In a style it is the value of that style and no more, which for a toggle mark is weaker than it
+sounds: it hides the bold of the style's parents and does nothing against another level (F-WL5-4). An "off"
+against a mark with a value is refused by the validator (F-WL5-12). Toggle commands become style-aware: the
+wanted state is the opposite of the *resolved* state;
+if the inherited value already equals it, the direct mark or its `MarkOff` is removed, otherwise one of the two
+is added. Without styles nothing is inherited, `MarkOff` never appears, and the commands behave exactly as
+today. The inherited value reaches `ember-rich-text` through a small `MarkResolver` SPI, injected the way
+`TextBoundaryService` is today; the default resolver inherits nothing.
+
+Inline atoms and opaque inline elements may carry marks as well (`MarkedNode`): a tracked insertion of a
+picture, a comment on a field, the character format of a footnote reference.
+
+#### 5.3.2 Blocks: `FormatSet`
+
+Block formatting needs many properties (Word's paragraph properties alone are nearly forty), most of them unset
+on most paragraphs, all of them inheritable from styles. Three shapes were considered.
+
+| Option | How | Verdict |
+| --- | --- | --- |
+| F1 fields on each node | `ParagraphNode(id, children, alignment, indent, …)` | every new property is a breaking change of a case class, on every node type that needs it |
+| F2 one closed record | `ParagraphFormat` with forty `Option` fields | one break per added property; other extensions cannot add a property; "unset" and "inherit" need care in every field |
+| **F3 open typed set** (taken, D-WL1) | `FormatSet` of `FormatProperty` values, one per `PropertyId`: the twin of `MarkSet` | one break in total. Afterwards a new property is a new type with a codec and a presentation, contributed by an extension. Unknown properties can be preserved |
+
+```scala
+// ember-core
+trait FormatProperty:
+  def propertyId: PropertyId
+  def over(earlier: FormatProperty): FormatProperty = this   // tab stops add up instead (S-WL5)
+
+final class FormatSet private (private val byId: Map[PropertyId, FormatProperty]):
+  def get[P <: FormatProperty](key: PropertyKey[P]): Option[P]
+  def updated(property: FormatProperty): FormatSet   // a later value replaces the earlier one
+  def removed(id: PropertyId): FormatSet
+  def overlaid(later: FormatSet): FormatSet          // the next level of the hierarchy (S-WL5)
+  def isEmpty: Boolean
+
+trait FormattedNode extends EditorNode:
+  def format: FormatSet
+  def withFormat(format: FormatSet): EditorNode
+
+// ember-rich-text, the one breaking change per node
+final case class ParagraphNode(id: NodeId, children: Vector[NodeId], format: FormatSet = FormatSet.empty)
+```
+
+Absent means "inherit"; a present value is direct formatting and overrides the style, including a value that
+equals a default (`IndentStart(0)` against a style that indents). All standard block and object nodes gain the
+field in the same release (paragraph, heading, quote, list, list item, table, row, cell, code block, picture), so
+that 3.x never has to break a node again. Existing commands that rebuild a node must carry the set over:
+`BlockFormatting.setHeading` today replaces `ParagraphNode(block, children)` by `HeadingNode(block, children,
+level)` and would drop it; it becomes descriptor-based (`withFormat`).
+
+The paragraph vocabulary of the first release:
+
+| Group | Properties |
+| --- | --- |
+| Alignment and direction | `Alignment` (start, centre, end, justify), `TextDirection` |
+| Indents | `IndentStart`, `IndentEnd`, `FirstLineIndent` (negative for a hanging indent) |
+| Spacing | `SpaceBefore`, `SpaceAfter`, `LineSpacing` (multiple, at least, exactly), `ContextualSpacing` |
+| Pagination | `KeepWithNext`, `KeepLines`, `PageBreakBefore`, `WidowControl` |
+| Tab stops | `TabStops` (position, alignment, leader; a level may add and clear stops) |
+| Borders and shading | `BorderTop`, `BorderBottom`, `BorderStart`, `BorderEnd`, `BorderBetween`, `Shading` |
+| Structure | `ParagraphStyle(StyleId)`, `OutlineLevel`, `Numbering(definition, level)` (5.4), `SuppressHyphenation` |
+| Carried | `DocxExtras` (paragraph properties of an imported file that Ember does not model, 5.10) |
+
+Table, row, cell, section and picture properties are further vocabularies in the same mechanism (5.5, 5.2.3,
+5.6).
+
+#### 5.3.3 Typed values
+
+- **`Length`**: an opaque `Int` in EMU (English Metric Units, 914,400 per inch), the unit DOCX drawings use.
+  One point is 12,700, one CSS pixel 9,525, one millimetre 36,000, one twip 635: every unit that occurs in DOCX,
+  CSS and JavaFX converts exactly, and values compare and round-trip as integers. `Int` reaches about 59 metres,
+  which is enough because layout coordinates are relative to a page. (`Long` would be slow on JavaScript.)
+- **`Color`**: RGB, optionally with the theme slot and tint it came from, or `Auto`.
+- **`FontFamily`**: a name, with optional separate names for East Asian and complex scripts as in DOCX. Never
+  written into CSS unescaped.
+- **`LanguageTag`**: BCP 47, for spelling, hyphenation and `lang`.
+- **`StyleId`**, **`PropertyId`**: opaque strings like `MarkId`.
+
+#### 5.3.4 Styles
+
+```scala
+final case class StyleNode(
+    id: NodeId,
+    styleId: StyleId,            // stable key, kept through DOCX: "Heading1"
+    name: String,                // what the gallery shows
+    kind: StyleKind,             // Paragraph | Character | Table | List
+    basedOn: Option[StyleId],
+    next: Option[StyleId],       // the style of the paragraph that Enter creates
+    linked: Option[StyleId],     // a paragraph style and its character twin
+    block: FormatSet,            // paragraph (or table) properties
+    marks: MarkSet,              // run properties
+    regions: Map[TableRegion, StyleFormat] = Map.empty  // table styles: first row, banding, …
+)
+```
+
+A style is a node in the head, so "modify style" is an ordinary `Replace` with undo, change set and JSON. Blocks
+and runs refer to a style by `StyleId`, not by `NodeId`: the id survives copy and paste between documents and
+the DOCX round trip. A reference to a style that does not exist is not a violation; it resolves like the default
+style and is reported as a diagnostic, because pasting must never make a document invalid. (WordprocessingML
+gives such a paragraph no style at all. The DOCX import keeps that meaning by creating an empty style for every
+id a file names and does not define, F-WL5-11.) A cycle in `basedOn` is a violation, and the resolver ends such
+a chain where it would close.
+
+Spike S-WL5 adds three things to the node above (F-WL5-8). A style has a flag that makes it the default of its
+type, for everything that names no style; of several the last in the head is it. `block` is the paragraph set:
+a table style gives formats to paragraphs, runs and cells at once, and to rows and the table itself, for the
+whole table and for each region, so a `StyleFormat` holds one set per target. And a table style has two band
+sizes.
+
+`HeadingNode(level)` stays the semantic heading, because Markdown and HTML need it, and implicitly uses the
+style `Heading n`; a `ParagraphStyle` property overrides that. Word's outline levels 7 to 9 are paragraphs with
+an `OutlineLevel` (D-WL8). The outline, which feeds navigation and the table of contents, is a derived index
+over both.
+
+The default template defines the styles a Word user expects (Normal, Heading 1 to 6, Title, Subtitle, Quote,
+List Paragraph, Caption, Header, Footer, Footnote Text, Hyperlink, TOC 1 to 3) under Word's own style ids, so
+that an exported file behaves natively in Word. A template is nothing but a document whose head is copied.
+
+#### 5.3.5 Resolution
+
+`FormatResolver` is a pure function, shared by both platforms and by the headless exports.
+
+```text
+blocks   document defaults → table style, region by region → numbering level, if a style brings the numbering
+         → paragraph style chain → numbering level, if the paragraph itself names the numbering → direct
+runs     document defaults → table style → paragraph style chain → character style chain → direct marks and MarkOff
+```
+
+Each level overrides the one before, property by property. A property may say how it lies over an earlier level
+instead (tab stops add up and clear). Numbering stands at two places, which draft 0.6 did not have: a level
+that a style brings lies under the paragraph styles, a level that the paragraph itself names lies over them
+(F-WL5-5). Toggle marks are not overridden but combined, by the rule of ECMA-376 Part 1, 17.7.3: what the run
+itself says stands; otherwise "on" in the document defaults stands; otherwise the mark is on if an odd number of
+the three levels table, paragraph and character say so, where a level says what the nearest style of its chain
+says. A bold character style in a bold paragraph style is therefore not bold.
+
+Spike S-WL5 built this as a prototype (appendix H): 83 cases resolve the same on Scala.js and on the JVM. Nine
+points have two readings, because the standard is silent or because Microsoft's notes say that Word differs
+from it (H.2). The resolver has a switch for each, and they stay open until a check in Word decides them
+(Q-WL5). The resolver returns closed records for
+what the standard views and the composer read (`ResolvedBlockFormat`, `ResolvedRunFormat`) and keeps the open
+sets for properties that other extensions contributed. It is memoized by node and style-sheet identity:
+documents are immutable, so an unchanged node resolves from the cache.
+
+A style change touches one `StyleNode` and changes how hundreds of blocks look, but the change set lists only
+the style node. Derived data therefore gets its own invalidation channel (C-WL5): an index field (`StyleUsage`,
+`NumberingIndex`, `NoteIndex`) reports the nodes whose derived data changed in a commit, and the projection and
+the composer treat them like changed nodes. Each index is a `StateField` in a session and a pure function of the
+document outside one; a property test holds the two equal.
+
+#### 5.3.6 Presentation
+
+Resolved formats reach the two platforms differently, and in both cases typed.
+
+- **Browser and HTML.** `HtmlShape` gains `presentation: Vector[CssDeclaration]`. A `CssDeclaration` has a
+  private constructor and is built only from typed values (`Css.textAlign(Alignment)`, `Css.fontFamily(…)`,
+  `Css.marginStart(Length)`); there is no way to pass a string through. The closed attribute list keeps
+  excluding `style` for everything else. The editor writes declarations with `HostElement.setStyle`, which Scala
+  EE UI already has, so no cross-repository change is needed. The HTML export writes them inline, or as classes
+  with a generated style sheet when the caller asks for it. Inline is the default and the one a mail composer
+  uses (the owner's requirement of 2026-12-15, 5.7.1): mail clients drop style sheets and `<style>` elements,
+  so a mail body carries every declaration on its element, with no class and no style sheet. The HTML import
+  parses a closed list of CSS properties into typed values and drops the rest, with a loss entry.
+- **JavaFX.** The node views receive the same resolved records and set fonts, fills, paddings and alignment on
+  their nodes directly.
+
+Markdown has no form for most of this. The Markdown export of a formatted document reports the loss; the content
+profile never produces such a document.
+
+#### 5.3.7 Commands
+
+`SetMark` and `ClearMark` for value marks beside the existing `ToggleMark`; `SetBlockFormat` and
+`ClearBlockFormat` over the blocks of the selection; `ApplyStyle`, `ModifyStyle`, `CreateStyleFromSelection`;
+`ClearDirectFormatting`; `CopyFormat` and `PasteFormat`. Typing marks (`TypingMarks`) work for value marks
+unchanged. Enter at the end of a paragraph applies the style's `next`. The state a toolbar shows ("this
+selection is 11 pt, mixed fonts") is a pure query on resolved formats.
+
+### 5.4 Lists and numbering
+
+Today a list is structure: `ListNode(kind, start, tight)` holds `ListItemNode`s that hold blocks, nested for
+levels. Word's lists are flat: any paragraph may point at a numbering definition and a level, and headings are
+numbered through their style.
+
+| Option | How | Verdict |
+| --- | --- | --- |
+| **L1 structure plus definitions** (taken, D-WL9) | `ListNode` stays the list. A numbering definition in the head gives it its look per level. A block property `Numbering(definition, level)` numbers paragraphs that are not list items: headings ("1.1"), captions, legal numbering | keeps Markdown, HTML and today's list commands; covers Word's cases that are not lists in any structural sense |
+| L2 flat lists | drop `ListNode`; every list item is a paragraph with `Numbering` | exactly Word's model, but it breaks the content profile, forces the Markdown and HTML exports to reconstruct nesting, and discards the existing commands |
+
+A `NumberingDefinitionNode` has up to nine levels. A level has a number format (decimal, letters, roman, a
+bullet with its character and font, none), a label pattern (`%1.%2.`), a start value, a restart rule, the marks
+of the label, the indents and tab of the level, the suffix (tab, space, nothing) and optionally a linked
+paragraph style (numbered headings). A `ListNode` names its definition in its `format`; its level is its nesting
+depth; `kind` remains the look of a list without a definition. A paragraph inside a list item may not carry
+`Numbering` (validator), so there is one way to number any given paragraph. In WordprocessingML a numbered
+style names the definition only, and its level is the one that names the style; the import looks that up once,
+so that `Numbering(definition, level)` holds the level itself wherever it stands (F-WL5-14).
+
+Labels are derived. `NumberingIndex` maps each numbered block to its counter values and its label text,
+incrementally, and reports the blocks whose label changed (inserting an item renumbers the ones after it). Views
+draw the label as their own non-editable element. Nothing in the document stores "3.".
+
+DOCX import builds `ListNode` nesting when consecutive numbered paragraphs form a clean nest and uses the
+`Numbering` property otherwise (levels that skip, numbered headings, lists that body text interrupts and that
+continue later). Export writes both as Word's paragraph numbering. Word's two-step indirection (abstract
+definition, instance, level override) maps onto definitions plus restart and continue.
+
+### 5.5 Tables
+
+Cells already hold blocks, and the cell selection exists. The additions are properties.
+
+| Node | Properties |
+| --- | --- |
+| `TableNode` | column widths (the grid); table width (automatic, fixed, percent); alignment and indent; borders; default cell margins; table style and which of its regions apply (first row, last row, first column, last column, banding); fixed or automatic layout |
+| `TableRowNode` | height (at least, exactly); "may break across pages"; "repeat as header row" |
+| `TableCellNode` | borders, shading, margins, vertical alignment; `ColumnSpan`, `RowSpan`, `Covered` |
+
+Merged cells use **covered cells** (D-WL10): the grid stays rectangular and every row has one cell per column.
+The first cell of a merged area carries the spans; the cells it covers stay in place, empty and marked
+`Covered`. The alternative, rows of unequal length as in HTML, makes every table command and the cell
+selection compute the grid before they can do anything. With covered cells `TableSelection`
+and `TableCommands` stay valid as they are, and merge and split become property changes plus moving content.
+The HTML export skips covered cells and writes `colspan` and `rowspan`; DOCX has the same idea in `gridSpan` and
+`vMerge`.
+
+The existing `header` flag and the column `alignments` (GFM) stay and act as defaults below the properties. A
+table style is a `StyleNode` of kind table; its regions feed the resolver before the paragraph styles (5.3.5).
+Five of the nine open questions of S-WL5 are about regions: their order, what a table switches on when it says
+nothing, the corners, where the bands begin to count, and what a table style inherits (F-WL5-9).
+Column widths are resolved once per table (automatic layout needs the platform's measurement) and shared by all
+page fragments of the table.
+
+### 5.6 Inline objects, fields, references
+
+- **Tab** stays the character U+0009 inside text, so plain-text copy stays natural. Views split runs at tabs and
+  position them from the resolved tab stops.
+- **Breaks.** `BreakKind` gains `Page` and `Column`.
+- **Pictures.** `ImageNode` keeps its fields. Its `format` carries the size as `Length`, crop and rotation, and
+  later the anchor and wrap of a floating picture. Until floating objects exist (WL9), an imported floating
+  picture is shown inline at its anchor; the anchor data is carried and the loss reported.
+- **Fields.** `FieldNode(id, field: FieldKind, marks, cached)` is an inline atom. Kinds: page number, page
+  count, section pages, date and time with a format, document property, style reference (running titles),
+  sequence (caption numbers), cross-reference (the target is a `NodeId`; it shows text, number or page), merge
+  field, and `Raw(instruction)` for a field code of an imported file that Ember does not compute. A raw field
+  shows its cached result and is carried unchanged. Fields that depend on the layout (page number, "page X of
+  Y", page references) are rendered from the layout state and are not written into the document while editing;
+  `cached` is filled on save and export, for readers that do not compute.
+- **Table of contents.** `TocNode(spec)` is a block whose entries are derived from the outline index and the
+  layout. The DOCX export writes the field together with its result paragraphs, so Word shows it without an
+  update.
+- **Bookmarks.** Ember's own references target nodes, so bookmarks are needed only as link targets and for
+  DOCX. A bookmark is an inline anchor atom (a pair for a range). Low priority; carried from the first DOCX
+  stage.
+- **Foreign objects.** Equations, charts, SmartArt and embedded objects of an imported file become a
+  `ForeignObjectNode` (block or inline atom). It shows the fallback picture the file carries when there is one,
+  otherwise a labelled box, and it is written back unchanged.
+
+### 5.7 Layout and pages
+
+#### 5.7.1 Two views, one pipeline
+
+The flow view, today's continuous view, stays: for the content profile, for small screens, and as what Word
+calls web layout. The page view is a second view over the same session. Both read resolved formats; only the
+page view runs the composer. Server-side rendering stays a feature of the flow view, because pages need
+measurements.
+
+**The flow view is a first-class view, not a fallback.** This is the owner's requirement of 2026-12-15:
+"Denkst du daran, das wir für Ember auch einen modus brauchen für JMail also ohne sichtbare Seiten? Als
+durchgehende fläche?" On both platforms the flow view shows everything of T1: formatting, styles, lists, tables,
+pictures. What it does not show is what only pages have (T2: headers, footers, page numbers, notes at the foot
+of a page, columns). In the Word profile the document keeps those and the page view shows them again; the mail
+profile has none of them (5.12). An application can
+
+- switch between the flow view and the page view at runtime over the same session, keeping the selection and
+  the history (S-WL3 has done it on JavaFX, F-WL3-13); and
+- leave the page view out entirely. A mail composer uses the flow view only. It then depends on none of the
+  page modules (`ember-section`, `ember-layout`, `ember-page`, `ember-fx-page`) and pays nothing for them in
+  bundle size: the flow view and the formatting modules do not depend on them (section 7, and the profile of
+  5.12).
+
+```text
+Document ──► FormatResolver ──► resolved formats ─┐
+   │                                              ├─► block views (platform) ──► BlockMeasurer (platform)
+   └──► derived indexes (labels, outline, notes) ─┘                                   │ heights, line and
+                                                                                       │ row boundaries
+                 sections, keep rules, notes ──► PageComposer (pure, shared) ◄─────────┘
+                                                        │
+                                                        ▼
+                                          PageLayout: pages → areas → fragments
+                                                        │
+                                                        ▼
+                                              page view (platform)
+```
+
+#### 5.7.2 The page composer (`ember-layout`, headless)
+
+The composer takes the blocks of a story with their resolved formats, the page geometry of the sections and a
+measurer, and returns a `PageLayout`: pages, their areas (header, body columns, note area, footer) and the
+fragments in each area (block, part number, range of lines or rows, offset).
+
+It decides: page and column breaks; keep with next, keep lines together, widow and orphan control, page break
+before; where a table breaks (between rows; a row taller than a page is clipped across pages until rows can
+split, WL9) and which header rows repeat; the note area of each page (the notes whose references fall on the
+lines placed there, continued on the next page when they do not fit); columns; how a section starts (next page,
+odd, even, continuous, with blank pages where needed); vertical alignment of a page.
+
+It is pure and deterministic for given measurements, so it is tested headless on JS and JVM with a fixed-metric
+measurer and golden files. It is incremental: after a change it restarts at the first affected page and stops as
+soon as a page begins with the same block, line and carried state as before. It is time-sliced: the pages in the
+viewport first, the rest in idle slices. `onLaidOut(revision)` becomes the third moment after commit and
+projection; the page count and page references settle there.
+
+#### 5.7.3 Measuring
+
+```scala
+trait BlockMeasurer:
+  def height(block: NodeId, width: Length): Length
+  def breakPoints(block: NodeId, width: Length): IndexedSeq[BreakPoint]  // line or row boundaries, on demand
+```
+
+The composer asks for the height of every block, but for break points only of a block that crosses a page edge.
+The platform answers from its own layout: the browser from element rectangles and `Range.getClientRects()`,
+JavaFX from the `TextFlow` layout and `LayoutInfo.getTextLines` (JavaFX 25, F-FX1-6). Results are cached by node
+identity, resolved format and width.
+
+**Where the browser measures** (spike S-WL2, F-WL2-9 and F-WL2-10). Three rules, each with a failure behind it:
+
+- A block is measured where it stands when it stands whole on a page that the engine is rendering: when it is
+  created, and when it is typed in.
+- A block that lies on two pages is never joined in the page to be measured. It is laid out a second time, whole,
+  in a **measure box**: a hidden element outside the editable host, as wide as a page's body, with the same
+  containers around the block (a list item's lines are shorter). Its height, its lines and where each line
+  begins in its text come from there; the two elements in the pages keep their text nodes and get the new text
+  patched in.
+- No rectangle is read in a page whose rendering the engine has skipped (`content-visibility`, 5.7.4). What
+  an engine answers there depends on what was read before.
+
+**Where JavaFX measures** (spike S-WL3, F-WL3-6 and F-WL3-8). A paragraph is measured by its own `TextFlow`:
+the lines from `getLayoutInfo.getTextLines`, the height from the last line's bottom. A flow that is split
+over two pages is laid out whole in each of its fragments, so there is nothing to join and no measure box. Two
+rules, each with a failure behind it:
+
+- A container view (list, table, quote) is measured in the scene, after `applyCss` and a layout pass, and not
+  from its preferred height before them: a list measured outside the scene came out 2 px shorter than the same
+  list in it, and the difference depended on what had been laid out before. A container measured too early is
+  measured again in the next pulse.
+- The cache needs a key that changes with the view. A text block has one (`renderCount` and its style); FX3's
+  container views have none, so the spike keeps a container's height until a commit touches a node inside it
+  and drops all of them on a change of style. WL5 gives container views a render counter of their own.
+
+**Line breaking stays with the platform.** The seam is a `ParagraphLayouter` SPI whose default asks the
+platform. A later pure implementation over font metrics would give identical lines in the browser, on JavaFX
+and on a server, at the price of an own shaper (feasible for simple scripts, not for complex ones) and of
+rendering every line at fixed positions. This plan does not build it: identical pages are not required for 3.1
+(Q-WL4).
+
+#### 5.7.4 The browser page view
+
+| Option | How | Verdict |
+| --- | --- | --- |
+| P1 CSS multi-column | one flow in a multi-column container whose columns are the pages; the browser fragments the content | wrapping columns into rows (`column-wrap`) exists in Chrome 145 only; no place for headers, footers and footnotes; keep rules limited to what CSS offers |
+| P2 spacers | keep the flow DOM and push blocks to the next page with spacer decorations | breaks only between blocks: a paragraph cannot split, so pages end ragged. A fallback, not Word level |
+| **P3 fragments** (taken, D-WL12; holds in three engines, S-WL2) | page boxes are real elements inside the one editable host; each area holds fragment elements in document order; a paragraph that crosses a page is two fragment elements with its text partitioned between them | line-level breaks with native text, native selection, native spell check and native accessibility. The cost is in the position map and in re-fragmenting after edits |
+| P4 canvas | draw everything, as Google Docs has done since 2021 | needs an own shaper, line breaker, selection, input-method bridge and a parallel accessibility tree. Years of work, and JavaFX could not share it |
+| P5 own surface with EditContext | decouple input from contenteditable | EditContext exists in Chromium only (Chrome 121; not Firefox, not Safari) |
+
+How P3 works:
+
+- **One editable host stays.** Contenteditable remains what it is in Ember, an event source. Native selection
+  can span pages because all fragments are in the same host. Page gaps, page chrome and the read-only header and
+  footer copies are `contenteditable="false"`.
+- **One node, several elements.** `DomPositionMap` already asks the projection for positions. The projection
+  learns that a node may have several fragment elements, and `TextRunElement` that it may show a sub-range of
+  its run. Nothing above the projection changes: commands and selection keep working on model points. S-WL2
+  settles the shape for the browser (F-WL2-3): a block keeps **one view, and the view has parts**, one per page;
+  a run that crosses the edge is shown by one span in each part, and each span knows its range of the run. The
+  offset at the edge is then two places in the DOM, the end of one page's last line and the start of the next
+  page's first, and the **affinity** a `Point` already has says which. S-WL3 settles the same for JavaFX.
+- **Splitting a paragraph.** The split offset is a line boundary found with range rectangles, in the measure
+  box (5.7.3). The halves lay out like the whole with no first-line indent and no space before on a continuation
+  fragment, and with `text-wrap-style: stable`, so that the lines before the split do not depend on the text
+  after it (Chrome 130, Firefox 124, Safari 17.5). For a justified paragraph `text-align-last: justify` on the
+  fragment that continues is **not enough**: its last line ends with the space at which the paragraph's line
+  broke, the last line of a block does not hang that space, and the line ends one space short of the right edge
+  in Chromium and Firefox (F-WL2-7). The style sheet makes that line not the last one instead: a generated box
+  of full width and no height follows the text, the fragment's own line height is 0 and its runs carry the line
+  height. Nothing of it is in the DOM. Document white space is never made collapsible: Chromium's input method
+  removes a collapsed space next to the caret.
+- **Composition is protected.** No re-fragmenting while an input method composes (the protection exists today).
+  The paragraph being composed may overflow its page box until the composition ends; the page clips at its own
+  edge and not at its body, so the overflow shows in the bottom margin. S-WL2 adds four rules (F-WL2-8): a
+  selection is removed by the document at the key of the input method (key code 229), before the composition
+  begins, because what the engines do themselves over a selection across two elements is not usable; nothing is
+  written to the DOM or to its selection from within `compositionstart`; a composition whose end was never told
+  is ended by the next key that is not the input method's; and whatever the browser wrote into other blocks
+  while it composed is put back from the document.
+- **Tables and containers.** A table that crosses a page is one `<table>` per fragment with the same fixed
+  column widths; repeated header rows are non-editable copies. Lists and quotes repeat their container chain per
+  fragment; labels are drawn by Ember, so nothing depends on the browser counting list items.
+- **Caret across a page edge.** Native movement, and it holds in the three engines (F-WL2-4): up and down keep
+  the column between the last line of a page and the first of the next, Home and End stay on their line, Shift
+  extends over the edge. Left and right make one stop more than inside a paragraph, because the offset at the
+  edge is two places; the view may take that stop out at the key. Ember's own visual-line logic is not needed
+  in the browser (XT-WL6 is withdrawn for it).
+- **Mouse.** Clicks, Shift+click and a drag over pages are native and hold. Two things the view does itself
+  (F-WL2-5): a triple click selects the fragment on the clicked page and not the paragraph, and a click beside
+  the text (in a page margin, between two pages, on a header) lands differently in every engine.
+- **The clipboard reads the document.** The text the DOM gives for a selection across an edge has a line break
+  where the page ends (F-WL2-6). Ember's clipboard takes its text from the model already; the page view makes
+  that a necessity, and the browser's own find-in-page will not find a phrase across an edge.
+- **Patching pages.** After a change only elements that do not stand right are moved, each in one step and the
+  page behind first, so that nothing is out of the DOM in between: to take an element out, even to put it back
+  at once, moves the selection out of it and costs it the browser's spelling marks. Pages further behind follow
+  in slices; a slice reads the DOM's selection into the document before it writes and writes it back after
+  (F-WL2-11).
+- **Off-screen pages.** `content-visibility: auto` on page boxes keeps the DOM and skips its rendering (Chrome
+  85, Firefox 125, Safari 26). S-WL2 measured what it is worth and what it costs (F-WL2-9). Worth: in Chromium
+  a change of the selection costs 0.5 ms with it and 6 to 7 ms without at 300 pages, which is most of a
+  keystroke; in Firefox and WebKit it makes no difference. Cost: three rules. The property is **never changed
+  while the editor runs**, not to measure and not to keep the caret's page awake: Chromium skips a page for a
+  moment when it gets `auto` back, and an input method that starts then, or an ArrowUp into that page, goes
+  astray. Rectangles are not read in skipped pages (5.7.3). And one case stays open for WL5: an input method
+  that starts over a selection on pages that are off screen loses its text in Chromium, with the property and
+  not without it. Removing off-screen pages from the DOM is held back for measured need, because it costs the
+  browser's find-in-page and far selections. Where `Element.moveBefore` exists (Chrome 133, Firefox 144, not
+  Safari) a fragment moves to another page without losing its state; it is used where present and never
+  required.
+
+Spike S-WL2 tested these points in Chromium, Firefox and WebKit (appendix F). P3 holds in all three; P2 is not
+needed as a fallback in any of them. The owner's hand test with real input methods found no fault (appendix F).
+
+#### 5.7.5 The JavaFX page view
+
+A page is a region with its areas; a fragment is a node in an area. A paragraph that lies on one page is one
+`TextFlow`, as in FX3. A paragraph that crosses a page edge is shown by two `TextFlow`s with the *same* content,
+each clipped and shifted to its range of lines. Partitioning the text as in the browser would be wrong here:
+`TextFlow` has no way to justify the last line of a partial paragraph and no notion of a continuation, while
+laying the whole paragraph out in both flows keeps every line identical. Caret, hit test and range shapes come
+from the fragment that shows the line (`getCaretShape`, `getHitInfo`, `getRangeShape` of JavaFX 25, behind the
+position map of FX3). Tables use FX3's table view per fragment with shared column widths. FX3's viewport cull
+applies to pages instead of blocks.
+
+Spike S-WL3 built this on JavaFX 25 and it holds (appendix I). What the spike settles:
+
+- **One block, one view, and the view has fragments** (F-WL3-3), the same shape as in the browser.
+  `FxTextBlock` keeps its `TextFlow` as the source and gets one mirror flow per further page; every change of
+  text or style is copied to the mirrors, so all flows of a block lay out the same lines. A fragment knows its
+  range of lines and answers caret, hit and range shapes clipped to them. The offset at a page edge is two
+  places, and the affinity of the `Point` says which; `fragmentAt(index, atLineEnd)` picks it. A hit in a gap
+  between pages or in a margin goes to the nearest fragment. Commands, selection, history, clipboard and FX4's
+  input needed nothing new: Left and Right make no extra stop at the edge, because the view answers the
+  affinity itself.
+- **A fragment is placed on whole pixels** (F-WL3-7). A page at a fractional x makes JavaFX resample the
+  glyphs, and the line after an edge differs from the same line in the flow before it in a fifth of its pixels.
+  Page boxes and fragment offsets are snapped; at a zoom, to whole device pixels.
+- **Containers are not mirrored.** A JavaFX node has one parent, so a list or a table cannot be shown twice
+  by the same view. In the spike they stay whole on one page (clipped when taller). Dividing them needs a
+  container view per fragment over the same nodes, as planned above for tables; that is WL5 work, and S-WL3
+  did not try it (F-WL3-5).
+- **A composition flows over the edge while it runs** and the pages are composed again when it ends, as in the
+  browser. Both flows show the composed text, because the mirrors follow the source (F-WL3-4).
+- **Printing prints the page nodes** that are on screen (5.7.7), so the printed pages are the screen's pages by
+  construction (F-WL3-11).
+
+#### 5.7.6 Stories on pages
+
+- **Headers and footers.** One story per section and variant is shown on every page of the section. Each page
+  gets its own read-only projection of the story, because page-dependent fields differ per page. Activating a
+  header (double click or command) makes that page's instance the live one: the selection moves into the story,
+  the position map registers that instance, and the copies on the other pages follow each commit.
+- **Notes.** A note story is projected into the note area of the page its reference falls on. A long note
+  continues in the next page's note area, as a fragment like any other block.
+- **Comments.** Balloons in the page margin (margin decorations plus a mounted comment story), or a panel.
+
+#### 5.7.7 Print and PDF
+
+- **Browser.** The pages exist as boxes, so printing is a print style sheet: `@page` with the page size and no
+  margin, one box per sheet. Before printing, the composer finishes all pages. PDF is the browser's "save as
+  PDF".
+- **JavaFX.** `PrinterJob`, one `printPage` per page node; PDF through a PDF printer. S-WL3 printed one and
+  three pages this way to "Microsoft Print to PDF" (F-WL3-11). `JobSettings.setOutputFile` names the file, so
+  no dialog is needed; the page layout is A4 with no margins, and each page node is scaled from 96 to 72 per
+  inch for its print. Two things the view does: it moves the page node to the origin while it prints, because
+  a printed node keeps its place in its parent (pages two and three came out blank before), and it makes a page
+  that the cull has hidden visible for its print. The PDF holds the text as text, with its fonts embedded.
+- **Server, without a UI.** This needs a measurer without a platform, which is the pure `ParagraphLayouter` of
+  5.7.3 plus a PDF writer (for example Apache PDFBox on the JVM). Not in this plan's releases; Q-WL6.
+
+#### 5.7.8 Fonts
+
+A `FontCatalog` SPI answers which families exist, what substitutes a missing one, and when a font has finished
+loading (the browser lays out again on `document.fonts` events). A document names fonts and never embeds them.
+For documents that come from Word, metric-compatible open fonts keep line breaks close to the original: Carlito
+for Calibri, Caladea for Cambria, the Liberation families for Arial, Times New Roman and Courier New. Shipping
+them is the application's choice (Q-WL7); their licences are open, to be checked per font before bundling.
+
+#### 5.7.9 Performance
+
+Targets, accepted in WL5 on the reference machine: typing in a 300-page document stays within one frame for the
+visible page; the rest repaginates in the background; opening shows the first page before the whole document is
+measured (estimated heights first, refined in slices, the page count settling as it does in Word).
+
+Mechanisms: the measurement cache; the composer's restart-and-converge; time slicing; `content-visibility` in
+the browser and the viewport cull on JavaFX; incremental labels and resolved formats (5.3.5); and model paths
+that are no longer linear in the document (5.2.1, 5.11). Benchmarks follow the owner's rule: one load run at a
+time, announced, `LOADRUN.lock`.
+
+What spike S-WL2 measured for the browser, with a composer that is not incremental yet (appendix F): at 301
+pages a keystroke in the middle costs 1 to 1.6 ms of script in a paragraph on one page and 3.5 to 5.6 ms in a
+paragraph on two pages (medians, the three engines), and about 1 ms of rendering after it; Enter in the middle
+10 to 15 ms; the first page shows 124 to 170 ms after the navigation starts and all pages stand after 0.33 to
+0.86 s. The targets are within reach with the mechanisms named.
+
+What spike S-WL3 measured on JavaFX, with the same composer, on the P-cores (appendix I, F-WL3-12): at 312
+pages a keystroke costs 5.7 ms from the key event to the end of the layout pulse in a paragraph on one page
+and 5.7 to 6.9 ms in a paragraph on two pages (medians; 10 to 11 ms at the 95th percentile), of which 3.2 to
+4.5 ms is composing all pages again; at 11 pages 2.1 to 2.5 ms. Enter at an edge costs 10 ms, a change of the
+selection 3.5 to 4.4 ms, most of it again the composer, which the spike also runs when only the selection
+changed. The first page shows 2.5 s after the application starts at 312 pages, of which 1.7 s is building the
+document and the editor and 0.27 s the first composition of 2,525 units. Typing stays within one frame on
+JavaFX as well; the composer's restart-and-converge (5.7.2), and composing only after a change of the
+document, take the part that grows with the document.
+
+### 5.8 Decorations
+
+A decoration is something drawn over or beside the text that is not part of the document. It is derived from the
+document or from session state and disappears when its source says so. Today two places do this on their own:
+`CodeDecorations` (ranges through the CSS Custom Highlight API, with `HighlightScheduler` dropping stale
+results) and `TableSelectionView`. Word level adds spelling, search hits, comment ranges, change bars and, on
+JavaFX, the composition underline. One layer serves all of them.
+
+```scala
+// ember-decoration, cross-built
+enum Decoration:
+  case Inline(from: Point.Text, to: Point.Text, style: DecorationStyle)   // within one story
+  case Widget(at: Point, key: WidgetKey, side: Side)
+  case Block(node: NodeId, style: DecorationStyle)
+  case Margin(anchor: NodeId, key: WidgetKey)
+
+trait DecorationSource:
+  def decorations(state: EditorState, previous: DecorationSet, commit: Option[Commit]): DecorationSet
+```
+
+- A `DecorationSet` is immutable and is mapped through the `PositionMapping` of every commit. A set computed
+  for revision *n* therefore stays in place on revision *n+1* until its source recomputes, which is what lets
+  slow sources be asynchronous without visible jumps.
+- A source is synchronous (search hits, comment ranges read from marks, the selected cells of a table) or an
+  analysis per block on a scheduler. The scheduler is today's `HighlightScheduler` made generic: work per
+  changed block, cancel on change, drop stale results.
+- `DecorationStyle` is a closed, typed vocabulary (background, text colour, underline kind and colour, strike).
+  It is not CSS.
+- **Painters.** Browser: inline decorations through the CSS Custom Highlight API, which changes no DOM (Chrome
+  105, Safari 17.2, Firefox 140, there with text decoration from 146); widgets and margin items in an overlay
+  layer outside the editable flow, positioned from range rectangles; block decorations as typed presentation
+  through the projection. JavaFX: `Path` overlays from `getRangeShape` and `getUnderlineShape`; widgets as nodes
+  in an overlay pane.
+- Code highlighting and the table selection view move onto the layer (C-WL14). Nothing else changes for them.
+
+**Spelling.** In the browser the native spell checker keeps working, because the text stays in contenteditable
+and carries `lang` from the `Language` mark; a correction chosen in the native menu arrives as
+`insertReplacementText`, which `BeforeInputAdapter` maps to `InputIntent.ReplaceText` today. JavaFX has no spell
+checker. A `SpellChecker` SPI (check a word in a language, suggest) gets an implementation over Hunspell
+dictionaries; the candidate is the pure-Java `Hunspell` class of Apache Lucene, in a module of its own so that
+only applications that want spelling pull the dependency (Q-WL7). Its results are decorations, its suggestions
+entries of the context menu. The same SPI can serve the browser when an application wants one dictionary on
+both platforms.
+
+**Find and replace** (`ember-search`, headless) searches `Flow.stories`, shows matches as decorations and
+replaces through ordinary transactions. Options: case, whole word, regular expression; later by format or
+style.
+
+### 5.9 Review
+
+**Comments.**
+
+- A thread is a `CommentThreadNode(threadId, resolved)` in the head with `CommentNode(author, at)` children; the
+  text of each comment is a story.
+- The commented range is an annotation mark `CommentRefs(threads: Set[ThreadId])` on runs and marked atoms. It
+  is a set because ranges overlap and `MarkSet` holds one value per `MarkId`. Marks split and merge with the
+  text; copying carries them, and the fragment head carries the threads (5.2.2).
+- A transform removes a thread whose last anchor was deleted; undo brings both back.
+- Display: the range is a decoration; the thread is a balloon in the page margin or an entry in a panel.
+  Commands: add, reply, edit, resolve, reopen, delete.
+- Identity comes from the application: an `AuthorProvider` SPI supplies `Author(id, name)`. Ember stores what
+  it is given and decides nothing about identity or permission.
+
+**Tracked changes.**
+
+- Runs carry annotation marks: `Inserted(revision)`, `Deleted(revision)`, `Reformatted(revision, previous:
+  MarkSet)`, with `Revision(id, author, at)`. Deleted text stays in the document under its mark. A run may be
+  inserted by one author and deleted by another; these are different `MarkId`s.
+- Paragraph marks, block formats and rows carry block properties: `ParagraphInserted`, `ParagraphDeleted` (the
+  paragraph mark at the block's end), `FormatChanged(revision, previous: FormatSet)`, `RowInserted`,
+  `RowDeleted`. A move is a deletion and an insertion that share a move id.
+- **How tracking hooks in.** Commands have prioritized handlers today (`CommandRegistration(command, priority,
+  handler)`). `ember-review` registers handlers above the standard ones for the editing commands. With tracking
+  off they pass. With tracking on, an insertion is the standard path with `Inserted` among the typing marks; a
+  deletion marks instead of removing (and really removes text the same author inserted in the same revision); a
+  format change records the previous value once. A pre-commit rule is the safety net for commands `ember-review`
+  does not know: with tracking on, a user commit that removes untracked content is rejected (strict) or accepted
+  and flagged (lenient).
+- Accept and reject are commands over a range or a revision. Accepting an insertion removes the mark, rejecting
+  it removes the text, and so on for each kind.
+- **Display modes are a view option, not document state**: all markup, simple markup, final, original. Final
+  hides deleted runs, original hides inserted ones. Hidden runs are a general ability of projection and layout
+  that the `Hidden` mark needs as well: a hidden run has no geometry and caret movement skips it.
+- HTML writes `<ins>` and `<del>`; DOCX writes `w:ins`, `w:del`, `w:rPrChange` and `w:pPrChange`.
+
+Comparing two documents (later, WL10) is a document diff expressed as tracked changes.
+
+### 5.10 DOCX and other formats
+
+| Option | Verdict |
+| --- | --- |
+| Libraries: Apache POI or docx4j on the JVM, mammoth or docx.js in the browser | two libraries with two behaviours and no parity between the platforms; large on the JVM; the JavaScript libraries are lossy by design or write-only; none preserves what it does not understand in a way Ember could carry |
+| Conversion on a server only (LibreOffice headless) | needs a server and an installation; no offline or browser-only use; fidelity is decided elsewhere |
+| **An own reader and writer in Scala** (taken, D-WL15) | the same code and the same result in the browser, on JavaFX and on a server; preservation is possible because the reader sees everything. The price is the size of the format, which staging and the census of S-WL4 keep under control |
+
+`ember-docx` is headless, cross-built and has no third-party dependency. Its layers:
+
+1. **Container.** OPC over ZIP: an own small reader and writer for the ZIP structure and CRC. Inflate and deflate
+   come from the platform behind a seam like `JsonTextPlatform`: `java.util.zip` on the JVM, Compression Streams
+   in the browser (Chrome 80, Firefox 113, Safari 16.4). Import and export are therefore asynchronous on JS.
+   Spike S-WL4 built the reading half (appendix G): 185 lines for ZIP, 41 and 64 for the two sides of the seam,
+   and one API for both platforms, a read that may come later and may be refused.
+2. **XML.** An own strict pull parser: namespaces, no DTD, no external entities, limits on depth and size. It is
+   safe by construction (there is no entity expansion to attack), identical on both platforms, and runs in the
+   Node test suites. S-WL4 built it (411 lines) and the markup it must refuse is in its tests.
+3. **Parts.** Document, styles, numbering, settings, theme, font table, headers, footers, footnotes, endnotes,
+   comments, relationships, media, document properties. A part is known by its content type, compared whole
+   (F-WL4-10). An item of the archive whose name is no part name is no part: Word leaves such items behind, the
+   import passes over them and the export does not write them (F-WL4-9).
+4. **Mapping.** WordprocessingML to Ember and back (appendix B). It reads the transitional and the strict
+   namespaces and writes transitional, as Word does.
+5. **Preservation.** What the mapping does not understand is kept at the smallest carrier that survives
+   editing: unknown run and paragraph properties in `DocxExtras` (a mark and a property that hold inert XML),
+   unknown inline and block content as `ForeignObjectNode`, unknown parts as `PreservedPartNode`. Preserved
+   payloads are never interpreted. They go when their carrier is deleted, and the export writes them back.
+   Preservation is built first and mapping second (F-WL4-13): what a later stage will map is preserved where it
+   stands until then, and a preserved fragment keeps the ids of the relationships it names (F-WL4-14).
+6. **Loss report.** A `DocxLoss` entry for every construct that is neither mapped nor preserved, like `HtmlLoss`
+   today.
+
+**Media.** Documents hold no file data today; `ImageNode.source` is a `MediaReference`. The import hands binary
+parts to the application's media service through a `DocxMediaStore` SPI and stores references; the export asks
+it for the bytes.
+
+**Security.** Limits against decompression bombs (entries, sizes, ratio). Part names are never used as file
+paths: an item whose name could be taken for one ends the import. An embedded document is bytes and is never
+opened. External relationships are never fetched: linked pictures become placeholders, hyperlinks stay links.
+Macros are neither executed nor carried. `altChunk` content is reported, not imported. The container and the
+XML reader are fuzz-tested. The limits S-WL4 proposes as defaults (F-WL4-3): an archive of 256 MiB, 4,096
+entries, 64 MiB for one part and 512 MiB for all, a compression ratio of 100 for a part above 1 MiB, names of
+512 bytes, and in XML a depth of 256, 512 attributes on an element and names of 256 characters. A size the
+directory names is checked before anything is inflated, and the inflating stops at the first byte beyond it.
+An error names the kind of fault and, for XML, the offset; it never quotes the file. Two kinds are worded for
+the person who opened the file: a document with a password (or an old binary one), and an OpenDocument file
+(F-WL4-11). S-WL4 ran the readers over 1,673 public test files: every one of the 1,648 that are documents was
+read within these limits, and the 25 others were refused by a kind with a name.
+
+**Tests.** A corpus round trip (import, export, import again: equal documents). The corpus has two halves
+(Q-WL11): the owner's documents, and the public test documents of Apache POI and LibreOffice at the commits
+appendix G names, which stay outside the repository. Fixtures in the repository are written by hand. Exported
+files are validated against the ECMA-376 schemas in the JVM test suite. Opening exported files in Word and
+LibreOffice is a manual acceptance step (Q-WL5).
+
+| Stage | Content | Needs |
+| --- | --- | --- |
+| DX1 | preservation in place and the loss report first; then text, run and paragraph formatting, styles, the theme's fonts and colours, hyperlinks, document properties, markup compatibility, content controls opened. Every document also brings a section, and many bring a numbering part, table styles, bookmarks, note parts, headers, fields, tables and drawings: DX1 preserves them where they stand (F-WL4-7, F-WL4-13) | WL2 |
+| DX2 | tables, numbering and lists, inline pictures, foreign objects | WL3 |
+| DX3 | sections, headers and footers, bookmarks, fields, table of contents, notes | WL5, WL6 |
+| DX4 | comments, tracked changes | WL8 |
+
+The order inside each stage is in appendix G.5, with the counts it rests on.
+
+**Other formats.**
+
+- **Ember JSON** remains the native, lossless format (D-WL16). DOCX is an exchange format: an application stores
+  JSON and offers DOCX as import and export.
+- **HTML.** Export with formatting (5.3.6). Import with typed CSS. Paste from Word gets its own dialect, because
+  Word's clipboard HTML carries formatting as CSS plus `mso-` hints (lists must be reconstructed from them).
+  Paste from Google Docs and LibreOffice goes through the general path. Pictures from Word's clipboard need its
+  RTF part and come later.
+- **Markdown** is unchanged and reports the loss for formatted documents.
+- **ODT** later. The model is neutral where it matters; covered cells and section start markers are in fact
+  closer to ODF than to DOCX.
+
+### 5.11 History, and why there is no co-editing
+
+**Co-editing is not part of this plan.** The owner decided on 2026-12-15 that it is not needed. So there is no
+rebase protocol, no presence, no server module and no cross-repository item for it, and `Origin.Remote` stays
+the placeholder it is. Review happens by turns, with comments and tracked changes (5.9). An application that
+stores documents centrally guards against two people saving over each other with its own means (a version check
+on save); Ember has no part in that. Nothing in the model stands in the way of a later change of mind, since
+operations address nodes by id and every operation produces a position mapping; but nothing is prepared for it
+either, and adding it later would need a new major version for a few core types.
+
+**History stays snapshot-based.** The JavaFX spike found that undo is linear in the document, because a
+restore goes through `DocumentDiff.between` over all nodes (F-FX1-4). Spike S-WL1 measured it and built the
+remedy (F-WL1-11, appendix E): undoing one keystroke at 10,000 paragraphs took 7 ms on the JVM and 51 ms in
+Node.js, and takes under 10 microseconds on both with the remedy. The remedy is smaller than this plan thought.
+An entry has kept the nodes its commits touched since 2.0, for its byte estimate; what was missing is handing
+them to the restore, which then compares those nodes and not the document. That holds as long as the session
+stands exactly at the entry's other end; after a commit the history was told to ignore, every node is compared
+as before. C-WL13 is therefore part of WL1: one overload in the core and a few lines in `ember-history`.
+
+### 5.12 Commands, input, toolbar, shell
+
+- **Commands.** Each feature module contributes its commands as today. There is no new mechanism.
+- **Input.** Only new bindings (alignment, styles, page break, find, comment, tracking), in the neutral binding
+  tables that both platforms read (XT-WL3). Tab depends on context (list level, table cell, tab character),
+  which prioritized handlers already express.
+- **Action model.** Word level means a few hundred commands on two toolbars. `ember-actions` (cross-built)
+  describes an action once: id, label and icon keys, enabled, active or current value (queries on state and
+  resolved formats), invoke with a typed argument; plus groups and galleries. `ember-toolbar` has most of this
+  today in `ToolbarAction`, `ToolbarGroup`, `ToolbarState` and `CommandState`, tied to browser views. The neutral
+  part moves down, and the browser and JavaFX toolbars render the same model (XT-WL4).
+- **Shell.** A `DocumentEditor` control per platform: toolbar or ribbon, ruler, page or flow view, status bar
+  (page, words, language, zoom), navigation pane, comment and review panes, dialogs (font, paragraph, tabs, page
+  setup, table properties, style). Its value is Ember JSON; DOCX is an import and an export action. The Markdown
+  control (`ember-control`) stays unchanged beside it (D-WL17). The shell grows with each phase; it is not a
+  project of its own at the end.
+- **View option and the mail profile** (the owner's requirement of 2026-12-15, 5.7.1). `DocumentEditor` takes
+  a view option: `Flow`, `Page`, or `FlowOnly`. With `Flow` and `Page` the user can switch, and the option is
+  where it starts; with `FlowOnly` there is no switch, no page setup and no print layout. For that to cost
+  nothing, the page view is an addition to the control and not a part of it: `ember-document-control` and
+  `ember-fx-document-control` do not depend on `ember-page`, `ember-fx-page`, `ember-layout` or
+  `ember-section`; an application that wants pages adds the page module and hands its view to the control.
+  The mail profile is the Word profile's formatting extensions (formatting, styles, lists and numbering,
+  tables, links, pictures) without sections, notes and the fields that need pages (page number, page count,
+  table of contents); with it go `FlowOnly` and the inline HTML export of 5.3.6. A mail composer such as JMail
+  uses it.
+- **Labels** are keys resolved by the application's i18n; German and English ship.
+- **Accessibility.** The page view keeps real text in document order in the DOM; header and footer copies are
+  hidden from assistive technology. JavaFX answers `queryAccessibleAttribute`, as planned for FX3 and FX4.
+
+## 6. Changes to existing code
+
+### 6.1 The changes (C-WL)
+
+All breaking changes land in WL1, which makes it the 3.0 release. "Break" means that source written against 2.x
+may need an edit; the wire format is covered in 6.2.
+
+| ID | Module | Change | Kind |
+| --- | --- | --- | --- |
+| C-WL1 | core | `Document.headId`, `HeadNode`, head parts; `Document.build(…, headId = None)`; validator: reachable from root or head, head parts only under the head; engine: the head is immovable like the root, and the head rules are kept by the operations. Built in spike S-WL1; the exact list is in 6.1.1 | break (three signatures, two sealed error types), invariant generalised |
+| C-WL2 | core | `FormatSet`, `FormatProperty`, `PropertyId`, `PropertyKey`, `FormattedNode`; property descriptors in `ExtensionContributions.properties` | break (`ExtensionContributions` gains fields) |
+| C-WL3 | core | `MarkType` descriptors in `ExtensionContributions.marks`; `MarkedNode` | as C-WL2 |
+| C-WL4 | core | `OpaqueElementNode`; validation and text walks stop at it. The core only declares the marker; the walks are those of C-WL6 and C-WL16 | additive |
+| C-WL5 | core | derived invalidation: an index field reports the nodes whose derived data changed | additive |
+| C-WL6 | rich-text | `format` on `ParagraphNode`, `HeadingNode`, `QuoteNode`; `StoryNode`; `Flow` replaces `runsOf`, `runOrder` and five more text walks (6.1.1); `BreakKind.Page` and `.Column`; `MarkOff` and the `MarkResolver` SPI; mark exclusion from descriptors; `setHeading` keeps the format | break (constructors in patterns, enum cases); one change of behaviour at a caret between two blocks (6.1.1) |
+| C-WL7 | list, table, image, code | `format` on their nodes; table spans as properties with covered cells | break (as C-WL6) |
+| C-WL8 | json | envelope key `head` and `formatVersion` 2 with it; `format` in the node codecs; property codecs; unknown properties under the unknown-node policy; a head-part form of `UnsupportedNode` (F-WL1-9) | additive on the wire (6.2) |
+| C-WL9 | html | `HtmlShape.presentation`; the import parses a closed list of CSS properties | break (`HtmlShape` gains a field) |
+| C-WL10 | view (cross, new with FX3), ui (JS) | `KeyedProjection` mounts at a given node; a refresh for views whose derived data changed; fragments, as S-WL2 shaped them: one view per block with a part per page, a span per run and part, elements moved only where they do not stand right (F-WL2-3, F-WL2-11); presentation through `HostElement.setStyle` | additive |
+| C-WL11 | browser (JS) | `DomPositionMap` over fragments: one offset can be two places and the point's affinity decides (F-WL2-3); selection clamped to one story; a composition's end and an input without `beforeinput` read back per block over all its parts (F-WL2-8, F-WL2-12) | internal |
+| C-WL12 | clipboard | fragments carry a head | additive on the wire |
+| C-WL13 | history, core | a restore compares the nodes its history entry names and not the whole document. An entry has kept them since 2.0; what is new is `Transaction.restore` taking them. Spike S-WL1 measured the need and built it (5.11, F-WL1-11) | additive (one overload each on `Transaction` and `TransformScope`), internal otherwise |
+| C-WL14 | code-highlighting, browser-support | move onto `ember-decoration` | internal |
+| C-WL15 | all | the renames deferred by Q-FX2 and Q-FX4 (Q-WL3: yes) | break |
+| C-WL16 | table, input, code-highlighting, clipboard | their own walks over a document's text go through `Flow`, as those of rich-text do since C-WL6: `Tables.firstRun` and `lastRun`, the empty-block test of `TableEditing.placement`, `CompositionRegion`, the highlight scheduler, the fragment copy. Found by spike S-WL1 (F-WL1-13); none is wrong for a document without stories | internal |
+
+C-WL10 and C-WL11 are additive and arrive with the phase that needs them: presentation and derived invalidation
+in WL2, fragments in WL5, story mounts in WL6. C-WL14 belongs to WL4. C-WL16 arrives with the first story a user
+can reach: the walks of the table module with WL1, since they are headless, the rest with WL6.
+
+The JavaFX modules of FX3 to FX6 get the twins of C-WL10 and C-WL11. They do not exist yet, so they are not
+listed as changes; section 12 asks the JavaFX track to leave room for them.
+
+#### 6.1.1 The break list of the head and the stories (spike S-WL1)
+
+What C-WL1, C-WL4, the story part of C-WL6, the envelope of C-WL8 and C-WL13 change in code that exists, as
+the spike built them (appendix E). Outside `ember-core`, `ember-rich-text`, `ember-json` and `ember-history`
+no line had to change: every other module, its tests included, compiles and passes as it is.
+
+| # | Module | What changes | Who notices |
+| --- | --- | --- | --- |
+| 1 | core | `Document.build`, `Document.unsafe` and `DocumentValidator.validate` take a fourth parameter `headId: Option[NodeId] = None` | a call with three arguments compiles unchanged; a library compiled against 2.x no longer links. An overload in place of the default would avoid that, which a 3.0 does not need |
+| 2 | core | `Violation` gains six cases (`MissingHead`, `NotAHead`, `HeadIsChild`, `StrayHead`, `HeadPartOutsideHead`, `NotAHeadPart`), `OperationError` gains `HeadRule` | both are sealed: a match over all cases without a default gets a warning |
+| 3 | core | `DocumentRead` gains `headId` (not abstract, `None`) and `topOf` | nobody, unless a foreign implementation has a member of that name |
+| 4 | core | `Document`: equality includes the head id. `inDocumentOrder` stays what it was, the body; the head is listed by the new `inHeadOrder`. `ids`, `nodes` and `size` cover both trees | only documents with a head. The four callers of `ids` and `nodes` in the modules were read: each wants every node |
+| 5 | core | `comparePoints` puts every point of the body before every point under the head. Paths of child positions alone cannot tell the two trees apart | only documents with a head |
+| 6 | core | the operations refuse what breaks the head rules: a head part outside the head, anything else directly under it, a second head, a `Replace` that makes or unmakes either. The head is refused like the root | nobody today: no 2.x node type is a head part |
+| 7 | rich-text | `InlineContent.validate` accepts an opaque element among inline content | nobody today: no 2.x node type is opaque |
+| 8 | rich-text | seven text walks go through `Flow`: `TextEditing.previousRun` and `nextRun`, the empty-block test, the caret after Enter, the resolution of a child boundary; `RangeFormatting.runOrder` behind `runsIn` and the range's bounds; `RichText.caretAtStart` | nobody for a document without opaque elements: the flow of the body is then its document order. All 2,583 existing tests pass unchanged |
+| 9 | rich-text | **behaviour**: a caret that stands between two blocks (`Point.Children` of the root, a quote, a cell) now means the neighbouring block. Typing, Enter, Backspace and Delete act on that block, and so do the block commands. Before, typing put a run directly under the root, Enter and the deletes did nothing, and `SetHeading` was refused by the commit (F-WL1-6) | an application that relied on a bare run under the root. No existing test did |
+| 10 | json | the reader takes `formatVersion` 2 together with the key `head`; `DocumentJson.formatVersion` stays 1 and `headFormatVersion` is 2 | nobody: a 2.x document has neither |
+| 11 | core, history | `Transaction.restore` and `TransformScope.restore` get an overload with the nodes to compare; `History` uses it | nobody: the two-argument form stays |
+
+New and therefore additive: `HeadNode`, `HeadPartNode`, `OpaqueElementNode`, `Document.inHeadOrder`, `StoryNode`,
+`Flow`, `CoreJsonSupport.head`.
+
+Two existing tests constrain the design without having been changed. `LocalHistoryCostSpec` of ember-history is
+declared in the core's package and calls the private `Document.trusted` with four arguments, so that door keeps
+a defaulted fifth; the operations no longer use it and go through `Document.derived`, which cannot lose the
+head. `DocumentJsonSpec` pins that an envelope of version 2 is refused with "found 2, supported 1"; the rule
+"version 2 exactly with a head" keeps that true.
+
+### 6.2 Compatibility
+
+- **API.** The breaks are the ones in the table. TASTy-MiMa gets 3.0.0 as its new baseline and guards 3.x. A
+  migration note lists the cases: a constructor call keeps compiling because `format` is a defaulted last
+  parameter; a pattern with a fixed number of fields needs one more wildcard; an exhaustive match on `BreakKind`
+  needs two more cases.
+- **JSON.** 3.0 reads every 2.x document. A document that uses no 3.0 feature encodes byte for byte as in 2.x:
+  an empty `format` is omitted, there is no `head` key, and a node's `codecVersion` rises only when the node
+  carries something new. A document with a head has `formatVersion` 2, so that a 2.x reader stops with a clear
+  "newer format" message instead of a confusing reachability violation. Golden fixtures from 2.x guard both
+  directions. Spike S-WL1 built the envelope and the first 17 fixtures (F-WL1-8): version 2 and the key `head`
+  come together or not at all. An envelope that says 2 and names no head is refused as in 2.x, which an
+  existing test pins, and one that says 1 and names a head is refused too.
+- **Unknown properties and marks** follow `UnknownNodePolicy`: strict rejects them, preserve keeps them as
+  inert values. An unknown node directly under the head is the exception today: `UnsupportedNode` is no head
+  part, and the core lets nothing else stand there. WL1 gives the decoder a head-part form of it, so that a
+  head part of a later 3.x survives a 3.0 reader under the preserve policy (F-WL1-9).
+- **Profiles.** A content-profile document becomes a Word-profile document by adoption (a head is added). The
+  reverse is not promised: a document that uses Word-level nodes opens in the content profile only under the
+  preserve policy.
+- **Bundle size.** The content-profile bundles are measured before and after WL1 with
+  `tools/measure-editor-bundles.mjs`. The budget for the foundation is 6 % (doubled from 3 % by the owner on
+  2026-12-15, 10:05, after F-WL1-15: "verdopple das budget"); Word-level modules are separate artifacts.
+
+## 7. Module structure
+
+Names are proposals. "Cross" means built for JS and JVM, like the headless modules since FX0.
+
+| Module | Platform | Content | Status |
+| --- | --- | --- | --- |
+| `ember-core` | cross | + head, `FormatSet`, mark and property descriptors, opaque elements, derived invalidation | extended |
+| `ember-rich-text` | cross | + `format` on blocks, stories, `Flow`, page and column break, `MarkOff`, `MarkResolver` | extended |
+| `ember-format` | cross | typed values, value marks, paragraph properties, styles, `FormatResolver`, default template | new |
+| `ember-list` | cross | + numbering definitions, `NumberingIndex`, the `Numbering` property | extended |
+| `ember-table` | cross | + table, row and cell properties, covered cells, table style regions | extended |
+| `ember-image`, `ember-code` | cross | + `format` | extended |
+| `ember-section` | cross | sections, the page vocabulary, header and footer stories, settings | new |
+| `ember-note` | cross | notes, `NoteIndex` | new |
+| `ember-field` | cross | fields, table of contents, cross-references, captions, anchors, metadata | new |
+| `ember-decoration` | cross | `DecorationSet`, sources, the block-analysis scheduler | new |
+| `ember-search` | cross | find and replace | new |
+| `ember-review` | cross | comments, tracked changes | new |
+| `ember-layout` | cross | measurer SPI, page composer, `PageLayout` | new |
+| `ember-docx` | cross | container, XML, mapping, preservation, loss report | new |
+| `ember-actions` | cross | the action model for toolbars and menus | new |
+| `ember-json`, `ember-html`, `ember-markdown`, `ember-clipboard`, `ember-history`, `ember-input` | cross | as in 6.1 | extended |
+| `ember-view` | cross | the platform-neutral projection that FX3 is building; + mount at a node, refresh for derived changes, fragments | extended |
+| `ember-document-formats` | cross | the Word profile, headless half: its extension set and format supports (the twin of `ember-standard-formats`) | new |
+| `ember-ui`, `ember-browser` | JS | story mounts, fragments, typed presentation | extended |
+| `ember-browser-decoration` | JS | painters: Highlight API, overlay layer | new |
+| `ember-page` | JS | the browser page view, print | new |
+| `ember-document` | JS | the Word profile for the browser: its node views (the twin of `ember-standard`) | new |
+| `ember-toolbar` | JS | renders `ember-actions`; new dialogs | extended |
+| `ember-document-control` | JS | `DocumentEditor` | new |
+| `ember-fx`, `ember-fx-standard`, `ember-fx-input`, `ember-fx-toolbar` | JVM | the same additions as their browser twins, once FX3 to FX6 have built the modules | extended |
+| `ember-fx-decoration` | JVM | painters: `Path` overlay | new |
+| `ember-fx-page` | JVM | the JavaFX page view, print | new |
+| `ember-fx-spelling` | JVM | `SpellChecker` over Hunspell dictionaries; the only module with a third-party dependency | new |
+| `ember-fx-document`, `ember-fx-document-control` | JVM | the Word profile and `DocumentEditor` on JavaFX | new |
+
+```text
+core ◄─ rich-text ◄─ format ◄─ list, table, section, note, field, review ◄─ document-formats ◄─ docx
+core ◄─ decoration ◄─ search, review                 format, section, note ◄─ layout
+```
+
+`boundaryCheck` gets the matching rules: a cross module imports neither `org.scalajs.*` nor `javafx.*`;
+`ember-layout` and `ember-docx` depend on no view module and on no third-party library.
+
+## 8. Platform matrix
+
+What each platform gives natively, what Ember emulates on top of the platform's text, and what waits. The
+JavaFX column is what spike S-WL3 found on JavaFX 25.0.5.1 (appendix I, F-WL3-10); its last column gives the
+verdict: **native**, **emulated, holds**, **emulated, with limits** (the limits are in the row), **waits**, or
+**not checked** where S-WL3 did not look. Each emulated row, the left tab stops and character spacing have a
+test in `EmulationSpec` (`ember-fx-page-spike`) that measures the geometry and looks at the pixels; the other
+native rows are what the spike's page tests and its printed pages use.
+
+| Capability | Browser | JavaFX 25 | S-WL3 |
+| --- | --- | --- | --- |
+| Font, size, colour, bold, italic | native (CSS) | native (`Text` font and fill) | native |
+| Underline, strike, single and in the text colour | native | native (`Text.underline`, `Text.strikethrough`) | native |
+| Underline kinds (double, dotted, wavy, …) and colour, strike kinds | native (`text-decoration-style`, `-color`) | `getUnderlineShape` and `getStrikeThroughShape` give one rectangle per line at the font's position; the kind and the colour are drawn as paths over it | emulated, holds |
+| Run background (highlight, shading) | native | a path from `getRangeShape(start, end, false)` behind the flow, across line breaks and page edges | emulated, holds |
+| Superscript, subscript | native (`vertical-align`) | a smaller font and `translateY` on the run's `Text`; hit and caret come from the layout as before. The caret has the line's height, and a large shift does not make the line taller | emulated, holds |
+| All capitals | native (`text-transform`) | the case mapped at render time, character by character, so every index stays; `ß` stays `ß` (whether Word shows `SS` there is to be checked with Word) | emulated, with limits |
+| Small capitals | native (`font-variant-caps`) | synthetic: lower case as capitals at 80 % in `Text` nodes of their own, on the same baseline. JavaFX has no OpenType features, so no `smcp` | emulated, with limits |
+| Character spacing | native (`letter-spacing`) | no API on `Text`, `TextFlow` or `Font`, and none in their CSS (JDK-8092100 is open) | waits |
+| Alignment including justify | native | native (`TextFlow.textAlignment`) | native |
+| Last line of a split justified paragraph | `text-align-last` and a generated box (5.7.4) | not needed: both fragments lay out the whole paragraph (5.7.5) | not needed, holds |
+| First-line indent | native (`text-indent`) | a leading spacer node of the indent's width: one index of the flow that the view skips (model index = flow index − 1) | emulated, holds |
+| Indents, hanging indent | native (margins, `text-indent`) | padding for all lines; for a hanging indent a leading `Group` of negative width (a `Region` clamps a negative width to 0) | emulated, holds |
+| Space before and after | native | native (margins in the column) | native |
+| Line spacing | native (`line-height`) | `TextFlow.lineSpacing` is the extra between two lines and may be negative, so "exactly" below the natural height works (exactly 12 gives a pitch of 12.0 against a natural 17.04); multiple and "at least" are computed from the font. One value per paragraph: a line with a larger font gets the same extra. The extra goes below a line and not above it as in Word, so a paragraph's first line sits higher; glyphs that reach above a tight line are drawn, not clipped | emulated, with limits |
+| Tab stops, left | emulated: tab spans sized after measuring (CSS has only `tab-size`) | `TabStopPolicy` (new in JavaFX 25), with the default interval behind the last stop. Positions count from the flow's left edge whatever its padding, which is how ECMA-376 counts them (from the margin, not from the indent) | native |
+| Tab stops, centre, right, decimal; leaders | emulated (as above) | a spacer node per tab, sized after a first layout: two passes when a line changes. The flow needs `snapToPixel` off, or the stops are 1 px off. A leader is a row of dots in the spacer. Text after a stop that does not fit does not wrap the way Word wraps it | emulated, with limits |
+| Paragraph borders and shading | native | native (region border and background) | not checked |
+| List labels | Ember's own label elements | Ember's own label nodes | native (FX3's list views, shown and printed) |
+| Tables | native table layout with fixed column widths | FX3's table view, widths from Ember. Divided across pages only with a view per fragment (5.7.5) | not checked across an edge |
+| Hit test, caret and range geometry | ranges; `caretPositionFromPoint` (Chrome 128, Firefox 20, Safari 26.2) with `caretRangeFromPoint` as the older twin | `getHitInfo`, `getCaretShape`, `getRangeShape`, per fragment and clipped to its lines | native |
+| Line boundaries for pagination | `Range.getClientRects()` | `LayoutInfo.getTextLines` | native |
+| Inline decorations | CSS Custom Highlight API | `Path` overlay | holds (the run background and underline rows are such overlays) |
+| Spelling | native | `SpellChecker` SPI with Hunspell dictionaries | not checked (WL4) |
+| Input methods | composition events (exists) | `InputMethodRequests` (FX4) | holds at both sides of an edge with JavaFX's own input-method events, and with a real input method in the owner's hand test (I.7) |
+| Hyphenation | native where the engine has a dictionary for the language | none | waits |
+| Bidirectional text | native | native | not checked |
+| Print | print style sheet over the page boxes | `PrinterJob` over the page nodes; PDF through a PDF printer | native |
+| Zoom | CSS zoom or transform | scale transform | not checked |
+
+JavaFX's incubating `RichTextArea` is not used, as decided in Q-FX1. This plan needs nothing from it.
+
+## 9. Phases
+
+Building starts after 2.1.0. Every phase is headless first and then delivers on both platforms; a feature is not
+done on one platform only, except where section 8 says "waits".
+
+| Phase | Content | Acceptance | Size |
+| --- | --- | --- | --- |
+| **WL0** Decisions and spikes | the owner's answers (section 14, given on 2026-12-15); spikes S-WL1 to S-WL5 (section 10) | the answers are recorded in this plan; each spike has a result appendix here | S |
+| **WL1** Foundation, the 3.0 model | C-WL1 to C-WL9 and C-WL12: head, stories and `Flow`, `FormatSet`, mark descriptors and `MarkOff`, opaque elements, derived invalidation, JSON and clipboard for all of it, typed presentation; C-WL15 (the renames, Q-WL3); C-WL13 (measured in S-WL1: needed); the headless part of C-WL16. No user-visible feature | every existing suite green on JS, JVM, the three browsers and JavaFX, at the counts 2.1.0 ends with; the 2.x JSON fixtures decode and encode byte for byte; a model-based test drives random operations over documents with a head and stories and validates after each; `previousRun` and range formatting no longer scale with the document (10,000 paragraphs); content-profile bundles within 6 % (6.2); TASTy-MiMa baseline 3.0.0 | M to L |
+| **WL2** Formatting and styles | `ember-format`: value marks, paragraph properties, styles, resolver, default template; both flow views show all of it; commands, `ember-actions`, toolbar, style gallery, font and paragraph dialogs; HTML export and import with typed CSS, paste from Word; `DocumentEditor` begins | the 83 resolution cases of S-WL5 (appendix H.3) pass on JS and JVM, under the readings decided by then (H.2); a view test per property in three browsers and on JavaFX, emulations included; HTML round trip of formatted documents; a document formatted on one platform shows the same formatting on the other | L |
+| **WL3** Numbering and tables | numbering definitions, multilevel lists, numbered headings; table properties, covered cells, merge and split, column resize, table styles | `NumberingIndex` equals a from-scratch computation (property test); the existing table suites pass and gain span cases; GFM tables unchanged in Markdown | L |
+| **WL4** Decorations, search, spelling | `ember-decoration` with painters on both platforms; code highlighting and table selection moved onto it; `ember-search`; spelling (native in the browser, `ember-fx-spelling` on JavaFX) | the code-highlighting suites pass unchanged on the new layer; decorations stay in place through edits (mapping test); find and replace over all stories; a misspelt word is underlined and corrected on both platforms | M |
+| **WL5** Pages | `ember-section` (page setup, section breaks), `ember-layout`, the page views, page and column breaks, keep rules, widow and orphan control, print, ruler, zoom | composer golden tests identical on JS and JVM; S-WL2's cases as a Playwright suite in three browsers (the spike has 63, appendix F) and S-WL3's as a JavaFX suite (the spike has 45, appendix I), each ending with "the pages equal a fresh layout of the same document" (on JavaFX laid out in a scene of its own, F-WL3-8); switching between the flow view and the page view keeps selection and history; an input-method hand test at a page edge on both platforms; 300 pages: typing within one frame on the visible page; printed pages equal the pages on screen | XL |
+| **WL6** Stories on pages | headers and footers with variants, fields, notes, table of contents, cross-references, captions, columns | page numbers and "page X of Y" correct after edits; a note moves with its reference across pages; the table of contents follows outline and layout; editing a header on any page updates all pages | L |
+| **WL7** DOCX | `ember-docx` in stages, each after the phase that provides its model: DX1 after WL2, DX2 after WL3, DX3 after WL6, DX4 after WL8 | corpus round trip without a difference in the Ember model; exported files valid against the ECMA-376 schemas and opened by Word and LibreOffice without repair (manual); every unmapped construct either preserved or in the loss report; limits and fuzz tests green | XL |
+| **WL8** Review | `ember-review`: comments, tracked changes, display modes, accept and reject, panes | a tracked twin test for every editing command; accepting all changes yields the document that editing without tracking yields, rejecting all yields the original (property test); DOCX round trip of comments and revisions | L |
+| **WL9** Advanced layout | floating pictures with wrap, text boxes, table rows that split across pages, balanced columns, hyphenation, line numbers | per feature, with composer golden tests | L to XL |
+| **WL10** Long tail | mail merge, compare documents, autocorrect, document protection, ODT, template gallery | per feature | per feature |
+
+Sizes are relative to the JavaFX track: FX2 (29 files moved into `ember-input`) is an S, FX0 an M.
+
+**Releases.** 3.0 is WL1 to WL4 with DX1 and DX2. 3.1 is WL5 and WL6 with DX3. 3.2 is WL8 with DX4. WL9 and WL10
+follow in later 3.x releases, on demand.
+
+**Dependencies on the JavaFX track.** WL1 needs 2.1.0 released (FX6), because it breaks APIs the track builds
+on. Every later phase assumes the JavaFX modules of FX3 to FX6. Only spikes run earlier (Q-WL10), in a git
+worktree and branch of their own, never in the working tree of the JavaFX track.
+
+## 10. Spikes
+
+| Spike | Question | Method | Decides |
+| --- | --- | --- | --- |
+| **S-WL1** Head and stories | does the second root fit the core without touching body code, and is `Flow` enough for every text walk | throwaway branch: `headId`, an opaque note node, `Flow`; rerun the headless suites; a model-based test; time `previousRun` at 10,000 paragraphs | D-WL4 and D-WL5; the exact break list of WL1 |
+| **S-WL2** Browser page view | does P3 hold in Chromium, Firefox and WebKit | throwaway module like `ember-fx-spike`: 300 pages; a paragraph split across a page; typing, Backspace and Enter at the split; caret up and down across the edge; mouse and Shift selection across pages; copy across an edge; native spell check; dead keys and a Japanese input method at a split (the owner's hand test, as for S-FX1); keystroke latency at 10, 100 and 300 pages | D-WL12 for the browser; the fallback P2 per engine |
+| **S-WL3** JavaFX page view | do clipped fragments and the emulations hold | after FX3: a split paragraph as two clipped `TextFlow`s with caret and selection; first-line indent, super/subscript, run background, tab stops, line spacing; one page through `PrinterJob` to a PDF printer; 300 pages with the viewport cull | D-WL12 for JavaFX; which rows of section 8 are emulated and which wait |
+| **S-WL4** DOCX reader and census | how large is the part of the format that real documents use | the container and XML readers on JS and JVM, with limits; a census over a corpus (the owner's documents and public test files): which elements and attributes occur, and how often | the order inside DX1 to DX4; what is mapped, preserved, reported |
+| **S-WL5** Resolution conformance | does `FormatResolver` resolve as Word does | about fifty cases derived by hand from ECMA-376 (style chains, toggles, table regions, numbering levels, tab stops); a handful checked in Word if it is available (Q-WL5) | the fixtures of WL2 |
+
+**Results.**
+
+- **S-WL1, done 2026-12-15 (appendix E).** Both questions are answered with yes. The second root fits the core
+  without touching code that walks the body: six core files changed, no module above the core had to change to
+  compile, and all 146 existing suites with 2,583 tests pass on Scala.js and the JVM without a test adapted.
+  `Flow` is enough for the text walks of the rich-text profile: seven moved onto it, and random editing over a
+  document with a head, a header and notes (3,600 steps) kept every range inside one story and every command
+  inside the story it was given. D-WL4 and D-WL5 are confirmed; the break list is 6.1.1. What the spike adds to
+  the plan: "opaque" and "isolating" are two properties (F-WL1-5); a caret between two blocks had two old
+  faults, repaired (F-WL1-6); an unknown head part cannot be preserved yet (F-WL1-9); C-WL13 is needed and is
+  smaller than planned (F-WL1-11); and the walks of four more modules have to follow (C-WL16, F-WL1-13).
+- **S-WL2, done 2026-12-15 (appendix F), the owner's hand test included.** P3 holds in Chromium 153, Firefox 162
+  and WebKit 26.6: the same pages in all three, a paragraph on two pages as two elements with its text divided,
+  and typing, Backspace, Delete, Enter, undo, marks, the caret keys, the mouse, copy, cut, paste, a correction
+  from the spelling menu and a composition at both sides of the edge all right, in 63 checks per engine (159
+  passed; 30 are Chromium's own input-method pipeline and are skipped elsewhere). After every edit the pages
+  equal a fresh layout of the same document. D-WL12 is confirmed for the browser, and P2 is needed nowhere.
+  What the spike adds to the plan are rules, each from a failure it met: measure a split paragraph in a box of
+  its own and never join it in the page (F-WL2-10); move only what does not stand right (F-WL2-11); justify the
+  last line before an edge by style and not by `text-align-last` alone (F-WL2-7); let the document remove a
+  selection before an input method starts (F-WL2-8); never change `content-visibility` while the editor runs,
+  and read no rectangle in a skipped page (F-WL2-9). Not verified by a machine: the spell check (no engine here
+  has a dictionary under automation), dead keys and a real input method in Firefox and WebKit. Those were the
+  hand test, which the owner did on 2026-12-15 without finding a fault.
+- **S-WL4, done 2026-12-15 (appendix G).** The readers hold: ZIP, the package layer and a strict XML pull parser
+  in one throwaway module without a dependency, 55 tests green on Scala.js (in Node.js, with the Compression
+  Streams API) and on the JVM, and every hostile fixture refused: decompression bombs that tell their size, that
+  lie about it and that are spread over many entries; a document type declaration in any part; an external
+  entity with and without a declaration; entry names and relationship targets that are paths. The census ran
+  over three corpora, kept apart: the owner's folder (2 documents, both read), the test documents of Apache POI
+  (130, of which 113 read) and of LibreOffice (1,543, of which 1,535 read). The two public sets were fetched on
+  the owner's word and are in no commit (Q-WL11). All 25 refusals are files that are no documents: cut-off and
+  damaged archives, documents with a password, OpenDocument files, malformed XML, a part with a document type
+  declaration, and one with 15,005 elements nested in one another. The public files also showed two faults of the first reader, both repaired (F-WL4-9,
+  F-WL4-10). What the counts say: the format in use is 882 element names, 484 of them WordprocessingML's own
+  and 169 of those in a tenth or more of a public set (F-WL4-12); a document that Word wrote lately is 97 %
+  definitions (F-WL4-6); and DX1 meets nearly everything on its first day, so its first feature is preservation
+  in place (F-WL4-13). The order inside the stages changed in four places (appendix G.5): content controls move
+  into DX1, tables come before numbering, fields before notes, and bookmarks before the fields that point at
+  them. The public sets show which constructs exist and not how often people use them. For frequency there are
+  the owner's two documents, which are plain text with styles.
+- **S-WL5, done 2026-12-15 as far as it can be without Word (appendix H).** A prototype of `FormatResolver` in
+  the spike module, over prototypes of `FormatSet`, `MarkOff` and the style, numbering and table-region types
+  it needs: a thousand lines of shared code and none for a platform. 83 resolution cases as data, each with its
+  place in ECMA-376: document defaults, chains of paragraph and character styles, linked styles, toggle
+  properties, the regions of a table style, numbering levels, tab stops, and "off" against an inherited value.
+  100 tests are green on Scala.js and the same 100 on the JVM. D-WL1 and D-WL2 are confirmed, with additions: a
+  property says how it lies over an earlier level, `MarkOff` has an id of its own, and a mark's descriptor says
+  whether it overrides or toggles. The plan is corrected in four places: numbering has two places in the
+  hierarchy and not one (F-WL5-5), the toggle rule is the standard's exclusive or (H.1), capitals are two marks
+  (F-WL5-7), and a table style needs more sets than `StyleNode` had (F-WL5-8). The spike's own question, whether
+  the resolver resolves as Word does, is not answered: nothing was checked against an application. Nine points
+  have two readings (H.2), four of them because Microsoft's notes say that Word differs from the standard.
+  Thirteen cases hold both results, every case runs under all 512 combinations of answers, and the resolver has
+  one switch per question.
+- **S-WL3, done 2026-12-15 (appendix I), the owner's hand test included.** Built after FX3 to FX6, on `master` at
+  `a32f549` merged into the branch: a throwaway JVM module `ember-fx-page-spike` with pages of header, body and
+  footer, S-WL2's composer compiled from its own source with a measurer over `TextFlow`, and FX3's viewport cull
+  over pages; four files of `ember-fx` and `ember-fx-input` gained fragments (251 lines). Clipped fragments hold
+  on JavaFX 25: a paragraph on two pages is two `TextFlow`s with the same content, clipped and shifted, its
+  lines identical in both, and the line after the edge drawn at the top of the next page and nowhere on the
+  first. Caret, hit and selection across the edge go through the position map by fragment and affinity;
+  typing, Backspace, Delete, Enter, undo, Left, Right, Up, Down, Shift, click, Shift+click, a drag, copy and a
+  composition at both sides of the edge go through FX4's input unchanged. After every edit the pages equal a
+  fresh layout of the same document. 45 tests are green, 13 of them the composer's own, now on the JVM. D-WL12 is confirmed
+  for JavaFX. Of section 8, two features are native, five emulations hold, four hold with limits and character
+  spacing waits (F-WL3-10). One page and three pages printed through `PrinterJob` to "Microsoft Print to PDF"
+  with no dialog (F-WL3-11). At 312 pages a keystroke takes 5.7 to 6.9 ms to the end of its layout pulse
+  (F-WL3-12). For the owner's requirement of the same day, the spike swaps the flow view and the page view over
+  one session without losing selection or history (F-WL3-13). What the spike adds to the plan: pages on whole
+  pixels (F-WL3-7); containers measured in the scene, with a cache that a commit and a style change clear
+  (F-WL3-6); the fresh-layout check in a scene of its own (F-WL3-8); printing moves a page to the origin and
+  shows a culled page (F-WL3-11). Not verified by a machine: dead keys and a real Japanese input method at a
+  split paragraph, and a hand's look at the demo; those were the hand test in appendix I, which found no fault. Lists and tables are
+  not divided across pages (F-WL3-5).
+
+## 11. Risks
+
+| Risk | Why | Mitigation |
+| --- | --- | --- |
+| One editable host over page fragments | engines differ in caret movement over non-editable gaps, in selection across them, and in what an input method does at a fragment edge | S-WL2 has run: P3 holds in three engines and P2 is not needed (appendix F), and the owner's hand test with real input methods found no fault. What remains: the rules of 5.7.4, above all for `content-visibility`; one open case (an input method over a selection that is off screen, Chromium) |
+| Pages differ between browser and JavaFX | each platform breaks lines itself; fonts and shaping differ | the same fonts through `FontCatalog`; the same rules through the shared composer; Q-WL4 decides whether an own line breaker is worth its price |
+| JavaFX emulations | `TextFlow` has no run background, no baseline shift, no letter spacing, no first-line indent and only left tab stops | S-WL3 has run (appendix I): each is emulated and holds, or holds with stated limits, except letter spacing, which waits for JDK-8092100; section 8 gives the verdict per feature. What remains: the limits of line spacing and of centre, right and decimal stops (two layout passes), and synthetic small capitals. JDK issues are tracked, not worked around at any price |
+| Large documents | measuring, composing and mounting hundreds of pages | measurement cache, restart-and-converge, time slices, `content-visibility` and cull, estimated heights on open; targets in WL5's acceptance |
+| DOCX is very large, and users expect everything | hundreds of elements in use, each with attributes and rules of its own (F-WL4-12); differences in layout are seen at once | staged mapping; preservation; the loss report; a stated target (section 2, Q-WL5). S-WL4 has counted the format in use and ordered the stages by it (appendix G): 882 element names in 1,650 documents, 484 of them WordprocessingML's own. What stays open is frequency, because the owner's corpus is two documents (Q-WL11) |
+| Styles resolve differently than in Word | nine points of resolution have two readings (appendix H.2); for four of them Microsoft has written down that Word differs from the standard, and five concern table style regions | one switch per point in the resolver; Microsoft's notes where there are any; the check in Word at DX1 and DX2 (Q-WL5); the 83 cases of S-WL5 hold both results |
+| "Word level" has no end | every user knows a different fifth of Word | tiers with releases; an explicit list of what waits and what is never done; Q-WL9 |
+| The 3.0 break | applications on 2.x have to migrate | one break, a migration note, byte-identical JSON, unchanged Markdown and HTML, a bundle budget of 6 % (6.2) |
+| Derived state drifts | labels, resolved formats and page numbers are computed incrementally | every index has a from-scratch twin and a property test that holds the two equal |
+| Tracked changes multiply cases | every editing command gets a tracked behaviour; tables and structure are hard | text and paragraph marks first; the strict safety net; the accept-all and reject-all property tests |
+| Own ZIP and XML code | they parse untrusted files | no DTD and no entities by construction; limits; fuzz tests; part names are never file paths. S-WL4 built both readers with the limits and with hostile fixtures made by hand, and ran them over 1,673 public test files: 25 refused, each by a kind with a name, no exception and no hang (appendix G). The fuzz tests are still to come |
+| Fonts | a missing font changes every line; licences | substitution table; an optional font pack (Q-WL7); layout again when a font has loaded |
+| Two tracks in one repository | WL1 breaks what FX3 to FX6 build on | nothing is built in the main tree before 2.1.0; spikes in their own worktree; the requests of section 12, so that less has to be redone |
+| Accessibility of the page view | fragments and copies could confuse assistive technology | document order kept in the DOM; copies hidden; a screen-reader check in WL5, and on JavaFX on top of FX4's support |
+
+## 12. Cross-repository and cross-track items
+
+**Cross-repository** (each needs the owner's word; none is needed before WL2). Typed presentation needs no
+change in scala-ee-ui, because `HostElement.setStyle` exists. The JavaFX test runtime is already asked for as
+XR-FX1 in the JavaFX plan; the Word-level suites use the same one.
+
+| ID | Repository | What | Needed for |
+| --- | --- | --- | --- |
+| XR-WL1 | scala-ee-ui | controls the document toolbar needs on both platforms, where they are missing: colour picker, font and size combo box, a gallery with previews, a ruler. To be checked against the control modules at the start of WL2; Ember can build them locally first | WL2, WL5 |
+| XR-WL2 | scala-ee-docs | pages for the Word profile | each release |
+
+**Cross-track requests to the JavaFX track.** These are requests, not requirements: where the JavaFX track
+cannot take one, the named WL phase does the refactoring later. They are listed so that FX3 to FX6 do not build
+something Word level has to tear down. This plan itself touches none of those files.
+
+| ID | Phase | Request | Why | Status in `master` at `a32f549` (S-WL3) |
+| --- | --- | --- | --- | --- |
+| XT-WL1 | FX3 | keep "one block is one `TextFlow`" out of the position map's API: key geometry by node and fragment | 5.7.5: a paragraph on two pages has two flows | **partly.** The API has the shape: `FxTextBlock.fragments` and `FxTextFragment` exist, and the position map's `FxLocation` names a block and an index, not a flow (`ember-fx/src/main/scala-3/ember/editor/fx/FxTextBlock.scala`, `FxPositionMap.scala`). But there is always exactly one fragment (`FxTextBlock.scala:89`), `fragmentAt` returns `fragments.head` (`:332`), and three callers take `head` (`FxPositionMap.scala:82`, `ember-fx-input/src/main/scala-3/ember/editor/fxinput/FxCaretGeometry.scala:26` and `:39`). S-WL3 filled it in on the branch: mirror flows, fragments with line ranges, `fragmentAt(index, atLineEnd)`, `FxPositionMap.fragmentOf`, a root that finds the nearest fragment; 251 lines in four files (F-WL3-3). WL5 takes that over |
+| XT-WL2 | FX3 | let `KeyedProjection.mount` take the node to mount at (the root by default), and add a call that brings the views of given nodes up to date without a change set | 5.2.1 story mounts; 5.3.5 derived invalidation. No context parameter is needed: a `ProjectionBackend` is an instance and can hold the resolver itself | **built.** `KeyedProjection.mount(document, at: Option[NodeId] = None)` and `KeyedProjection.refresh(nodes)` (`ember-view/src/main/scala-3/ember/editor/view/KeyedProjection.scala:69` and `:86`), `ProjectionBackend.refreshSubtree` (`ProjectionBackend.scala:76`), and `FxDocumentView.refresh(nodes)` on JavaFX (`ember-fx/src/main/scala-3/ember/editor/fx/FxDocumentView.scala:179`). S-WL3 used `refresh` to restyle paragraphs |
+| XT-WL3 | FX4 | put the neutral `Shortcut` twin and the binding tables into a cross module | 5.12: Word-level bindings are written once | **built.** `KeyChord` in the cross module `ember-input` (`ember-input/src/main/scala-3/ember/editor/browser/KeyChord.scala`; the package keeps its old name until the renames of Q-WL3), the binding tables of every feature in the cross module `ember-input-support` (`ember-input-support/src/main/scala-3/ember/editor/inputsupport/FeatureInput.scala`), read by the browser and by `FxEditorInput` (`ember-fx-input/src/main/scala-3/ember/editor/fxinput/FxEditorInput.scala`). S-WL3's undo and redo keys went through them |
+| XT-WL4 | FX5 | extract the neutral part of `ToolbarAction`, `ToolbarGroup`, `ToolbarState` and `CommandState` instead of writing a second toolbar model | 5.12: one action model | **built.** The cross module `ember-toolbar-core` holds `ToolbarAction`, `ToolbarGroup`, `ToolbarState`, `CommandState` (`ember-toolbar-core/src/main/scala-3/ember/editor/toolbar/`), and `FxEditorToolbar` renders the same model (`ember-fx-toolbar/src/main/scala-3/ember/editor/fxtoolbar/FxEditorToolbar.scala`). `ember-actions` (5.12) grows from it. S-WL3 did not use a toolbar |
+| XT-WL5 | FX3 | keep the viewport cull behind a small interface | 5.7.5: the page view culls pages instead of blocks | **built.** `trait FxViewportCull` with `FxBlockCull` as FX3's own (`ember-fx/src/main/scala-3/ember/editor/fx/FxViewportCull.scala:27` and `:52`), and `trait FxCullingRoot` for a root view that culls itself (`FxDocumentView.scala:39`). S-WL3's page root culls pages through it with no change to `ember-fx` (F-WL3-9) |
+| XT-WL6 | FX4 | ~~keep the visual-line caret movement (up, down, home, end) free of JavaFX types where possible~~ withdrawn on 2026-12-15 | 5.7.4: the browser page view might have needed it at page edges. S-WL2 shows that it does not: native movement holds there in the three engines (F-WL2-4) | withdrawn. FX4 built `CaretMotion` in `ember-input-support` anyway, and it stays (the JavaFX plan's own note). On JavaFX, Up and Down cross a page edge with it once `FxCaretGeometry` reads the lines of every fragment (F-WL3-4) |
+
+## 13. Decisions taken by recommendation (D-WL)
+
+The owner asked for ordinary design questions to be decided by recommendation and recorded. These are the
+records; a word overturns any of them. The ones marked ◆ shape the 3.0 break; Q-WL2 confirmed them on
+2026-12-15, subject to what spike S-WL1 finds in the code. S-WL1 has run (appendix E) and confirms the two it
+could test, D-WL4 and D-WL5; D-WL1 and D-WL2 were not part of it. S-WL2 has run (appendix F) and confirms the
+browser's half of D-WL12. S-WL5 has run (appendix H) and confirms D-WL1 and D-WL2, on prototypes of its own.
+S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12.
+
+| ID | Decision | Instead of | Section |
+| --- | --- | --- | --- |
+| D-WL1 ◆ | block formatting is an open, typed `FormatSet`. **Confirmed by S-WL5** on a prototype: one value per property, absent is inherited, levels laid over each other, and a property may say how it lies over an earlier level (F-WL5-2) | fields per node; one closed record | 5.3.2 |
+| D-WL2 ◆ | marks get descriptors; "off" is an explicit mark. **Confirmed by S-WL5**, with three additions: the "off" has a mark id of its own, a set never holds a mark and its "off", and the descriptor says whether a mark overrides or toggles (F-WL5-3) | payloads on the five standard marks | 5.3.1 |
+| D-WL3 | lengths are integers in EMU | floating point; twips | 5.3.3 |
+| D-WL4 ◆ | the head is a second root. **Confirmed by S-WL1**: one generalised invariant, six core files, nothing above the core changed (F-WL1-1) | a pinned child of the root; fields on `Document` | 5.2.2 |
+| D-WL5 ◆ | stories are owned through parent and child; opaque elements hide them from the flow around. **Confirmed by S-WL1**: a note moves, goes and comes back with its paragraph through the ordinary operations, and `Flow` keeps every text walk inside one story (F-WL1-4) | reference tables | 5.2.1 |
+| D-WL6 | sections are start markers; the first one lives in the head | section containers; Word's end-of-section properties | 5.2.3 |
+| D-WL7 | notes live in the tree, under their reference | note bodies in the head | 5.2.4 |
+| D-WL8 | `HeadingNode` stays, with six levels, and implies its style | headings only as styled paragraphs | 5.3.4 |
+| D-WL9 | lists stay structural; numbering definitions plus a `Numbering` property | flat lists | 5.4 |
+| D-WL10 | merged cells are covered cells | ragged rows | 5.5 |
+| D-WL11 | derived data is never stored; cached results only on save and export | stored labels and page numbers | 4, 5.6 |
+| D-WL12 | layout: a shared pure composer; line breaking by the platform; DOM fragments in the browser; clipped `TextFlow`s on JavaFX. **Confirmed for the browser by S-WL2**: the fragments hold in Chromium, Firefox and WebKit, and the fallback P2 is needed in none (F-WL2-1). **Confirmed for JavaFX by S-WL3**: two clipped and shifted `TextFlow`s with the same content show a paragraph on two pages with identical lines, and caret, hit, selection and input hold across the edge through the position map by fragment; the pages equal a fresh layout after every edit (F-WL3-2, F-WL3-3) | canvas; an own surface; an own line breaker now | 5.7 |
+| D-WL13 | one decoration layer with painters per platform | a mechanism per feature | 5.8 |
+| D-WL14 | comments in the head with a set-valued mark; tracked changes as marks and properties, hooked in through prioritized handlers | range marker nodes; tracking by diff | 5.9 |
+| D-WL15 | DOCX through an own dependency-free reader and writer with preservation | a library per platform; conversion on a server | 5.10 |
+| D-WL16 | Ember JSON is the stored format; DOCX is for exchange | DOCX as the stored format | 5.10 |
+| D-WL17 | a `DocumentEditor` control beside the unchanged Markdown control | one control with modes | 5.12 |
+| D-WL18 | one action model for both toolbars | a toolbar model per platform | 5.12 |
+| D-WL19 | left-to-right scripts first; the model carries direction and language from the start; no vertical text | | 5.3 |
+| D-WL20 | a tab is the character U+0009 | a tab node | 5.6 |
+
+## 14. Questions and decisions
+
+[D] = decided. Patrick decided Q-WL1 to Q-WL7, Q-WL9 and Q-WL10 on 2026-12-15 as recommended ("Alle wie
+empfohlen" on the decision card); Q-WL8 he had decided in words the same morning, and Q-WL11 he decided at 12:16
+on a card of its own.
+
+| ID | Question | Decision |
+| --- | --- | --- |
+| Q-WL1 [D] | What is the editor for, and in which order do the tiers come? | T1, then T2, then the rest of DOCX, then review: the releases 3.0, 3.1 and 3.2 of section 9 |
+| Q-WL2 [D] | May the foundation be a 3.0 with the breaks of 6.1, among them the head as a second root and `format` on the standard nodes? | yes: one break directly after 2.1.0, additive 3.x afterwards. This confirms the ◆ decisions of section 13, subject to spike S-WL1 |
+| Q-WL3 [D] | Shall the same 3.0 carry the renames deferred in Q-FX2 and Q-FX4 (a platform-neutral artifact prefix, the package of `ember-input`)? | yes: one migration instead of two. The new names are proposed with WL1 |
+| Q-WL4 [D] | Must pages break at identical places in the browser, on JavaFX and on a server? | not for 3.1: the same rules, line breaking by each platform. Looked at again after 3.1, with real documents |
+| Q-WL5 [D] | DOCX target and acceptance | the target: what Ember models round-trips, the rest is preserved or reported, breaks may differ. Manual acceptance in Word and LibreOffice at each DOCX stage. Looked up in WL0 on 2026-12-15, read-only (uninstall entries, Click-to-Run configuration, App Paths, the usual program folders, Store packages): **neither Microsoft Word nor LibreOffice is installed** on the owner's machine, and `.docx` has no file association. The one office program found is the Store app NeatOffice. The installation of LibreOffice (or of Word) is asked again when DX1's acceptance is due; until then S-WL5 checks its cases against ECMA-376 alone. S-WL5 has run and leaves nine points of style resolution for that check, four of them with a note of Microsoft's on what Word does (appendix H.2) |
+| Q-WL6 [D] | Headless generation of documents on a server, as DOCX or as PDF | nothing is built for it now. DOCX generation can be pulled ahead on request; PDF without a UI comes after 3.1, if at all |
+| Q-WL7 [D] | Third-party assets: fonts, dictionaries, Apache Lucene's Hunspell class | fonts as an optional artifact; dictionaries supplied by the application; Lucene only in `ember-fx-spelling` |
+| Q-WL8 [D] | Co-editing | not wanted. Removed from the plan (5.11) |
+| Q-WL9 [D] | The scope of section 2 | as listed; nothing under "later" is pulled forward |
+| Q-WL10 [D] | May spikes start before 2.1.0 is released? | yes, in a git worktree and branch of their own, never in the working tree of the JavaFX track: S-WL1, S-WL2, S-WL4 and S-WL5. S-WL3 waits for FX3 |
+| Q-WL11 [D] | A corpus for the census of S-WL4. The folder named on 2026-12-15 holds two documents, both plain text. May public test files be fetched? | yes: "Ja, laden", on the card that asked whether 1,673 public Word test files (44 MiB) may be loaded onto his machine, with the warning that some of POI's are malicious on purpose. Recorded as: **public corpus for coverage, owner's documents for frequency.** The files of Apache POI and LibreOffice lie in a folder of the worktree that git ignores, are in no commit and no fixture, and were counted apart from the owner's (appendix G). The owner's folder is counted again, under the same rules, whenever it holds more documents |
+
+## Appendix A. The gaps by file
+
+Read at `ad2848d` on 2026-12-15; `ember-view` from the working tree of the same day. The column on the right
+names what Word level needs from the file; "unchanged" is stated where a reader might expect a change.
+
+| Module | File | Today | Word level needs |
+| --- | --- | --- | --- |
+| core | `Document.scala` | one root, nodes by id, derived parent index; `build` validates | `headId` (C-WL1) |
+| core | `DocumentValidator.scala` | identity, references, cycles, reachability, schema | reachability from two roots; head parts only under the head; opaque elements |
+| core | `OperationEngine.scala` | seven operations; `RootIsImmovable`; `Replace` keeps id and children | the head is immovable too. Nothing else: `Replace` already carries a node with a changed `format` |
+| core | `MarkSet.scala`, `TextMark.scala` | open marks, one value per id, value equality | unchanged; `FormatSet` is built as their twin |
+| core | `ExtensionContributions.scala` | node types, replacements, selection mappers, fields, pre-commit rules, transforms, commands | + marks and properties (C-WL2, C-WL3) |
+| core | `StateField.scala` | typed session fields with `reduce` | derived indexes use it as it is; they also report the nodes they affect (C-WL5) |
+| core | `DocumentDiff.scala` | diff of two documents, used by the history restore | unchanged; history calls it on fewer nodes (C-WL13) |
+| core | `TextBoundaryService.scala` | an injected service | the pattern `MarkResolver` follows |
+| rich-text | `ParagraphNode.scala`, `HeadingNode.scala`, `QuoteNode.scala` | no attributes (the heading has its level) | `format` (C-WL6) |
+| rich-text | `BreakNode.scala` | soft and hard | page and column |
+| rich-text | `InlineContent.scala` | rejects blocks below inline content | stops at an opaque element |
+| rich-text | `Isolation.scala` | isolation of cells | the same rule serves stories |
+| rich-text | `StandardMarks.scala` | five marks; `add` with the inline-code rule | the rule comes from descriptors; `MarkOff` |
+| rich-text | `RichTextCommands.scala` | `BlockFormatting.setHeading` rebuilds a paragraph or heading from id and children | keeps `format` through `withFormat` |
+| rich-text | `RangeFormatting.scala` | `toggleMark`, `applyToRange`; `runOrder` walks the whole subtree of the root | `Flow`; style-aware toggle through `MarkResolver`; set and clear for value marks |
+| rich-text | `TextEditing.scala` | `blockOf`, `runsOf`, `previousRun`, `nextRun`, isolation checks | `Flow`; story edges |
+| rich-text | `TextRunNormalization.scala` | merges adjacent runs with equal marks | unchanged: value equality covers value marks |
+| rich-text | `TypingMarks.scala` | the marks of the next typed text | unchanged; review adds `Inserted` to them |
+| list | `ListNode.scala`, `ListItemNode.scala`, `ListCommands.scala` | kind, start, tight; nesting | `format`; the definition reference; labels from `NumberingIndex` |
+| table | `TableNode.scala`, `TableRowNode.scala`, `TableCellNode.scala` | header flag and column alignments; rows without properties; cells hold blocks | `format` with the table, row and cell vocabularies; covered cells |
+| table | `TableCommands.scala`, `TableSelection.scala` | assume a rectangular grid | stay valid with covered cells; merge, split and resize are added |
+| image | `ImageNode.scala` | media reference, alt, title, pixel size | `format`; `MarkedNode` |
+| code | `CodeBlockNode.scala` | one unmarked text node, an info string | `format` (spacing, keep rules) |
+| json | `DocumentJson.scala` | envelope with `formatVersion` 1, root, nodes | `head`; `formatVersion` 2 when a head is present |
+| json | `NodeJsonCodec.scala`, `MarkJsonCodec.scala`, `MarkSupport.scala` | codecs per node and per mark, with versions | `format`; codecs per property |
+| json | `SchemaMigrations.scala`, `UnknownNodePolicy.scala` | pure migrations; strict or preserve | unknown properties and marks under the same policy |
+| html | `HtmlShape.scala`, `HtmlAttribute.scala` | element or text run; a closed attribute list without `style` | `presentation` (C-WL9); the list stays closed |
+| html | `HtmlImportRule.scala`, `HtmlLoss.scala` | rules per tag; loss entries | typed CSS; the Word dialect |
+| clipboard | `DocumentFragment.scala`, `ClipboardCodec.scala` | a fragment is a document with a synthetic root | a fragment head |
+| history | `HistoryEntry.scala`, `HistorySnapshot.scala` | snapshot pairs; restore through a diff | the touched nodes per entry (C-WL13) |
+| view | `KeyedProjection.scala`, `ProjectionBackend.scala` (new with FX3, uncommitted on 2026-12-15) | the platform-neutral projection: one view per node id, mounted at the document root; a JavaFX view may own its subtree (a paragraph is one `TextFlow`) | mount at a story root; a refresh for derived changes; fragments; an owning view stops at opaque elements |
+| ui | `DocumentProjection.scala`, `DocumentView.scala` | projection from the root, keyed by node id (FX3 is moving it onto `KeyedProjection`); `onProjected` | mount at a story; fragments; derived invalidation; `onLaidOut` |
+| ui | `TextRunElement.scala`, `ContainerElement.scala` | one element per run and per container | runs over a sub-range; container chains per fragment; typed presentation |
+| browser | `DomPositionMap.scala`, `SelectionPort.scala` | positions through the projection; the selection is model-first | fragments; clamping to a story |
+| browser | `BrowserInputController.scala`, `BeforeInputAdapter.scala` | beforeinput, input and keydown routes; composition protection; `insertReplacementText` | unchanged in principle; no re-fragmenting during a composition |
+| input | `InputIntent.scala`, `InputBindings.scala` | neutral intents and bindings | new bindings |
+| code-highlighting | `CodeDecorations.scala`, `HighlightScheduler.scala`, `HighlightSink.scala` | ranges through the Highlight API; stale results dropped | a source and a painter of `ember-decoration` |
+| browser-support | `TableSelectionView.scala` | draws the cell selection | a decoration source |
+| toolbar | `ToolbarAction.scala` and its neighbours, the dialogs | the browser toolbar's model and views | the neutral part moves into `ember-actions`; new dialogs |
+| forms | `MarkdownFieldCodec.scala`, `JsonFieldCodec.scala` | the form control's value codecs | unchanged; `DocumentEditor` uses the JSON codec |
+
+## Appendix B. DOCX: how the main constructs map
+
+A first mapping, corrected on 2026-12-15 by spike S-WL4 from its census of the owner's two documents and of two
+public corpora (appendix G); the rows it touched say so. A pair of shares in a row is the test documents of
+LibreOffice and of POI, in this order: the share of test files that hold a construct, never the share of
+documents people write. "Preserved" means carried uninterpreted and written back (5.10). Until the stage that
+maps it, every construct is preserved where it stands, from DX1 on (F-WL4-13).
+
+| WordprocessingML | Ember | Stage |
+| --- | --- | --- |
+| `w:body` | the body story under the root | DX1 |
+| `w:p` with `w:pPr` | `ParagraphNode` or `HeadingNode` with its `FormatSet`; unknown properties in `DocxExtras` | DX1 |
+| `w:r` with `w:rPr`, `w:t` | `TextNode` with its `MarkSet`; unknown properties in `DocxExtras` | DX1 |
+| `w:tab`, `w:br`, `w:noBreakHyphen`, `w:softHyphen`, `w:sym` | the tab character, `BreakNode` kinds, characters. S-WL4: `w:tab` in 14 % and 14 %, `w:br` in 11 % and 19 %, the three others under 2 %. `w:ptab` (1.0 % and 7.1 %), a tab to a place on the line and not to a tab stop, is preserved | DX1 |
+| `w:bCs`, `w:iCs`, `w:szCs`, `w:rFonts @w:cs`, the East Asian attributes (new with S-WL4) | carried in `DocxExtras` beside the property they double, and written back. `w:szCs` is in 28 % and 18 %, in step with `w:sz` (F-WL4-16) | DX1 |
+| `w:sdt` (content controls), `w:smartTag` | the content is mapped; the wrapper preserved. S-WL4: moved here from DX2. The wrapper is in 12 % and 13 %, and what it wraps is ordinary paragraphs, runs and tables (F-WL4-15) | DX1 |
+| `styles.xml`: `w:docDefaults`, `w:style`, `w:latentStyles` | `StyleSheetNode` and `StyleNode`s; latent styles preserved. S-WL4: styles of the types `table` and `numbering` are preserved here and mapped in DX2. They are in the style sheet of a document that holds no table (1,298 `w:tblStylePr` in the owner's two documents). The public style sheets are trimmed: a `w:tblStylePr` in 5.0 % and 4.4 % (F-WL4-18) | DX1 |
+| `theme1.xml` | preserved; theme fonts and colours resolved for display. S-WL4: needed at once. In the owner's documents 144 of 158 `w:rFonts` name a theme font and 516 of 534 `w:color` a theme colour, with tints and shades. The public sets: a theme part in 89 % and 92 %, a theme font in the style sheet of 69 % and 68 % | DX1 |
+| `mc:Ignorable`, `mc:ProcessContent`, `mc:MustUnderstand` (new with S-WL4) | read by the import itself: a namespace a part declares ignorable and Ember does not know is preserved, one it must understand and does not stops the import. `mc:Ignorable` is on the root of every WordprocessingML part of the owner's documents, and on the main part of 79 % and 50 % of the public ones | DX1 |
+| `w:proofErr`, `w:lastRenderedPageBreak`, the `w:rsid…` attributes and `w:rsids`, `w14:paraId`, `w14:textId` (new with S-WL4) | dropped, and not reported as a loss: marks of Word's own sessions that are wrong after the first edit. `w14:paraId` is kept where DX4 needs it to tie a comment to its paragraph | DX1 |
+| `w:hyperlink` and the HYPERLINK field | `LinkNode`. S-WL4: the element in 5.3 % and 11 %, the field in 0.7 % and 1.8 %. A link to a place in the document (`w:anchor`, 2.7 % and 1.8 %) points at a bookmark that is preserved until DX3 | DX1 |
+| `docProps/*`, `settings.xml`, `fontTable.xml` | `MetadataNode`, `SettingsNode` for what Ember models; the rest preserved. S-WL4: `webSettings.xml` and the `customXml` parts, which both of the owner's documents have, are preserved parts; so are custom properties (15 % and 3.5 %), the glossary document (3.9 % and 11 %) and the thumbnail | DX1 |
+| `stylesWithEffects.xml` (new with S-WL4) | a second style sheet, in 33 % and 19 % and in neither of the owner's: dropped on export, because it would be stale after the first change of a style (appendix G.5) | DX1 |
+| items of the archive that are no parts, such as `[trash]/0000.dat` (new with S-WL4) | passed over on import, not written back; 19 of LibreOffice's documents (F-WL4-9) | DX1 |
+| `numbering.xml` (`w:abstractNum`, `w:num`, `w:lvlOverride`), `w:numPr` | `NumberingDefinitionNode`s; `ListNode` nesting, or the `Numbering` property (5.4). S-WL4: DX1 preserves the part and the `w:numPr` of styles. The owner's two documents have 18 definitions between them, styles that point at them, and no numbered paragraph. The public sets: a numbering part in 28 % and 20 %, a numbered paragraph in 11 % and 12 %, an override in 5.9 % and 3.5 % | DX2 |
+| `w:tbl`, `w:tblGrid`, `w:tr`, `w:tc`, `w:gridSpan`, `w:vMerge`, the table, row and cell properties, `w:tblStylePr` | `TableNode`, `TableRowNode`, `TableCellNode` with properties and covered cells; a table `StyleNode` with regions. S-WL4: a table in 23 % and 26 %; `w:gridSpan` in 3.4 % and 7.1 %, `w:vMerge` in 2.0 % and 2.7 %, `w:hMerge` in one document; `w:cnfStyle` in 1.6 % and 0.9 %. A floating table (`w:tblpPr`, 3.8 % and 2.7 %) is imported in the flow, its position preserved and reported | DX2 |
+| `w:drawing` with `wp:inline` and a picture | `ImageNode`; the bytes go to the media service. S-WL4: 8.9 % and 13 % | DX2 |
+| `w:drawing` with `wp:anchor` (floating) | `ImageNode` inline at the anchor, anchor data preserved, loss reported; floating with WL9. S-WL4: 21 % and 6.2 % | DX2 |
+| `m:oMath`, charts, SmartArt, embedded objects, VML, shapes, text boxes | `ForeignObjectNode` with the fallback picture when the file has one. S-WL4: VML in 25 % and 8.0 %, a shape in 18 % and 3.5 %, text box content in 16 % and 3.5 %, an equation in 2.7 % and none, an embedded object in 2.3 % and 3.5 %, a chart in 1.1 % and 1.8 %. A shape has no fallback picture, so its text is kept and not shown (F-WL4-19). An embedded workbook, presentation or document is preserved as bytes and never opened (F-WL4-10) | DX2 |
+| `mc:AlternateContent` | the choice Ember understands, otherwise the fallback; the alternatives preserved. S-WL4: 16 % and 5.3 % | DX2 |
+| `w:sectPr` (`w:pgSz`, `w:pgMar`, `w:cols`, `w:docGrid`, `w:type`, `w:pgNumType`, `w:titlePg`) | `SectionNode`. Word stores a section's properties at its end, Ember at its start: a shift by one position, the first into the head. S-WL4: nearly every document ends with one (both of the owner's, 98 % and 96 % of the public ones), so DX1 preserves the body's `w:sectPr` in the head, and DX3 maps it. A document without one is a document all the same, and the import gives it the default page. A section break in the text is in 8.7 % and 1.8 % | DX3 |
+| `header*.xml`, `footer*.xml`, `w:headerReference`, `w:footerReference` | `HeaderFooterNode` stories. S-WL4: a header in 20 % and 27 %, a first-page or even variant in 11 % to 14 %. DX1 preserves the parts and the references that name them, ids included (F-WL4-14) | DX3 |
+| `footnotes.xml`, `endnotes.xml`, `w:footnoteReference`, `w:endnoteReference` | `NoteNode` in the tree; separator notes preserved. S-WL4: the two parts are in 32 % and 33 % and nearly always hold the separators alone; a footnote reference is in 2.6 % and 4.4 %, an endnote reference in 0.8 % and 1.8 % (F-WL4-17) | DX3 |
+| `w:fldSimple`, `w:fldChar` with `w:instrText` | `FieldNode`, `TocNode`, or a raw field with its cached result. S-WL4: a field in 17 % and 13 %; PAGE first (8.8 % and 7.1 %), then NUMPAGES, TOC, PAGEREF and REF, each under 3 %; 57 kinds in LibreOffice's set, 44 of them in under 0.5 % of its documents. Until DX3 every field is a raw field: its result is text and its code is preserved | DX3 |
+| `w:bookmarkStart`, `w:bookmarkEnd` | anchors. S-WL4: in 60 % and 42 %, so DX1 preserves every one where it stands (F-WL4-17) | DX3 |
+| `comments.xml`, `commentsExtended.xml`, `w:commentRangeStart`, `w:commentRangeEnd`, `w:commentReference` | `CommentThreadNode`s and the `CommentRefs` mark. S-WL4: a comment in 2.0 % and 2.7 %; the parts `people`, `commentsIds` and `commentsExtensible` are preserved | DX4 |
+| `w:ins`, `w:del` with `w:delText`, `w:rPrChange`, `w:pPrChange`, `w:moveFrom`, `w:moveTo`, row revisions | review marks and properties; moves as a linked deletion and insertion. S-WL4: `w:ins` in 2.4 % and 2.7 %, `w:del` in 2.9 % and 2.7 %, a property change in 0.8 % and 1.8 %, a move in 0.7 % and 0.9 % | DX4 |
+| `w:altChunk` | not imported; reported. S-WL4: in none of the 1,650 documents | |
+| macros (`vbaProject.bin`), ActiveX | dropped; reported. S-WL4: ActiveX in 6 of LibreOffice's documents; files with macros were not fetched | |
+
+## Appendix C. Sources, and what this draft rests on
+
+**Read.** Ember's code at `ad2848d`: the model and session types of `ember-core`; the nodes, marks, commands and
+text editing of `ember-rich-text`; the nodes of `ember-list`, `ember-table`, `ember-image`, `ember-link` and
+`ember-code`; the envelope and codecs of `ember-json`; the HTML contract of `ember-html`; projection and views
+of `ember-ui`; the input controller and position map of `ember-browser`; the intents of `ember-input`; the
+decorations of `ember-code-highlighting`; history entries; clipboard fragments. `docs/JAVAFX-PLAN.md` draft 0.5 in
+full and its status up to draft 0.7 (FX1 done, Q-FX1 confirmed, FX3 in progress). The two files of the new
+module `ember-view`, uncommitted in the working tree. `HostElement` in scala-ee-ui.
+
+**Not done.** Nothing was compiled, tested or measured for this plan. `ember-markdown`, `ember-toolbar`,
+`ember-control` and the control modules of scala-ee-ui were looked at by file list only. The performance figures
+are targets, not measurements. The DOCX mapping comes from the standard as remembered, not from a census; S-WL4
+replaces it. That was the state of draft 0.2. Since then the spikes have compiled, tested and measured what
+appendices E, F and G report, and S-WL4 has corrected the mapping from the owner's two documents and from two
+public corpora.
+
+**Platform facts** (read on 2026-12-15).
+
+- MDN browser-compat-data, `github.com/mdn/browser-compat-data`, branch `main`: `css.selectors.highlight`
+  (Chrome 105, Safari 17.2, Firefox 140 partially: text decoration from 146, text shadow from 149),
+  `api.EditContext` (Chrome 121; not Firefox, not Safari),
+  `css.properties.column-wrap` (Chrome 145 only), `css.properties.text-align-last` (Chrome 47, Firefox 49,
+  Safari 16), `css.properties.text-wrap-style` (`stable`: Chrome 130, Firefox 124, Safari 17.5),
+  `css.properties.content-visibility` (`auto`: Chrome 85, Firefox 125, Safari 26), `api.CompressionStream`
+  (Chrome 80, Firefox 113, Safari 16.4), `api.Document.caretPositionFromPoint` (Chrome 128, Firefox 20, Safari
+  26.2), `api.Element.moveBefore` (Chrome 133, Firefox 144; not Safari).
+- MDN, `::highlight()`: <https://developer.mozilla.org/en-US/docs/Web/CSS/::highlight> (what a highlight may
+  style: colours, text decoration, text shadow).
+- OpenJFX: the `TextFlow` and `LayoutInfo` API of JavaFX 25 (F-FX1-5, F-FX1-6 in the JavaFX plan);
+  `TabStopPolicy`, <https://bugs.openjdk.org/browse/JDK-8314482>; letter spacing still open,
+  <https://bugs.openjdk.org/browse/JDK-8092100>; JavaFX 26 highlights, <https://openjfx.io/highlights/26/>.
+- Google Workspace Updates, May 2021, "Google Docs will now use canvas based rendering":
+  <https://workspaceupdates.googleblog.com/2021/05/Google-Docs-Canvas-Based-Rendering-Update.html>.
+- ECMA-376, Office Open XML file formats:
+  <https://ecma-international.org/publications-and-standards/standards/ecma-376/>.
+- Apache Lucene, `org.apache.lucene.analysis.hunspell.Hunspell`: named as a candidate, not evaluated yet.
+
+**The standard, for spike S-WL5** (read on 2026-12-15 as pages on the web; nothing was downloaded, the PDF of
+ECMA-376 not either).
+
+- A copy of the first edition of ECMA-376, WordprocessingML, as HTML:
+  <https://webapp.docx4java.org/OnlineDemo/ecma376/WordML/index.html>. The pages read are named in appendix H.
+- The current edition of part 1, chapters 17.7 and 17.9, in Chinese and English:
+  <https://hellowac.github.io/ecma-376-zh-cn/ecma-part1/chapter17/07styles>. Read for 17.7.3 and 17.7.4.6.
+- Microsoft, [MS-OI29500], Office Implementation Information for ISO/IEC 29500: the notes on 17.7.8, 17.7.6.6
+  and 17.4.55, under <https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/>.
+- Microsoft, "OpenXML styles 101: understanding table style conditional formatting", and Eric White, "Open XML
+  WordprocessingML style inheritance" and "Assembling paragraph and run properties for cells in an Open XML
+  WordprocessingML table", in the archive of <https://learn.microsoft.com/en-us/archive/blogs/>.
+
+**Test documents** (fetched on 2026-12-15 with the owner's word, Q-WL11; counted, not kept in the repository).
+
+- Apache POI, <https://github.com/apache/poi>, commit `7e0013ff6b937e25a20b7e197a4434832b675f75`, the 130
+  `.docx` files of `test-data/document`. Apache License 2.0.
+- LibreOffice, <https://github.com/LibreOffice/core>, commit `9de80904d0e96e7459a6c6cfabdada6ac8b4c083`, the
+  1,379 `.docx` files of `sw/qa/extras/ooxmlexport/data` and the 164 of `sw/qa/extras/ooxmlimport/data`. Mozilla
+  Public License 2.0.
+
+## Appendix D. Glossary
+
+| Term | Meaning |
+| --- | --- |
+| Story | a flow of blocks that is edited and laid out on its own: the body, a header, a footnote, a comment |
+| Head | the second root of a document: styles, numbering, the first section, comments, settings |
+| Head part | a node allowed directly under the head |
+| Opaque element | an element that the flow around it treats as one unit and never descends into |
+| Section | a stretch of the body with its own page setup, starting at a `SectionNode` |
+| Mark | a typed value on a run; one per `MarkId` |
+| Format set | the typed block properties of a node; one per `PropertyId` |
+| Direct formatting | marks and properties on the node itself, as opposed to those a style supplies |
+| Resolved format | what a block or run finally looks like, after styles and direct formatting |
+| Derived index | data computed from the document: labels, outline, note numbers, style usage |
+| Flow view | the continuous view without pages |
+| Page view | the view that shows pages |
+| Measurer | the platform's answer to "how tall is this block at this width, and where can it break" |
+| Composer | the pure function from blocks, formats and measurements to pages |
+| Area | a rectangle of a page that takes content: header, body column, note area, footer |
+| Fragment | the part of a block that lies in one area |
+| Decoration | something drawn over or beside the text that is not part of the document |
+| Painter | the platform code that draws decorations |
+| Profile | a set of extensions with its formats: the content profile of today, the Word profile of this plan |
+| Adoption | turning a content-profile document into a Word-profile document by adding a head |
+| EMU | English Metric Unit, 1/914,400 inch; the unit of `Length` |
+
+## Appendix E. Spike S-WL1: evidence (2026-12-15)
+
+Built in the git worktree `scala-ee/scalajs-ember-wl` on the branch `wl-spikes`, cut from `master` at `30567b2`.
+Five local commits carry the spike after the copy of this plan (`41e9288`): `cdc8ade` (the spike module with its
+bench, on the code as it was), `72ae99f` (head, opaque elements, stories and `Flow`, the JSON envelope),
+`9ce2c7f` (the spike's node types, tests and fixtures, and the two repairs of F-WL1-6), `6045a6d` and `74539a4`
+(the undo remedy and the three refinements of F-WL1-12). The branch is throwaway and is never merged; nothing was pushed.
+The main working tree, where the JavaFX track works, was read and not touched, but for this file.
+
+**The questions.** Does a second root, the head, fit the core without touching code that walks the body? Is a
+`Flow` API enough for every text walk? Both: yes, with the findings below.
+
+**What was built.**
+
+| Part | How |
+| --- | --- |
+| Core, the head (C-WL1) | `Document.headId: Option[NodeId]`; `HeadNode` (an element type with the wire name `ember.core.head/1`; like `RootNode` it is contributed by a profile and is not part of `Schema.core`) and the marker `HeadPartNode`; `Document.build` and `unsafe` take `headId = None`. The validator checks that a named head is there, is a `HeadNode`, is not the root and is nobody's child; that a head part stands directly under the head and that the head holds nothing else; that there is no second `HeadNode`; and that every node is reachable from the root or from the head. The operation engine keeps the same rules by construction: it refuses to remove or move the head as it refuses the root, and `Insert`, `Move` and `Replace` refuse what would put a head part elsewhere, something else directly under the head, or a second head (`OperationError.HeadRule`). `comparePoints` orders the body before the head. |
+| Core, opaque elements (C-WL4) | the marker `OpaqueElementNode`. The core declares it and does nothing with it. |
+| Rich text, stories (part of C-WL6) | `StoryNode`, a marker that extends `IsolatingElementNode`, and `Flow` (395 lines). `Flow` answers for a node or a point which story it is in (`storyOf`, `sameStory`, `storyOfPoint`, `inOneStory`), lists the stories of a document (`stories`), walks a story (`nodes`, `runs`, `blocks`, `firstRunIn`, `lastRunIn`, `firstCaret`, `lastCaret`), finds neighbours (`previousRun`, `nextRun`, `runsBefore`, `runsAfter`, `runsBetween`) and resolves a boundary between blocks (`runAtOrAfter`, `runAtOrBefore`). A walk stays in its story and passes an opaque element as one unit. It finds its node among its siblings on the level it starts on, and on a level above only when it runs out of siblings; only `stories` reads the whole document. Seven text walks of the profile moved onto it (6.1.1, row 8), and `InlineContent.validate` accepts an opaque element among inline content. |
+| JSON (the envelope of C-WL8) | the key `head` after `root`; `formatVersion` 2 exactly when a head is named; the nodes of the head after those of the body; a codec for `HeadNode`. A document without a head is written as before. |
+| History and core (C-WL13) | `Transaction.restore(document, selection, changed)` and `DocumentDiff.between(before, after, candidates)`: a restore that compares the nodes it is told. `History` tells it the nodes its entry has kept since 2.0, when the draft stands exactly at the entry's other end. |
+| `ember-wl-spike` | a throwaway cross module like `ember-fx-spike`, not published and not aggregated by the root: 834 lines of main sources and 1,981 of tests. Its node types stand in for the plan's: `SheetNode` with `EntryNode`s (a head part with children, think of a style sheet), `NoteNode` (an opaque inline element whose children are blocks, which makes it a story) and `HeaderNode` (a head part that is a story). The header is a third type beside the two the spike was asked for, added so that a story under the head is exercised too. The extension `WlSpike` contributes them with `HeadNode`, a rule that keeps a block in every story, a command that puts a note at the caret, and JSON codecs. |
+
+In code that exists the spike changes 17 files and adds 5, in `ember-core`, `ember-rich-text`, `ember-json` and
+`ember-history`: 959 lines added, 145 removed. Outside those four modules it changes one file, `build.sbt`, to
+declare its own module. No test was changed.
+
+**Commands**, in the worktree:
+
+```
+sbt --server "Test/testOnly *"                       every existing suite, Scala.js and JVM
+sbt --server "ember-wl-spike/Test/testOnly *"        the spike's suites on Scala.js
+sbt --server "ember-wl-spikeJVM/Test/testOnly *"     and on the JVM
+sbt --server "ember-wl-spikeJVM/run"                 FlowBench on the JVM
+sbt --server "ember-wl-spike/run"                    FlowBench on Node.js (the fastLinkJS output)
+```
+
+The two `run` commands show the bench. The figures below were not taken through sbt: the class directories and
+the `fullLinkJS` output of each build were copied aside and started with `java` and `node` directly, pinned, so
+that the code before and the code after the spike could run in turn.
+
+**Tests.** Every existing headless suite, before and after, from a build without earlier output:
+
+| Row | Suites | Tests | Failed |
+| --- | --- | --- | --- |
+| Scala.js and JVM together, `master` at `30567b2` | 146 | 2,583 | 0 |
+| Scala.js and JVM together, `wl-spikes` at `74539a4` | 146 | 2,583 | 0 |
+| of these the JVM rows alone (`testJVM`), at `74539a4` | 60 | 1,128 | 0 |
+
+The 2,583 test names are the same before and after, and none is reported from sbt's cache. The split is the one
+the JavaFX plan counts for `master`: 86 suites with 1,455 tests on Scala.js, 60 with 1,128 on the JVM. The
+spike's own suites, 80 tests in 8 suites on each row, all green on both:
+
+| Suite | Tests | What it holds |
+| --- | --- | --- |
+| `HeadOperationModelSpec` | 1 | 40 rounds of 60 random operations over a document with a head, a head part with children and opaque elements. The generator also makes operations the head rules must refuse. Of 2,331 operations 1,409 were accepted and 922 refused: 862 by a head rule, 47 as "the head, like the root, is immovable", 13 as a move into the node's own subtree. After each accepted one: full validation from scratch, a reference model of plain maps, the head in its place, the two trees disjoint, tracked points still valid |
+| `StoryCommandModelSpec` | 1 | 30 rounds of 120 random steps through the rich-text commands in the body, in notes and in the header: 876 selections, 2,457 commands (typing, Backspace, Delete, Enter, marks, headings, quotes, breaks, new notes) and 267 undos and redos. After each step: full validation, the head and the sheet untouched, every range in one story, nothing changed outside the story the command was given, and nothing inside a note anchored in that story. No command was refused |
+| `FlowSpec` | 11 | `Flow` on the sample with the answers written out, and against its definition (a recursive walk, and `comparePoints` for "before" and "after") on 60 generated documents with notes, quotes, tables and a header: 513 stories, 3,100 runs, every boundary between children. On 40 more, 32,000 pairs of points for `comparePoints` itself against the order of the addresses |
+| `StoryEditingSpec` | 17 | the behaviours that follow from "a note is one unit of its paragraph and a story of its own": Backspace and Delete next to a note, Enter in front of it, a range across it, marks that do not reach into it, the start of the document, the header |
+| `HeadDocumentSpec` | 18 | what the validator accepts and names, what the operations refuse, the order of points in two trees |
+| `HeadJsonSpec` | 10 | the envelope: version 2 with a head and never without, the order of the nodes, unknown nodes under the head |
+| `Json2xFixtureSpec` | 19 | 17 documents as the code before the spike wrote them, read and written again byte for byte |
+| `UndoCostSpec` | 3 | undo and redo walk the node map of a document of 100,000 nodes zero times |
+
+**The 2.x fixtures.** `FixtureWriter` ran against the classes of the code before the spike (kept from the build
+of `cdc8ade`, JVM row) and wrote `Fixtures2x.scala`: the JSON of 17 documents that between them use every
+standard node type and every standard mark: paragraphs, the five marks alone and combined, six heading levels,
+nested quotes, hard and soft breaks, a thematic break, tight, loose, ordered and nested lists, links, pictures
+with and without a size, code blocks, a table with alignments, text outside ASCII and outside the BMP, and a
+node of an unknown type kept under the preserve policy. The wire format of `30567b2` is that of release 2.0.0
+(`git diff 26f5b26 30567b2`): `DocumentJson` and the core codecs are unchanged, the standard codecs moved without
+a change in FX0, the table codecs moved into `TableFormats` in FX2a, and the JSON text layer was split by
+platform in FX0. The code after the spike reads each fixture and
+writes the same bytes, on Scala.js and on the JVM, and writes the same bytes for the documents built afresh.
+
+**Timings.** `FlowBench` drives the public commands of a session (rich text and history, the default session
+configuration) over a generated document of 1,000 and of 10,000 paragraphs (3,496 and 34,913 nodes) and times
+each call from outside: the command, the transforms, the commit and the history's bookkeeping. No view is
+involved. 200 rounds warm up, 300 are measured; every round leaves the document as it found it, and the bench
+checks that. The same bench source was built against the code before the spike (`cdc8ade`) and after it
+(`74539a4`), and the two builds ran in turn: on the JVM (Oracle GraalVM 25.0.4.1 with its own JIT) straight on
+`java` with the class directories, in Node.js 26.4.0 from the `fullLinkJS` output. i7-14700KF, every run pinned
+to the P-cores (affinity 0xFFFF, 16 logical processors), `LOADRUN.lock` held from 09:28:59 to 09:33:45, from
+09:43:09 to 09:46:11 and from 09:48:24 to 09:48:56 local time. Microseconds, medians of the 300 calls (600 for
+undo); two figures are the lowest and the highest median of the runs: five runs before and two after on the
+JVM, two and two in Node.js.
+
+| At 10,000 paragraphs | JVM, before | JVM, after | Node.js, before | Node.js, after |
+| --- | --- | --- | --- | --- |
+| typing one character in the middle of the document | 32 to 38 | 13 to 14 | 34 to 35 | 16 |
+| undo of that keystroke (`DocumentDiff.between`) | 6,890 to 7,060 | 6.3 to 6.7 | 49,600 to 50,900 | 7.5 to 7.6 |
+| redo of it | 6,810 to 6,910 | 4.0 to 4.1 | 49,400 to 50,900 | 6.6 |
+| Backspace at the start of a run, the run before it in the same paragraph (`previousRun`) | 2,180 to 2,640 | 16 to 17 | 10,800 to 10,900 | 17 |
+| Delete at the end of a run (`nextRun`) | 2,170 to 2,530 | 12 | 9,760 to 10,000 | 14 |
+| Backspace at the start of the last paragraph (`previousRun` and the join of two blocks) | 2,280 to 2,700 | 203 to 212 | 10,100 to 10,200 | 385 to 393 |
+| Enter at the same place (the split) | 174 to 196 | 139 to 150 | 316 to 333 | 247 to 251 |
+| a mark switched on over one word (`runOrder`) | 4,940 to 5,730 | 26 to 27 | 19,750 to 19,770 | 28 |
+| the mark switched off again | 4,790 to 5,700 | 19 to 21 | 19,760 | 26 |
+
+At 1,000 paragraphs the same actions take after the spike 9, 7, 33, 27, 121, 145, 47 and 41 microseconds on
+the JVM and 8, 7, 18, 17, 119, 103, 29 and 28 in Node.js (undo, redo, Backspace, Delete, join, split, mark on,
+mark off). What happens inside one paragraph no longer grows with the document. What crosses a top-level block
+grows with the root's list of children (F-WL1-12). Before the spike every one of them but the split grew
+at least tenfold with the document: at 1,000 paragraphs undo took 540, `previousRun` 175, the join 235 and the mark 340
+microseconds on the JVM, and 3,700, 665, 720 and 1,280 in Node.js.
+
+After the spike the 95th percentile at 10,000 paragraphs stays under 60 microseconds for everything inside one
+paragraph, and under 340 (JVM) and 570 (Node.js) for the join and the split.
+
+The first run of the day (08:51:50 to 08:54:23) overlapped a build of the JavaFX track on all cores; it is
+discarded, as the coordinator asked. At the start of some later runs another process was using more than half
+a processor: Windows Defender, a browser, and during the last run Java builds of another session, which keeps
+its builds on the E-cores while the lock is held. Repeated runs agree within about 20 %.
+
+**Bundle size.** The three content-profile bundles (`fullLinkJS`, as `tools/measure-editor-bundles.mjs` counts
+them), before the spike (a plain copy of `30567b2`) and after it (`6045a6d`):
+
+| Profile | Bytes | gzip |
+| --- | --- | --- |
+| text | 2,153,364 → 2,192,107 (+1.80 %) | 301,955 → 307,126 (+1.71 %) |
+| markdown | 2,772,406 → 2,811,412 (+1.41 %) | 387,135 → 392,367 (+1.35 %) |
+| standard | 3,145,363 → 3,194,585 (+1.56 %) | 434,063 → 440,752 (+1.54 %) |
+
+**Findings.**
+
+* **F-WL1-1, the head fits.** A second root is one generalised invariant in the core: six files changed for it
+  and two were added. No module above the core had to change to compile, and none of their tests. What walks
+  from `rootId` sees what it saw: `inDocumentOrder`, the Markdown and HTML exports, the projection. The head
+  rules are structure, not schema, like "one parent per node": the operations keep them by construction and the
+  validator checks them. *Decides:* D-WL4 is confirmed.
+* **F-WL1-2, what a second tree needs beyond reachability.** Four things the plan did not name. An order for
+  points in different trees: a way of child positions does not say which tree it runs through, so
+  `comparePoints` puts the body first. A word for the top of a node's tree (`topOf`), since "no parent" no
+  longer means "the root". A rule for `Replace`, the one operation that could have turned the head into
+  something else. And the head id in the document's equality. *Decides:* rows 3 to 6 of the break list (6.1.1).
+* **F-WL1-3, a head is made outside the session.** No operation creates or removes a head, and none can: `Insert`
+  refuses a `HeadNode`. Adoption (5.2.2) is therefore `Document.build` over the old nodes and a head, a pure
+  function before the session starts, as planned. `Transaction.restore` takes any valid document of the same
+  schema, also one with another head; history never produces that, because every snapshot of a session has the
+  same head.
+* **F-WL1-4, `Flow` is enough for the text walks of the rich-text profile.** Seven moved onto it (6.1.1, row 8).
+  For a document without opaque elements the flow of the body is its document order, so nothing changes: all
+  existing tests pass. For a document with notes the walks change their meaning in the intended way: a mark over
+  a stretch of text does not reach into the notes anchored in it, the caret at the start of a document does not
+  land in a note that comes first, Backspace at the start of a note does nothing, and Enter in front of a note
+  takes the note along. The API is larger than the plan's list by the functions that start at a boundary between
+  blocks, by `runsBetween` and by `isUnit`. *Decides:* D-WL5 is confirmed; 5.2.1 names the additions.
+* **F-WL1-5, "isolating" and "opaque" are two properties.** That a story extends `IsolatingElementNode` gives
+  what a cell has: no join outwards and no pruning of empty parents past it, and that is right. Three places
+  need "opaque" as well, and the spike found each by a failing case. Backspace and Delete next to a note: the
+  note goes as a whole, like a picture; without that the key deleted a character on the far side of the note
+  and left the note standing. The empty-block test: a paragraph that holds only a note is not empty. And a
+  range that leaves a table cell: it takes a note with the text instead of emptying the note and keeping it.
+  *Decides:* the wording of 5.2.1; editing asks `Flow.isUnit` where it asked for an atom.
+* **F-WL1-6, a caret between two blocks had two faults, both older than the spike.** The command model found
+  them in its first run: of 3,600 random steps 28 commands were refused, every one with the selection's focus
+  on a boundary between blocks (`Point.Children` of a story's top). Typing there put a run directly under the
+  top. The root has no content rule and took it, so 2.x leaves a bare run under the root; a story with a content
+  rule refuses the commit, and the keystroke is lost. Enter did nothing there, and the delete keys only removed
+  an atom that stood next to it. And the
+  block commands took the container for "the block at the caret": `SetHeading` tried to make a heading of the
+  root, or of a note, and the commit refused it. Such carets are real: the position mapping leaves one where
+  the block a caret stood in is removed. The spike resolves such a caret into the neighbouring block, as a view
+  shows it (`TextEditing.runAtEdge`); after that no command was refused. *Decides:* row 9 of the break list, a
+  change of behaviour in the content profile.
+* **F-WL1-7, a join behind a unit leaves the caret in front of it.** Backspace at the start of a paragraph whose
+  predecessor ends with a note joins the two as it should and puts the caret at the end of the last run before
+  the note, although the joined text begins behind it. `joinBlocks` does the same behind a picture today. Not
+  changed here: it is an existing behaviour and no part of the question. *Decides:* an item for WL1, with a
+  test for pictures and for notes.
+* **F-WL1-8, version 2 and a head come together or not at all.** An existing test (`DocumentJsonSpec`, "rejected
+  by version") pins that an envelope of version 2 is refused with "found 2, supported 1". With the rule
+  "version 2 exactly when a head is named" that stays true without touching the test, and the reader is strict
+  both ways. `DocumentJson.formatVersion` stays 1; `headFormatVersion` is 2. The nodes of the head are written
+  after those of the body, so the body's part of the array is what it would be without a head. *Decides:* 6.2.
+* **F-WL1-9, an unknown head part cannot be preserved yet.** Under the preserve policy an unknown node type
+  becomes an `UnsupportedNode`. That is no head part, and the core lets nothing else stand directly under the
+  head, so a 3.0 reader would refuse a document that a later 3.x wrote with a new kind of head part, which is
+  exactly the case the policy exists for. An unknown node inside a story under the head is preserved as
+  everywhere else (tested). *Decides:* C-WL8 gains a head-part form of `UnsupportedNode`; the decoder knows the
+  head's children and can choose it. The core's rule stays strict.
+* **F-WL1-10, "a story needs a block" is one registration per story type.** `RootNeedsBlock` is bound to
+  `RootNode`, because a transform is bound to one node type. The spike's `StoryNeedsBlock` is the same rule with
+  the node type as a parameter, registered once for notes and once for headers by the extension that
+  contributes those types. *Decides:* "generalises to every story" in 5.2.1 means a rule each extension
+  registers for its story types, not one rule in the profile.
+* **F-WL1-11, C-WL13 is needed, and it is smaller than planned.** Undoing one keystroke at 10,000 paragraphs
+  took 6.9 to 7.1 ms on the JVM and 50 ms in Node.js, which is what a browser pays: three frames for one
+  Ctrl+Z, and it grows with the document. With the remedy it takes 6 to 8 microseconds on both and does not
+  grow. A history entry has kept the nodes its commits changed since 2.0 (`HistoryEntry.changedNodes`, for the
+  byte estimate). What was missing is handing them to the restore: one overload each on `Transaction` and
+  `TransformScope`, a second `DocumentDiff.between`, and 37 lines in `History`. The entry's nodes are complete
+  only for a restore that starts at the entry's other end, so `History` checks that the draft is that very
+  document and otherwise lets every node be compared; a commit the history was told to ignore is such a case,
+  and it is tested. *Decides:* C-WL13 is part of WL1 (5.11, 6.1).
+* **F-WL1-12, what stays linear is looking a node up among its siblings.** The first timing run after the move
+  showed the walks 10 to 50 times faster and still growing with the document. Three causes, all removed. The
+  walk built its levels up to the root before it took a step, and so looked the paragraph up among the root's
+  10,000 children to find a neighbour inside it; now it learns a level above only when it leaves the one below.
+  Its iterators looked one element ahead, which left the paragraph whenever the neighbour was its first run;
+  now they step when asked. And `comparePoints` built both points' addresses up to the root, twice through the
+  root's children for a comparison of two points in one paragraph, three comparisons per mark toggle; now it
+  compares the two where their ways part. What remains is honest: a walk that leaves a top-level block looks
+  through the root's child list once, and inserting, removing or moving a top-level block copies that list. At
+  10,000 paragraphs that is the 0.2 to 0.4 ms of the join and the 0.14 to 0.25 ms of the split. *Decides:*
+  WL1's acceptance sentence "no longer scale with the document" holds for the number of nodes and needs the
+  qualifier "but with the length of one child list"; a position index for long child lists, which the core's
+  design allows as a cache, is the remedy if a document ever needs it.
+* **F-WL1-13, four more modules walk text on their own.** `Tables.firstRun` and `lastRun` and the empty-block
+  test of `TableEditing.placement` scan a subtree and would enter a note in a cell. `CompositionRegion` (input)
+  takes "the child of the root that contains the node" for the block to protect, which is the whole body block
+  around a note and, under the head, the whole host as its fallback. The highlight scheduler walks `inDocumentOrder` and would
+  miss a code block in a header. The clipboard's fragment code and `DomPositionMap`, the recovery controller
+  and the hydration assume the root as the one mount. None is wrong for a document without stories, and none
+  was changed. *Decides:* a new row C-WL16 in 6.1 for the headless ones and the walks; the mounts are C-WL10
+  and C-WL11 as planned.
+* **F-WL1-14, a range across two stories is valid for the core.** `RangeSelectionMapper.validate` checks that
+  both points exist; stories are known to the rich-text profile only. The commands never produced such a range
+  from a selection inside one story, in the body, in a note or in the header (3,600 steps), and
+  `Flow.inOneStory` is the test. *Decides:* the rule needs a home in WL1: the browser's selection port clamps
+  (C-WL11), and a pre-commit rule of the rich-text profile is the safety net for selections set by code. Not
+  built here.
+* **F-WL1-15, the bundle budget is tight.** The head, `Flow` and the undo remedy alone cost the content-profile
+  bundles 1.4 to 1.8 % (1.3 to 1.7 % after gzip), more than half of the 3 % that 6.2 gives the whole
+  foundation, before `FormatSet`, the mark descriptors and the typed presentation exist. *Decides:* WL1 either
+  finds the bytes (six new violation classes and a walker with its own iterators are the obvious places to
+  look) or the owner is asked for a larger budget when WL1 starts. *Decided on 2026-12-15:* the owner doubled
+  the budget to 6 % (6.2). The 1.4 to 1.8 % measured here are less than a third of it.
+* **F-WL1-16, evidence needs an LF checkout and a clean build.** A worktree made under `core.autocrlf=true`
+  fails five test tasks of an untouched `master`: multi-line string literals in test sources get CR LF. The
+  worktree was checked out again with LF, as CI and the JavaFX track's gate have it. And after the sources had
+  changed back, sbt kept a stale Scala.js link output for two projects until `target` was deleted. The counts
+  above are from builds that started without a `target`.
+
+**Not done, not verified.**
+
+* TASTy-MiMa against 2.0.0 was not run: the break list of 6.1.1 comes from reading the diff, and from the fact
+  that every module compiles against the changed core without an edit.
+* The browser suite (Playwright, 939 tests in three engines) was not run for S-WL1. It ran with S-WL2, on this
+  branch: all 939 pass (appendix F).
+* Nothing was run on JavaFX. `ember-view` and `ember-fx` are uncommitted work of the JavaFX track in the main
+  tree and are not on this branch.
+* No view shows a note or a head. The spike is headless: what a note looks like, and how a projection mounts at
+  a story, are C-WL10's.
+* `FormatSet`, mark descriptors, `MarkOff` and the rest of C-WL2, C-WL3 and C-WL6 were not part of the spike;
+  D-WL1 and D-WL2 are as open as they were.
+* The timings are of the model alone, on one machine.
+
+## Appendix F. Spike S-WL2: evidence (2026-12-15)
+
+Built in the same worktree and on the same branch as S-WL1, in one local commit, `b7bd2bc`: a throwaway module
+`ember-page-spike` (Scala.js only, not published, not aggregated by the root) and one line group in
+`build.sbt` to declare it. No existing source file was changed. The main working tree was read and not touched,
+but for this file. Nothing was pushed.
+
+**The question.** Does option P3 hold in Chromium, Firefox and WebKit: page boxes inside the one editable host,
+fragments in document order, and a paragraph that crosses a page edge as two fragment elements with its text
+divided between them? **Yes, in all three**, with the rules below. P2 is not needed as a fallback anywhere.
+
+**What was built.**
+
+| Part | Lines | How |
+| --- | --- | --- |
+| `Composer` | 167 | pure: units with heights in, pages with fragments out. A break falls between two units or two lines; a paragraph leaves two lines and takes two along (orphans, widows); a heading goes with what follows it; a table row is never divided. It asks for the lines of a unit only where a page edge falls into one. Not incremental: it composes from the first unit every time |
+| `PageView` | 1,457 | the DOM: page boxes (A4 at 96 dpi, margins of one inch, a header and a footer that are `contenteditable="false"`) in the one host; in each body the unit elements in document order, inside shells for list, item and table that each page repeats; a paragraph on two pages as two `<p>` with one span per run and part. The measurer: element rectangles, `Range.getClientRects()` for lines, a halving search over character rectangles for where a line begins, a measure box for a paragraph on two pages. The patch: pages whose fragments differ from the composer's are set in order, two at once and the rest in slices of 8 ms. The position map: model point to DOM place and back, over parts |
+| `PageInput` | 492 | the editable host as an event source, as Ember has it: `beforeinput` is cancelled and answered with a command (through Ember's `BeforeInputAdapter`); the caret keys and the mouse stay native and the DOM's selection is read into the document; a composition is left alone and read back when it ends; an input without `beforeinput` is read back; copy and cut take their text from the document |
+| `SpikeDocument`, `PageStyle`, `PageSpike` | 452 | a generated German document (per section a heading and seven paragraphs with bold and italic runs, a list of four items every fourth section, a table of four rows every sixth, seeded); the style sheet; what the demo page and the checks call |
+| `browser/` | 1,737 in checks | a demo server (`server.mjs`, port 4189, no dependency), seven Playwright files, a timing run and a spell check probe |
+
+The spike does not use Ember's own browser projection. It has a view and an input layer of its own over the
+same session, the same commands, the same `Point` and the same `BeforeInputAdapter`. So what it shows is this:
+the model, the commands and the selection need nothing new for fragments, and what C-WL10 and C-WL11 have to
+build is what `PageView` and `PageInput` do.
+
+**Commands**, in the worktree:
+
+```
+sbt --server "ember-page-spike/Test/testOnly *"      the composer's tests, on Node.js
+sbt --server "ember-page-spike/fullLinkJS"           the demo, into target/ember-page-spike
+node ember-page-spike/browser/server.mjs             then http://127.0.0.1:4189/?pages=10
+
+cd ember-page-spike/browser
+EMBER_FIREFOX_CHANNEL=moz-firefox npx playwright test --trace off
+EMBER_FIREFOX_CHANNEL=moz-firefox npx playwright test --config timing.config.mjs --trace off
+EMBER_FIREFOX_CHANNEL=moz-firefox node spell-probe.mjs firefox
+```
+
+The Playwright runner and the browsers are the ones the repository's own suite uses (`@playwright/test`
+1.63.0). The worktree had no `node_modules`: for the runs a directory junction `ember-page-spike/browser/node_modules`
+pointed at `ember-integration/browser/node_modules` of the main tree, read only, and was removed afterwards.
+Nothing was installed. The demo server needs none of it.
+
+**Engines.** Chromium 153.0.8010.12 (Playwright's headless shell), Firefox 162.0 (the installed release,
+driven over WebDriver BiDi through the channel `moz-firefox`, as the repository's suite does on this machine),
+WebKit 26.6 (Playwright's build for Windows, which is not Safari).
+
+**Tests.** The composer: 13 tests on Node.js, with fixed metrics, among them 300 rounds of random units that
+check every page for overflow, order, completeness and the rules. In the browsers: 63 checks per engine, run
+with three workers in 54 s. 159 passed and 30 were skipped: the 15 that drive Chromium's own input-method
+pipeline through the DevTools protocol run in Chromium only.
+
+| File | Checks | What it holds |
+| --- | --- | --- |
+| `layout.spec.mjs` | 8 | one editable host with page boxes and nothing editable nested; a paragraph on two pages is two elements, its text divided at a line start, no indent on the continuation, the first ending at the bottom of its page and the second beginning at the top of the next; no heading last on a page, no row divided, a shell per page for a list or table that crosses; justified text; loading in slices; skipped pages |
+| `editing.spec.mjs` | 13 | typing in either part and at the edge from both sides; Backspace and Delete at the edge take a character and not a page break; Enter at the edge and the join back; text that grows by six lines and shrinks again; undo to the start and redo, by the keyboard; bold over both parts; a list item and a table cell; a page far off screen; and that a keystroke leaves both elements and every text node of the paragraph in place |
+| `caret.spec.mjs` | 10 | left and right over the edge; up and down between the last line of a page and the first of the next, inside a paragraph and between two; Home and End; Shift with the caret keys; Ctrl+A; typing over a selection of several pages |
+| `mouse.spec.mjs` | 3 | click, Shift+click, a drag across the edge and a drag over pages; double and triple click; clicks beside the text |
+| `clipboard.spec.mjs` | 5 | copy across the edge and over pages, cut and paste back, a paste of several lines at the edge, a correction from the spelling menu (`insertReplacementText` with the browser's target range) in either part |
+| `composition.spec.mjs` | 24 | the protocol of a composition at both sides of the edge, over a selection, and one that outgrows the page; in Chromium the engine's own pipeline for the same, with and without the key that starts it, on screen and off |
+
+**The repository's own browser suite**, which S-WL1 had left for this spike: `ember-integration`, 939 tests in
+the three engines, run on the branch with the core as S-WL1 changed it (head, `Flow`, the caret repairs, the
+undo remedy). All pass. The run itself gave 936 passed and 3 failed in 3.1 minutes; the three are one test in
+three engines that reads `target/editor-metadata`, which `scalajs-ember-integration/editorMetadata` writes and
+the run had not made; after that step the test's file passes, 9 of 9. The suite ran on port 4288 through copies
+of its server and its configuration that were not committed, so that it could not meet a run of the main tree
+on 4188. (A first attempt on port 4190 failed for a reason of its own: Firefox and WebKit refuse that port.)
+
+Most checks run twice, for the **two kinds of edge**: inside a run, where one run of the document is shown by
+two spans and one offset is two places in the DOM, and at a run boundary, where each page has its own runs.
+The first split paragraph of the generated document happens to break at a run boundary; the first version of
+the checks tested only that and missed a fault in the kind that matters more.
+
+Every check that edits ends with the same five conditions (`expectSound`): each block shows the document's
+text; each unit is in the DOM once, in document order, its parts side by side and their ranges adding up; what
+the composer was told of each unit's height is what its elements have; no page holds more than its body, and
+each part of a split paragraph has the lines and the height the composer counted; and **the pages equal the
+pages a fresh layout of the same document gives**. That last one was added late and failed twelve checks at
+once: it is the one that finds state left over from the way a document came about.
+
+**What the engines agree on.** The generated document comes out with the same page count and the same split
+paragraphs in all three: 10 pages with 4 paragraphs on two pages, 30 with 16, 99, 301. Georgia at 15 px breaks
+the same lines in each. The same keys give the same offsets: up and down keep the column within one pixel and
+come back to the offset they left; Home and End stay on their line; a drag from one part into the other
+selects the same 110 characters; undo restores the same pages.
+
+**Timings.** i7-14700KF, every run pinned to the P-cores (affinity 0xFFFF), `LOADRUN.lock` held from 11:30:50 to
+11:33:38 local time for the run reported here (earlier runs of the same kind, which led to changes, held it
+from 11:19:35 to 11:20:00, 11:20:31 to 11:22:00, 11:23:26 to 11:26:10 and 11:27:32 to 11:28:00). One engine
+after the other, headless, a viewport of 1280 by 800. The clocks are in the page. Firefox and WebKit give
+`performance.now()` in whole milliseconds. The document sizes are 10 pages (76 units), 99 pages (772) and 301
+pages (2,328).
+
+Typing 49 characters in the middle of the document, twice. The time of the `beforeinput` handler from its
+first line to its last: the command, the commit, the view's writes and the layout its measuring forces.
+Milliseconds, median and worst:
+
+| Pages | Paragraph | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- | --- |
+| 10 | on one page | 1.0 / 7.3 | 1 / 4 | 1 / 7 |
+| 10 | on two pages, typing before the edge | 2.9 / 4.1 | 1.5 / 4 | 2 / 6 |
+| 10 | on two pages, typing behind the edge | 2.0 / 3.6 | 2.5 / 5 | 2 / 6 |
+| 99 | on one page | 0.9 / 2.6 | 1 / 4 | 1 / 5 |
+| 99 | on two pages, before the edge | 2.7 / 6.1 | 2.5 / 7 | 2.5 / 20 |
+| 99 | on two pages, behind the edge | 3.4 / 9.2 | 1 / 5 | 3 / 8 |
+| 301 | on one page | 1.6 / 7.7 | 1 / 4 | 1 / 7 |
+| 301 | on two pages, before the edge | 5.6 / 7.7 | 4.5 / 10 | 5 / 15 |
+| 301 | on two pages, behind the edge | 3.6 / 22.4 | 3.5 / 23 | 4.5 / 12 |
+| 301, no `content-visibility` | on one page | 6.8 / 15.4 | 1 / 8 | 1 / 9 |
+| 301, no `content-visibility` | on two pages, before the edge | 9.3 / 21.4 | 4 / 10 | 5 / 10 |
+| 301, no `content-visibility` | on two pages, behind the edge | 10.1 / 22.0 | 4 / 20 | 5 / 13 |
+
+Of the handler's time nearly all is the view's. In Chromium at 301 pages, for the paragraph on one page: 1.0
+of 1.6 ms, of which measuring 0.2 and writing the selection 0.5; for the paragraph on two pages 3.2 to 5.1 of
+3.6 to 5.6 ms, of which the measure box 1.0 to 1.6. The rendering that follows the handler, from the next
+animation frame to the task after it, has a median of 0.8 to 1.8 ms in Chromium and of 0 to 1 ms in Firefox
+(worst 19 and 129 ms). WebKit's frame clock ticks every 30 ms under automation and gives no such figure.
+
+Loading, six times per size. "First page shown" is from the start of the navigation to the first animation
+frame after the first 120 units stand in page boxes; it contains fetching and compiling the 2.2 MB module.
+"All pages" is from the start of mounting to the last page box. Milliseconds, median and worst:
+
+| Pages | | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- | --- |
+| 10 | first page shown | 60 / 86 | 98 / 178 | 103 / 127 |
+| 10 | all pages | 9 / 22 | 10 / 22 | 18 / 25 |
+| 99 | first page shown | 83 / 109 | 121 / 155 | 144 / 152 |
+| 99 | all pages | 77 / 96 | 116 / 130 | 200 / 220 |
+| 301 | first page shown | 124 / 143 | 147 / 183 | 170 / 202 |
+| 301 | all pages | 328 / 335 | 395 / 421 | 858 / 874 |
+| 301, no `content-visibility` | first page shown | 134 / 150 | 160 / 179 | 171 / 235 |
+| 301, no `content-visibility` | all pages | 333 / 358 | 361 / 389 | 907 / 939 |
+
+Changes that move pages, in the middle of the document, handler time in milliseconds, median and worst of six:
+
+| Pages | | Chromium | Firefox | WebKit |
+| --- | --- | --- | --- | --- |
+| 10 | Enter, Backspace | 3.2 / 7.9, 4.1 / 7.3 | 3 / 8, 3 / 5 | 4 / 10, 3 / 6 |
+| 99 | Enter, Backspace | 8.8 / 17.6, 7.7 / 16.1 | 5 / 7, 4.5 / 7 | 5 / 11, 4.5 / 7 |
+| 301 | Enter, Backspace | 14.5 / 30.3, 13.0 / 21.2 | 11 / 30, 11.5 / 23 | 10.5 / 22, 12 / 16 |
+
+At 301 pages every page stood again 17 to 23 ms after the key (medians; the figure contains the test driver's
+round trips). A paste of twelve paragraphs in the middle, which moves all 138 pages behind it by half a page,
+took 157 to 161 ms in Chromium, 184 to 205 in Firefox and 255 to 265 in WebKit, and the last page stood after
+0.21, 0.36 to 0.39 and 0.53 s. The spike makes 24 commits of it and composes from the first unit after each;
+one transaction and an incremental composer is what WL5 builds. Undoing it, one step: 4 to 14 ms.
+
+**Findings.**
+
+* **F-WL2-1, P3 holds.** One `contenteditable` host; page boxes as its children; their chrome not editable; in
+  each body the fragments in document order; a paragraph on two pages as two elements whose texts add up to the
+  paragraph's, divided where a line begins. In the three engines the second element begins at the top of its
+  page's body within half a pixel, the first ends less than a line above the bottom of its body (less than two
+  where a line went along for the widow rule), each part has exactly the lines the composer gave it, and its
+  height is the composer's within a pixel. *Decides:* D-WL12 for the browser; no P2.
+* **F-WL2-2, the lines of the parts are the lines of the whole.** A paragraph laid out whole and the same
+  paragraph as two elements break at the same places, in every case the checks made, and the pages after any
+  sequence of edits are the pages of a fresh layout. `text-wrap-style: stable` is declared; nothing here told
+  its effect apart from that of plain greedy breaking.
+* **F-WL2-3, one offset, two places.** Where a run crosses the edge it has a span on each page, and the offset
+  at the edge is the end of the one and the start of the other. `Point.Text` carries an affinity; "before"
+  means the end of the last line on the page, "after" the start of the first line on the next. Typing,
+  Backspace, Delete and Enter are right from both places, because the commands see one offset. Reading the
+  DOM's selection gives "after" exactly for offset 0 of a span that does not begin its run. *Decides:* the
+  shape in 5.7.4 and C-WL11: a view per block with parts, a span per run and part with its range, the affinity
+  as the tie-break. No new concept above the view.
+* **F-WL2-4, the caret keys can stay native.** Up, down, Home, End and their Shift forms behave at a page edge
+  as between two lines, in the three engines; the column drifts by one pixel. Left and right stop twice at the
+  edge, once at each of the two places, in all three. *Decides:* no visual-line logic of Ember's own in the
+  browser; XT-WL6 is withdrawn; the extra stop may be taken out at the key.
+* **F-WL2-5, the mouse needs two corrections.** Click, Shift+click and drags are right. A triple click selects
+  from the edge to the end of the paragraph, the 96 characters of the part on that page out of 357, in
+  Chromium and WebKit: the engine's "paragraph" is the element. A click beside the text lands where each engine
+  likes. In the gap between two pages: on the first line below (Chromium, WebKit) or on the last line above
+  (Firefox). On a page's header: nowhere, the caret stays. In the left and right margin: at the start and at
+  the end of the line. WebKit gave these answers in one run and others in the run before: the first line of the
+  page for the header, the line above for the left margin, the start of the line for the right one. All of it
+  leaves the document sound.
+  *Decides:* the page view answers a triple click and a click outside a body itself (WL5). Double and triple
+  clicks could not be produced in the installed Firefox by the driver; they are part of the hand test.
+* **F-WL2-6, the DOM's text of a selection has a break at the edge.** `Selection.toString()` over the edge
+  gives a line break in the middle of the paragraph: two line feeds in Chromium, two CR LF in Firefox, one line
+  feed in WebKit. Copy and cut from the document give the paragraph in one piece. *Decides:* nothing new for
+  the clipboard, which reads the model; but anything that would read text from the DOM is wrong in the page
+  view, and the browser's own find-in-page does not find a phrase across an edge.
+* **F-WL2-7, the justified line before an edge.** With `text-align-last: justify` the last line of the first
+  part ends 3.3 px (Chromium) and 3 px (Firefox) before the right edge, one space at 15 px; in WebKit it is
+  flush. The space at which the paragraph's line broke is the last thing in the element; inner lines hang it,
+  the last line of a block does not. Two remedies were tried. A span that lets that space collapse: flush in
+  Chromium and Firefox, 3.3 px short in WebKit, and Chromium's input method deletes the collapsed space from
+  the document when it composes next to it. Rejected. A generated full-width box after the text, which takes
+  the last line for itself at no height: flush in all three, the same page layout as unjustified text, nothing
+  in the DOM. Taken (5.7.4).
+* **F-WL2-8, compositions.** At a caret, on either side of either kind of edge, a composition is harmless: the
+  view writes nothing while it runs (the page counters stand still, the two elements and their spans are the
+  same objects), the composed text shows in the part where the caret was, and at the end the document takes it
+  as one replacement and one step of history. This holds for the protocol in the three engines and for
+  Chromium's own pipeline. A composition that makes the paragraph longer than the page shows in the bottom
+  margin and is fragmented when it ends. Over a selection across the edge it is different. Left to itself
+  Chromium joins the two elements; where the text behind the selection begins with a space it turns that space
+  into U+00A0; and on pages off screen it writes outside every block and tells no end. The remedy is to remove
+  the selection through the document at the key that starts the composition (key code 229, which comes before
+  `compositionstart`), so that the engine finds a caret. That is right on screen, for both kinds of edge. Doing
+  the same inside `compositionstart` is wrong: Chromium then puts the composed text into a text node of its own
+  under the page box and sends no `compositionend`. *Decides:* the four rules of 5.7.4. One case is open, see
+  F-WL2-9.
+* **F-WL2-9, `content-visibility: auto` is worth having and has to be left alone.** Worth: in Chromium at 301
+  pages writing the selection costs 0.5 ms with it and 6 to 7 ms without, so a keystroke costs 1.6 against 6.8
+  ms; Firefox and WebKit show no difference, and loading is the same either way, since every unit is measured
+  once. Three things went wrong around it, all in Chromium. (a) A rectangle read in a skipped page is not to be
+  relied on: after `getComputedStyle` of an element in one skipped page and two rectangle reads in another, the
+  next `getBoundingClientRect` of the first came back empty, and right the time after; in WebKit a range read
+  before any element of a skipped page gave one rectangle where it gives four once an element has been read.
+  (b) The view first took a page out
+  of `auto` while it read and gave it back after. An input method that started in the same frame on that page
+  wrote outside every block. (c) The view then kept the pages of the selection out of `auto` by a class. The
+  class moves with the caret, and ArrowUp into the page that had just lost it jumped to the top of the
+  document. Both are switched off in the spike and kept behind `?force=` and `?pin=`. What stays without a
+  remedy: an input method that starts over a selection on pages that are off screen, right after the document
+  removed the selection, loses its text in Chromium 153 (the editor stays sound and hears the next key); with
+  `?skip=0`, no `content-visibility`, the same case is right. *Decides:* the rules in 5.7.3 and 5.7.4; the
+  open case goes to WL5 with two candidates (patch only text and move no element until the composition has
+  ended; or keep the pages of a selection that is at rest out of `auto`).
+* **F-WL2-10, a paragraph on two pages is measured elsewhere.** The first view joined the two elements in the
+  page, measured, and divided them again: at every key in such a paragraph an element left the DOM and a new one
+  came. The selection had to be put back each time, the continuation lost whatever the browser had hung on its
+  text nodes, and it fed finding F-WL2-9 (b). The measure box costs 1.0 to 1.6 ms per key in a paragraph on two
+  pages, and afterwards a keystroke moves no element and replaces no text node there (checked by identity,
+  for both kinds of edge, in the three engines). *Decides:* the second rule of 5.7.3.
+* **F-WL2-11, patch little, and mind the selection.** Setting a page by emptying its body and filling it again
+  moved every element of two pages at each key in a split paragraph. The patch now walks the wanted children
+  against the present ones and moves only what differs, the page behind first. And the slices that patch later
+  pages run after the commit: a click that falls between the commit and a slice, or a caret in a paragraph a
+  slice moves, was lost until the slices read the DOM's selection before they write and wrote the document's
+  back after. *Decides:* part of the view's contract (5.7.4, C-WL10).
+* **F-WL2-12, input without `beforeinput`.** Playwright's `insertText` in the installed Firefox changes the
+  DOM and sends `input` alone. The document then lacked the character. The spike reads such an input back as
+  it reads a composition: the text all parts of the block show against the text the document has, as one
+  replacement. *Decides:* Ember's native input path (§15.2 of the editor's plan) must compare a block's text
+  over all its parts; C-WL11.
+* **F-WL2-13, the spell check could not be seen.** None of the three browsers marks a word under automation on
+  this machine: the probe compares a screenshot of a wrongly spelt word with the spell check on and off, and
+  no pixel differs, in Chromium (headless shell, and the full build with a window), in the installed Firefox
+  (which has no dictionary folder) and in WebKit for Windows. What is checked is what the marks depend on: the
+  host has `spellcheck`, a keystroke leaves the text nodes of both parts in place, and a correction that
+  arrives as `insertReplacementText` with the browser's target range replaces the right word in either part.
+  *Decides:* the spell check is part of the hand test.
+* **F-WL2-14, lists and tables.** A list or a table that crosses an edge has a shell on each page; the item
+  that continues shows no second marker; a row stays whole and its cells keep their widths (`table-layout:
+  fixed`). Typing in an item and in a cell next to an edge re-flows soundly. Ordered lists, repeated header
+  rows and a row taller than a page were not in the document.
+* **F-WL2-15, what is the spike's and not the design's.** The composer runs from the first unit after every
+  change of structure and the view walks all units then; that is the 10 to 15 ms of Enter at 301 pages. The
+  search for the first stale page looks at every page. A paste is as many commits as it has lines. Before a
+  fix late in the spike the view also built a set of all units at every keystroke, which made typing 5 ms at
+  301 pages. None of this is in the way of the plan's incremental composer; the figures above are what remains
+  without it.
+
+**The owner's hand test.** What no machine here could do. In the worktree:
+
+```
+sbt --server "ember-page-spike/fullLinkJS"        only if target/ember-page-spike is gone
+node ember-page-spike/browser/server.mjs
+```
+
+and then `http://127.0.0.1:4189/?pages=10` in the browser of daily use, and in a second engine. The dark bar
+shows the page count, the selection as block and offset, the time of the last input, and a check that compares
+document and display four times a second: green, or the first deviation in red. The panel at the lower right
+logs compositions. The first paragraph on two pages ends page 1 ("… Wahrheit Dokument Taste für.") and begins
+page 2 ("Genau Satz geteiltem …"); the second ends page 3.
+
+1. Dead keys, at the end of the last line of page 1 and at the start of the first line of page 2: `´` then `e`,
+   `^` then `o`, `` ` `` then `a`, `´` then space. Each character where the caret was; the check stays green.
+2. A Japanese input method (Windows: Microsoft IME, Win+Space), at the same two places and in the paragraph that
+   ends page 3: type `nihongo`, convert with space, accept with Enter; once more and leave with Escape. While it
+   runs nothing jumps and the candidate window sits at the caret; a long composition may run into the bottom
+   margin; after Enter the text is in the paragraph, the pages re-flow, the panel shows "composition starts"
+   and "composition ends", the check stays green.
+3. The same over a selection: select from the last word of page 1 into the first word of page 2 with
+   Shift+ArrowRight, then type with the input method. The panel shows "the selection was removed before the
+   composition (keydown)". Once more after scrolling the selection out of sight (the open case of F-WL2-9).
+4. Selection across pages: drag from the middle of page 1 into page 2; Shift+click; Shift+ArrowDown over the
+   edge; Ctrl+A. Copy and paste into a plain editor: the paragraph across the edge is one line.
+5. Double click a word next to the edge, triple click in the part on page 2 (F-WL2-5 says what to expect).
+6. Spell check, in a browser that has a German dictionary: a wrongly spelt word at the end of page 1's last line
+   and one at the start of page 2's first. Both get their wavy line; typing elsewhere in the paragraph does not
+   make the lines flicker; a suggestion from the context menu replaces the word and the check stays green.
+7. "Blocksatz" in the bar: the last line of page 1 reaches the right edge like the lines above it.
+8. `?pages=300`: type in the middle; the bar shows the handler's and the frame's time.
+
+**Result of the hand test.** The owner did this hand test on 2026-12-15 and reported at about 14:26 local time
+(in the project chat, relayed by the coordinator) that he found no fault. Which engines and which of the
+eight steps he ran is not recorded here; a fault found later is a finding of WL5.
+
+**Not done, not verified.**
+
+* A real input method in Firefox and in WebKit, dead keys in any engine, the spell check: the hand test above,
+  done by the owner on 2026-12-15 without a fault, and not by a machine.
+* Safari. Playwright's WebKit for Windows shares the engine and not the platform's text input.
+* Touch, a phone, the on-screen keyboard; zoom; a font that arrives late; right-to-left text.
+* Headers and footers that can be edited, notes, sections, columns, repeated header rows, a row that splits:
+  the spike's composer has four rules and one story.
+* The browser's find-in-page, the accessibility tree and a screen reader over fragments.
+* Print: the style sheet has the rules for it and nothing looked at the result.
+* `Element.moveBefore`, which the patch does not use.
+* The timings are of a headless browser driven by a test runner, on one machine, with a composer that is not
+  incremental.
+
+## Appendix G. Spike S-WL4: evidence (2026-12-15)
+
+Built in the same worktree and on the same branch as the two spikes before it, in two local commits: `18fae7e`,
+the readers and the census of the owner's folder, and `b6d1278`, the census of two public corpora and what
+their files changed in the reader. The module is `ember-docx-spike`, a throwaway cross module for Scala.js and
+the JVM, not published and not aggregated by the root, with its declaration in `build.sbt`. It depends on
+nothing, not on Ember either. No existing source file was changed, and the main working tree was not touched
+but for this file. Nothing was pushed.
+
+**The questions.** Do an own container reader and an own XML reader hold on both platforms, under limits, and
+against hostile files? **Yes**: on fixtures made by hand, and on 1,673 public test files, some of which exist to
+break readers. How large is the part of the format that real documents use? **Answered for coverage, not for
+frequency.** The 1,650 documents that were read use 882 element names, 484 of them in WordprocessingML's own
+namespace, and a tenth or more of a public set uses 169 of those. How often a construct occurs in documents that
+people write, the public sets cannot say, and the owner's folder holds two documents.
+
+**What was built.**
+
+| Part | Lines | How |
+| --- | --- | --- |
+| `ZipArchive` | 185 | the part of ZIP that a package uses, read from memory. The central directory is the truth for names, sizes and checksums; local headers are only walked over. Stored and deflated entries; Zip64, encryption, an archive on several disks and every other method are refused by name, and so is an OLE compound file, by its first eight bytes. Opening inflates nothing. Reading an entry checks its length and its CRC-32 (own, 22 lines) |
+| `DeflatePlatform` | 41 and 64 | the seam: `java.util.zip.Inflater` on the JVM, `DecompressionStream("deflate-raw")` on Scala.js. Both are told how many bytes the directory names and stop at the first byte beyond: the JVM by a one-byte probe, the stream by cancelling its reader |
+| `Step` | 33 | what a read returns on both platforms: a `Future` of either an error or the value. On the JVM it is complete when it returns; in the browser it is not |
+| `XmlReader` | 411 | a strict XML 1.0 pull parser over a string, with namespaces: start, end and text events with expanded names. `<!DOCTYPE` ends the parse; the five entities of XML and character references are all there is; nothing is fetched because there is nothing to fetch with. Checked: one root, matching tags, unique attributes also across two prefixes of one namespace, declared prefixes, the rules for `xml` and `xmlns`, legal characters and surrogate pairs, `--` in comments, `]]>` in text, the declaration's version and encoding. Limits on depth, on the attributes of one element and on the length of a name. No recursion: a hundred thousand open elements end as an error and not as a stack overflow |
+| `OpcPackage`, `PartName` | 282 | part names by their grammar (ECMA-376 part 2) and never as paths; an item whose name could be taken for a path ends the read, one whose name merely is no part name is passed over (F-WL4-9); content types by override and by extension; relationships with their targets resolved against the source part; the main document through the `officeDocument` relationship, transitional or strict. An external target is kept as text and never followed |
+| `Wml`, `DocxText` | 148 | namespace to the prefix the standard uses; the kind of a part by its content type, taken exactly (F-WL4-10); and the least a reader of documents does, the paragraphs of the main part as text |
+| `Census`, `CensusMain` | 354 and 98 | see below |
+| `ReadError`, `ReadLimits`, `Utf8`, `Ascii` | 138 | errors that name a kind and never quote the file; the limits; strict UTF-8; case mapping of A to Z |
+
+The reading layers without the census are 1,324 lines, the tests 1,189.
+
+**Commands**, in the worktree:
+
+```
+sbt --server "ember-docx-spike/Test/testOnly *"       on Scala.js, in Node.js
+sbt --server "ember-docx-spikeJVM/Test/testOnly *"    on the JVM
+sbt --server "ember-docx-spikeJVM/runMain ember.docxspike.CensusMain <folder>"
+```
+
+**Tests.** 55 tests in 4 suites, green on Scala.js (Node.js 26.4.0, which has the Compression Streams API) and
+on the JVM (Oracle GraalVM 25.0.4.1). Every fixture is written by hand in the test sources, byte by byte for
+the archives, so that a test can put a lie into any field. No document of anybody's is a fixture: not the
+owner's, and none of the public ones either. What a public file taught the reader is in a fixture made by hand.
+
+| Suite | Tests | What it holds |
+| --- | --- | --- |
+| `ZipArchiveSpec` | 16 | stored and deflated entries, an empty one, a directory entry, an archive comment; deflate data written bit by bit with the fixed codes against the platform's inflate; what is not an archive, and an OLE compound file by its name; Zip64, several disks, encryption, other methods; a directory that does not add up (count, duplicate names also by case, sizes, names that are empty, not UTF-8 or hold a control character); the limits; the bombs; entries that are not what the directory says (length, checksum, broken data, a local header that is not there) |
+| `XmlReaderSpec` | 17 | the events of a part with namespaces, entities, character references outside the BMP, CDATA, comments, instructions, a byte order mark; line ends and attribute values normalised; scopes of declarations; 140,002 events of a large part; and 69 texts that must be refused, each for its own reason |
+| `OpcPackageSpec` | 16 | the part name grammar with 16 names that could be taken for paths and 6 that merely are no part names; relationship targets resolved, nine that leave the package and three that dangle; a document made by hand opened, its relationships read, its paragraphs given as text, also with Word's trash item and a picture with a space in its name beside it; the hostile packages; a package of another kind |
+| `CensusSpec` | 6 | the counts of the hand-made document, table by table; that the report holds no text, name, author, style name, address or custom element of it; that a refused document counts under the kind of its refusal and leaves nothing else behind; that a document embedded in a document is not taken for a part of it |
+
+The hostile fixtures, all refused, on both platforms:
+
+| Fixture | Refused as | When |
+| --- | --- | --- |
+| a decompression bomb that says how large it is: 5.2 MB of zeros in 32.5 KB, 159 to 1 | the ratio limit; with that limit lifted, the size limit | on opening, before anything is inflated |
+| the same bomb declared as 1,000 bytes | a length that is not the directory's | while inflating, at byte 1,001 |
+| sixty entries of 258 KB of zeros each, every one below the floor of the ratio limit | the limit on all entries together | on opening |
+| more entries than allowed | the entry limit | on opening |
+| `<!DOCTYPE …>` in the main part, in the content types and in the relationships; with an internal subset, with `SYSTEM`, with a parameter entity, and the "billion laughs" | a document type declaration | at the declaration: nothing behind it is read |
+| `&ext;` with no declaration at all, in text and in an attribute | an entity that is not one of the five | at the reference |
+| entries named `../evil.xml`, `word/../../evil.xml`, `word\evil.xml`, `/absolute.xml`, `C:/evil.xml`, `word/%2e%2e/evil.xml`, `word/evil.xml.`, `[trash]/../evil.xml` | a part name with a dot segment, a backslash, a leading slash, a drive, an escaped dot, a final dot | on opening the package |
+| a relationship whose target is `../../../windows/win.ini` | a target that leaves the package | when the relationships are read |
+| Zip64 markers, an encrypted entry, a second disk, compression methods 9, 12 and 14 | each by its name | on opening |
+| a main part in ISO 8859-1, and one in UTF-16 | not UTF-8; an encoding the reader does not take | when the part is read |
+
+**The census, and how it kept to its rules.** `CensusMain` walks a folder and hands every `.docx` to `Census`
+as bytes read into memory. It opens no file for writing and writes nothing anywhere; a file the cloud holds
+only a placeholder of is not read; an owner file of Word (`~$…`) is not a document. `Census` counts, per
+document and in total: the kinds of parts by content type; the names of elements and attributes in the parts
+that hold WordprocessingML, by the standard's prefix for their namespace; and four closed sets of kinds
+(sections, the first word of a field instruction if it is one of 85 field names, revisions, drawings). An
+element or attribute of a namespace that is not on its list is counted without its name, and so is a name that
+does not look like a schema's. It reads no text but the first 64 characters of a field instruction, keeps no
+attribute value but a keyword of those closed sets, and no name of a part, a style or a font. What it prints is
+counts; a document it cannot read is counted under the kind of its error, and errors quote nothing. A test
+holds all of this against a hand-made document with names, an address and an author in it. Nothing of the
+owner's two documents is in the repository, in a fixture, in this plan or in a kept log, beyond the aggregates
+below; the log of each run over them was deleted once its figures stood here. For a corpus of public files
+`CensusMain` has one more option, `--explain`, which prints for a refused document the kind and the start of
+the file's SHA-256, so that the file can be looked at. It was never used on the owner's folder.
+
+### G.1 The three corpora
+
+**The public sets show coverage, not frequency.** They are test data. Each file is there because it holds
+something a program once got wrong, often something rare, often alone in an otherwise empty document:
+LibreOffice's documents have 17 paragraphs on average. A share of 20 % below means that a fifth of the test
+files exercise a construct. It never means that a fifth of the documents people write contain it. Frequency can
+only come from documents of the kind the editor is meant for, and of those there are two. Q-WL11 is decided
+with this reading. The owner's own word, on the card of 2026-12-15, was the yes to the download ("Ja, laden");
+what follows from it is recorded as "public corpus for coverage, owner's documents for frequency".
+
+| | The owner's | LibreOffice | Apache POI |
+| --- | --- | --- | --- |
+| Source | the folder `Desktop\Tati` | `github.com/LibreOffice/core`, `sw/qa/extras/ooxmlexport/data` and `sw/qa/extras/ooxmlimport/data` | `github.com/apache/poi`, `test-data/document` |
+| Commit | | `9de80904d0e96e7459a6c6cfabdada6ac8b4c083` | `7e0013ff6b937e25a20b7e197a4434832b675f75` |
+| Licence of the repository | private | Mozilla Public License 2.0 | Apache License 2.0 |
+| `.docx` files | 2 | 1,543 (1,379 and 164) | 130 |
+| Bytes | | 38,682,390 | 7,929,071 |
+| Read | 2 | 1,535 | 113 |
+| Refused | 0 | 8 | 17 |
+| Largest document | 29,654 bytes | 935,746 bytes | 2,959,626 bytes |
+| Slowest document, warm JVM | 12.9 ms | 17.8 ms | 190.5 ms |
+| Slowest document in the first pass of a cold JVM | 120.9 ms | 113.1 ms | 329.6 ms |
+
+*How the public files came here.* On the owner's word (the decision card "Ja, laden", 12:16), between 12:18:15
+and 12:19:01, with `curl` from `raw.githubusercontent.com` at the two commits, into `target\docx-corpus` of the
+worktree, which git ignores: 1,673 files and 46,611,461 bytes, the count and the sizes checked against the
+listing of the two repositories. Only files named `.docx` were fetched, no `.docm`, `.dotx` or `.doc`. They are
+data. Nothing was installed, no file was opened in an application, and none is in a commit or a fixture. Their
+local names are numbers. The virus scanner took none of them: after the last run the folder still held 1,673
+files and the same number of bytes.
+
+*The runs.* The census ran four times as the reader changed, each time over all three corpora, on the JVM,
+pinned to the P-cores (affinity 0xFFFF) with `LOADRUN.lock` held: 12:19:55 to 12:20:22, 12:25:30 to 12:25:56,
+12:27:46 to 12:28:13 and 12:33:38 to 12:34:04. The figures here are the last run's. The owner's folder still
+held two documents in each. The runs of the morning over that folder alone were at 12:03:26 and 12:06:19.
+
+*What was refused, and what those files are.* The last column is from a look at the public files with a script
+of the spike, not from the census.
+
+| Refused as | LibreOffice | POI | What the files are |
+| --- | --- | --- | --- |
+| no end-of-central-directory record | | 7 | archives cut off before their end |
+| a truncated central directory | | 5 | an end record whose directory does not fit in front of it |
+| no central directory signature | | 1 | an end record that points at something else |
+| an OLE compound file | 4 | 2 | no ZIP at all. It is what a document with a password is, and a binary document of before 2007; the reader names the kind and reads nothing of it |
+| a package of another kind | 2 | | OpenDocument files with the extension `.docx` |
+| a document type declaration | | 1 | a part that declares one |
+| elements nested deeper than allowed | | 1 | 15,005 elements inside one another in the main part |
+| an attribute named twice | 1 | | `w:val` twice on one `w:jc` |
+| an end tag that does not close the open element | 1 | | inside an equation |
+
+No document was refused by a limit on size, count or compression ratio, none for Zip64, an encrypted entry or
+another compression method, and a separate look at every XML item of the two sets found none in UTF-16. The
+first run refused 22 more, wrongly: F-WL4-9 and F-WL4-10.
+
+### G.2 The counts, side by side
+
+The share of the documents read in which a construct occurs: 2 of the owner's, 1,535 of LibreOffice's, 113 of
+POI's. Everywhere in this appendix and in appendix B a pair of shares is in this order, LibreOffice's first.
+"Content parts" are the main document, headers, footers, footnotes, endnotes and comments; "definition parts"
+are styles, numbering, settings, the font table and web settings. A dash is "in none".
+
+*Parts, by content type*
+
+| | Owner's | LibreOffice | POI | | Owner's | LibreOffice | POI |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| main document | 2 of 2 | 100 % | 100 % | people | – | 2.1 % | – |
+| styles | 2 of 2 | 98 % | 96 % | styles with effects | – | 33 % | 19 % |
+| settings | 2 of 2 | 95 % | 98 % | glossary document | – | 3.9 % | 11 % |
+| font table | 2 of 2 | 96 % | 96 % | custom XML item | 2 of 2 | 23 % | 15 % |
+| theme | 2 of 2 | 89 % | 92 % | custom XML properties | 2 of 2 | 22 % | 15 % |
+| web settings | 2 of 2 | 82 % | 87 % | picture: PNG | – | 8.1 % | 8.8 % |
+| core properties | 2 of 2 | 97 % | 96 % | picture: JPEG | – | 5.0 % | 12 % |
+| extended properties | 2 of 2 | 97 % | 96 % | picture: EMF | – | 4.3 % | 4.4 % |
+| custom properties | – | 15 % | 3.5 % | picture: WMF | – | 1.3 % | 2.7 % |
+| numbering | 2 of 2 | 28 % | 20 % | picture: GIF | – | 1.1 % | 4.4 % |
+| footnotes | – | 32 % | 33 % | chart | – | 1.2 % | 1.8 % |
+| endnotes | – | 32 % | 33 % | embedded workbook | – | 1.1 % | 2.7 % |
+| header | – | 20 % | 27 % | OLE object | – | 1.0 % | 2.7 % |
+| footer | – | 20 % | 24 % | embedded document | – | 0.2 % | – |
+| comments | – | 2.2 % | 2.7 % | ActiveX | – | 0.4 % | – |
+| comments, extended | – | 0.7 % | 0.9 % | diagram data | – | 0.7 % | – |
+
+*Text, formatting and what wraps them (DX1)*
+
+| | Owner's | LibreOffice | POI | | Owner's | LibreOffice | POI |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `w:p` | 2 of 2 | 100 % | 100 % | `w:color @w:themeColor` | – | 6.6 % | 3.5 % |
+| `w:r` | 2 of 2 | 97 % | 98 % | `w:rFonts` | – | 30 % | 22 % |
+| `w:t` | 2 of 2 | 81 % | 90 % | `w:rFonts @w:asciiTheme` | – | 6.0 % | 4.4 % |
+| `w:pPr` | 2 of 2 | 77 % | 75 % | `w:rFonts @w:cs` | – | 17 % | 11 % |
+| `w:rPr` | 1 of 2 | 79 % | 68 % | `w:lang` | – | 32 % | 33 % |
+| `w:pStyle` | 2 of 2 | 52 % | 59 % | `w:lang @w:eastAsia` | – | 18 % | 12 % |
+| `w:rStyle` | – | 14 % | 19 % | `w:noProof` | – | 40 % | 24 % |
+| `w:br` | 2 of 2 | 11 % | 19 % | `w:rtl` | – | 1.6 % | 2.7 % |
+| `w:tab` | – | 14 % | 14 % | `w:jc` | – | 30 % | 26 % |
+| `w:ptab` | – | 1.0 % | 7.1 % | `w:ind` | – | 15 % | 17 % |
+| `w:sym` | – | 0.7 % | 0.9 % | `w:spacing` | 1 of 2 | 38 % | 35 % |
+| `w:softHyphen` | – | 0.3 % | 1.8 % | `w:tabs` | – | 10 % | 5.3 % |
+| `w:noBreakHyphen` | – | 0.2 % | – | `w:shd` | – | 11 % | 7.1 % |
+| `w:hyperlink` | – | 5.3 % | 11 % | `w:pBdr` | – | 4.8 % | 5.3 % |
+| external hyperlink (relationship) | – | 3.5 % | 11 % | `w:keepNext` | – | 1.8 % | 1.8 % |
+| `w:hyperlink @w:anchor` | – | 2.7 % | 1.8 % | `w:keepLines` | – | 0.5 % | 0.9 % |
+| `w:b` | 1 of 2 | 19 % | 27 % | `w:widowControl` | – | 3.8 % | 2.7 % |
+| `w:bCs` | – | 12 % | 14 % | `w:outlineLvl` | – | 1.8 % | 2.7 % |
+| `w:i` | 1 of 2 | 7.5 % | 13 % | `w:framePr` | – | 5.3 % | 2.7 % |
+| `w:iCs` | – | 4.4 % | 8.0 % | `w:bookmarkStart` | – | 60 % | 42 % |
+| `w:u` | – | 5.0 % | 12 % | `w:sdt` | – | 12 % | 13 % |
+| `w:strike` | – | 0.8 % | 0.9 % | `w:docPartObj` | – | 6.3 % | 0.9 % |
+| `w:caps` | – | 2.2 % | 4.4 % | `w:smartTag` | – | 0.9 % | 2.7 % |
+| `w:smallCaps` | – | 0.9 % | 0.9 % | `w:document @mc:Ignorable` | 2 of 2 | 79 % | 50 % |
+| `w:vanish` | – | 1.0 % | 1.8 % | `mc:AlternateContent` | – | 16 % | 5.3 % |
+| `w:vertAlign` | – | 2.3 % | 2.7 % | `w:proofErr` | 1 of 2 | 16 % | 17 % |
+| `w:highlight` | – | 1.7 % | 1.8 % | `w:lastRenderedPageBreak` | 2 of 2 | 10 % | 17 % |
+| `w:sz` | – | 32 % | 21 % | `w:p @w:rsidR` | 2 of 2 | 82 % | 87 % |
+| `w:szCs` | – | 28 % | 18 % | `w:p @w14:paraId` | 2 of 2 | 16 % | 14 % |
+| `w:color` | – | 17 % | 14 % | | | | |
+
+*Lists, tables, pictures and objects (DX2)*
+
+| | Owner's | LibreOffice | POI | | Owner's | LibreOffice | POI |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `w:numPr` | – | 11 % | 12 % | group (`wpg:wgp`) | – | 4.0 % | 1.8 % |
+| `w:tbl` | – | 23 % | 26 % | text box content (`w:txbxContent`) | – | 16 % | 3.5 % |
+| `w:tblStyle` | – | 13 % | 12 % | VML (`w:pict`) | – | 25 % | 8.0 % |
+| `w:tblLook` | – | 22 % | 21 % | VML picture (`v:imagedata`) | – | 4.6 % | 3.5 % |
+| `w:gridSpan` | – | 3.4 % | 7.1 % | `mc:AlternateContent` | – | 16 % | 5.3 % |
+| `w:vMerge` | – | 2.0 % | 2.7 % | equation (`m:oMath`) | – | 2.7 % | – |
+| `w:tblHeader` | – | 1.3 % | 2.7 % | embedded object (`w:object`) | – | 2.3 % | 3.5 % |
+| `w:cantSplit` | – | 2.1 % | 2.7 % | chart (`c:chart`) | – | 1.1 % | 1.8 % |
+| `w:cnfStyle` | – | 1.6 % | 0.9 % | diagram | – | 0.5 % | – |
+| `w:tblpPr` | – | 3.8 % | 2.7 % | wrap: none | – | 15 % | 3.5 % |
+| `w:drawing` | – | 28 % | 19 % | wrap: square | – | 5.2 % | 3.5 % |
+| in the line (`wp:inline`) | – | 8.9 % | 13 % | wrap: tight | – | 0.9 % | – |
+| floating (`wp:anchor`) | – | 21 % | 6.2 % | wrap: through | – | 0.9 % | – |
+| picture (`pic:pic`) | – | 10 % | 14 % | wrap: top and bottom | – | 0.8 % | – |
+| shape (`wps:wsp`) | – | 18 % | 3.5 % | | | | |
+
+*Sections, headers, fields, notes (DX3)*
+
+| | Owner's | LibreOffice | POI | | Owner's | LibreOffice | POI |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| a section at the end of the body | 2 of 2 | 98 % | 96 % | `w:fldSimple` | – | 2.1 % | 3.5 % |
+| a section break in the text | – | 8.7 % | 1.8 % | field: PAGE | – | 8.8 % | 7.1 % |
+| starts: continuous | – | 6.3 % | 0.9 % | field: NUMPAGES | – | 1.2 % | 2.7 % |
+| landscape | – | 16 % | 0.9 % | field: TOC | – | 2.5 % | – |
+| 2 columns | – | 3.1 % | – | field: PAGEREF | – | 2.2 % | – |
+| page numbers restart | – | 5.0 % | 5.3 % | field: REF | – | 1.0 % | – |
+| `w:titlePg` | – | 6.8 % | 5.3 % | field: HYPERLINK | – | 0.7 % | 1.8 % |
+| `w:hdr` | – | 20 % | 27 % | field: SEQ | – | 0.7 % | – |
+| `w:ftr` | – | 20 % | 24 % | field: DATE | – | 0.7 % | – |
+| header: default | – | 18 % | 25 % | field: FORMTEXT | – | 0.7 % | 0.9 % |
+| header: first | – | 13 % | 12 % | `w:footnoteReference` | – | 2.6 % | 4.4 % |
+| header: even | – | 11 % | 14 % | `w:endnoteReference` | – | 0.8 % | 1.8 % |
+| `w:fldChar` | – | 17 % | 13 % | `w:footnote` | – | 32 % | 33 % |
+
+*Comments and revisions (DX4)*
+
+| | Owner's | LibreOffice | POI | | Owner's | LibreOffice | POI |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `w:commentReference` | – | 2.0 % | 2.7 % | `w:moveFrom` | – | 0.7 % | 0.9 % |
+| `w:commentRangeStart` | – | 1.5 % | 1.8 % | `w:cellIns` | – | 0.2 % | – |
+| `w:ins` | – | 2.4 % | 2.7 % | `w:sectPrChange` | – | 0.1 % | – |
+| `w:del` | – | 2.9 % | 2.7 % | setting `w:trackRevisions` | – | 3.8 % | 4.4 % |
+| `w:rPrChange` | – | 0.8 % | 1.8 % | setting `w:documentProtection` | – | 2.3 % | 7.1 % |
+| `w:pPrChange` | – | 0.7 % | – | | | | |
+
+*Styles, numbering and settings (the definition parts)*
+
+| | Owner's | LibreOffice | POI | | Owner's | LibreOffice | POI |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `w:docDefaults` | 2 of 2 | 95 % | 96 % | `w:tblStylePr` | 2 of 2 | 5.0 % | 4.4 % |
+| `w:style` | 2 of 2 | 98 % | 96 % | `w:tblStyleRowBandSize` | 2 of 2 | 3.6 % | 4.4 % |
+| `w:basedOn` | 2 of 2 | 77 % | 77 % | `w:abstractNum` | 2 of 2 | 28 % | 20 % |
+| `w:link` | 2 of 2 | 50 % | 51 % | `w:lvlOverride` | – | 5.9 % | 3.5 % |
+| `w:next` | 2 of 2 | 42 % | 45 % | `w:startOverride` | – | 4.8 % | 1.8 % |
+| `w:latentStyles` | 2 of 2 | 86 % | 88 % | `w:styleLink` | – | 1.9 % | 1.8 % |
+| `w:style @w:customStyle` | 2 of 2 | 58 % | 59 % | `w:numStyleLink` | – | 0.7 % | – |
+| `w:rFonts @w:asciiTheme` | 2 of 2 | 69 % | 68 % | `w:numPicBullet` | – | 1.2 % | 0.9 % |
+| `w:color @w:themeColor` | 2 of 2 | 19 % | 14 % | `w:isLgl` | – | 1.9 % | 1.8 % |
+| `w:shd @w:themeFill` | 2 of 2 | 3.6 % | 3.5 % | `w:suff` | – | 6.3 % | 4.4 % |
+| `w:tabs` | 2 of 2 | 40 % | 43 % | `w:compat` | 2 of 2 | 91 % | 96 % |
+| `w:ind` | 2 of 2 | 36 % | 27 % | `w:compatSetting` | 2 of 2 | 75 % | 52 % |
+| `w:numPr` | 2 of 2 | 15 % | 11 % | `w:defaultTabStop` | 2 of 2 | 95 % | 96 % |
+| `w:outlineLvl` | 2 of 2 | 25 % | 32 % | `w:autoHyphenation` | – | 9.4 % | 7.1 % |
+| `w:b` | 2 of 2 | 29 % | 37 % | `w:evenAndOddHeaders` | – | 2.0 % | 1.8 % |
+| `w:b @w:val` | 2 of 2 | 7.8 % | 4.4 % | `w:mirrorMargins` | – | 0.8 % | – |
+| `w:i` | 2 of 2 | 36 % | 33 % | `w:footnotePr` | – | 32 % | 33 % |
+| `w:i @w:val` | 2 of 2 | 6.5 % | 6.2 % | `m:mathPr` | 2 of 2 | 82 % | 87 % |
+| `w:caps` | – | 6.6 % | 8.8 % | `w:attachedTemplate` | – | 2.8 % | 3.5 % |
+| `w:smallCaps` | 2 of 2 | 7.4 % | 5.3 % | `w:docVars` | – | 1.6 % | – |
+| `w:vanish` | – | 2.8 % | 3.5 % | | | | |
+
+*The vocabulary.* Element names by namespace, over all three corpora and both kinds of parts. The columns of
+shares count a name by the larger of its two public shares. Every name of the owner's documents and every name
+of POI's is also in LibreOffice's.
+
+| Namespace | Element names | in 10 % or more of a public set | in 5 % or more | in 1 % or more | below 1 % |
+| --- | --- | --- | --- | --- | --- |
+| WordprocessingML (`w`) | 484 | 169 | 222 | 346 | 138 |
+| DrawingML (`a`) | 146 | 22 | 30 | 56 | 90 |
+| mathematics (`m`) | 80 | 12 | 12 | 19 | 61 |
+| Word 2010 text effects and identifiers (`w14`) | 47 | 1 | 1 | 9 | 38 |
+| VML (`v`, `o`, `w10`) | 42 | 9 | 15 | 27 | 15 |
+| where a drawing stands (`wp`, `wp14`) | 25 | 15 | 17 | 20 | 5 |
+| shapes, groups, canvas (`wps`, `wpg`, `wpc`) | 21 | 6 | 6 | 13 | 8 |
+| the rest (`a14`, `w15`, `pic`, `mc` and five with one name each) | 37 | 11 | 12 | 16 | 21 |
+| all | 882 | 245 | 315 | 506 | 376 |
+
+The twelve names of mathematics in the first column of shares are the defaults in the settings part, not
+equations. In the content parts alone the owner's documents use 19 element names, LibreOffice's 636 and POI's
+341; seven, 113 and 26 names, in that order, make up nine tenths of all elements there. With their elements,
+attributes are 1,210 different pairs in the content parts and 553 in the definition parts.
+
+### G.3 The owner's two documents
+
+Both were read, none refused, no placeholder, no owner file. The larger is 29,654 bytes.
+
+*Parts*, in both documents each: the main document, styles, numbering, settings, font table, web settings, a
+theme, core and extended properties, one custom XML item with its properties part, and three relationships
+parts. No header, footer, footnotes, endnotes, comments or media in either.
+
+*Kinds.* Sections: one per document, the body's last, starting on a new page by default, portrait, one column.
+Fields: none. Revisions and comments: none. Drawings and objects: none. Names outside the known namespaces:
+none.
+
+*Elements in the content parts*: 19 names, 549 elements. Documents, occurrences:
+
+| Element | | | Element | | |
+| --- | --- | --- | --- | --- | --- |
+| `w:r` | 2 | 145 | `w:docGrid` | 2 | 2 |
+| `w:t` | 2 | 144 | `w:document` | 2 | 2 |
+| `w:p` | 2 | 87 | `w:pgMar` | 2 | 2 |
+| `w:pPr` | 2 | 34 | `w:pgSz` | 2 | 2 |
+| `w:pStyle` | 2 | 34 | `w:sectPr` | 2 | 2 |
+| `w:lastRenderedPageBreak` | 2 | 3 | `w:proofErr` | 1 | 50 |
+| `w:body` | 2 | 2 | `w:rPr` | 1 | 17 |
+| `w:br` | 2 | 2 | `w:b` | 1 | 16 |
+| `w:cols` | 2 | 2 | `w:spacing` | 1 | 2 |
+| | | | `w:i` | 1 | 1 |
+
+*Attributes in the content parts*: 28 names, 516 attributes. On every paragraph `w14:paraId`, `w14:textId`,
+`w:rsidR` and `w:rsidRDefault` (87 each, both documents); `xml:space` on 38 of the 144 `w:t`; `w:val` on the 34
+`w:pStyle`; on the two `w:sectPr` their `w:rsidR` and `w:rsidSect`, with `w:pgSz` (`w:w`, `w:h`), `w:pgMar`
+(seven attributes), `w:cols` (`w:space`) and `w:docGrid` (`w:linePitch`); `mc:Ignorable` on both roots; and in
+one document `w:proofErr @w:type` (50), `w:r @w:rsidR` (7), `w:p @w:rsidP` (5), `w:spacing` with `w:before`,
+`w:after` and the two `…Autospacing` attributes, and `w:br @w:type` (1).
+
+*Elements in the definition parts*: 116 names, 17,905 elements; 191 attribute names, 27,515 attributes. The
+most frequent, all in both documents:
+
+| Element | Occurrences | Element | Occurrences | Element | Occurrences |
+| --- | --- | --- | --- | --- | --- |
+| `w:tblStylePr` | 1,298 | `w:left`, `w:right` | 760 each | `w:spacing` | 396 |
+| `w:tblPr` | 1,292 | `w:lsdException` | 734 | `w:rsid` | 349 |
+| `w:tcPr` | 1,190 | `w:insideH`, `w:insideV` | 702 each | `w:style`, `w:name` | 329 each |
+| `w:rPr`, `w:shd` | 938 each | `w:b`, `w:bCs` | 632 each | `w:uiPriority` | 327 |
+| `w:top` | 830 | `w:color` | 534 | `w:basedOn` | 317 |
+| `w:tcBorders` | 812 | `w:pPr` | 428 | `w:rFonts` | 158 |
+| `w:bottom` | 792 | | | | |
+
+Below them: the rest of the style machinery (`w:link`, `w:next`, `w:qFormat`, `w:semiHidden`,
+`w:unhideWhenUsed`, `w:latentStyles`, `w:docDefaults`), numbering (18 each of `w:abstractNum`, `w:num`, `w:lvl`,
+`w:numFmt`, `w:lvlText`, `w:lvlJc`, `w:start`, `w:multiLevelType`; 14 `w:numPr`, all in styles), the font table
+(14 `w:font` with `w:panose1`, `w:charset`, `w:family`, `w:pitch`, `w:sig`), settings (`w:compat` with 12
+`w:compatSetting`, `w:rsids`, `w:zoom`, `w:proofState`, `w:defaultTabStop`, `w:hyphenationZone`,
+`w:themeFontLang`, `w:clrSchemeMapping`, `w:characterSpacingControl`, `w:decimalSymbol`, `w:listSeparator`),
+the math defaults (`m:mathPr` and eleven children), VML defaults (`o:shapedefaults`, `o:shapelayout`,
+`o:idmap`), and identifiers of newer versions (`w14:docId`, `w15:docId`, `w14:defaultImageDpi`). Of the
+attributes, theme references stand out: `w:shd @w:themeFill` 938, `w:color @w:themeColor` 516, the borders'
+`@w:themeColor` 2,034 together, `w:rFonts @w:asciiTheme` 144, with `@w:themeTint`, `@w:themeShade`,
+`@w:themeFillTint` and `@w:themeFillShade` beside them. And extensions: `w:abstractNum
+@w15:restartNumberingAfterBreak`, `w:num @w16cid:durableId`.
+
+### G.4 Findings
+
+* **F-WL4-1, one source, two platforms.** The four layers are shared code; the platforms differ in 105 lines,
+  the two sides of the inflate seam. The price of the browser's side is in the API: a read is a `Future`
+  everywhere, because `DecompressionStream` is a stream. On the JVM the same `Future` is complete when it
+  returns. *Decides:* 5.10 as written; `ember-docx` reads and writes asynchronously on every platform.
+* **F-WL4-2, hostile files are refused by construction.** The table above. The XML reader has no code path for
+  a document type declaration, so there is no option that could switch one on; the container never forms a
+  path; an error carries a kind and an offset and nothing of the file, which a test holds. The public sets
+  agree: 25 files refused, each for a reason with a name, and no run ended in an exception or stood still.
+  *Decides:* the two readers of 5.10 are built as specified. The fuzz tests of 5.10 were not written.
+* **F-WL4-3, the limits.** As in 5.10 now. Two of them deserve a word. The ratio limit asks only parts above
+  1 MiB, because an almost empty part has a ratio that says nothing, and what small parts add up to is the
+  business of the limit on all parts together (the third bomb). And deflate with the fixed codes cannot exceed
+  159 to 1, with its own codes about a thousand. The defaults let through every one of the 1,650 documents that
+  are documents: no limit on size, count or ratio refused one. The depth limit of 256 refused one, which nests
+  15,005 elements.
+* **F-WL4-4, three things Scala.js does differently.** `java.util.Locale` does not exist, so
+  `toLowerCase(Locale.ROOT)` does not link; the reader maps A to Z itself, which is the comparison the
+  conventions mean for part names anyway. ScalaTest's asynchronous suites run on a serial context of their own
+  that never sees the event loop, so a test that waits for the stream fails with "queue is empty"; the suites
+  take the JavaScript queue instead. And the Compression Streams API is there in Node.js 26, so the Scala.js
+  tests of the container run without a browser, as 5.10 assumed.
+* **F-WL4-5, the two kinds of evidence, and what each is worth.** The owner's two documents are plain text with
+  paragraph styles and a little bold: a share there is 0, 1 or 2 of 2, and they are silent on every table,
+  list item, picture, field, note, header, comment and revision. The public sets hold all of those and say
+  nothing about how often people use them. So the order inside the stages below rests on three things in this
+  order: what depends on what, what the public sets show to be widespread among test files, and, where it
+  speaks, what the owner's documents hold. *Decides:* Q-WL11, as recorded in section 14. A folder with more of
+  the owner's documents would still change the order, and the census runs over it in seconds.
+* **F-WL4-6, a document is mostly definitions, if Word wrote it lately.** In the owner's documents 549 elements
+  are content and 17,905 are styles, numbering, settings and fonts: 97 %. They carry 329 styles, 734
+  latent-style exceptions and 18 numbering definitions between them, and have one section each and a style
+  named on 34 of their 87 paragraphs. In LibreOffice's set the share is 71 %, in POI's 26 %. *Decides:* the
+  first cost of an import is the style sheet, not the text; DX1 needs the preserved form of a style before it
+  needs the mapped form of most properties; and an importer that resolved every style eagerly would spend most
+  of its time on styles the document never uses.
+* **F-WL4-7, what the simplest document brings that appendix B had later, or not at all.** A `w:sectPr` at the
+  end of the body, with page size, margins, columns and a document grid (appendix B: DX3). Table styles, 1,298
+  `w:tblStylePr` in documents without a table (DX2). Numbering parts with 18 definitions between them and
+  styles that point at them, with no numbered paragraph (DX2). `mc:Ignorable` on the root of every part
+  (appendix B knew `mc:AlternateContent` only, in DX2). Theme references on nearly every colour and font of the
+  style sheet (DX1, confirmed). Web settings and a custom XML item (not named). And marks of Word's own
+  sessions: `w:proofErr`, `w:lastRenderedPageBreak`, six kinds of `rsid`, `w14:paraId` and `w14:textId` on
+  every paragraph (not named). *Decides:* the rows of appendix B that say "S-WL4", and DX1's row in 5.10.
+* **F-WL4-8, speed is no question.** 12.9 ms for a document of 30 KB, style sheet included, on a warm JVM;
+  17.8 ms for the slowest of LibreOffice's 1,535 and 190.5 ms for the slowest of POI's 113, whose largest file
+  has 3 MB. The whole of LibreOffice's set, 38.7 MB, is opened, read and counted four times inside the twelve
+  seconds of its sbt run. Nothing was measured on Scala.js.
+* **F-WL4-9, Word writes items that are no parts.** 19 of LibreOffice's documents hold an item named
+  `[trash]/0000.dat`. Square brackets are not in the grammar of part names, and the first reader refused the
+  whole package for it. That was the reader's fault: such an item is no part, and nothing refers to it. Now a
+  name fails in one of two ways. One that could be taken for a path (a dot segment, a backslash, a leading
+  slash, a drive, an escaped separator, a final dot) ends the read, as before. One that merely is no part name
+  (a character outside the grammar, a broken escape) makes its item no part: it is passed over and counted,
+  and a relationship that names such a target dangles and is kept as text. *Decides:* 5.10. The writer never
+  writes such items back: they are dropped, and that is no loss.
+* **F-WL4-10, a part is what its content type says, exactly.** Three of LibreOffice's documents hold a Word
+  document as an embedded object. Its content type is that of a whole file, the same words as a main part's
+  without `+xml` at the end, and a census that compared the beginning of the type took the embedded file for
+  WordprocessingML and failed on its bytes. *Decides:* types are compared whole; an embedded package is bytes
+  that are preserved and never opened, also because a package inside a package is how a bomb nests.
+* **F-WL4-11, two refusals a user should read in plain words.** "No end-of-central-directory record" is true
+  of a document with a password and says nothing to the person who opened it. The reader now knows an OLE
+  compound file by its first eight bytes, and an OpenDocument package by its `mimetype` item, and names both.
+  *Decides:* `ember-docx` reports "protected by a password, or an old binary document" and "an OpenDocument
+  file" as kinds of their own. Decryption is not planned.
+* **F-WL4-12, the format in use is hundreds of names, not thousands.** The table of G.2: 882 element names in
+  1,650 documents, 484 of them WordprocessingML's own, and 169 of those in a tenth or more of a public set.
+  Most of the long tail is not WordprocessingML: DrawingML, mathematics, VML and the shape namespaces together
+  are 314 names, and the plan maps none of them (they are foreign objects, 5.10). What the mapping has to know
+  by name is some hundreds of `w` elements, and the stages can count them. *Decides:* the risk "DOCX is very
+  large" in section 11, which now has a number.
+* **F-WL4-13, DX1 meets everything, so preservation in place is its first feature and not its last.** Among
+  the public documents a bookmark is in 60 % and 42 %, a drawing in 28 % and 19 %, a table in 23 % and 26 %, a
+  header in 20 % and 27 %, a field in 17 % and 13 %, a content control in 12 % and 13 %, a numbered paragraph in
+  11 % and 12 %. The owner's two documents have none of these, and for documents like them DX1 is complete on
+  its first day. For the rest, an import that stops at what it cannot map is of no use, and one that drops it
+  destroys the document on the way back. *Decides:* the first deliverable of DX1 after the readers is the
+  preserved form for inline content, block content and parts, with a round trip that proves a document full of
+  unmapped constructs comes back unchanged. Mapping follows construct by construct, and each one moves from
+  the preserved form to the mapped form without a change to the others.
+* **F-WL4-14, what is preserved holds relationship ids.** A preserved `w:sectPr` names its headers by `r:id`
+  (19 % and 27 % of the public documents), a preserved drawing its picture by `r:embed` (11 % and 14 %), VML by
+  `r:id`, a chart, an OLE object, a control, a hyperlink the same. *Decides:* the import keeps the ids of the
+  relationships of every part it preserves XML from, and the export writes the mapped constructs' new
+  relationships around them without reusing an id. A preserved fragment is never rewritten to fit.
+* **F-WL4-15, content controls wrap ordinary text.** `w:sdt` is in 12 % and 13 % of the public documents, and
+  what is inside is paragraphs, runs and tables: a table of contents from Word's gallery, a cover page, a date,
+  a field bound to a property. Appendix B had it in DX2. *Decides:* DX1 opens `w:sdt` and `w:smartTag`, maps
+  what is inside and preserves the wrapper around it.
+* **F-WL4-16, the twins for complex scripts are where their originals are.** `w:szCs` is in 28 % and 18 % of
+  the public documents (`w:sz` in 32 % and 21 %), `w:bCs` in 12 % and 14 %, a complex-script font in 17 % and
+  11 %, an East Asian language in 18 % and 12 %; and the owner's two style sheets hold 632 `w:bCs` beside
+  632 `w:b` between them. D-WL19 keeps the editor to left-to-right scripts first. *Decides:* DX1 carries the twins in
+  `DocxExtras` beside the property they double and writes them back; whether a change of the original also
+  changes its twin is a rule the mapping states per property, and S-WL5 has no case for it.
+* **F-WL4-17, two parts that are nearly always boilerplate, and one element that is nearly always there.** The
+  footnotes and endnotes parts are in a third of the public documents, a footnote reference in 2.6 % and 4.4 %:
+  the parts hold the two separators and nothing else. Bookmarks are in 60 % and 42 %; the census reads no
+  names, so it cannot say how many are Word's own mark of the last editing position. *Decides:* DX1 preserves
+  both note parts and every bookmark where it stands; DX3 maps them.
+* **F-WL4-18, test files are trimmed, the owner's are not.** A `w:tblStylePr` is in 5.0 % and 4.4 % of the
+  public style sheets and in both of the owner's, 649 in each on average; latent styles in 86 % and 88 %. A
+  test document is often saved by an old version or cut down by hand. *Decides:* nothing about the order. It
+  is the reason the public shares are no frequencies, shown on one element.
+* **F-WL4-19, text that the first release would hide.** Text box content is in 16 % of LibreOffice's documents
+  and 3.5 % of POI's, a shape in 18 % and 3.5 %, VML in 25 % and 8.0 %. Appendix B makes all of them foreign
+  objects, shown by a fallback picture where the file has one. A shape has none: its fallback is VML. So the
+  text in a text box would be kept, written back, and not seen. *Decides:* nothing yet. Whether text boxes
+  deserve more than a placeholder before WL9 depends on how many of the owner's kind of documents have one,
+  which is what the owner's corpus is for. The loss report names every such object.
+
+### G.5 The order inside DX1 to DX4
+
+By dependency first, then by what the public sets show to be widespread, then by the owner's documents where
+they speak. The stages themselves stay where the phases put them (5.10). Shares are LibreOffice's and POI's, in
+this order.
+
+| Stage | In this order | What the counts say |
+| --- | --- | --- |
+| DX1 | (1) container, package, content types, relationships with their ids, markup compatibility, limits; items that are no parts passed over. (2) the preserved forms for inline content, block content and parts, and the round trip of a document that is nothing but preserved. (3) `w:body`, `w:p`, `w:r`, `w:t` with `xml:space`, `w:br`, `w:tab`, the special characters; `w:sdt` and `w:smartTag` opened; the session marks dropped. (4) styles: document defaults, paragraph and character styles with `w:basedOn`, `w:next`, `w:link`; table and numbering styles and the latent styles preserved. (5) the theme: its font scheme and colour scheme, tints and shades. (6) run and paragraph properties, the ones Ember models mapped and the rest in `DocxExtras`, the complex-script twins among them; tab stops, which 40 % and 43 % of the style sheets hold. (7) hyperlinks, document properties, the settings Ember models, the font table. (8) the writer for all of it, the loss report, the round trip | (1), (3), (4) and (5) are in all of the owner's and in nine tenths or more of the public documents. (2) is new and second because of F-WL4-13: preserved until their stage are bookmarks (60 %, 42 %), the note parts (32 %, 33 %), drawings (28 %, 19 %), tables (23 %, 26 %), headers and footers (20 %, 27 %), fields with their results as text (17 %, 13 %), numbering (11 %, 12 %), the section properties (98 %, 96 %). `w:sdt` moved here from DX2 (F-WL4-15). Hyperlinks are in 5.3 % and 11 % |
+| DX2 | (1) tables: grid, rows, cells, spans, vertical merges, table properties; then table styles with their regions. (2) numbering: definitions, instances, overrides, `w:numPr` on paragraphs and in styles. (3) pictures in the line. (4) floating drawings as pictures in the line with their anchor preserved. (5) `mc:AlternateContent`. (6) foreign objects: shapes and text boxes, VML, equations, charts, diagrams, embedded objects | tables before numbering, which is new: a table is in 23 % and 26 %, a numbered paragraph in 11 % and 12 %, and neither is in the owner's. Merged cells are rarer than tables by far: `w:gridSpan` 3.4 % and 7.1 %, `w:vMerge` 2.0 % and 2.7 %, `w:hMerge` in one document. A picture in the line is in 8.9 % and 13 %, a floating drawing in 21 % and 6.2 %: the two sets disagree, which is what test corpora do. Equations 2.7 % and none, charts 1.1 % and 1.8 %, embedded objects 2.3 % and 3.5 % |
+| DX3 | (1) sections mapped, section breaks. (2) headers and footers with their variants, and the two fields that live in them, PAGE and NUMPAGES. (3) bookmarks as anchors. (4) the other fields: TOC, PAGEREF, REF, SEQ, dates; the rest stay raw fields with their result. (5) footnotes and endnotes. Floating drawings stay preserved until WL9 | fields moved before notes, and bookmarks before the fields that point at them. A header is in 20 % and 27 % (first-page and even variants in 11 % to 14 %), PAGE in 8.8 % and 7.1 %, TOC, PAGEREF and REF in 2.5 %, 2.2 % and 1.0 % of LibreOffice's, a footnote reference in 2.6 % and 4.4 %, an endnote reference in 0.8 % and 1.8 %. A section break in the text is in 8.7 % and 1.8 %. LibreOffice's set names 57 field kinds, and 44 of them are in under 0.5 % of its documents |
+| DX4 | (1) comments with their extended part. (2) insertions and deletions. (3) property changes. (4) moves and the revisions of rows and cells | unchanged, and the counts agree: a comment in 2.0 % and 2.7 %, `w:ins` in 2.4 % and 2.7 %, `w:del` in 2.9 % and 2.7 %, `w:rPrChange` in 0.8 % and 1.8 %, a move in 0.7 % and 0.9 %, a cell revision in 0.2 % and none. The parts `people`, `commentsIds` and `commentsExtensible` (2.1 %, 0.6 %, 0.1 % of LibreOffice's) are preserved |
+
+**Mapped, preserved, reported, dropped**, for the constructs the three corpora hold. Appendix B has the rows.
+
+| | Constructs |
+| --- | --- |
+| Mapped in DX1 | `w:p`, `w:r`, `w:t`, `w:br`, `w:tab`, the special characters; `w:pStyle`, `w:rStyle` and the styles they name; the run and paragraph properties Ember models; the content of `w:sdt` and `w:smartTag`; document defaults; theme fonts and colours; hyperlinks; core and extended properties |
+| Preserved in DX1 where it stands, mapped by a later stage | tables, numbering and `w:numPr`, drawings and VML, `mc:AlternateContent`, styles of type table and numbering (DX2); every `w:sectPr`, headers and footers, the note parts and references, fields as raw fields with their result, bookmarks (DX3); comments and revisions (DX4). A document with revisions needs a rule for the releases before DX4. Recommended, and to be decided with DX1: inserted text is shown as text, deleted text is preserved and out of sight, both keep their revision data, and the loss report says that the document has changes Ember does not show yet |
+| Preserved for good | the wrappers of `w:sdt`; latent styles; web settings; custom XML parts and custom properties; the glossary document; compatibility settings; math and VML defaults; the font signatures; identifiers of newer versions; `people` and the comment id parts; embedded workbooks, presentations and documents, as bytes; the thumbnail |
+| Dropped, not a loss | `w:proofErr`, `w:lastRenderedPageBreak`, every `rsid`, `w14:paraId`, `w14:textId`; items of the archive that are no parts; `stylesWithEffects.xml` (see below) |
+| Reported as a loss | a floating drawing shown in the line; a shape or text box shown as a placeholder; ActiveX controls (0.4 % of LibreOffice's); a linked picture or object whose target is outside the package (3 and 1 of LibreOffice's documents), kept as a placeholder and never fetched |
+
+*`stylesWithEffects.xml`* is in 33 % and 19 % of the public documents and in neither of the owner's. It is a
+second style sheet beside `styles.xml`. As far as this plan's author remembers, only Word 2010 wrote and read
+it; that was not looked up. A second style sheet that Ember does not edit would be stale after the first
+change of a style, so it is dropped on export rather than preserved. If the manual acceptance of DX1 (Q-WL5)
+shows a Word that needs it, the answer changes there.
+
+### G.6 Not done, not verified
+
+* Frequency. The owner's corpus is two documents (Q-WL11 is decided, and the folder may grow).
+* The writer: no ZIP is written, nothing is deflated, no XML is produced. S-WL4 is the reading half.
+* Fuzz tests of the container and of the XML reader. The 25 broken public files are a first sample and not a
+  fuzz test.
+* Zip64, UTF-16 parts and data that arrives as a stream: refused or not supported, by decision of the spike. No
+  public file needed any of them. The archive is held in memory whole.
+* Attribute values. The census keeps none but a few keywords, so it cannot say how many documents are in the
+  strict namespaces, which toggle properties are written with a value, or what the bookmarks are called.
+* Files that are not `.docx`: templates and documents with macros were not fetched.
+* The mapping to Ember. The spike has no dependency on Ember and builds no node.
+* Validation against the schemas of ECMA-376, and anything in Word or LibreOffice, which this machine does not
+  have (Q-WL5).
+* A browser: the Scala.js tests ran in Node.js. `DecompressionStream` is the same interface there; no test
+  proves it in the three engines.
+* Speed on Scala.js.
+
+## Appendix H. Spike S-WL5: evidence (2026-12-15)
+
+Built in the same worktree and on the same branch as the spikes before it, in one local commit, `a4db91f`:
+ten new files in the package `ember.wlspike.format` of the throwaway module `ember-wl-spike`, seven of them
+sources and three tests. No existing file was changed, and the main working tree was not touched but for this
+file. Nothing was pushed.
+
+**The question.** Does `FormatResolver` resolve as Word does? **That cannot be answered on this machine**, which
+has neither Word nor LibreOffice (Q-WL5), and the spike did not try. What it answers is what comes before: can
+the resolution of 5.3.5 be built as a pure function over the `FormatSet` and the marks of D-WL1 and D-WL2, and
+what does ECMA-376 ask of it? **Yes, it can**, in about a thousand lines that are the same on both platforms,
+with four corrections to the plan. And **the standard does not settle everything**: nine points have two
+readings, because its text is silent or because Microsoft's own notes say that Word does something else. The
+spike guesses at none of them. The resolver takes the readings it is given, and thirteen cases hold both
+results.
+
+**What was built.**
+
+| Part | Lines | What it is |
+| --- | --- | --- |
+| `Format.scala` | 124 | `Length` in EMU (D-WL3); `PropertyId`, `FormatProperty`, `PropertyKey` and `FormatSet`, the twin of `MarkSet`: one value per property id, ordered by id, compared by value, absent means inherited. `overlaid` lays a later level over an earlier one, and a property may say how (`over`) |
+| `Vocabulary.scala` | 120 | a part of the paragraph vocabulary of 5.3.2: alignment, the three indents, spacing, keep with next, the style and the numbering a paragraph names, tab stops; and two cell properties for the table regions |
+| `Marks.scala` | 119 | `MarkOff`; marks with values (size, family, colour, the character style a run names); three more presence marks; `MarkTypes`, which says of a mark whether it overrides or toggles; `MarkLayers`, mark sets as levels |
+| `Styles.scala` | 191 | `StyleDef`, the prototype of the `StyleNode` of 5.3.4: kind, `basedOn`, `linked`, default, a format for paragraphs, runs and cells, the regions of a table style, band sizes; `StyleSheet` with the document defaults; `TableLook`, `TablePlace`, and which regions a cell is in, in which order |
+| `Numbering.scala` | 42 | a definition, its levels (block formatting, the marks of the label, the paragraph style that stands for the level) |
+| `Readings.scala` | 96 | the nine open questions, each with its two readings in words, and the set of answers a resolver follows |
+| `FormatResolver.scala` | 319 | the resolver: `paragraph`, `run`, `cell`, `inherited`; diagnostics for what a document should not hold; and `StyleAwareToggle`, the toggle command of 5.3.1 as a function |
+
+The sources are 1,011 lines, the tests 1,553, of which 1,273 are the cases.
+
+**Commands**, in the worktree:
+
+```
+sbt --server "ember-wl-spike/Test/testOnly ember.wlspike.format.*"       on Scala.js, in Node.js
+sbt --server "ember-wl-spikeJVM/Test/testOnly ember.wlspike.format.*"    on the JVM
+```
+
+**Tests.** 100 on Scala.js (Node.js 26.4.0) and the same 100 on the JVM (Oracle GraalVM 25.0.4.1), all green.
+
+| Suite | Tests | What it holds |
+| --- | --- | --- |
+| `ResolutionCaseSpec` | 87 | the 83 cases of H.3, each under all 512 combinations of answers to the nine questions; that every case has an id, a source and an expectation; that a case turns on a question only where the two readings differ, and that every question has a case; the count of the cases by group |
+| `FormatSetSpec` | 13 | `Length` in every unit of DOCX; `FormatSet` by itself (one value per property, typed access, absent against zero, a later level laid over); tab stops that add up the same however three levels are grouped; `MarkOff` with an id of its own and exclusive with its mark; the resolver's diagnostics; the toggle command without a style, in a bold style, and where two bold styles have toggled each other off |
+
+A case that expects one result must get it from all 512 resolvers. That is how the spike knows that 70 cases
+do not depend on any open point. A case that turns on a question must get the one result from the 256 resolvers
+that answer it literally and the other from the 256 that do not, whatever they answer to the other eight. As a
+check on the checks, the exclusive or of the toggle rule was once replaced by an or: five cases failed.
+
+**The sources, and how they were read.** ECMA-376 part 1 through pages on the web, one at a time; no file was
+downloaded, the PDF of the standard not either.
+
+- An HTML copy of the first edition at `webapp.docx4java.org/OnlineDemo/ecma376/WordML/`: the pages on the style
+  hierarchy, style inheritance, `style`, `basedOn`, `docDefaults`, `rPrDefault`, `pPrDefault`, `pStyle`,
+  `rStyle`, `tblStyle`, `b`, `i`, `caps`, `vanish`, `u`, `ind`, `tabs`, `tab`, the tab types, `defaultTabStop`,
+  table styles, `tblStylePr`, the region types, `tblLook`, the band sizes, `cnfStyle`, numbering in paragraph
+  styles, `numPr`, `ilvl`, `numId`, `lvl` with its `pPr`, `rPr` and `pStyle`, `lvlOverride`, `startOverride`,
+  `suff`, `numStyleLink`, `styleLink`, and two compatibility settings for tabs. That copy has no page for
+  17.7.3.
+- 17.7.3, toggle properties, and 17.7.4.6, `link`, from a page that carries the current edition in Chinese and
+  English, `hellowac.github.io/ecma-376-zh-cn`, chapter 17.7.
+- Microsoft's notes on its own implementation, [MS-OI29500]: on 17.7.8 (paragraph styles), 17.7.6.6
+  (`tblStylePr`) and 17.4.55 (`tblLook`); Microsoft's article "OpenXML styles 101: understanding table style
+  conditional formatting"; and two articles by Eric White on style inheritance and on table cells.
+
+The sub-clause numbers in the cases are the ones these pages gave. Where a case names a chapter only (17.3.1
+for paragraph properties, 17.3.2 for run properties, 17.7.5 for the document defaults, 17.9 for numbering), the
+element it names is what identifies the rule. Two of the pages contradict themselves in an example (`numId` 0 as
+a definition, `ind` with the wrong attribute names); the rule was taken, not the example.
+
+### H.1 The rules the resolver follows
+
+Everything in this section has one reading, and the cases named hold it.
+
+1. **Six levels, in this order** (17.7.2): document defaults; the table style; numbering; the paragraph style;
+   the character style; direct formatting. A later level overrides an earlier one property by property and mark
+   by mark; what it does not name stays (DEF-1, DEF-3, TBL-2, TBL-3, CHR-2, CHR-3, PAR-8).
+2. **A level of styles is a chain** (17.7.1, 17.7.4.3): a style, the style it is based on, and so on, the root
+   first. The parent has to be of the same type; a parent that is not there or is of another type is ignored and
+   the style is a root (PAR-1, PAR-5, PAR-6, CHR-1). A later style of the chain may switch off what an earlier
+   one switched on (PAR-2).
+3. **What names no style has the default style of its type** (17.7.4, `style`), the last one if several claim to
+   be it, and none if none does (DEF-3, DEF-4, CHR-4, TBL-18). No document defaults at all means that the
+   defaults are the application's: the resolver starts from nothing (DEF-2).
+4. **Toggle properties are combined, not overridden** (17.7.3). They are twelve: bold and italic with their
+   complex-script twins, capitals, small capitals, strike, hidden, outline, shadow, emboss, imprint. For each by
+   itself (TOG-2, TOG-10, TOG-12):
+   - what the run itself says stands, on or off (TOG-6, TOG-7, DEF-6, OFF-1);
+   - otherwise "on" in the document defaults stands, and "off" there says nothing (DEF-5, DEF-7);
+   - otherwise the property is on if an odd number of the three levels table, paragraph and character say so
+     (TOG-1);
+   - and a level says what the nearest style of its chain says: bold in a style and in its parent is bold once
+     (PAR-3, TOG-8), and "not bold" in a style hides its parent's bold (PAR-4) and nothing else: against another
+     level it changes nothing (TOG-9).
+   Underline is not one of the twelve and overrides like any value (TOG-11, OFF-2, OFF-4).
+5. **A linked pair is two styles** (17.7.4.6): on a paragraph the paragraph style, on a run the character style,
+   and nothing in the resolution follows the link (LNK-1, LNK-2, LNK-4). Where both meet on one run they combine
+   like any two styles, toggles included (LNK-3).
+6. **A table style is one level with up to thirteen formats** (17.7.6): one for the whole table and twelve for
+   regions, each for paragraphs, runs and cells (TBL-17). The whole table comes first and the corners last (TBL-1, TBL-7,
+   TBL-19). A region that the table does not switch on is not applied (TBL-9). Bands are groups of one row or
+   column unless the style gives a size (TBL-4, TBL-11). A later row that is marked as a header row takes the
+   first row's format (TBL-13). Inside the level a later format overrides, also for a toggle property: bold for
+   the whole table and for its first row is bold (TBL-16). Along `basedOn` a region overrides the same region
+   value by value (TBL-15).
+7. **Numbering stands at two places** (17.7.2, 17.7.8, 17.9). When the paragraph itself names the numbering, the
+   level's paragraph properties come with the direct formatting: over the paragraph style and under the
+   paragraph's own values, attribute by attribute (NUM-1, NUM-2, NUM-3). When a paragraph style brings the
+   numbering, the level comes before the style, and the style's values win (NUM-4, NUM-6, NUM-12). "Not
+   numbered" on a paragraph, `numId` 0, takes the style's numbering away (NUM-8). The run properties of a level
+   format the label and never the text (NUM-7). The level of a numbered style is the one that names the style,
+   and a level written into the style is ignored (NUM-10).
+8. **Tab stops add up over all levels** (17.3.1, `tabs`), a level may clear a stop of an earlier one, and a
+   hanging indent is a tab stop where the other lines begin (TAB-1, TAB-2, TAB-3, TAB-5, TAB-6, TAB-7, TAB-8,
+   NUM-11).
+9. **The parts of an indent are inherited one by one** (17.3.1, `ind`): a new left indent keeps the hanging
+   indent of the level before (PAR-10, NUM-3).
+
+Where the standard says nothing and no second reading suggests itself, Ember decides, and the case says so in
+its source: a cycle of `basedOn` ends where it would close and is reported (PAR-7; in a document it is a
+violation, 5.3.4); a tab stop at a position where an earlier level has one replaces it, and a position is
+cleared when it is equal (TAB-4); of the numbering of a paragraph and that of its style only one formats
+(NUM-9); and an "off" resolves to nothing and is never in a result (OFF-3, OFF-5).
+
+### H.2 The nine open questions
+
+"Literal" is the standard's text as it stands, or where it is silent the reading that follows from its general
+rules. The resolver of the spike follows the literal reading everywhere but for the last two, where Ember's own
+model has decided. Nothing here is verified in Word.
+
+| Question | Literal reading | Other reading | Cases | Where it shows |
+| --- | --- | --- | --- | --- |
+| `Toggle` | a toggle property is the exclusive or of the table, paragraph and character levels (17.7.3, with the standard's own example) | a value in the paragraph style replaces what the table style said, and only the character style toggles against it (Microsoft's note on 17.7.8: Word does this) | TOG-3, TOG-4, TOG-5 | a bold paragraph style in the bold header row of a table: not bold by the standard, bold in Word |
+| `RegionOrder` | column bands, row bands, first and last row, first and last column, corners (17.7.6) | row bands, column bands, first and last column, first and last row, corners (Microsoft's note on 17.7.6.6: Office does this) | TBL-5, TBL-6 | where a row band crosses a column band, and where the first row meets the first column |
+| `LookDefault` | a table without `tblLook` switches on nothing but the bands, 0x0000 (17.4.55) | first row, first column and row bands, 0x04A0 (Microsoft's note on 17.4.55: Word assumes this) | TBL-10 | every table that has a style and no `tblLook` |
+| `Corners` | a corner format applies to the corner cell; nothing in `tblLook` switches it | a corner needs its row and its column switched on (Microsoft's note on 17.4.55) | TBL-8 | the top left cell of a table with a header row and no special first column |
+| `BandStart` | the bands are counted from the first row and column of the table | the count begins behind a first row or column that has a format of its own | TBL-12 | which rows are shaded in every banded table with a header row |
+| `TableInheritance` | region by region: the regions of a style and of its parent lie over the whole-table formats of both | style by style: all of the parent, then all of the child | TBL-14 | a table style that is based on another and changes the whole-table format |
+| `StyleNumbering` | the level lies under the whole chain of paragraph styles (17.7.2) | the level lies directly under the style that carries the numbering (17.7.8: "before the style") | NUM-5 | a numbered style that is based on a style with an indent |
+| `MissingStyle` | a reference to a style that is not there gives no style of that type, not the default either (`pStyle`, `rStyle`) | it gives the default style, as if nothing were named (5.3.4) | PAR-9, CHR-5 | a pasted paragraph whose style the document does not have |
+| `FirstLine` | `hanging` and `firstLine` are two attributes that are inherited one by one, and where both are there `hanging` stands (17.3.1, `ind`) | the indent of the first line is one value, and the later level stands | PAR-11 | a first-line indent set on a paragraph whose style has a hanging indent |
+
+The thirteen cases that turn on a question, with both results:
+
+| Case | Literal reading | Other reading |
+| --- | --- | --- |
+| TOG-3, bold in the table style, the paragraph style and the character style | bold | not bold |
+| TOG-4, a bold paragraph style in a table whose style is bold | not bold | bold |
+| TOG-5, a paragraph style that says "not bold" in a table whose style is bold | bold | not bold |
+| TBL-5, a cell in a row band and in a column band | the row band's shading | the column band's shading |
+| TBL-6, the first row meets the first column, no corner format | the first column's shading | the first row's shading |
+| TBL-8, the top left cell with only the first row switched on | the corner's shading | the first row's shading |
+| TBL-10, a table that says nothing about its look | the odd row band's shading | the first row's shading |
+| TBL-12, the row below a first row with a format of its own | the even band | the odd band |
+| TBL-14, the parent formats the first row, the child the whole table | the parent's first-row shading | the child's whole-table shading |
+| NUM-5, a numbered style based on a style with an indent | the indent of the base style, 240, with the level's hanging indent | the indent of the level, 720, with its hanging indent |
+| PAR-9, a paragraph that names a style which is not there | the document defaults alone | the default paragraph style |
+| CHR-5, a run that names a character style which is not there | no character style | the default character style |
+| PAR-11, a first-line indent over a style's hanging indent | the hanging indent stays | the first line is indented |
+
+### H.3 The cases: the fixtures of WL2
+
+83 cases in nine groups, as data in `ResolutionCases.scala`: a style sheet, numbering definitions, a paragraph
+with its place in a table, a run, and what is expected, with the source of the expectation. They are the
+fixtures the acceptance of WL2 names (section 9). The table style of the TBL cases is one style with ten
+regions on a table of four rows and three columns; the numbering of the NUM cases is the standard's own example,
+a level at 720 with a hanging indent of 360 and a list tab at 720.
+
+| Id | Case | From | Turns on |
+| --- | --- | --- | --- |
+| DEF-1 | document defaults reach a paragraph and a run that say nothing | 17.7.5 docDefaults, with the standard's example: bold and centred |  |
+| DEF-2 | a style sheet without defaults gives nothing: the defaults are the application's | 17.7.5 docDefaults: omitted means application-defined |  |
+| DEF-3 | the default paragraph style lies over the document defaults | 17.7.2 levels 1 and 4; 17.7.4 style, attribute default |  |
+| DEF-4 | of two styles that claim to be the default, the last is it | 17.7.4 style, attribute default |  |
+| DEF-5 | bold in the document defaults stays bold under a paragraph style that is bold too | 17.7.3: true in the document defaults is true, whatever the styles say |  |
+| DEF-6 | only the run itself takes bold out of bold document defaults | 17.7.3: direct formatting is used as it is |  |
+| DEF-7 | "not bold" in the document defaults adds nothing: a bold style is bold | 17.7.3: the defaults count only when they say true |  |
+| PAR-1 | a chain of three styles: each overrides what it names and inherits the rest | 17.7.1 style inheritance; 17.7.4.3 basedOn |  |
+| PAR-2 | a later style switches off what an earlier one switched on | 17.7.1: a later level overrides, also by turning a property off; 17.3.2 u is no toggle |  |
+| PAR-3 | bold in a style and in the style it is based on is bold, not bold twice | 17.7.3: inside one level the first value found along basedOn is the level's |  |
+| PAR-4 | "not bold" in a style hides the bold of the style it is based on | 17.7.3: the first value found is false, so the paragraph level says false |  |
+| PAR-5 | a style based on a style that is not there is a root | 17.7.4.3 basedOn: a reference without a style is ignored |  |
+| PAR-6 | a paragraph style based on a character style is a root | 17.7.4.3 basedOn: the parent has to be of the same type, or the element is ignored |  |
+| PAR-7 | two styles based on each other resolve, and the one that is named has the last word | Ember: the standard is silent on a cycle; it is a violation (5.3.4) and the chain ends where it closes |  |
+| PAR-8 | the paragraph's own value overrides its style, also when it is zero | 17.7.2 level 6, direct formatting |  |
+| PAR-9 | a paragraph that names a style which is not there | 17.3.1 pStyle: no paragraph style is applied; the plan (5.3.4) resolves it like the default style | `MissingStyle` |
+| PAR-10 | the parts of an indent are inherited one by one: a new left indent keeps the hanging one | 17.3.1 ind: an attribute that is omitted keeps the value of the level before |  |
+| PAR-11 | a first-line indent on a paragraph whose style has a hanging indent | 17.3.1 ind: hanging and firstLine are two attributes, and of the two hanging stands | `FirstLine` |
+| CHR-1 | a chain of character styles | 17.7.1; 17.7.4.3 basedOn |  |
+| CHR-2 | a character style overrides what the paragraph style gives its runs, value by value | 17.7.2 levels 4 and 5 |  |
+| CHR-3 | the run's own value overrides its character style | 17.7.2 level 6 |  |
+| CHR-4 | the default character style reaches a run that names none | 17.7.4 style, attribute default: for every object of the type that names no style |  |
+| CHR-5 | a run that names a character style which is not there | 17.3.2 rStyle: no character style is applied; the plan (5.3.4) resolves it like the default style | `MissingStyle` |
+| TOG-1 | a bold character style in a bold paragraph style is not bold | 17.7.3: exclusive or of the paragraph and the character level |  |
+| TOG-2 | every toggle property is combined by itself: bold from one level, italic from another | 17.7.3 |  |
+| TOG-3 | bold in the table style, the paragraph style and the character style | 17.7.3: true at an odd number of levels is true; Microsoft's note on 17.7.8 for Word | `Toggle` |
+| TOG-4 | a bold paragraph style in a table whose style is bold | 17.7.3, the standard's own example: not bold; Microsoft's note on 17.7.8: Word sets bold | `Toggle` |
+| TOG-5 | a paragraph style that says "not bold" in a table whose style is bold | 17.3.2.1 b: false in a style leaves the state as it is; Microsoft's note on 17.7.8: Word sets the value | `Toggle` |
+| TOG-6 | bold on the run itself is bold, whatever three bold styles make of each other | 17.7.3: direct formatting is looked at first and used as it is |  |
+| TOG-7 | "not bold" on the run itself is not bold, whatever the styles say | 17.3.2.1 b: false as direct formatting switches bold off |  |
+| TOG-8 | a chain of two bold character styles counts once against a bold paragraph style | 17.7.3: the chain is one level; the levels are combined, not the styles |  |
+| TOG-9 | a character style cannot switch off the bold of a paragraph style by saying "not bold" | 17.3.2.1 b: false in a style leaves the state as it is |  |
+| TOG-10 | capitals and small capitals are two toggle properties, and both can be on | 17.7.3: caps and smallCaps are both in the list of twelve |  |
+| TOG-11 | underline is no toggle property: underlined twice is underlined | 17.3.2 u: not in the list of 17.7.3; a later level overrides |  |
+| TOG-12 | hidden text that a character style hides again is shown; its strike stays | 17.7.3: vanish and strike are toggle properties |  |
+| LNK-1 | a linked pair used on a paragraph is its paragraph style | 17.7.4.6 link: one style for the user, two in the file |  |
+| LNK-2 | a linked pair used on a run is its character style, and the paragraph gets nothing | 17.7.4.6 link |  |
+| LNK-3 | both halves of a linked pair on one run: the size stands, the bold toggles off | 17.7.3 has no exception for a linked pair; 17.7.4.6 does not speak of resolution |  |
+| LNK-4 | a link to nothing, or to a style of the same type, changes no resolution | 17.7.4.6 link: such a link is ignored |  |
+| TBL-1 | the whole-table format reaches the cell, the paragraph and the run | 17.7.6 table styles; 17.7.2 level 2 |  |
+| TBL-2 | a table style lies over the document defaults | 17.7.2 levels 1 and 2 |  |
+| TBL-3 | a paragraph style lies over the table style | 17.7.2 levels 2 and 4 |  |
+| TBL-4 | row bands: the second row is in the even band | 17.7.6 band1Horz, band2Horz; band size 1 when none is given |  |
+| TBL-5 | a cell in a row band and in a column band | 17.7.6: column bands, then row bands; Microsoft's note on 17.7.6.6: row bands, then column bands | `RegionOrder` |
+| TBL-6 | the cell where the first row meets the first column, in a style without corners | 17.7.6: first row, then first column; Microsoft's note on 17.7.6.6: first column, then first row | `RegionOrder` |
+| TBL-7 | a corner format lies over row and column | 17.7.6: the corners are applied last |  |
+| TBL-8 | the top left cell when only the first row is switched on | 17.4.55 tblLook has no flag for a corner; Microsoft's note: a corner is a special row and a special column | `Corners` |
+| TBL-9 | a region that the table does not switch on is not applied | 17.4.55 tblLook |  |
+| TBL-10 | a table that says nothing about its look | 17.4.55 tblLook: 0x0000 when omitted; Microsoft's note: Word assumes 0x04A0 | `LookDefault` |
+| TBL-11 | bands of two rows: the second row is still in the odd band | 17.7.6 tblStyleRowBandSize |  |
+| TBL-12 | the row below a first row that has a format of its own | 17.7.6 says how many rows a band has, and not where the count begins | `BandStart` |
+| TBL-13 | a later row that is marked as a header row takes the first row's format | 17.7.6 firstRow: also for every later row with tblHeader |  |
+| TBL-14 | a table style whose parent formats the first row and which itself formats the whole table | 17.7.1 and 17.7.6 together: the standard does not say how regions are inherited | `TableInheritance` |
+| TBL-15 | a region of a table style overrides the same region of its parent, value by value | 17.7.1: a later level overrides what it names and keeps the rest |  |
+| TBL-16 | bold for the whole table and for its first row is bold: regions override, they do not toggle | 17.7.6: a later format overrides an earlier one; 17.7.3 combines the table level as one |  |
+| TBL-17 | a region gives paragraph properties to the paragraphs of its cells | 17.7.6.6 tblStylePr: a region holds paragraph, run, table, row and cell properties |  |
+| TBL-18 | the default table style reaches a table that names none | 17.7.4 style, attribute default |  |
+| TBL-19 | the bottom right cell with last row and last column switched on | 17.7.6 seCell |  |
+| NUM-1 | a numbered paragraph takes the indents of its level | 17.9 lvl, pPr: for every paragraph that names the definition and the level |  |
+| NUM-2 | numbering on the paragraph itself: the level's indent beats the paragraph style's | 17.7.2 level 6: direct numbering is applied with its paragraph properties |  |
+| NUM-3 | the paragraph's own indent beats the level's, and the hanging indent of the level stays | 17.9 lvl, pPr: the paragraph's own properties override; 17.3.1 ind: attribute by attribute |  |
+| NUM-4 | numbering through a paragraph style: the style's indent beats the level's | 17.7.8 numbering in paragraph styles: the level is applied before the style |  |
+| NUM-5 | a numbered style that is based on a style with an indent | 17.7.2 puts numbering before paragraph styles; 17.7.8 puts the level before "the style" | `StyleNumbering` |
+| NUM-6 | a style based on a numbered style inherits the numbering and overrides the level's indent | 17.7.1; 17.7.8 |  |
+| NUM-7 | the run properties of a level format the label and not the text | 17.9 lvl, rPr: only the numbering text itself |  |
+| NUM-8 | "not numbered" on a paragraph takes away the numbering of its style, and the level's indents with it | 17.9 numId: the value 0 removes numbering at a level of the hierarchy |  |
+| NUM-9 | numbering on the paragraph replaces the numbering of its style: one level formats, not two | 17.7.2 level 6; that the style's level no longer applies is Ember's reading |  |
+| NUM-10 | the level of a numbered style is the one that names the style | 17.9 numPr and the pStyle of a level: a level written into the style is ignored |  |
+| NUM-11 | the list tab of a level and its hanging indent are one tab stop | 17.9, the standard's example: a tab of type num at 720 beside ind left 720, hanging 360 |  |
+| NUM-12 | a numbering level lies over the table style | 17.7.2 levels 2 and 3 |  |
+| TAB-1 | the tab stops of a style are added to those of the style it is based on | 17.3.1 tabs: the stops of every level are added to each other; the standard's 2160 and 5040 |  |
+| TAB-2 | a style clears a stop of the style it is based on | 17.3.1 tab, type clear: the stop is removed |  |
+| TAB-3 | the paragraph itself clears a stop of its style | 17.3.1 tab, type clear |  |
+| TAB-4 | a stop where an earlier level has one replaces it | Ember: the standard does not say what two stops at one position are |  |
+| TAB-5 | a cleared stop can be set again further down, and clearing where no stop is does nothing | 17.3.1 tabs and tab: levels in their order |  |
+| TAB-6 | a hanging indent is a tab stop where the other lines begin | 17.3.1 tabs: a hanging indent always creates a custom tab stop at its place |  |
+| TAB-7 | the stops of the paragraph style, of the numbering level and of the paragraph add up | 17.3.1 tabs; 17.7.2 |  |
+| TAB-8 | the stops of a table style and of a paragraph style add up | 17.3.1 tabs: every level of the hierarchy |  |
+| OFF-1 | "not bold" on a run in a bold style | 17.3.2.1 b with the value false as direct formatting |  |
+| OFF-2 | "not underlined" on a run in an underlined style | 17.3.2 u: a later level overrides |  |
+| OFF-3 | an "off" against nothing resolves to nothing, and no "off" is ever in a result | Ember (D-WL2) |  |
+| OFF-4 | "not underlined" in a character style overrides an underlined paragraph style | 17.7.2 levels 4 and 5; underline is no toggle property |  |
+| OFF-5 | an "off" against a mark with a value takes the inherited value away | Ember: WordprocessingML has no form for it (F-WL5-12) |  |
+
+### H.4 Findings
+
+* **F-WL5-1, the resolver is small, pure and the same on both platforms.** 319 lines for the resolver and 692
+  for what it resolves over, no platform code, no dependency beyond `ember-core` and the standard marks of
+  `ember-rich-text`. 83 cases under 512 readings run in 2.3 seconds on Scala.js and in 1.1 on the JVM, which is
+  a duration and not a measurement. *Decides:* 5.3.5 as a design. The cache by node and style sheet and the
+  closed records for the views were not built.
+* **F-WL5-2, D-WL1 holds.** `FormatSet` as the twin of `MarkSet` carries everything the cases need: one value
+  per property, typed access by a key, "absent" kept apart from "zero" (PAR-8), levels laid over each other
+  property by property. One thing the plan only mentioned is in the trait now: a property says how it lies over
+  an earlier level, and tab stops are the one that does (rule 8). The merge has to give the same result however
+  the levels are grouped, because a table style is folded region by region before it meets the paragraph style;
+  a test holds that. *Decides:* D-WL1 is confirmed. `FormatProperty` gets `over`.
+* **F-WL5-3, D-WL2 holds, with three additions to the mark descriptor.** (a) `MarkOff` needs a mark id of its
+  own, made from its target's. With the target's id a set could hold only the mark or its "off", which would be
+  tidy, but every line of today's code that asks `marks.contains(Strong.markId)` would take "not strong" for
+  strong. With an id of its own, code that does not know "off" passes it by. (b) A set must not hold a mark and
+  its "off" together: that is an exclusion in the sense of the descriptor's `excludes`, kept where marks are
+  put and checked by the validator. (c) The descriptor needs a field the plan does not have: how the mark
+  resolves, by override or as a toggle. Without it the resolver cannot tell bold from underline. *Decides:* the
+  table of 5.3.1.
+* **F-WL5-4, "off" means two things, and a style editor has to know.** On a run "not bold" is absolute. In a
+  style it is weaker than it looks: it hides the bold of the style's own parents (PAR-4) and does nothing
+  against another level, because a toggle property that is false at a level simply does not count (TOG-9). A
+  character style cannot take the bold out of a heading. For a mark that overrides, such as underline, "off" in
+  a style does what one expects (OFF-4). *Decides:* the style dialog of WL2 offers "off" for a toggle mark only
+  with this meaning, and the commands that clear formatting work on the run, not through a style.
+* **F-WL5-5, the plan had numbering at one place in the hierarchy, and it has two.** 5.3.5 put the numbering
+  level before the paragraph style chain. That is right when a style brings the numbering. When the paragraph
+  itself names it, which is what the list button of a toolbar does, the level comes with the direct formatting
+  and beats the style's indent (NUM-2). With the plan's order every such list would have been indented by its
+  paragraph style instead of its level. *Decides:* 5.3.5 is corrected. Open beside it is `StyleNumbering`.
+* **F-WL5-6, bold on bold is not bold, and that reaches the commands.** By rule 4 a bold character style inside
+  a bold paragraph style is not bold (TOG-1), and so are the two halves of a linked pair when they meet on one
+  run (LNK-3): the size stands and the bold is gone. The standard makes no exception for a linked pair, and
+  what Word shows there was not seen. *Decides:* `ApplyStyle` of 5.3.7 never puts the character half of a
+  linked style on a run of a paragraph that has the paragraph half. And the toggle command has to ask the
+  resolver: where two styles have toggled each other off, "make this bold" writes the mark although two styles
+  around it say bold (a test of `StyleAwareToggle`).
+* **F-WL5-7, capitals are two marks, not one with two values.** `caps` and `smallCaps` are two of the twelve
+  toggle properties, combined each by itself, and both can be on at once (TOG-10). The `Capitals (all, small)`
+  of 5.3.1 cannot hold "capitals from the paragraph style, toggled by a character style, small capitals
+  beside". *Decides:* two presence marks, `AllCaps` and `SmallCaps`, both toggles. `Hidden` is a toggle as
+  well. `NoProof` is a presence mark that overrides.
+* **F-WL5-8, a table style needs more than `StyleNode` has.** The plan's node has one `block` set, "paragraph
+  (or table) properties". A table style has both at once, for the paragraphs in the table and for its cells,
+  and so has each of its regions; rows and the table itself make it up to five sets. It also has two band
+  sizes. A style needs the flag that makes it the default of its type, and "the last one wins" is a rule about
+  the order of the styles in the head. *Decides:* 5.3.4.
+* **F-WL5-9, table style regions are where the standard and Word part most.** Five of the nine questions are
+  about them: `RegionOrder`, `LookDefault`, `Corners`, `BandStart`, `TableInheritance`. For the first three
+  Microsoft has written down what Office does, and it is not what the standard says. For the last two nothing
+  was found on either side. *Decides:* nothing before WL3. The table style resolver is built with the five
+  switches it has here, so that the check in Word at DX2 is a change of defaults and not of code.
+* **F-WL5-10, the toggle rule itself has a second reading, and it is Word's.** Microsoft's note on 17.7.8 says
+  that Word does not toggle a paragraph style against the table style: a value in the paragraph style is taken
+  as it is. The standard's own example says the opposite. The difference shows in every table whose style makes
+  a row bold and whose cells hold a bold paragraph style (TOG-3, TOG-4, TOG-5). *Decides:* nothing yet; the
+  switch is `Toggle`. Recommended for WL2, to be confirmed in Word: follow Microsoft's notes where there is one
+  (`Toggle`, `RegionOrder`, `LookDefault`, `Corners`), because the documents come from Word and Q-WL5 wants
+  them to look as they do there; stay literal where there is none.
+* **F-WL5-11, a style that is not there: the two readings need not fight.** The standard gives a paragraph
+  with a dangling `pStyle` no paragraph style at all; the plan gives it the default style, because a paste must
+  never break a document. Ember cannot say "no style" on a paragraph, since a paragraph that names none has the
+  default. But the DOCX import can: for every style id that a document names and does not define it creates an
+  empty style of that id. The reference then resolves to nothing, which is the standard's reading, and Ember's
+  own rule stays what the plan says. *Decides:* 5.3.4 keeps its rule; DX1 gets this step.
+* **F-WL5-12, a first-line indent is one value in Ember and two attributes in the file.** Read literally, a
+  `firstLine` at a later level does not undo a `hanging` of an earlier one: both are then there, and `hanging`
+  stands (PAR-11). Ember's `FirstLineIndent` is one signed value, and the later level stands, which is the only
+  thing an editor can mean. *Decides:* Ember's model stays. What Word shows for such a file belongs to the
+  check at DX1, and if Word reads it literally the import has to resolve it away. An "off" against a mark with
+  a value is a smaller case of the same kind: WordprocessingML has no form for it (OFF-5). Recommended: the
+  validator refuses a `MarkOff` whose target is not a presence mark, and "clear the font size" removes the
+  mark.
+* **F-WL5-13, tab stops: what the resolver returns and what it leaves to others.** The stops of all levels,
+  and the one a hanging indent brings, as one list. Two compatibility settings change the second part
+  (`noTabHangInd`, and one that keeps the tab behind a numbering label away from the hanging indent); they are
+  preserved settings in DX1, and whether the layout reads them is for WL5. The automatic stops at every
+  `defaultTabStop` behind the last custom one are layout as well.
+* **F-WL5-14, what WL3 has to bring for numbering.** A level with block formatting and label marks kept apart;
+  the level of a numbered style looked up at import, so that Ember's `Numbering(definition, level)` in a style
+  holds the level itself (NUM-10); and three things the pages read did not say: what a label's formatting is
+  based on before the level's run properties, whether a level override replaces a level whole or value by
+  value, and what a level written beside `numId` 0 means. For the second: an abstract level with an indent of
+  720 and an override that names only a new label text keeps the indent under the one reading and loses it
+  under the other.
+* **F-WL5-15, what could not be read.** The table style diagrams of the standard are pictures; 17.7.3 was read
+  in a copy of the current edition and everything else in a copy of the first; Microsoft's notes were read for
+  three sub-clauses and not searched through. *Decides:* the first task of WL2 is to read the nine questions
+  against the official text, which may close some of them without Word.
+
+### H.5 Not done, not verified
+
+* Anything in Word or LibreOffice. No case is checked against an application, and the nine questions stay open
+  until one is at hand (Q-WL5).
+* The official text of ECMA-376. The cases come from two copies on the web and from Microsoft's notes.
+* The cache of 5.3.5, the closed records `ResolvedBlockFormat` and `ResolvedRunFormat`, and the derived
+  invalidation of C-WL5. The prototype knows no document and no node.
+* Row and table properties of a table style, `cnfStyle` (which the standard calls an optimisation and the
+  resolver does not need), borders and their conflicts between cells.
+* The complex-script twins of bold and italic (F-WL4-16), the theme behind fonts and colours, and the DOCX
+  mapping of any of this: the cases are written in Ember's terms, each with the element of the standard it
+  stands for.
+* Level overrides, the start values and the text of a label: numbering beyond the formatting of a level is WL3.
+* Speed. The suites ran once per platform under no lock, and the durations above are not measurements.
+
+## Appendix I. Spike S-WL3: evidence (2026-12-15)
+
+Built in the same worktree and on the same branch as the other spikes, after the JavaFX track's FX3 to FX6.
+First `master` at `a32f549` was merged into `wl-spikes` (`d220fd8`, a merge and no rebase); then two local
+commits: `2d997b7` (the spike) and `5d3cfdd` (printing placement, the swap between flow view and page view, the
+bench's last rows). A throwaway module `ember-fx-page-spike` (JVM only, not published, not aggregated by the
+root), its group in `build.sbt`, and changes to four files of the JavaFX modules: `FxTextBlock`,
+`FxPositionMap` and `FxDocumentView` in `ember-fx`, `FxCaretGeometry` in `ember-fx-input` (251 lines added, 25
+removed). The main working tree was read and not touched, but for this file. Nothing was pushed.
+
+**The question.** Do clipped `TextFlow` fragments and the planned emulations hold on JavaFX 25? **Yes.** A
+paragraph on two pages is two `TextFlow`s with the same content, each clipped to its lines and shifted to its
+page; caret, hit, selection and input hold across the edge; after every edit the pages equal a fresh layout.
+Of the twelve features of section 8 that the spike checked, two are native, five emulations hold, four hold
+with limits, and character spacing waits for the JDK, as section 8 expected.
+
+### I.1 What was built
+
+| Part | Lines | How |
+| --- | --- | --- |
+| `PageColumn` | 576 | the page root, an `FxContainerView` that is also the cull (`FxCullingRoot`) and finds the nearest fragment for a hit (`FxFragmentRoot`). Pages of 794 × 1,123 px (A4 at 96 per inch), margins of one inch, a header and a footer ("Seite i von N") outside the body, 24 px between pages. It measures each unit (a paragraph's lines from `getLayoutInfo.getTextLines`, a container's height in the scene), asks S-WL2's composer for pages, and places one `FragmentBox` per fragment: a clip of the body's size with the block's flow shifted into it. The composer runs in a pre-layout pulse listener when a projection or a commit has made the column dirty |
+| `PageEditor` | 182 | the session over S-WL2's generated document (rich text, lists, tables, links, pictures, history, clipboard), FX3's `FxDocumentView` with the page root and a paragraph view styled from the spike's settings, FX4's `FxEditorInput`; `show(paged)` swaps between this view and FX3's flow view over the same session |
+| `PageCheck` | 156 | the sound check after every edit: each block's flows show the block's text and the same lines; the pages are what the composer says; and the pages equal a fresh layout, made by a second view of a copy of the document in a scene of its own |
+| `PageDemo`, `PageSpikeMain`, `PageEvents` | 528 | the demo window (a bar with the state, the check, "Prüfen", "Blocksatz", "Seitenansicht", "Drucken (PDF)"), `--snapshot`, `--print`, `--bench`; printing through `PrinterJob`; real JavaFX events at the content for the tests and the bench |
+| `PageBench`, `LatencyProbe` | 367 | the timing run: one real event at a time, 20 ms after the last frame, measured from the event to the end of the layout pulse that shows it, with the share of the projection, of composing pages and of layout |
+| `Composer`, `SpikeDocument` | (S-WL2) | not copied: `build.sbt` compiles the two files of `ember-page-spike` into this JVM module, and its `ComposerSpec` with them. The composer needed no change for the JVM |
+| `FxTextBlock` and the three other files | 251 | fragments: `split(starts)` makes one mirror `TextFlow` per further page, every change of text or style is copied to the mirrors (`syncMirrors`), `FxTextFragment` knows its line range and answers caret, hit and range shapes clipped to it, `fragmentAt(index, atLineEnd)` chooses by affinity, `FxPositionMap.fragmentOf` and `blockNear`, a trait `FxFragmentRoot` for hits outside every flow, and `FxCaretGeometry` reads the lines of all fragments |
+| tests | 1,509 | 32 tests in five specifications, below |
+
+**Commands**, in the worktree:
+
+```
+sbt --server "ember-fx-page-spike/Test/testOnly *"                 45 tests; they open JavaFX windows
+sbt --server "ember-fx-page-spike/run --pages 10"                  the demo, ten sections (11 pages)
+sbt --server "ember-fx-page-spike/run --pages 5 --print <a.pdf> 3" three pages to "Microsoft Print to PDF", no dialog
+sbt --server "ember-fx-page-spike/run --pages 300 --bench <b.txt>" the timing run, written to b.txt
+sbt --server "ember-fx-page-spike/run --pages 10 --snapshot <c.png>"
+```
+
+`--no-cull` turns the viewport cull off. The runs here used `sbt --client` against a server pinned to the
+E-cores; the timing runs used `java` directly with sbt's runtime classpath, pinned to the P-cores (I.6).
+
+### I.2 The merge
+
+`master` at `a32f549` (FX3 to FX6 and the JavaFX plan's note on XT-WL6) went into `wl-spikes` with one conflict,
+in `build.sbt`, where both sides had added module groups; both were kept. No source file conflicted, and nothing
+of S-WL1's core changes collides with the JavaFX modules: after the merge the root's `Test/testOnly *` ran
+2,843 tests, S-WL1's `ember-wl-spike` 180 on Scala.js and 180 on the JVM, S-WL2's composer 13, S-WL4's
+`ember-docx-spike` 55 and 55, none failed. One design note for C-WL16 (F-WL3-1).
+
+### I.3 Tests
+
+45 tests, all green, in the worktree and again in a fresh clone of the branch at `5d3cfdd` (`git clone` with
+`core.autocrlf=false` into a scratch folder, built and tested from nothing on the E-cores in 176 s): there the
+JavaFX modules' own suites ran too, `scalajs-ember-fx` 4, `-fx-standard` 36, `-fx-input` 61, `-fx-toolbar` 10,
+`-fx-control` 11, `ember-fx-demo` 1, `ember-fx-spike` 9, all green with the four changed files.
+
+| File | Tests | What it holds |
+| --- | --- | --- |
+| `PageLayoutSpec` | 7 | pages with a header, a body and a footer; a paragraph across an edge as two flows with the same content, clipped and shifted; the edge in pixels (no ink of the next line under the first page's clip, and the next page's first line drawn like the first flow's line, under 2 % of pixels apart); the pages equal a fresh layout after typing, Enter and Backspace at both sides of an edge; justified text and line spacing across an edge; the cull over 30 sections |
+| `PageGeometrySpec` | 9 | every index of a split paragraph drawn on the page of its part and hit there again; the affinity at the edge; a selection drawn on both pages and not in the gap; a run background and an underline drawn by each part over its own lines; Down and Up, Left and Right across the edge, with and without Shift; click, Shift+click and a drag across pages; a click in the gap and in a margin; copy across the edge without a break |
+| `PageInputSpec` | 5 | typing before and behind the edge; Backspace at the first index of the next page and Delete at the last before the edge; Enter at the edge and undo; a composition at both sides of the edge; typing that flows over the edge |
+| `EmulationSpec` | 10 | one test per row of section 8 that is emulated or doubtful (I.4), each measuring geometry and pixels |
+| `PageSwapSpec` | 1 | the flow view and the page view swapped twice over one session, with an edit in each view undone in the other (I.8) |
+| `ComposerSpec` (S-WL2's) | 13 | the composer, now on the JVM |
+
+Most checks end with the same condition as in S-WL2: `PageCheck.problems` is empty, which includes **the pages
+equal a fresh layout of the same document**. On JavaFX that check found two faults in the spike, both in the
+measuring of containers (F-WL3-6).
+
+### I.4 The emulations
+
+Section 8 carries the verdicts and their limits. The evidence, from `EmulationSpec` on JavaFX 25.0.5.1:
+
+| Feature | Measured |
+| --- | --- |
+| first-line indent | a leading spacer of 30 px: the first character at x = 30, the second and third lines at x = 0, no ink in the indent; the model index is the flow's index − 1, and a hit in the indent lands on index 0 |
+| hanging indent | padding 30 and a leading `Group` of width −30: the first line's text at x = 0, the later lines at x = 30. A `Region` of negative width is clamped to 0 |
+| superscript, subscript | a run at 65 % of the size, moved up by 35 % or down by 20 % of the size with `translateY`: its ink starts above the x-height of the letters before it, or ends below their baseline; the caret has the line's height; the line is no taller than without the run |
+| run background | `getRangeShape(start, end, false)` filled behind the flow: two rectangles for a range across a line break, the yellow inside them, none outside |
+| underline kinds and colour | `getUnderlineShape` gives one rectangle per line, at the font's underline position within the line; double, dotted, dashed and wavy drawn in red over it, each with red ink and gaps where the kind has them; `getStrikeThroughShape` likewise |
+| left tab stops | `TabStopPolicy` with stops at 100 and 250: the text after the tabs at 100 and 250, then the default interval of 48. With a padding of 20 the stop at 100 is still at 100: stops count from the flow's edge |
+| right, centre, decimal, leaders | a spacer per tab sized after a first layout: a right stop at 300 ends the text at 300.0, a centred text is centred on 300, a decimal stop puts the separator at 300; leader dots fill the spacer. With `snapToPixel` on, the flow rounds the spacer's width and the stops are 1 px off |
+| line spacing | natural pitch 17.04 px (Georgia 15); multiple 1.5 gives 25.57, at least 30 gives 30, exactly 12 gives 12.0 by a negative `lineSpacing`; a hit on the third line of the tight paragraph finds that line; ink reaches above the line's top and is drawn |
+| all capitals, small capitals | "Straße und Maß, Größe" shows as "STRAßE UND MAß, GRÖßE" with one character per index; small capitals as lower case raised to capitals at 80 % in their own `Text` nodes, on the same baseline, with the caret moving through them |
+| character spacing | the CSS properties of `Text` and `TextFlow` and the methods of `Text`, `TextFlow` and `Font` were listed: none sets the spacing between characters |
+
+### I.5 Printing
+
+`PrinterJob` to "Microsoft Print to PDF", the only printer on this machine and its default; no other printer
+was used, and no printer setting was changed (the list was read with `Get-Printer`). `JobSettings.setOutputFile`
+named the file, so the printer asked for no file name and no dialog was shown: the step needs no hand.
+
+| Run | File | Pages | Checked |
+| --- | --- | --- | --- |
+| `--pages 5 --print … 1` | 199,014 bytes, PDF 1.7 | `/Count 1` | rendered back to PNG with Windows' own PDF renderer and looked at: header, body text, footer "Seite 1 von 6" |
+| `--pages 5 --print … 3` | 217,096 bytes, PDF 1.7 | `/Count 3` | the same for each page: pages 1 to 3 as on screen, the split paragraph ending on page 2 and continuing on page 3 |
+
+Each page is 793.76 × 1,122.56 units of 1/96 inch, that is A4. The text is text: four embedded font programs
+and no image in either file. The first attempt printed page 1 right and pages 2 and 3 blank (F-WL3-11). The PDFs
+lie in the session's scratch folder and are in no commit.
+
+### I.6 Timings
+
+One run per size, in series, on Windows 11 and an Intel Core i7-14700KF: Oracle GraalVM 25.3.4.1 (Java
+25.0.4.1, the Graal JIT), OpenJFX 25.0.5.1, `-Xmx2g`, started as `java` with sbt's runtime classpath, the
+process pinned to the P-cores (affinity 0xFFFF; the JVM saw 16 processors). `LOADRUN.lock` held "ember-word
+spikes" from 14:11:10 to 14:11:53 local time (13:11:10 to 13:11:53 UTC); no build ran meanwhile. The
+viewport cull was on. Times are from the event at the content to the end of the layout pulse that shows its
+result, as median (95th percentile) in ms; "composing" is the composer's share, which is in the total.
+
+| | 10 sections, 11 pages | 100 sections, 103 pages | 300 sections, 312 pages |
+| --- | --- | --- | --- |
+| first page shown, after `Application.start` | 1,832 | 2,128 | 2,472 |
+| of it: document, session and view built | 1,402 | 1,520 | 1,652 |
+| first composition | 76 (85 units) | 165 (842 units) | 266 (2,525 units) |
+| typing in a paragraph on one page (60 keys) | 2.54 (5.56) | 3.28 (7.29) | 5.71 (10.85) |
+| typing before the edge of a split paragraph (60) | 2.15 (4.46) | 3.23 (5.73) | 5.74 (10.26) |
+| typing behind the edge (60) | 2.10 (4.32) | 2.15 (4.62) | 6.85 (10.04) |
+| of it composing, typing before the edge | 0.39 | 1.24 | 3.51 |
+| Enter at the edge (10) | 4.72 (56.50) | 4.46 (48.08) | 10.06 (55.77) |
+| Backspace at the edge, joining again (10) | 4.37 (16.44) | 3.47 (18.47) | 7.60 (21.02) |
+| Shift+Down across the edge (15) | 1.29 (31.17) | 2.00 (26.40) | 3.83 (33.52) |
+| Shift+Up back (15) | 1.10 (1.44) | 1.91 (4.51) | 4.37 (10.55) |
+| Shift+click on the next page (10) | 1.04 (9.58) | 4.14 (17.71) | 3.49 (17.47) |
+| click on the first page (10) | 0.88 (1.58) | 3.29 (5.30) | 3.61 (9.34) |
+| swap to the flow view (3) | 17.45 (27.43) | 61.89 (102.01) | 143.28 (247.56) |
+| swap back to the page view (3) | 20.92 (23.34) | 61.95 (84.88) | 133.06 (196.18) |
+
+The places are in the middle of the document: the paragraph on one page is on the middle page, the split one on
+pages 6 and 7 of 11, 53 and 54 of 103, 157 and 158 of 312. A warm-up of 40 keys on the first page ran before
+and is not in the table. With 10 and 15 samples the 95th percentile is the slowest sample; for Enter (48 to 56
+ms) and Shift+Down (26 to 34 ms) it is one slow event against medians of 1 to 10 ms, and the run does not show
+whether that is the first use of a code path. The first page includes starting JavaFX; the JVM had run 2.4 to
+3.2 s when the bench began. Smoke runs of the bench on the E-cores were not counted.
+
+### I.7 The hand test (done by the owner, no fault)
+
+On the owner's machine, with a German keyboard and, for step 4, the Microsoft IME for Japanese if it is
+installed (nothing is to be installed for the test):
+
+```
+cd C:\Users\Patrick\IdeaProjects\scala-ee\scalajs-ember-wl
+sbt --server "ember-fx-page-spike/run --pages 10"
+```
+
+The window shows eleven pages. The bar says how many, where the caret is (`n57:120` is node `n57`, index 120),
+what the last input cost, and the check, which should read "✓ Seiten stimmig" or "✓ Seiten = frische
+Anordnung" after every step. "Prüfen" runs the full check at once.
+
+1. **Find the split paragraph.** Scroll to the bottom of page 2. Its last paragraph continues at the top of page
+   3 (node `n57`; it begins "Einzige Blocksatz Browser"). Clicking in it shows `n57` in the bar on both pages.
+2. **Dead keys before the edge.** Click into the last line of page 2. Type `^` then `e` (ê), `´` then `e` (é),
+   `` ` `` then `a` (à), and `^` then the space bar (^). Each character appears at the caret on page 2; the
+   paragraph may grow and push a line onto page 3. Ctrl+Z takes them back.
+3. **Dead keys behind the edge.** The same in the first line of page 3.
+4. **Japanese input method, both sides.** Switch to Japanese (Win+Space), type `nihongo`, convert with the
+   space bar, commit with Enter, once at the end of the last line of page 2 and once at the start of page 3.
+   While composing, the underlined text shows where the caret is, also when it runs over the page's last line;
+   after Enter the pages are laid out again. Then select from page 2's last line into page 3's first line
+   (Shift+Down) and compose over the selection: the selection is replaced by the committed text. Escape during
+   a composition should cancel it and leave the text as it was.
+5. **Selection with the mouse.** Drag from the middle of page 2's last paragraph into page 3; Shift+click
+   further down on page 3; click in the gap between the pages and in the left margin (the caret goes to the
+   nearest line). The selection is drawn on both pages and not in the gap.
+6. **Selection with Shift.** From page 2's last line, Shift+Down twice, Shift+Up once, Shift+Right and
+   Shift+Left over the edge, Shift+End. Then Ctrl+C and paste into an editor: no line break where the page
+   ends.
+7. **Without pages.** Switch "Seitenansicht" off: one continuous surface, the selection where it was. Type,
+   Ctrl+Z, switch "Seitenansicht" on again: the pages come back with the change and the caret on its page.
+8. **Printing** is not needed for the test: the spike printed without a dialog (I.5). If wanted: "Drucken
+   (PDF)" opens the print dialog; choose **Microsoft Print to PDF** only. The spike cancels the job for any
+   other printer, but a physical printer should not be chosen at all.
+
+What to report: any step where a character landed elsewhere, where the composition showed in the wrong place,
+where a selection or a caret was drawn wrongly, or where the check turned red, with the step's number.
+
+**Result.** The owner did this hand test on 2026-12-15 and reported at about 14:26 local time (in the project
+chat, relayed by the coordinator) that he found no fault. Which steps he ran with which input method is not
+recorded here.
+
+### I.8 The flow view and the page view over one session
+
+The owner's requirement of 2026-12-15 (5.7.1) came in while the spike ran, and the spike took one test of it.
+`PageEditor.show(paged)` disposes the view and the input on it and makes FX3's flow view, or the page view, over
+the same `EditorSession`; the history, the composition gate, the clipboard codec and the selection belong to
+the session and stay. `PageSwapSpec` types in a split paragraph in the page view and selects across the edge;
+in the flow view the selection is the same and drawn, the paragraph is one flow, Ctrl+Z takes back the edit
+made in the page view and Ctrl+Y brings it again; after an edit in the flow view and the swap back, the
+paragraph is two flows again, the caret is where it was, the page count is the same, the check is sound, and
+Ctrl+Z twice takes back the flow view's edit and then the page view's. In the demo the bar's toggle
+"Seitenansicht" does it. The price is a new view per swap (I.6: 143 ms at 312 pages), because a view mounts
+the whole document.
+
+### I.9 Findings
+
+* **F-WL3-1, the merge and S-WL1.** No conflict with S-WL1's core changes, in text or in compilation, and all
+  suites green after the merge (I.2). For C-WL16: the JavaFX modules have walks of their own that start at the
+  root and will have to follow `Flow` once there are stories, like the four modules of F-WL1-13:
+  `FxDocumentView.textBlocks`, the text that `ember-fx` gives to accessibility, `FxCaretGeometry`'s neighbours,
+  select-all in `ember-fx-input`, and `FxPositionMap.ownerOf`. *Decides:* five more entries for C-WL16.
+* **F-WL3-2, clipped flows hold.** A paragraph on two pages is two `TextFlow`s with the same children and the
+  same width, the second a mirror of the first; each sits in a clip of the page body, shifted so that its part's
+  first line is at the clip's top. Because both flows lay out the whole paragraph, the lines are identical in
+  both, justified and with any line spacing; nothing like S-WL2's rule for the last justified line is needed. In
+  pixels, nothing of the line after the edge is drawn on the first page, and that line on the next page differs
+  from the same line in the first flow in under 2 % of its pixels. *Decides:* D-WL12 holds for JavaFX; 5.7.5
+  stands as planned.
+* **F-WL3-3, one view with fragments, and nothing above it.** As in the browser, a block keeps one view and the
+  view has parts. What the parts need is in four files of `ember-fx` and `ember-fx-input` (251 lines): mirrors,
+  line ranges, the choice of fragment by affinity, the nearest fragment for a hit outside every flow, and the
+  lines of every fragment for the caret's up and down. The model, the commands, the selection, the history, the
+  clipboard, and FX4's input with its key tables needed no change. Unlike the browser, Left and Right make no
+  extra stop at the edge, because the view resolves the affinity itself. *Decides:* the shape of C-WL11 on
+  JavaFX; XT-WL1 is finished by these changes in WL5 (section 12).
+* **F-WL3-4, input across the edge.** Typing, Backspace, Delete, Enter and undo at both sides of the edge, the
+  caret keys with and without Shift, click, Shift+click and a drag, copy, and a composition at a caret on either
+  side all hold (I.3). A composition is shown in the flow that shows its place and in its mirror; while it runs,
+  the paragraph may grow over the page's last line, and the pages are composed again when it ends, as the
+  composition gate already arranges. The events were JavaFX events at the content, synthetic for the input
+  method: real input methods and dead keys are the hand test (I.7). *Decides:* nothing new for FX4's input.
+* **F-WL3-5, containers are not mirrored.** A node has one parent in JavaFX, so a list, a quote or a table
+  cannot be shown on two pages by one view. The spike keeps them whole as one unit each and clips one that is
+  taller than a page. *Decides:* dividing a container across pages needs a container view per fragment over the
+  same nodes, sharing its widths (5.7.5 planned this for tables); WL5 builds it, and S-WL3 did not test it.
+* **F-WL3-6, measuring containers.** A list measured by its preferred height outside the scene came out 2 px
+  shorter than in it (122 against 124 px), and how much depended on what had been laid out before; the fresh
+  layout check found it. The spike measures a container in the scene after `applyCss` and a layout pass,
+  measures it again in the next pulse when it was measured too early, and caches its height until a commit
+  touches a node inside it. A second fault followed: after a change of style the cache kept old heights (124
+  against 136 px), because FX3's container views have nothing that changes with their rendering. Text blocks
+  have `renderCount`. *Decides:* the JavaFX rules of 5.7.3; WL5 gives container views a render counter.
+* **F-WL3-7, pages on whole pixels.** With the pages centred at a fractional x, the line after the edge
+  differed from the same line in the first flow in 22 % of its pixels: JavaFX resampled the glyphs at another
+  sub-pixel offset. With the page at a whole pixel, under 2 %. *Decides:* page boxes and fragment offsets are
+  snapped (5.7.5).
+* **F-WL3-8, the fresh layout needs a scene of its own.** The check "the pages equal a fresh layout" builds a
+  second view over a copy of the document (the copy built against the second view's schema, because a document
+  belongs to one schema) and lays it out in its own `Scene` with CSS, up to four rounds until its column is
+  composed. Without the scene its containers measured differently and the check failed where the pages were
+  right. *Decides:* how WL5's acceptance check runs on JavaFX (section 9).
+* **F-WL3-9, the cull over pages.** FX3's `FxCullingRoot` let the page root cull whole pages without a change
+  to `ember-fx`: with 30 sections only the pages near the viewport are visible, and scrolling shows the others.
+  A culled page must be made visible to print (F-WL3-11). *Decides:* XT-WL5 is enough as built.
+* **F-WL3-10, the emulations.** Section 8 has the verdicts, I.4 the measurements. Four things to know beyond the
+  table: `TabStopPolicy` counts from the flow's edge and not from its padding, which is how ECMA-376 counts
+  stops, so an indented paragraph's stops need no shift; a flow with emulated stops needs `snapToPixel` off, or
+  the stops are a pixel off; a negative `lineSpacing` is accepted and gives "exactly" below the natural height;
+  and a leading node of negative width works only as a `Group`. Superscript and small capitals cannot be checked
+  through node bounds, because a `Text` in a `TextFlow` reports the line's height: the tests read ink rows.
+  *Decides:* section 8's JavaFX column; character spacing waits for JDK-8092100.
+* **F-WL3-11, printing.** One `printPage` per page node, the node scaled by 72/96, A4 with no margins, the file
+  named in `JobSettings`: no dialog. Two faults on the way: a node prints at its position in its parent, so
+  every page but the first was printed off the sheet and the PDF showed blank pages until the view moved the
+  node to the origin for its print; and a page hidden by the cull prints nothing unless it is made visible for
+  the print. *Decides:* 5.7.7's JavaFX rules. Printed pages are the screen's pages by construction, which is
+  half of WL5's acceptance "printed pages equal the pages on screen".
+* **F-WL3-12, timings.** Typing stays within one frame at 312 pages (5.7 to 6.9 ms median, 10 to 11 ms at the 95th
+  percentile), and the part that grows with the document is the composer, which composes every page after every
+  projection: 0.4 ms at 11 pages, 1.2 at 103, 3.5 at 312. It also runs after a change of the selection alone,
+  which costs a click 2.3 ms at 312 pages for nothing. The first page takes 2.5 s at 312 pages, of which the
+  composer is 0.27 s and building the document, the session and the views most of the rest. *Decides:* compose
+  only after a change of the document, and the restart-and-converge of 5.7.2 before WL5's targets are tested;
+  the first page waits for the whole document to be mounted, which the estimated heights of 5.7.9 address.
+* **F-WL3-13, flow view and page view over one session.** For the owner's requirement (5.7.1), the views swap
+  at runtime: the selection, the history and the input's state stay, and edits made in one view are undone in
+  the other (I.8). A swap builds the new view whole: 17 ms at 11 pages, 62 ms at 103, 143 ms at 312. A swap
+  while an input method composes was not tried; the control ends the composition before it swaps. *Decides:*
+  the view option of 5.12; the page modules can stay out of a flow-only build, since the flow view is FX3's own
+  and needs none of them.
+
+### I.10 Not done, not verified
+
+* Real input methods and dead keys by a machine: the tests send JavaFX's own events, as FX4's tests do. The
+  owner's hand test (I.7) covered them and found no fault.
+* Lists, quotes and tables across a page edge (F-WL3-5), headers and footers as stories (the spike's are fixed
+  text), notes, columns, sections with different page sizes.
+* An incremental composer, time slicing and estimated heights: the spike composes everything at once.
+* Accessibility. A mirror flow holds the same text again; whether a screen reader reads a split paragraph twice
+  was not checked, and the mirrors may have to be hidden from it.
+* Paragraph borders and shading, bidirectional text, zoom, spelling, and a display scale other than 100 %.
+* Word: whether Word shows "ß" in all capitals as "SS", and where it puts the extra of a line spacing, were not
+  compared.
+* A physical printer, a printer with margins, and a dialog: forbidden or not needed.
+* A swap during a composition (F-WL3-13).
+* Other machines and operating systems; the timings are one run per size on this one.
+
+## Appendix K. WL1: evidence
+
+WL1 is in progress on the local branch `wl1` (worktree `scala-ee/scalajs-ember-wl1`, cut from `master` at
+`7114c2a`, the release commit of 2.1.0, with LF line endings). This appendix collects the evidence of its gate
+(section 9) as the phase proceeds.
