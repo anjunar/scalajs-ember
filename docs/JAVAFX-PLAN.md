@@ -112,7 +112,8 @@ document model, node type or public JS API in anticipation of it, but keeps thes
 | Refresh without a change set | `KeyedProjection.refresh(nodes)`, `FxDocumentView.refresh(nodes)` | views whose look depends on more than their node (page breaks, a theme, a style sheet) |
 | Fragments | `FxTextBlock.fragments`, `FxTextFragment(block, flow, index)`; the position map works through fragments | a block split across pages into several flows |
 
-The relayed items XT-WL1 to XT-WL6 of that plan (its section 12), and what was taken:
+The relayed items XT-WL1 to XT-WL6 of that plan (its section 12), and what was taken. XT-WL1 to XT-WL5 stand; that
+plan withdrew XT-WL6 on 2026-12-15, after it was taken here:
 
 | Item | Phase | Taken? | How, or why not |
 | --- | --- | --- | --- |
@@ -120,7 +121,7 @@ The relayed items XT-WL1 to XT-WL6 of that plan (its section 12), and what was t
 | XT-WL2: `mount` at a node; bring given nodes' views up to date without a change set | FX3 | **taken** | `KeyedProjection.mount(document, at: Option[NodeId] = None)` and `refresh(nodes)`, both rows, tested in `KeyedProjectionSpec`; no context parameter, as the item says: a backend is an instance |
 | XT-WL5: the viewport cull behind a small interface | FX3 | **taken** | `FxViewportCull` (`cull`, `near`, `invalidate`, `showAll`) with `FxBlockCull` for the flow view; `FxCullingRoot` for a root view with its own |
 | XT-WL3: the neutral `Shortcut` twin and the binding tables in a cross module | FX4 | **taken** | `KeyChord`, `ChordBinding`, `ChordBindings` in `ember-input`; the tables in the new cross module `ember-input-support` (`RichTextInput`, `HistoryInput`, `ListInput`, `CodeInput`, `LinkInput`, `TableInput`, `StandardInput`); `ember-browser-support`'s values forward through `KeyboardBindings.fromChords`, names and types unchanged; `Shortcut.chord` and `Shortcut.fromChord` translate. Additive: TASTy-MiMa clean |
-| XT-WL6: visual-line caret movement free of JavaFX types where possible | FX4 | **taken** | `CaretMotion.move(geometry, from, move, goal)` in `ember-input-support` holds the rules (graphemes, words, lines at a kept column, a wrapped line's end, document edges); a surface implements `CaretGeometry` (blocks, text, `VisualLine`s, x positions, hit tests): `FxCaretGeometry` on JavaFX, a grid in `CaretMotionSpec`. A paged surface answers the same questions per page |
+| XT-WL6: visual-line caret movement free of JavaFX types where possible | FX4 | **taken; withdrawn by the Word-level plan on 2026-12-15** | withdrawn there because its spike S-WL2 showed that the browser page view does not need it (native movement holds at page edges); nothing is reverted, the neutral `CaretMotion` stays as built and `ember-fx-input` uses it. As built: `CaretMotion.move(geometry, from, move, goal)` in `ember-input-support` holds the rules (graphemes, words, lines at a kept column, a wrapped line's end, document edges); a surface implements `CaretGeometry` (blocks, text, `VisualLine`s, x positions, hit tests): `FxCaretGeometry` on JavaFX, a grid in `CaretMotionSpec`. A paged surface answers the same questions per page |
 | XT-WL4: extract the neutral part of `ToolbarAction`, `ToolbarGroup`, `ToolbarState`, `CommandState` | FX5 | **taken** | the new cross module `ember-toolbar-core` holds the four, `ToolbarFailure`, `DialogTarget` and `EditorDialogService` (`git mv`, same package); the DOM imports `ToolbarAction` and `ToolbarGroup` carried were unused. `ember-toolbar` depends on it and keeps its components; `ember-fx-toolbar` draws the same model on JavaFX. Additive: TASTy-MiMa clean (`toolbar` against `toolbar` and `toolbar-core` merged) |
 
 ## 5. Phases
