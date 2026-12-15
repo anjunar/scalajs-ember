@@ -36,6 +36,46 @@ object Violation:
       s"Die Wurzel `${rootId.value}` ist Kind von `${parent.value}`."
     override def path: DiagnosticPath = DiagnosticPath.node(parent.value).node(rootId.value)
 
+  // ---------------------------------------------------------------------------------------
+  // The head (docs/WORD-LEVEL-PLAN.md, section 5.2.2)
+  // ---------------------------------------------------------------------------------------
+
+  /** The head the document names is not among its nodes. */
+  final case class MissingHead(headId: NodeId) extends Violation:
+    def message: String               = s"The head `${headId.value}` is not among the nodes."
+    override def path: DiagnosticPath = DiagnosticPath.node(headId.value)
+
+  /** The node the document names as its head is not a [[HeadNode]], or it is the root. */
+  final case class NotAHead(headId: NodeId) extends Violation:
+    def message: String =
+      s"`${headId.value}` is named as the head, but it is not a HeadNode of its own."
+    override def path: DiagnosticPath = DiagnosticPath.node(headId.value)
+
+  /** The head is referenced as a child. Like the root it is nobody's child. */
+  final case class HeadIsChild(headId: NodeId, parent: NodeId) extends Violation:
+    def message: String =
+      s"The head `${headId.value}` is a child of `${parent.value}`."
+    override def path: DiagnosticPath = DiagnosticPath.node(parent.value).node(headId.value)
+
+  /** A [[HeadNode]] that is not the head the document names. */
+  final case class StrayHead(nodeId: NodeId) extends Violation:
+    def message: String =
+      s"`${nodeId.value}` is a HeadNode, but not the document's head."
+    override def path: DiagnosticPath = DiagnosticPath.node(nodeId.value)
+
+  /** A [[HeadPartNode]] that is not a direct child of the head. */
+  final case class HeadPartOutsideHead(nodeId: NodeId, parent: Option[NodeId]) extends Violation:
+    def message: String =
+      s"The head part `${nodeId.value}` belongs directly under the head, not under " +
+        parent.fold("nothing")(id => s"`${id.value}`") + "."
+    override def path: DiagnosticPath = DiagnosticPath.node(nodeId.value)
+
+  /** A direct child of the head that is not a [[HeadPartNode]]. */
+  final case class NotAHeadPart(headId: NodeId, child: NodeId) extends Violation:
+    def message: String =
+      s"`${child.value}` stands directly under the head `${headId.value}` and is not a head part."
+    override def path: DiagnosticPath = DiagnosticPath.node(headId.value).node(child.value)
+
   /** Eine Kindreferenz zeigt ins Leere. */
   final case class MissingChild(parent: NodeId, child: NodeId, index: Int) extends Violation:
     def message: String =

@@ -61,6 +61,13 @@ final class TransformScope private[core] (private val transaction: Transaction):
   def restore(document: Document, selection: Option[Selection]): Either[UpdateError, Unit] =
     transaction.restore(document, selection)
 
+  /** As [[restore]], comparing only the nodes the caller names; see `Transaction.restore`. */
+  def restore(
+      document: Document,
+      selection: Option[Selection],
+      changed: Option[Set[NodeId]]
+  ): Either[UpdateError, Unit] = transaction.restore(document, selection, changed)
+
   /** The value of a state field in the running draft. */
   def field[A](stateField: StateField[A]): A = transaction.field(stateField)
 

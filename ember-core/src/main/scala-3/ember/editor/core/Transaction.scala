@@ -165,13 +165,31 @@ final class Transaction private[core] (
     * '''wiederhergestellten''' Stand geprueft, nicht gegen den, aus dem sie stammt.
     */
   def restore(document: Document, selection: Option[Selection]): Either[UpdateError, Unit] =
+    restore(document, selection, None)
+
+  /** As [[restore]], with the caller's word for where the two states can differ (C-WL13 of
+    * docs/WORD-LEVEL-PLAN.md).
+    *
+    * `changed` names every node in which the draft and `document` may differ; the caller vouches
+    * that they differ in no other. Then the difference is looked for among those nodes alone and a
+    * restore costs what the edit cost, not what the document weighs. With `None` every node is
+    * compared, as before. A wrong word here is a wrong change set, so this is for a caller that
+    * holds both ends of the change, as History does.
+    */
+  def restore(
+      document: Document,
+      selection: Option[Selection],
+      changed: Option[Set[NodeId]]
+  ): Either[UpdateError, Unit] =
     requireAlive()
     latched match
       case Some(previous)                                       => Left(previous)
       case None if !(document.schema eq currentDocument.schema) =>
         fail(UpdateError.ForeignSchema)
       case None =>
-        val (restored, positions) = DocumentDiff.between(currentDocument, document)
+        val (restored, positions) = changed match
+          case Some(candidates) => DocumentDiff.between(currentDocument, document, candidates)
+          case None             => DocumentDiff.between(currentDocument, document)
         currentDocument = document
         changes = changes andThen restored.copy(documentReplaced = restored.nonEmpty)
         mapping = mapping andThen positions

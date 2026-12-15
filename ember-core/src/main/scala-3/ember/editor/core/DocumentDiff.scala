@@ -41,10 +41,38 @@ private[core] object DocumentDiff:
     val beforeIds = before.byId.keySet
     val afterIds  = after.byId.keySet
 
-    val created = afterIds -- beforeIds
-    val removed = beforeIds -- afterIds
-    val common  = beforeIds intersect afterIds
+    difference(
+      before,
+      after,
+      afterIds -- beforeIds,
+      beforeIds -- afterIds,
+      beforeIds intersect afterIds
+    )
 
+  /** The difference from `before` to `after`, looked for among `candidates` alone (C-WL13 of
+    * docs/WORD-LEVEL-PLAN.md).
+    *
+    * The caller vouches that the two states differ in no other node. History can: an entry keeps
+    * the nodes its commits changed, and a restore from one end of the entry to the other differs in
+    * those and no others. The work is then the size of the edit and not of the document, where
+    * [[between]] above builds and compares the key sets of every node on each undo.
+    */
+  def between(
+      before: Document,
+      after: Document,
+      candidates: Set[NodeId]
+  ): (ChangeSet, PositionMapping) =
+    val (inBefore, onlyAfter) = candidates.partition(before.byId.contains)
+    val (common, removed)     = inBefore.partition(after.byId.contains)
+    difference(before, after, onlyAfter.filter(after.byId.contains), removed, common)
+
+  private def difference(
+      before: Document,
+      after: Document,
+      created: Set[NodeId],
+      removed: Set[NodeId],
+      common: Set[NodeId]
+  ): (ChangeSet, PositionMapping) =
     var updated          = Set.empty[NodeId]
     var moved            = Set.empty[NodeId]
     var childListChanged = Set.empty[NodeId]

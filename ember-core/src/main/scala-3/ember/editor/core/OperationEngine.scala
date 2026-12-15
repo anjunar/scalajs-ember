@@ -45,6 +45,7 @@ private[core] object OperationEngine:
       parent <- container(document, parentId)
       _      <- inRange(parentId, index, parent.children.length)
       forest <- selfContainedForest(document, node, descendants)
+      _      <- headPlacement(document, parentId, node, descendants)
     yield
       val withChild =
         ElementSupport.withChildren(document, parent, insertAt(parent.children, index, node.id))
@@ -53,7 +54,7 @@ private[core] object OperationEngine:
       val parents = document.parents ++ internalParents(forest) + (node.id -> parentId)
 
       OperationResult(
-        Document.trusted(document.schema, document.rootId, byId, parents),
+        document.derived(byId, parents),
         ChangeSet(
           created = forest.map(_.id).toSet,
           childListChanged = Set(parentId),
@@ -155,7 +156,7 @@ private[core] object OperationEngine:
       val boundary = Point.Children(parentId, index, Affinity.Before)
 
       OperationResult(
-        Document.trusted(document.schema, document.rootId, byId, parents),
+        document.derived(byId, parents),
         ChangeSet(
           removed = subtree,
           childListChanged = Set(parentId),
@@ -184,6 +185,8 @@ private[core] object OperationEngine:
       oldParent   <- container(document, oldParentId)
       newParent   <- container(document, newParentId)
       _           <- notIntoOwnSubtree(document, nodeId, newParentId)
+      moving      <- known(document, nodeId)
+      _           <- headPlacement(document, newParentId, moving, Vector.empty)
       // Die Zielposition zaehlt in der Liste *nach* der Herausnahme. Beim Umsortieren im selben
       // Parent ist das genau die Stelle, an der sich ein Off-by-one einnistet.
       capacity =
@@ -213,12 +216,7 @@ private[core] object OperationEngine:
           )
 
       OperationResult(
-        Document.trusted(
-          document.schema,
-          document.rootId,
-          byId,
-          document.parents + (nodeId -> newParentId)
-        ),
+        document.derived(byId, document.parents + (nodeId -> newParentId)),
         ChangeSet(
           moved = Set(nodeId),
           childListChanged = changedLists,
@@ -264,6 +262,15 @@ private[core] object OperationEngine:
         (),
         OperationError.ReplacementChangesChildren(nodeId)
       )
+      // A replacement keeps what the node is to the head. The head stays a head, a
+      // head part stays one, and nothing else becomes either.
+      _ <- Either.cond(
+        existing.isInstanceOf[HeadNode] == replacement.isInstanceOf[HeadNode] &&
+          existing.isInstanceOf[HeadPartNode] == replacement.isInstanceOf[HeadPartNode],
+        (),
+        OperationError
+          .HeadRule(nodeId, "A replacement cannot make or unmake a head or a head part.")
+      )
     yield
       val boundary = document
         .parentOf(nodeId)
@@ -273,12 +280,7 @@ private[core] object OperationEngine:
         .getOrElse(Point.Children(nodeId, 0, Affinity.Before))
 
       OperationResult(
-        Document.trusted(
-          document.schema,
-          document.rootId,
-          document.byId + (nodeId -> replacement),
-          document.parents
-        ),
+        document.derived(document.byId + (nodeId -> replacement), document.parents),
         ChangeSet(updated = Set(nodeId), touchedAncestors = document.ancestorsOf(nodeId).toSet),
         // §11 verbietet eine heuristische Zuordnung nach Textgleichheit. Hier wird auch keine
         // gemacht: die Identitaet des Knotens steht fest, geprueft wird nur, ob der Offset im
@@ -329,9 +331,7 @@ private[core] object OperationEngine:
         OperationResult(document, ChangeSet.empty, PositionMapping.identity)
       else
         OperationResult(
-          Document.trusted(
-            document.schema,
-            document.rootId,
+          document.derived(
             document.byId + (nodeId -> text.copy(text = updated)),
             document.parents
           ),
@@ -379,9 +379,7 @@ private[core] object OperationEngine:
         ElementSupport.withChildren(document, parent, insertAt(parent.children, index + 1, newId))
 
       OperationResult(
-        Document.trusted(
-          document.schema,
-          document.rootId,
+        document.derived(
           document.byId + (nodeId   -> left) + (newId -> right) + (withBoth.id -> withBoth),
           document.parents + (newId -> parentId)
         ),
@@ -433,9 +431,7 @@ private[core] object OperationEngine:
       val subtree = document.subtreeOf(rightId).toSet
 
       OperationResult(
-        Document.trusted(
-          document.schema,
-          document.rootId,
+        document.derived(
           (document.byId -- subtree) + (leftId -> merged) + (withoutRight.id -> withoutRight),
           document.parents -- subtree
         ),
@@ -477,8 +473,39 @@ private[core] object OperationEngine:
   private def parentOf(document: Document, nodeId: NodeId): Either[OperationError, NodeId] =
     document.parentOf(nodeId).toRight(OperationError.RootIsImmovable(nodeId))
 
+  // The head is protected exactly as the root is, and with the same error: both are tops.
   private def notRoot(document: Document, nodeId: NodeId): Either[OperationError, Unit] =
-    Either.cond(nodeId != document.rootId, (), OperationError.RootIsImmovable(nodeId))
+    Either.cond(
+      nodeId != document.rootId && !document.headId.contains(nodeId),
+      (),
+      OperationError.RootIsImmovable(nodeId)
+    )
+
+  /** What may stand where, as far as the head is concerned.
+    *
+    * Under the head only head parts; a head part nowhere but directly under the head; and no second
+    * head anywhere. The descendants of what is inserted are checked too: none of them can be a
+    * direct child of the head. This is structure, like "one parent per node", so it is kept here
+    * and not left to a descriptor: [[DocumentValidator]] checks the same three rules.
+    */
+  private def headPlacement(
+      document: Document,
+      parentId: NodeId,
+      node: EditorNode,
+      descendants: Vector[EditorNode]
+  ): Either[OperationError, Unit] =
+    val underHead = document.headId.contains(parentId)
+    if node.isInstanceOf[HeadNode] || descendants.exists(_.isInstanceOf[HeadNode]) then
+      Left(OperationError.HeadRule(node.id, "A document has one head, and no operation adds one."))
+    else if underHead && !node.isInstanceOf[HeadPartNode] then
+      Left(OperationError.HeadRule(node.id, "Only head parts stand directly under the head."))
+    else if !underHead && node.isInstanceOf[HeadPartNode] then
+      Left(OperationError.HeadRule(node.id, "A head part stands directly under the head."))
+    else
+      descendants.find(_.isInstanceOf[HeadPartNode]) match
+        case Some(part) =>
+          Left(OperationError.HeadRule(part.id, "A head part stands directly under the head."))
+        case None => Right(())
 
   private def inRange(parent: NodeId, index: Int, size: Int): Either[OperationError, Unit] =
     Either.cond(

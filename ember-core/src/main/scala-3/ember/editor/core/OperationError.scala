@@ -52,6 +52,14 @@ object OperationError:
       s"Die Wurzel `${rootId.value}` laesst sich weder entfernen noch verschieben."
     override def path: DiagnosticPath = DiagnosticPath.node(rootId.value)
 
+  /** The operation would break what keeps the head apart from the body: a head part outside the
+    * head, something else directly under it, a second head, or a replacement that makes or unmakes
+    * a head or a head part.
+    */
+  final case class HeadRule(nodeId: NodeId, reason: String) extends OperationError:
+    def message: String               = s"`${nodeId.value}`: $reason"
+    override def path: DiagnosticPath = DiagnosticPath.node(nodeId.value)
+
   final case class MoveIntoOwnSubtree(nodeId: NodeId, target: NodeId) extends OperationError:
     def message: String =
       s"`${nodeId.value}` kann nicht unter `${target.value}` verschoben werden -- das liegt in seinem eigenen Teilbaum."

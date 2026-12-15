@@ -21,13 +21,21 @@ trait DocumentRead:
   /** ID der Wurzel. */
   def rootId: NodeId
 
+  /** The id of the head, the second root, if the document has one ([[HeadNode]]).
+    *
+    * Not abstract: a reader written before there was a head has none.
+    */
+  def headId: Option[NodeId] = None
+
   /** Anzahl der Knoten einschliesslich Wurzel. */
   def size: Int
 
   /** Der Knoten zu dieser ID, oder `None`. */
   def node(id: NodeId): Option[EditorNode]
 
-  /** Der Elternknoten, oder `None` fuer die Wurzel. */
+  /** Der Elternknoten, oder `None` fuer die Wurzel (and for the head, which is nobody's child
+    * either).
+    */
   def parentOf(id: NodeId): Option[NodeId]
 
   /** Alle IDs in unspezifizierter Reihenfolge. Fuer Dokumentordnung [[subtreeOf]] verwenden. */
@@ -119,20 +127,46 @@ trait DocumentRead:
     * innerhalb des k-ten Kindes -- die Grenze vor einem Kind liegt vor jeder Position darin.
     */
   final def comparePoints(left: Point, right: Point): Int =
-    compareAddresses(addressOf(left), addressOf(right))
+    if left.owner == right.owner then left.offset - right.offset
+    else
+      // The order is the one the addresses above define, found another way: the two
+      // points are compared where their ways from the top part, and nowhere else. The addresses
+      // themselves cost a look through the child list on every level up to the root -- for two
+      // points in the last paragraph of a long document, through all of the root's children, to
+      // learn a number that is the same for both.
+      val leftWay  = (left.owner +: ancestorsOf(left.owner)).reverse
+      val rightWay = (right.owner +: ancestorsOf(right.owner)).reverse
+      // Two trees: a way of child positions does not say which tree it runs through. Every point
+      // of the body comes before every point under the head, so the order stays total.
+      if leftWay.head != rightWay.head then (if headId.contains(leftWay.head) then 1 else -1)
+      else
+        var shared = 1
+        val limit  = math.min(leftWay.length, rightWay.length)
+        while shared < limit && leftWay(shared) == rightWay(shared) do shared += 1
+        val common = leftWay(shared - 1)
+        if shared == leftWay.length then
+          // The left point is a boundary in an ancestor of the right one: before it if the
+          // boundary stands at or before the child the right point is in.
+          val index = childrenOf(common).indexOf(rightWay(shared))
+          if left.offset != index then left.offset - index else -1
+        else if shared == rightWay.length then
+          val index = childrenOf(common).indexOf(leftWay(shared))
+          if index != right.offset then index - right.offset else 1
+        else
+          val children = childrenOf(common)
+          children.indexOf(leftWay(shared)) - children.indexOf(rightWay(shared))
 
-  private def addressOf(point: Point): Vector[Int] = point match
-    case Point.Text(node, offset, _)       => pathIndices(node) :+ offset
-    case Point.Children(parent, offset, _) => pathIndices(parent) :+ offset
-
-  private def compareAddresses(left: Vector[Int], right: Vector[Int]): Int =
-    val shared = math.min(left.length, right.length)
-    var index  = 0
-    while index < shared do
-      val difference = left(index) - right(index)
-      if difference != 0 then return difference
-      index += 1
-    left.length - right.length
+  /** The top of the tree a node hangs in: the root, or the head. Iterative.
+    *
+    * An id that is not in the document is its own top.
+    */
+  final def topOf(id: NodeId): NodeId =
+    var current = id
+    var parent  = parentOf(current)
+    while parent.isDefined do
+      current = parent.get
+      parent = parentOf(current)
+    current
 
   /** Der Diagnosepfad von der Wurzel zu diesem Knoten, fuer Fehlermeldungen.
     *
