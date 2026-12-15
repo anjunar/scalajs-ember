@@ -1325,7 +1325,10 @@ lazy val emberFxSpike =
       libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test,
       Compile / run / mainClass := Some("ember.fxspike.Main"),
       run / fork                := true,
-      run / javaOptions += "--enable-native-access=ALL-UNNAMED"
+      run / javaOptions += "--enable-native-access=ALL-UNNAMED",
+      // ViewportSpec starts the JavaFX toolkit: never in the sbt server.
+      Test / fork := true,
+      Test / javaOptions += "--enable-native-access=ALL-UNNAMED"
     )
 
 // Both rows of every cross module, then the Scala.js-only modules. `Test/testOnly *` and

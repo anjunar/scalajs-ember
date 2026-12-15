@@ -6,8 +6,8 @@ import ember.editor.richtext.UnicodeTextBoundaries
 import javafx.animation.{KeyFrame, Timeline}
 import javafx.application.Platform
 import javafx.event.ActionEvent
-import javafx.geometry.{Insets, Point2D}
-import javafx.scene.Group
+import javafx.geometry.{Bounds, Insets, Point2D}
+import javafx.scene.{Group, Node}
 import javafx.scene.control.ScrollPane
 import javafx.scene.input.{InputMethodEvent, InputMethodRequests, KeyCode, KeyEvent, MouseEvent}
 import javafx.scene.layout.{Background, BackgroundFill, Region, VBox}
@@ -52,17 +52,23 @@ final class EditorContent(editor: SpikeEditor, probe: LatencyProbe, blink: Boole
 
   private var pane: ScrollPane | Null = null
 
-  /** The scroll pane around the content: the caret is scrolled into view through it, and a
-    * selection is drawn again for the part that scrolls into view.
-    */
+  /** The scroll pane around the content: the caret is scrolled into view through it. */
   def scrollPane: ScrollPane | Null = pane
 
-  def scrollPane_=(value: ScrollPane): Unit =
-    pane = value
-    value.vvalueProperty.addListener((_, _, _) =>
+  def scrollPane_=(value: ScrollPane): Unit = pane = value
+
+  /** The band last culled and drawn for, to notice a scroll in [[beforeLayout]]. */
+  private var lastBand = (Double.NaN, Double.NaN)
+
+  /** Called by the scene before each layout pass, after the scroll pane has moved this region for
+    * the frame: shows the flows that scrolled into view and draws a selection's part there.
+    */
+  def beforeLayout(): Unit =
+    val band = visibleBand
+    if band != lastBand then
+      lastBand = band
       cullToViewport()
       if selection.exists(!_.isCollapsed) then drawOverlay()
-    )
 
   private val views                     = mutable.HashMap.empty[NodeId, ParagraphView]
   private var order: Vector[NodeId]     = Vector.empty
@@ -183,12 +189,35 @@ final class EditorContent(editor: SpikeEditor, probe: LatencyProbe, blink: Boole
     cachedWidth = Double.NaN
     super.requestLayout()
 
+  // The scroll pane asks `prefHeight(-1)`, and JavaFX keeps that answer until this region requests
+  // layout; being resized does not clear it. The first hand test's white screen: asked before the
+  // first layout, at width 0, the paragraphs wrapped one character per line, the region stayed a
+  // hundred times too tall, and the cull looked for the viewport in the wrong place. So: no wrapping
+  // at width 0, only an estimate, and a new width asks again: after the layout pass, since JavaFX
+  // drops a request that comes from a child while its parent lays out (`performingLayout`), and
+  // the scroll pane's view node lays out when it gives this region its width.
+  //
+  // No horizontal content bias either: with one, the scroll pane asks for the height at two widths
+  // per layout, with and without its scroll bar, and every paragraph wraps twice (31 instead of 8 ms
+  // of layout per keystroke at 10,000 paragraphs).
+  private var askAgain = false
+  widthProperty.addListener((_, _, _) =>
+    if !askAgain then
+      askAgain = true
+      Platform.runLater { () =>
+        askAgain = false
+        requestLayout()
+      }
+  )
+
   override protected def computePrefHeight(width: Double): Double =
-    val w = if width < 0 then getWidth else width
-    if w != cachedWidth then
-      cachedHeight = blocks.prefHeight(w)
-      cachedWidth = w
-    cachedHeight
+    val w = if width >= 0 then width else getWidth
+    if w <= 0 then order.length * 40.0
+    else
+      if w != cachedWidth then
+        cachedHeight = blocks.prefHeight(w)
+        cachedWidth = w
+      cachedHeight
 
   override protected def computePrefWidth(height: Double): Double = 640
 
@@ -255,14 +284,32 @@ final class EditorContent(editor: SpikeEditor, probe: LatencyProbe, blink: Boole
   /** How many flows are visible, for `--bench`. */
   def visibleFlows: Int = blocks.getChildren.asScala.count(_.isVisible)
 
-  /** The content's visible band, from the scroll pane. */
+  /** Whether this region is as tall as its paragraphs, for `--check`. */
+  def heightMatches: Boolean = math.abs(getHeight - blocks.getHeight) < 1.0
+
+  /** The flows the viewport shows, for `--check`: how many, how many of them are hidden, and how
+    * many have no height.
+    */
+  def viewportFlows: (Int, Int, Int) =
+    if order.isEmpty then (0, 0, 0)
+    else
+      val (top, bottom) = visibleBand
+      val flows         = (indexAtY(top) to indexAtY(bottom)).map(i => views(order(i)).flow)
+      (flows.length, flows.count(!_.isVisible), flows.count(_.getHeight <= 0))
+
+  private var viewportNode: Node | Null = null
+
+  /** The part of this region the viewport shows, in this region's coordinates: taken from where the
+    * scroll pane has put it, not computed from `vvalue`, whose mapping is the skin's business.
+    */
   private def visibleBand: (Double, Double) =
     val pane = scrollPane
     if pane == null then (0, getHeight)
     else
-      val viewport = pane.getViewportBounds.getHeight
-      val top      = pane.getVvalue * math.max(0, getHeight - viewport)
-      (top, top + viewport)
+      if viewportNode == null then viewportNode = pane.lookup(".viewport")
+      val viewport = Option(viewportNode).getOrElse(pane)
+      val shown    = Option(sceneToLocal(viewport.localToScene(viewport.getLayoutBounds)))
+      shown.map(bounds => (bounds.getMinY, bounds.getMaxY)).getOrElse((0, getHeight))
 
   private def drawOverlay(): Unit =
     val selectionElements = Vector.newBuilder[PathElement]
@@ -312,11 +359,12 @@ final class EditorContent(editor: SpikeEditor, probe: LatencyProbe, blink: Boole
   private def scrollCaretIntoView(): Unit =
     val pane = scrollPane
     if pane != null && !caretPath.getElements.isEmpty then
-      val bounds   = caretPath.getBoundsInParent
-      val viewport = pane.getViewportBounds.getHeight
-      val range    = getHeight - viewport
+      val bounds        = caretPath.getBoundsInParent
+      val (top, bottom) = visibleBand
+      val viewport      = bottom - top
+      val range         = getHeight - viewport
       if range > 0 then
-        val offset = pane.getVvalue * range
+        val offset = top
         val margin = 24.0
         val next   =
           if bounds.getMinY < offset then bounds.getMinY - margin
@@ -459,6 +507,25 @@ final class EditorContent(editor: SpikeEditor, probe: LatencyProbe, blink: Boole
       val localY      = math.max(0.0, math.min(view.flow.getHeight - 1.0, y - dy))
       val (at, atEnd) = view.hit(x - dx, localY)
       Some((order(low), at, atEnd))
+
+  /** A point on the first line of the paragraph in the middle of the viewport, in scene
+    * coordinates, and that paragraph's index, for `--check`.
+    */
+  def clickTarget: (Int, Point2D) =
+    val (top, bottom) = visibleBand
+    val index         = indexAtY((top + bottom) / 2)
+    val (dx, dy)      = offsetOf(views(order(index)))
+    (index, localToScene(dx + 40, dy + 6))
+
+  /** The caret's box in scene coordinates, when it is drawn inside the viewport, for `--check`. */
+  def caretInView: Option[Bounds] =
+    val (top, bottom) = visibleBand
+    val box           = caretPath.getBoundsInParent
+    Option.when(
+      !caretPath.getElements.isEmpty && box.getMinY >= top - 1 && box.getMaxY <= bottom + 1
+    )(
+      overlay.localToScene(box)
+    )
 
   /** Puts the caret into a paragraph, for `--bench`. */
   def placeCaret(blockIndex: Int, index: Int): Unit =

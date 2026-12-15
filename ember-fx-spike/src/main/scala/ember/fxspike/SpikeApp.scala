@@ -15,10 +15,15 @@ import javafx.beans.value.ObservableValue
 import javafx.scene.Scene
 import javafx.scene.layout.Priority
 
-/** The window: a status line over the editor in a scroll pane, composed with Scala EE UI's JavaFX
-  * DSL. The editor itself is a plain JavaFX node, mounted as a [[NodeComponent]].
+/** The window (`done` gets the checks at the end of `--bench` or `--check`): a status line over the
+  * editor in a scroll pane, composed with Scala EE UI's JavaFX DSL. The editor itself is a plain
+  * JavaFX node, mounted as a [[NodeComponent]].
   */
-final class SpikeApp(options: SpikeOptions, startedAt: Long) extends AbstractCustomComponent:
+final class SpikeApp(
+    options: SpikeOptions,
+    startedAt: Long,
+    done: Vector[String] => Unit = _ => Platform.exit()
+) extends AbstractCustomComponent:
 
   private val status: StringProperty = new SimpleStringProperty("")
 
@@ -38,10 +43,13 @@ final class SpikeApp(options: SpikeOptions, startedAt: Long) extends AbstractCus
       }
     }
     def attached(scene: Scene): Unit =
-      scene.addPreLayoutPulseListener(() => probe.preLayout())
+      scene.addPreLayoutPulseListener { () =>
+        probe.preLayout()
+        content.beforeLayout()
+      }
       scene.addPostLayoutPulseListener(() => probe.pulse())
       Platform.runLater(() => content.requestFocus())
-      new BenchDriver(options, startedAt, editor, content, probe, status).start()
+      new BenchDriver(options, startedAt, editor, content, probe, status, done).start()
     val scene = content.getScene
     if scene != null then attached(scene)
     else

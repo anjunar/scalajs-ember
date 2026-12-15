@@ -4,7 +4,10 @@ import ember.editor.core.*
 import javafx.animation.PauseTransition
 import javafx.application.Platform
 import javafx.beans.property.StringProperty
-import javafx.scene.input.{InputMethodEvent, InputMethodHighlight, InputMethodTextRun, KeyCode, KeyEvent}
+import javafx.geometry.Point2D
+import javafx.scene.image.Image
+import javafx.scene.input.{InputMethodEvent, InputMethodHighlight, InputMethodTextRun, KeyCode, KeyEvent, MouseButton, MouseEvent, ScrollEvent}
+import javafx.scene.robot.Robot
 import javafx.util.Duration
 
 import java.nio.file.{Files, Path}
@@ -23,7 +26,8 @@ final class BenchDriver(
     editor: SpikeEditor,
     content: EditorContent,
     probe: LatencyProbe,
-    status: StringProperty
+    status: StringProperty,
+    done: Vector[String] => Unit
 ):
 
   import LatencyProbe.*
@@ -49,8 +53,9 @@ final class BenchDriver(
           s"main to first layout ${millis(firstFrame)} ms"
         )
         if options.bench then Platform.runLater(() => script())
+        else if options.check then Platform.runLater(() => checkScript())
         else showStatus(sample)
-      else if options.bench then Platform.runLater(() => advance())
+      else if options.bench || options.check then Platform.runLater(() => advance())
       else showStatus(sample)
 
   private def showStatus(sample: Sample): Unit =
@@ -59,7 +64,9 @@ final class BenchDriver(
       s"${content.paragraphCount} paragraphs${if options.cull then "" else " (no cull)"} · " +
         s"${sample.kind}: ${millis(sample.total)} ms to layout " +
         s"(model ${millis(sample.model)}, view ${millis(sample.view)}, layout ${millis(sample.layout)}), " +
-        s"frame interval ${millis(sample.interval)} ms · startup ${millis(firstFrame)} ms$composing"
+        s"frame interval ${
+            if sample.interval == 0 then "- (no frame before)" else millis(sample.interval) + " ms"
+          } · startup ${millis(firstFrame)} ms$composing"
     )
 
   // -----------------------------------------------------------------------------------------
@@ -201,8 +208,175 @@ final class BenchDriver(
     (1 to 300).foreach(i => act("scroll")(pane.setVvalue(i / 300.0)))
     (1 to 30).foreach(i => act("scroll-jump")(pane.setVvalue(if i % 2 == 1 then 0.0 else 1.0)))
 
+    // What the window shows after scrolling.
+    viewportChecks()
+
     now(finish())
     advance()
+
+  /** `--check`: only what the window shows, then the report. */
+  private def checkScript(): Unit =
+    steps += Step.Wait(500)
+    viewportChecks()
+    now(finish())
+    advance()
+
+  /** Scrolls by the scroll bar's value and by the wheel, and after each step looks at the viewport:
+    * the flows in it must be visible and have a height, and its pixels must show text, both on the
+    * screen (the window must be in front) and in a snapshot of the scene.
+    */
+  private def viewportChecks(): Unit =
+    val pane = content.scrollPane.nn
+    now(
+      Option(content.getScene)
+        .map(_.getWindow)
+        .collect { case stage: javafx.stage.Stage => stage }
+        .foreach(_.toFront())
+    )
+    Vector(0.0, 0.004, 0.1, 0.37, 0.8, 1.0, 0.5).foreach { value =>
+      act("check")(pane.setVvalue(value))
+      viewportCheckStep(s"scroll bar at $value")
+    }
+    (1 to 3).foreach { step =>
+      act("check")(fire(wheel(-120)))
+      viewportCheckStep(s"wheel down $step")
+    }
+    act("check")(fire(wheel(360)))
+    viewportCheckStep("wheel up")
+    // A click after scrolling puts the caret where the click was, and typing lands there.
+    var clicked    = -1
+    var clickAt    = new Point2D(0, 0)
+    var textBefore = ""
+    var scrolledTo = 0.0
+    act("check")(pane.setVvalue(0.5))
+    steps += Step.Wait(300)
+    now {
+      val (index, point) = content.clickTarget
+      clicked = index
+      clickAt = point
+      textBefore = blockText(index)
+      scrolledTo = pane.getVvalue
+    }
+    act("check")(fire(mouse(MouseEvent.MOUSE_PRESSED, clickAt)))
+    act("check")(fire(mouse(MouseEvent.MOUSE_RELEASED, clickAt)))
+    steps += Step.Wait(300)
+    now {
+      val caret = content.caretInView
+      val under = caret.exists(box =>
+        box.getMinY <= clickAt.getY && box.getMaxY >= clickAt.getY &&
+          math.abs(box.getCenterX - clickAt.getX) < 12
+      )
+      checks += f"click after scrolling: caret ${caret.fold("not in view")(box =>
+          f"at ${box.getCenterX}%.0f,${box.getMinY}%.0f"
+        )}, click at ${clickAt.getX}%.0f,${clickAt.getY}%.0f: ${if under then "ok" else "FAILED"}"
+    }
+    act("check")(fire(typed("Q")))
+    steps += Step.Wait(300)
+    now {
+      val after = blockText(clicked)
+      val ok    = after.length == textBefore.length + 1 && after.contains("Q") &&
+        content.caretInView.isDefined && math.abs(pane.getVvalue - scrolledTo) < 1e-9
+      val outcome = if ok then "ok" else s"FAILED ($after)"
+      checks += s"typing at the click (paragraph $clicked): $outcome"
+    }
+    viewportCheckStep("after the click")
+    act("check")(fire(pressed(KeyCode.DOWN)))
+    act("check")(fire(typed("x")))
+    viewportCheckStep("typing after scrolling")
+
+  private def mouse(kind: javafx.event.EventType[MouseEvent], at: Point2D): MouseEvent =
+    val screen = content.localToScreen(content.sceneToLocal(at))
+    new MouseEvent(
+      kind,
+      at.getX,
+      at.getY,
+      screen.getX,
+      screen.getY,
+      MouseButton.PRIMARY,
+      1,
+      false,
+      false,
+      false,
+      false,
+      kind == MouseEvent.MOUSE_PRESSED,
+      false,
+      false,
+      false,
+      false,
+      true,
+      null
+    )
+
+  private def viewportCheckStep(label: String): Unit =
+    steps += Step.Wait(300)
+    now(viewportCheck(label))
+
+  private def wheel(deltaY: Double): ScrollEvent =
+    val bounds = content.localToScreen(content.getLayoutBounds)
+    new ScrollEvent(
+      ScrollEvent.SCROLL,
+      100,
+      100,
+      bounds.getMinX + 100,
+      bounds.getMinY + 100,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      0,
+      deltaY,
+      0,
+      deltaY,
+      ScrollEvent.HorizontalTextScrollUnits.NONE,
+      0,
+      ScrollEvent.VerticalTextScrollUnits.LINES,
+      -deltaY / 40,
+      0,
+      null
+    )
+
+  /** The share of dark pixels in an image: text, not white paper. */
+  private def darkShare(image: Image): Double =
+    val reader = image.getPixelReader
+    val width  = image.getWidth.toInt
+    val height = image.getHeight.toInt
+    var dark   = 0
+    for y <- 0 until height; x <- 0 until width do
+      val argb = reader.getArgb(x, y)
+      if ((argb >> 16) & 0xff) + ((argb >> 8) & 0xff) + (argb & 0xff) < 384 then dark += 1
+    if width * height == 0 then 0.0 else dark.toDouble / (width * height)
+
+  private def viewportCheck(label: String): Unit =
+    val pane                    = content.scrollPane.nn
+    val (inView, hidden, empty) = content.viewportFlows
+    val viewport                = Option(pane.lookup(".viewport")).getOrElse(pane)
+    // The screen needs the window in front; the test looks at the scene's snapshot only.
+    val onScreen =
+      Option.when(options.screen) {
+        val screen = viewport.localToScreen(viewport.getLayoutBounds)
+        darkShare(
+          new Robot()
+            .getScreenCapture(
+              null,
+              screen.getMinX,
+              screen.getMinY,
+              screen.getWidth,
+              screen.getHeight,
+              false
+            )
+        )
+      }
+    val inSnapshot = darkShare(viewport.snapshot(null, null))
+    val height     = content.heightMatches
+    val ok         = height && inView > 0 && hidden == 0 && empty == 0 &&
+      onScreen.forall(_ > 0.005) && inSnapshot > 0.005
+    val text =
+      onScreen.fold("")(share => f"${share * 100}%.1f%% of the screen, ") +
+        f"${inSnapshot * 100}%.1f%% of a snapshot"
+    checks += s"$label: $inView flows in view, $hidden hidden, $empty empty, " +
+      s"height ${if height then "right" else "WRONG"}, text $text: ${if ok then "ok" else "FAILED"}"
 
   private def advance(): Unit =
     var waiting = false
@@ -263,4 +437,4 @@ final class BenchDriver(
       Files.writeString(path, report + "\n")
       println(s"written to ${path.toAbsolutePath}")
     }
-    Platform.exit()
+    done(checks.result())

@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.5 (2026-12-15). **FX0, FX2a and FX2 done, FX1's spike built and measured** (section 5, evidence in appendices C to F); Q-FX1 to Q-FX5 decided as recommended (section 8). Next: Patrick's hand test of the spike (input methods, dead keys; appendix F), which confirms Q-FX1, then FX3. |
+| Status | Draft 0.6 (2026-12-15). **FX0, FX2a and FX2 done, FX1's spike built and measured** (section 5, evidence in appendices C to F); the white editor after scrolling that Patrick's first hand test found is fixed and measured again (F-FX1-8). Q-FX1 to Q-FX5 decided as recommended (section 8). Next: Patrick's hand test of the spike again (scrolling, input methods, dead keys; appendix F), which confirms Q-FX1, then FX3. |
 | Subject | `scala-ee/scalajs-ember`, branch `master`, `2173893` (2.0.0 released as `26f5b26`) |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1 (`dccf218`): core on JVM/JS/Native; `scala-ee-ui-javafx`, `-javafx-controls`, `-javafx-richtext`, `-javafx-terminal` on OpenJFX 25.0.5.1 |
 | Toolchain | Scala 3.9.0, sbt 2.1.2, Scala.js 1.23 |
@@ -96,7 +96,7 @@ the cross modules may import `org.scalajs.*` or `javafx.*`.
 | --- | --- | --- |
 | **FX0** Cross-build (**done** 2026-12-15, appendix C) | `projectMatrix` for the ten headless modules, json and standard-formats; JVM `JsonText`; the CommonMark fixtures' source generator for both rows; JVM test row in the gate | every headless suite green on JS and JVM; JS API unchanged against 2.0.0 (TASTy-MiMa); `publishLocal` of both rows |
 | **FX2a** Formats on the JVM (**done** 2026-12-15, appendix D) | the semantic HTML of the standard nodes and the table formats (JSON, Markdown, HTML import) from the JS-only `*Support` objects into `standard-formats`, which they forward to | a table round-trips through JSON, Markdown and HTML on the JVM; JS API unchanged against 2.0.0 (TASTy-MiMa); all suites green |
-| **FX1** Spike S-FX1 (surface) (**built and measured** 2026-12-15, appendix F; the owner's hand test open) | throwaway prototype of F1: typing, delete, caret left/right/up/down/home/end by visual line, mouse and shift selection, German dead keys, a Windows IME (Japanese or Chinese), 1,000 and 10,000 paragraphs | the owner sees it run; keystroke latency and scrolling measured; decides Q-FX1 |
+| **FX1** Spike S-FX1 (surface) (**built and measured** 2026-12-15, appendix F; the owner's first hand test found a white editor after scrolling, fixed (F-FX1-8); his test of input methods open) | throwaway prototype of F1: typing, delete, caret left/right/up/down/home/end by visual line, mouse and shift selection, German dead keys, a Windows IME (Japanese or Chinese), 1,000 and 10,000 paragraphs | the owner sees it run; keystroke latency and scrolling measured; decides Q-FX1 |
 | **FX2** input (**done** 2026-12-15, appendix E) | move the neutral half of `ember-browser` into `ember-input` | browser suites and the Playwright suite unchanged and green |
 | **FX3** fx + fx-standard | the view, position map, caret/selection overlay, standard node views; `DocumentProjection` generalized | Ember's projection tests rerun against the FX view on the FX thread |
 | **FX4** fx-input | keyboard, IME, mouse, clipboard, drag and drop, history grouping for typing and composition | an FX acceptance suite mirroring the browser suite's intent cases |
@@ -113,7 +113,7 @@ decision. FX1 should run before FX3.
 | --- | --- | --- |
 | Input methods on a custom node | `InputMethodRequests` on a non-`TextInputControl` node is less travelled than on `TextField`; composition text must be shown inline and committed as one history group | S-FX1 tests a real Windows IME first; Ember's composition session and region concepts already exist and are platform-neutral |
 | Accessibility | a custom text surface must answer `queryAccessibleAttribute` (role `TEXT_AREA`, text, selection, caret offset) itself | basic support in FX3, screen-reader test in FX4 |
-| Many `TextFlow`s in long documents | Prism draws every visible node on each frame, and the `VBox` asks every flow for its height on each layout pass | measured in S-FX1 (appendix F): 10,000 paragraphs give 112 ms frames with every flow visible, 16 ms with a viewport cull, which FX3 takes from the start; layout stays linear (9 to 14 ms per keystroke at 10,000), so a virtual flow stays "later", on measured need |
+| Many `TextFlow`s in long documents | Prism draws every visible node on each frame, and the `VBox` asks every flow for its height on each layout pass | measured in S-FX1 (appendix F): 10,000 paragraphs give 112 ms frames with every flow visible, 16 ms with a viewport cull, which FX3 takes from the start; layout stays linear (8 to 16 ms per keystroke at 10,000), so a virtual flow stays "later", on measured need; the scroll pane's height trap (F-FX1-8) is known and FX3 avoids it |
 | No spell checking | the browser gives it for free; JavaFX has none | out of scope for 2.1; later a Hunspell-based decoration |
 | `TextFlow` geometry with padding/borders | caret and hit-test were wrong with non-empty padding/border before JDK-8341438 | closed by S-FX1 (F-FX1-5): JavaFX 25's `getCaretShape`, `getRangeShape` and `getHitInfo` count the insets, checked on 25.0.5.1; FX3 uses them |
 
@@ -374,8 +374,9 @@ Scala EE UI's own build does). Scala EE UI is not changed.
 | Movement | Left and right by grapheme (`UnicodeTextBoundaries`), across paragraphs. Up, down, Home and End by visual line from JavaFX 25's `TextFlow.getLayoutInfo().getTextLines(false)`, with a sticky column; the end of a wrapped line keeps the caret on that line, as the browser's affinity does. Ctrl+Home/End, Page Up/Down. Shift extends; mouse press, drag and Shift+click select. |
 | Keys | `KEY_TYPED` becomes `InsertText` (control characters and Ctrl or Alt alone are shortcuts, AltGr, which Windows reports as Ctrl+Alt, types); `KEY_PRESSED`: Backspace, Delete, Enter, Ctrl+B, Ctrl+I, Ctrl+Z, Ctrl+Y and Ctrl+Shift+Z, Ctrl+A. |
 | Input methods | `InputMethodRequests` and `onInputMethodTextChanged` on the editor's node. `getTextLocation` gives the screen point under the caret, where the candidate window should open. The composed text is drawn inline, underlined, inside the run at the caret, and is not in the document; the committed text goes through `InputIntent.InsertText`. A composition opens a `CompositionSession` of `ember-input` and a history group (`beginGroup`/`endGroup`), so it is one undo step; a selection is deleted first, as typing would. |
-| Viewport cull | On by default (`--no-cull` turns it off): only the flows within one screen above and below the viewport are visible. Layout still covers every flow. |
-| Bench | `--bench` fires real JavaFX events at the node (`KeyEvent`, `InputMethodEvent`, the scroll pane's `vvalue`), one per pulse: the next goes out when the probe has the sample of the one before. It checks five results in the document, prints a table and closes the window. |
+| Viewport cull | On by default (`--no-cull` turns it off): only the flows within one screen above and below the viewport are visible. The band comes from where the scroll pane has put the editor in the scene, looked at before every layout pulse, not from `vvalue` (F-FX1-8). Layout still covers every flow. |
+| Bench | `--bench` fires real JavaFX events at the node (`KeyEvent`, `InputMethodEvent`, `ScrollEvent`, `MouseEvent`, the scroll pane's `vvalue`), one per pulse: the next goes out when the probe has the sample of the one before. It checks five results in the document, then the viewport after scrolling, prints a table and closes the window. |
+| Viewport check | `--check` runs only the viewport part: it scrolls by the scroll bar's value (top, 0.4 %, 10 %, 37 %, 80 %, bottom, middle) and by three wheel steps down and one up, clicks and types after scrolling, and each time checks that the flows under the viewport are visible and laid out, that the editor is as tall as its paragraphs, and that the viewport shows text: dark pixels on the screen and in a snapshot of the scene. 15 checks. |
 
 **Start it.** One command in the repository's root:
 
@@ -383,13 +384,19 @@ Scala EE UI's own build does). Scala EE UI is not changed.
 sbt --server "ember-fx-spike/run"
 ```
 
-It opens a window with 1,000 paragraphs. Arguments go inside the quotes: `--paragraphs 10000`, `--no-cull`, and for
-the measurement `--bench --out target/s-fx1.txt` (`--pulse-log` adds JavaFX's per-frame log on standard error).
-The status line above the text shows the last action's cost, the frame interval and a running composition.
+It opens a window with 1,000 paragraphs. Arguments go inside the quotes: `--paragraphs 10000`, `--no-cull`,
+`--check` for the viewport check, and for the measurement `--bench --out target/s-fx1.txt` (`--pulse-log` adds
+JavaFX's per-frame log on standard error). The status line above the text shows the last action's cost, the frame
+interval (none for the first layout, which has no frame before it) and a running composition.
 `sbt --server "ember-fx-spike/test"` runs the six tests that need no display (options, where a composition is drawn,
-the report's percentiles, intents through the session, a composition as one undo step).
+the report's percentiles, intents through the session, a composition as one undo step) and `ViewportSpec`, which
+opens a window for each of three runs of the `--check` script (1,000 paragraphs with and without the cull, 10,000
+with it) and needs every check to pass. JavaFX 25 has no headless platform, so without a display that test is
+cancelled; the spike's tests run in a forked JVM, so the toolkit never starts inside the sbt server.
 
 **What Patrick should try by hand.** An input method needs a person at the keyboard; the bench only simulates one.
+His first try (07:36) found the editor white after any scroll with the wheel or the scroll bar; fixed (F-FX1-8), so
+scrolling comes first this time, at 1,000 and at 10,000 paragraphs.
 
 1. **Typing.** Click into a paragraph and type a sentence with ä, ö, ü and ß; AltGr+Q gives @, AltGr+E gives €.
    Shift+arrows select, Ctrl+B and Ctrl+I format the selection, Ctrl+Z and Ctrl+Y undo and redo.
@@ -418,35 +425,42 @@ blocks other than paragraphs, reconversion (`getSelectedText` and `cancelLatestC
 
 **Measured.** i7-14700KF pinned to the P-cores (affinity 0xFFFF, 16 logical processors), GeForce GTX 980, one
 1920×1080 display at 60 Hz, Windows 11, Oracle GraalVM 25.0.4.1, OpenJFX 25.0.5.1 on Direct3D with vsync. Started
-straight on `java` with the project's class path, `LOADRUN.lock` held from 07:01 to 07:19. Per action: *model* is the
+straight on `java` with the project's class path, `LOADRUN.lock` held from 08:02 to 08:07 (local time), after the
+fix of F-FX1-8. Per action: *model* is the
 event to Ember's commit (command, transforms, history), *view* the commit to the patched flows, *layout* JavaFX's CSS
 and layout pass, *to layout* the event to the end of that pass, which includes the wait for the next 60 Hz pulse
 (0 to 16.7 ms, about 8 on average). JavaFX has no public hook for "frame presented"; the render thread's work shows in
 the *frame interval*, since a pulse waits until the previous frame is painted and presented. Milliseconds, median
 (p95 where given); every column is one bench run of 1,229 measured actions after a warm-up: 400 keystrokes, 60
 splits and 60 joins, 20 bold toggles, 41 undos and 40 redos, 10 compositions of six steps and a commit, 200 lines
-down, 301 scroll steps, 30 jumps and 7 caret placements.
+down, 301 scroll steps, 30 jumps and 7 caret placements, then the 15 viewport checks.
 
 | | 1,000, cull | 1,000, no cull | 10,000, cull | 10,000, no cull |
 | --- | --- | --- | --- | --- |
-| typing: model / view / layout | 0.58 / 0.26 / 1.97 | 0.32 / 0.12 / 0.81 | 0.33 / 0.11 / 8.89 | 0.34 / 0.11 / 10.25 |
-| typing: to layout | 9.9 (16.3) | 9.0 (15.9) | 13.4 (16.6) | 18.3 (25.4) |
-| split (Enter): to layout | 10.9 (16.8) | 9.0 (15.3) | 16.6 (18.7) | 25.0 (33.0) |
-| join (Backspace): model; to layout | 1.6; 9.1 (16.1) | 1.0; 9.1 (17.1) | 5.4; 20.8 (23.0) | 5.5; 25.5 (31.6) |
-| bold over 5 characters: model; to layout | 1.3; 7.1 (16.4) | 1.3; 9.1 (14.4) | 7.6; 17.9 (19.1) | 8.1; 20.6 (29.8) |
-| undo: model; to layout | 1.5; 8.4 (15.2) | 1.3; 11.0 (16.3) | 12.8; 30.4 (40.3) | 11.0; 30.5 (35.4) |
-| composition step: to layout | 10.2 (16.0) | 8.9 (15.8) | 13.8 (18.0) | 18.0 (25.9) |
-| caret one line down: to layout | 8.3 (15.4) | 8.7 (15.8) | 11.7 (14.6) | 12.3 (19.1) |
-| frame interval while typing | 16.1 (18.0) | 16.0 (16.9) | 16.1 (18.9) | 111.9 (113.4) |
-| frame interval while scrolling | 16.0 (17.0) | 16.0 (16.9) | 16.0 (17.1) | 111.8 (112.7) |
-| startup: model, views, `main` to first layout | 86 ms, 92 ms, 1.52 s | 88 ms, 91 ms, 1.55 s | 314 ms, 245 ms, 2.76 s | 312 ms, 212 ms, 2.73 s |
-| heap after GC; scene nodes under the editor | 30 MiB; 3,501 | 30 MiB; 3,501 | 171 MiB; 34,915 | 173 MiB; 34,915 |
+| typing: model / view / layout | 0.52 / 0.20 / 1.54 | 0.32 / 0.11 / 0.73 | 0.32 / 0.10 / 7.95 | 0.34 / 0.11 / 9.10 |
+| typing: to layout | 9.4 (16.5) | 8.8 (15.7) | 12.9 (15.8) | 16.0 (24.0) |
+| split (Enter): to layout | 8.9 (15.6) | 8.6 (15.3) | 15.2 (17.8) | 23.3 (31.3) |
+| join (Backspace): model; to layout | 1.1; 8.8 (16.7) | 1.0; 8.8 (15.7) | 5.5; 19.1 (21.4) | 5.4; 24.4 (29.3) |
+| bold over 5 characters: model; to layout | 1.3; 7.1 (12.8) | 1.1; 10.4 (15.4) | 8.0; 17.5 (20.2) | 7.9; 19.4 (25.9) |
+| undo: model; to layout | 1.5; 10.7 (15.7) | 1.3; 10.6 (15.7) | 11.8; 29.2 (38.0) | 10.6; 28.9 (43.6) |
+| composition step: to layout | 9.4 (16.3) | 8.4 (15.5) | 12.7 (15.5) | 19.5 (25.6) |
+| caret one line down: to layout | 8.7 (16.0) | 8.7 (15.5) | 11.5 (14.5) | 11.3 (19.0) |
+| frame interval while typing | 16.0 (18.2) | 16.0 (17.0) | 16.1 (19.0) | 111.9 (113.5) |
+| frame interval while scrolling | 16.0 (17.6) | 16.0 (16.9) | 16.0 (17.1) | 112.0 (112.6) |
+| startup: model, views, `main` to first layout | 89 ms, 93 ms, 1.40 s | 89 ms, 85 ms, 1.41 s | 311 ms, 233 ms, 2.11 s | 303 ms, 230 ms, 2.12 s |
+| heap after GC; scene nodes under the editor | 28 MiB; 3,501 | 28 MiB; 3,501 | 159 MiB; 34,915 | 159 MiB; 34,915 |
 
-All five checks passed in every run: typed text reaches the document; 60 splits and joins leave the paragraph count;
+All checks passed in every run: typed text reaches the document; 60 splits and joins leave the paragraph count;
 40 undos and 40 redos come back to the same text; ten compositions (k, か, かn, かん, かんj, かんじ, committed as 漢字)
-reach the document; one undo takes exactly one composition back.
+reach the document; one undo takes exactly one composition back; and the 15 viewport checks.
 
-The runs in the table were made from 07:15 on. The runs before it (07:03 to 07:12) saw every frame's present take
+Against the first table (07:15, before the fix) every median moved by less than 2.5 ms, up or down, within the noise
+of the 60 Hz wait, since the bench typed before it scrolled and so had the right height from its first keystroke on;
+layout itself got a little faster (typing at 10,000: 8.9 to 8.0 ms with the cull, 10.3 to 9.1 without). Startup at 10,000 paragraphs
+dropped from 2.76 to 2.11 s and the heap from 171 to 159 MiB, since the first layout no longer wraps every paragraph
+at width 0. A run in between (07:50 to 07:55) measured the first fix, which F-FX1-8 explains.
+
+The first table's runs were made from 07:15 on. The runs before it (07:03 to 07:12) saw every frame's present take
 30 ms, so frames came at 32 ms at best even with 50 paragraphs; a display or GPU power state, it seems, since nothing
 else changed. Their pulse logs still show the render thread's share: painting took 3 ms a frame with 50 paragraphs
 (179 nodes drawn), 18 ms with 1,000 (3,506) and 2 ms with 10,000 and the cull (157 drawn, 10,118 visited), whatever
@@ -461,8 +475,8 @@ the size of the dirty region.
 * **F-FX1-2, Prism draws every visible node on every frame.** With all 34,915 nodes visible, 10,000 paragraphs give
   112 ms frames (9 per second) while typing and scrolling; hiding the flows outside the viewport gives 16 ms. FX3
   takes the cull from the start: about 30 lines, no new structure.
-* **F-FX1-3, layout is linear in the blocks.** The `VBox` asks every flow for its height on each pass: 0.8 to 2 ms at
-  1,000 paragraphs, 9 to 14 ms at 10,000. With the cull, typing at 10,000 still fits a frame (13.4 ms, p95 16.6), a
+* **F-FX1-3, layout is linear in the blocks.** The `VBox` asks every flow for its height on each pass: 0.7 to 1.9 ms
+  at 1,000 paragraphs, 8 to 16 ms at 10,000. With the cull, typing at 10,000 still fits a frame (12.9 ms, p95 15.8), a
   split or join takes one or two. A real virtual flow (only the flows near the viewport in the scene, estimated
   heights for the rest) is the step beyond; it stays under "later" (section 5) until a document or a slower machine
   needs it.
@@ -482,3 +496,31 @@ the size of the dirty region.
   bounds, so Home, End, up and down need no probing with hit tests.
 * **F-FX1-7, the editor fits Scala EE UI as it is.** A `NodeComponent` around the editor's own node, and the input
   method handlers set on that node: nothing in Scala EE UI 1.1 had to change.
+* **F-FX1-8, the scroll pane's height trap: the white editor of the first hand test.** Patrick scrolled with the
+  wheel and with the scroll bar and saw the editor empty and white. Three things together:
+  1. The scroll pane asks the editor for `prefHeight(-1)` before the first layout, while the editor's width is
+     still 0. The paragraphs wrapped one character per line: 5.9 million instead of 56,000 pixels at 1,000
+     paragraphs.
+  2. JavaFX keeps a `prefHeight(-1)` answer until the node itself requests layout, and being resized to its real
+     width does not ask again. So the editor kept that height until the first keystroke.
+  3. The cull computed the visible band as `vvalue × (height − viewport)`. At any position but the top it showed
+     paragraphs far below the viewport and hid the ones in it.
+
+  The bench missed it: it typed before it scrolled, and it counted visible flows instead of looking at pixels.
+
+  Fixed in three parts:
+  * No wrapping at width 0, only an estimate.
+  * A new width asks the scroll pane again, after the layout pass. JavaFX drops a layout request from a child while
+    its parent lays out (`performingLayout`), and the parent is laying out exactly when it hands down the width.
+  * The cull takes the band from where the scroll pane has put the editor in the scene, looked at before every
+    layout pulse.
+
+  A first fix with a horizontal content bias showed the right picture but was slow. With a bias, the scroll pane asks
+  for the height at two widths per layout, with and without its scroll bar, and every paragraph wraps twice: 31
+  instead of 8 ms of layout per keystroke at 10,000 paragraphs, 28 frames a second while typing. An always-visible
+  scroll bar does not help, because the skin measures at the full width first in any case.
+
+  FX3 takes all three: no content bias, the re-ask after the pass, and the band from the scene. `--check` and
+  `ViewportSpec` look at the pixels after scrolling by the bar and by the wheel, and after a click and typing. Run on
+  the old geometry they fail in all three configurations: no text in the snapshot with the cull, the wrong height
+  without it, and a click 16,000 pixels off.

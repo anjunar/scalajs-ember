@@ -37,6 +37,8 @@ object Main:
 final case class SpikeOptions(
     paragraphs: Int = 1000,
     bench: Boolean = false,
+    check: Boolean = false,
+    screen: Boolean = true,
     out: Option[String] = None,
     pulseLog: Boolean = false,
     cull: Boolean = true,
@@ -50,6 +52,7 @@ object SpikeOptions:
     args match
       case "--paragraphs" +: value +: rest => parse(rest).copy(paragraphs = value.toInt)
       case "--bench" +: rest               => parse(rest).copy(bench = true)
+      case "--check" +: rest               => parse(rest).copy(check = true)
       case "--out" +: value +: rest        => parse(rest).copy(out = Some(value))
       case "--pulse-log" +: rest           => parse(rest).copy(pulseLog = true)
       case "--no-cull" +: rest             => parse(rest).copy(cull = false)
@@ -59,5 +62,5 @@ object SpikeOptions:
       case other                           =>
         sys.error(
           s"Unknown arguments: ${other.mkString(" ")}. " +
-            "Use --paragraphs N, --no-cull, --bench, --out FILE, --pulse-log, --width W, --height H."
+            "Use --paragraphs N, --no-cull, --bench, --check, --out FILE, --pulse-log, --width W, --height H."
         )
