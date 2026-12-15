@@ -891,7 +891,9 @@ lazy val emberStandardFormats = projectMatrix
     emberTable,
     emberMarkdown,
     emberJson,
-    emberHtml
+    emberHtml,
+    // The tests of stories and the head (docs/WORD-LEVEL-PLAN.md, WL1) drive sessions with undo.
+    emberHistory % "test->compile"
   )
   .settings(
     name        := "scalajs-ember-standard-formats",
@@ -912,7 +914,8 @@ lazy val emberStandardFormats = projectMatrix
         "scalajs-ember-table",
         "scalajs-ember-markdown",
         "scalajs-ember-json",
-        "scalajs-ember-html"
+        "scalajs-ember-html",
+        "scalajs-ember-history"
       ),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports
     )
