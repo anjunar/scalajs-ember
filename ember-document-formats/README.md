@@ -51,8 +51,10 @@ val html = HtmlExport.render(document, profile.html)
 
 ## Losses
 
-HTML carries no style: a style comes back as the formatting it gave. What CSS has no form for is not
-written: keep with next, keep lines together, widow control, contextual spacing, the border between
+HTML carries a paragraph style only as Word's class name (`class="MsoQuote"`), which the import
+reads back for the styles of the default template; any other style comes back as the formatting it
+gave. What a paragraph's style gives its text through a tag (`em` for the italic of Quote) comes back
+as direct formatting of the same look. What CSS has no form for is not written: keep with next, keep lines together, widow control, contextual spacing, the border between
 paragraphs, tab stops, the outline level and the numbering. "At least" line spacing comes back as
 "exactly"; Word's border styles become the nearest of CSS's four, its underline kinds the nearest of
 CSS's five.

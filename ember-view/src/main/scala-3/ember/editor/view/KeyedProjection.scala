@@ -156,8 +156,10 @@ final class KeyedProjection[V, G](backend: ProjectionBackend[V, G]):
         }
       // What a derived index changed without a change of the node (Commit.invalidated): a style
       // that hundreds of blocks resolve, a list label (XT-WL2). A block's runs show its style too,
-      // so they are brought up to date with it; what the change set updated is up to date already.
-      val derived = commit.invalidated.filter(id => current.contains(id) && !changes.updated(id))
+      // so they are brought up to date with it, also where the block itself changed (a new style
+      // is a change of the block and of how its runs look); what the change set updated or created
+      // is up to date already.
+      val derived = commit.invalidated.filter(current.contains)
       if derived.nonEmpty then
         val shown = derived.flatMap(id => Iterator.single(id) ++ inlineContentOf(id))
         refresh(shown -- changes.updated -- changes.created)

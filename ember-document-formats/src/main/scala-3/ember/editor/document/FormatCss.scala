@@ -91,9 +91,19 @@ object FormatCss:
   // Blocks
   // ---------------------------------------------------------------------------------------
 
-  /** The paragraph formatting of a text block, `font` its runs' font, for the line height. */
+  /** The paragraph formatting of a text block on its own, `font` its runs' font, for the line
+    * height.
+    */
   def block(
       format: ResolvedBlockFormat,
+      font: Option[FontName],
+      profile: RenderProfile
+  ): Vector[CssDeclaration] = block(format, BlockBox.of(format), font, profile)
+
+  /** The paragraph formatting of a text block whose box ([[BlockBox]]) its neighbours shaped. */
+  def block(
+      format: ResolvedBlockFormat,
+      box: BlockBox,
       font: Option[FontName],
       profile: RenderProfile
   ): Vector[CssDeclaration] =
@@ -102,13 +112,6 @@ object FormatCss:
       case Align.Center                     => Some(CssTextAlign.Center)
       case Align.End                        => Some(CssTextAlign.End)
       case Align.Justify | Align.Distribute => Some(CssTextAlign.Justify)
-
-    // Word draws a side's border `space` away from the text, which stays at its indent: the
-    // border and its space go into the margin.
-    def reach(side: Option[Border]): Length =
-      side.fold(Length.zero)(found => found.space + found.width)
-    val start = format.indentStart - reach(format.borderStart)
-    val end   = format.indentEnd - reach(format.borderEnd)
 
     val lineHeight = format.lineSpacing.map {
       case LineRule.Multiple(per240) =>
@@ -119,25 +122,28 @@ object FormatCss:
       case LineRule.Exactly(height) => CssLineHeight.Exactly(height)
     }
 
-    val borders = Vector(
-      format.borderTop.map(side => Vector(Css.borderTop(border(side)), Css.paddingTop(side.space))),
-      format.borderBottom.map(side =>
-        Vector(Css.borderBottom(border(side)), Css.paddingBottom(side.space))
-      ),
-      format.borderStart.map(side =>
-        Vector(Css.borderStart(border(side)), Css.paddingStart(side.space))
-      ),
-      format.borderEnd.map(side => Vector(Css.borderEnd(border(side)), Css.paddingEnd(side.space)))
-    ).flatten.flatten
+    // Word draws a side's border `space` away from the text, which stays at its indent: the
+    // border and its space go into the margin (see BlockBox).
+    def padded(value: Length, write: Length => CssDeclaration, drawn: Boolean) =
+      Option.when(drawn || value != Length.zero)(write(value))
+    val borders =
+      box.top.map(side => Css.borderTop(border(side))).toVector ++
+        padded(box.paddingTop, Css.paddingTop, box.top.isDefined) ++
+        box.bottom.map(side => Css.borderBottom(border(side))) ++
+        padded(box.paddingBottom, Css.paddingBottom, box.bottom.isDefined) ++
+        box.start.map(side => Css.borderStart(border(side))) ++
+        padded(box.paddingStart, Css.paddingStart, box.start.isDefined) ++
+        box.end.map(side => Css.borderEnd(border(side))) ++
+        padded(box.paddingEnd, Css.paddingEnd, box.end.isDefined)
 
     align.map(Css.textAlign).toVector ++
-      Vector(Css.marginTop(format.spaceBefore), Css.marginBottom(format.spaceAfter)) ++
-      Option.when(start != Length.zero)(Css.marginStart(start)) ++
-      Option.when(end != Length.zero)(Css.marginEnd(end)) ++
-      Option.when(format.firstLineIndent != Length.zero)(Css.textIndent(format.firstLineIndent)) ++
+      Vector(Css.marginTop(box.spaceBefore), Css.marginBottom(box.spaceAfter)) ++
+      Option.when(box.marginStart != Length.zero)(Css.marginStart(box.marginStart)) ++
+      Option.when(box.marginEnd != Length.zero)(Css.marginEnd(box.marginEnd)) ++
+      Option.when(box.firstLine != Length.zero)(Css.textIndent(box.firstLine)) ++
       lineHeight.map(Css.lineHeight) ++
       borders ++
-      format.shading.map(fill => Css.backgroundColor(color(fill))) ++
+      box.shading.map(fill => Css.backgroundColor(color(fill))) ++
       Option.when(format.pageBreakBefore)(Css.pageBreakBefore(true))
 
   // ---------------------------------------------------------------------------------------
@@ -165,8 +171,17 @@ object FormatCss:
     case CssProperty.FontVariant   => Some(Css.smallCaps(false))
     case _                         => None
 
-  /** A run's presentation in a block whose runs start from `base`. */
-  def run(run: ResolvedRunFormat, base: ResolvedRunFormat): Vector[CssDeclaration] =
+  /** A run's presentation in a block whose runs start from `base`.
+    *
+    * Hidden text is left out of the export (`display: none`). The editor shows it as Word does with
+    * its formatting marks shown, with a dotted underline: text the caret cannot reach would be text
+    * that cannot be edited.
+    */
+  def run(
+      run: ResolvedRunFormat,
+      base: ResolvedRunFormat,
+      profile: RenderProfile = RenderProfile.Content
+  ): Vector[CssDeclaration] =
     val mine   = inherited(run)
     val theirs = inherited(base)
     val differ = mine.filterNot(theirs.contains)
@@ -185,6 +200,7 @@ object FormatCss:
           Css.fontSize(Length.emu(size.toEmu * 2 / 3)))
       case None => differ
 
+    val marked    = run.hidden && profile == RenderProfile.Editor
     val underline = run.underlineStyle.filter(styledUnderline).toVector.flatMap { style =>
       Vector(Css.textLines(Set(CssTextLine.Underline))) ++
         Option.when(decorationStyle(style.kind) != CssDecorationStyle.Solid)(
@@ -199,7 +215,9 @@ object FormatCss:
       run.highlight.map(fill => Css.backgroundColor(color(fill))) ++
       shifted.map(Css.verticalAlign) ++
       underline ++
-      Option.when(run.hidden)(Css.hidden)
+      Option.when(marked && underline.isEmpty)(Css.textLines(Set(CssTextLine.Underline))) ++
+      Option.when(marked && underline.isEmpty)(Css.decorationStyle(CssDecorationStyle.Dotted)) ++
+      Option.when(run.hidden && !marked)(Css.hidden)
 
   /** The inner tags of a run: its resolved bold, italic, plain underline, strike and code. */
   def tags(run: ResolvedRunFormat): MarkSet =

@@ -48,6 +48,7 @@ object CssProperty:
   val DecorationStyle = new CssProperty("text-decoration-style")
   val DecorationColor = new CssProperty("text-decoration-color")
   val Display         = new CssProperty("display")
+  val FlexDirection   = new CssProperty("flex-direction")
 
   /** Every property, in the order a declaration list is written. */
   val all: Vector[CssProperty] = Vector(
@@ -80,7 +81,8 @@ object CssProperty:
     PaddingLeft,
     PaddingRight,
     BreakBefore,
-    Display
+    Display,
+    FlexDirection
   )
 
   private val byName: Map[String, CssProperty] =
@@ -158,6 +160,10 @@ enum CssVerticalAlign(val keyword: String):
   case Baseline extends CssVerticalAlign("baseline")
   case Super    extends CssVerticalAlign("super")
   case Sub      extends CssVerticalAlign("sub")
+  // A table cell's content at its top, middle or bottom.
+  case Top    extends CssVerticalAlign("top")
+  case Middle extends CssVerticalAlign("middle")
+  case Bottom extends CssVerticalAlign("bottom")
 
 /** The height of a line: a multiple of the font's, or a length. */
 enum CssLineHeight:
@@ -243,6 +249,9 @@ enum CssValue:
 
   /** `text-decoration-style`. */
   case Decoration(value: CssDecorationStyle)
+
+  /** A layout keyword of the editor's own, which no import reads: `display: flex`. */
+  case Layout(value: String)
 
 /** The typed builders of [[CssDeclaration]]: the only way to make one. */
 object Css:
@@ -358,7 +367,18 @@ object Css:
   def hidden: CssDeclaration =
     declare(CssProperty.Display, "none", CssValue.Switch(true))
 
-  /** `vertical-align`: raised, lowered or on the baseline. */
+  /** A column of blocks whose margins add up instead of collapsing, as a word processor spaces
+    * paragraphs: `display: flex; flex-direction: column`. For the editor's own surface; no import
+    * reads it back.
+    */
+  def column: Vector[CssDeclaration] = Vector(
+    declare(CssProperty.Display, "flex", CssValue.Layout("flex")),
+    declare(CssProperty.FlexDirection, "column", CssValue.Layout("column"))
+  )
+
+  /** `vertical-align`: raised, lowered or on the baseline; a cell's content at its top, middle or
+    * bottom.
+    */
   def verticalAlign(align: CssVerticalAlign): CssDeclaration =
     declare(CssProperty.VerticalAlign, align.keyword, CssValue.Vertical(align))
 

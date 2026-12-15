@@ -74,10 +74,7 @@ object StyleUsage extends DerivedIndex[StyleUsageValue]:
   ): StyleUsageValue =
     // The sheet is read again only where the change set names a node of it: a keystroke costs
     // a look at the ids it changed, not a walk through the styles.
-    val touchesSheet = changes.documentReplaced ||
-      (changes.created.iterator ++ changes.updated ++ changes.removed ++ changes.moved ++
-        changes.childListChanged).exists(isSheetNode)
-    val sheet = if touchesSheet then StyleSheet.of(document) else previous.sheet
+    val sheet = if touchesSheet(changes) then StyleSheet.of(document) else previous.sheet
     // A new default paragraph style changes the style of every block that names none.
     if changes.documentReplaced ||
       sheet.default(StyleKind.Paragraph) != previous.sheet.default(StyleKind.Paragraph)
@@ -114,6 +111,12 @@ object StyleUsage extends DerivedIndex[StyleUsageValue]:
         )
       if sameSheet && !blocksMoved && !charactersMoved then previous
       else StyleUsageValue(if sameSheet then previous.sheet else sheet, blocks, characters)
+
+  /** Whether a change set names a node of the style sheet, or replaces the document. */
+  private[format] def touchesSheet(changes: ChangeSet): Boolean =
+    changes.documentReplaced ||
+      (changes.created.iterator ++ changes.updated ++ changes.removed ++ changes.moved ++
+        changes.childListChanged).exists(isSheetNode)
 
   /** The sheet and its styles: the fixed id, and the ids made from style keys. */
   private def isSheetNode(id: NodeId): Boolean =

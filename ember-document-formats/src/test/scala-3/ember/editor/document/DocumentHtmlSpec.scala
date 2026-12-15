@@ -48,7 +48,7 @@ final class DocumentHtmlSpec extends AnyFlatSpec with Matchers:
       """<h1 style="margin-top: 12pt; margin-bottom: 0; line-height: 1.079; """ +
       """font-family: &quot;Calibri Light&quot;, sans-serif; font-size: 16pt; color: #2f5496; """ +
       """font-weight: 400">Title</h1>""" +
-      """<p style="text-align: center; margin-top: 10pt; margin-bottom: 8pt; margin-left: 43.2pt; """ +
+      """<p class="MsoQuote" style="text-align: center; margin-top: 10pt; margin-bottom: 8pt; margin-left: 43.2pt; """ +
       """margin-right: 43.2pt; line-height: 1.079; font-family: &quot;Calibri&quot;, sans-serif; """ +
       """font-size: 11pt; color: #404040"><em>Quoted</em></p>""" +
       """<p style="text-align: center; margin-top: 6pt; margin-bottom: 0; margin-left: 36pt; """ +
@@ -212,4 +212,117 @@ final class DocumentHtmlSpec extends AnyFlatSpec with Matchers:
       " hi"    -> MarkSet.of(Highlight(Color.rgb(0xffff00))),
       " u"     -> MarkSet.of(StandardMarks.Underline)
     )
+  }
+
+  // ---------------------------------------------------------------------------------------
+  // Neighbours, cells, hidden text, the editor's surface
+  // ---------------------------------------------------------------------------------------
+
+  private def styleOf(document: Document, node: String, shown: RenderProfile): String =
+    profile.html.shapeIn(document.node(id(node)).get, document, shown) match
+      case Some(HtmlShape.Element(_, _, _, _, presentation)) => Css.styleText(presentation)
+      case Some(HtmlShape.TextRun(_, _, _, _, presentation)) => Css.styleText(presentation)
+      case None                                              => fail(s"no shape for $node")
+
+  "Paragraphs with the same borders" should "stand in one box, the border between them" in {
+    val line    = Border(BorderStyle.Single, pt(1), Color.rgb(0xff0000), pt(4))
+    val between = Border(BorderStyle.Dotted, pt(1), Color.rgb(0x0000ff), pt(2))
+    val boxed   = FormatSet.of(
+      BorderTop(line),
+      BorderBottom(line),
+      BorderBetween(between),
+      SpaceAfter(pt(6))
+    )
+    val grouped = document(
+      Vector("a", "b"),
+      Vector(
+        ParagraphNode(id("a"), Vector(id("a.t")), boxed),
+        text("a.t", "one"),
+        ParagraphNode(id("b"), Vector(id("b.t")), boxed),
+        text("b.t", "two")
+      )
+    )
+    val first  = styleOf(grouped, "a", RenderProfile.Content)
+    val second = styleOf(grouped, "b", RenderProfile.Content)
+    first should include("margin-bottom: 0;")
+    first should include("border-top: 1pt solid #ff0000; padding-top: 4pt")
+    first should include("padding-bottom: 6pt")
+    first should not include "border-bottom"
+    second should include("border-top: 1pt dotted #0000ff; padding-top: 2pt")
+    second should include("border-bottom: 1pt solid #ff0000; padding-bottom: 4pt")
+  }
+
+  "Contextual spacing" should "drop the space between two list paragraphs" in {
+    val listed = document(
+      Vector("a", "b"),
+      Vector(
+        ParagraphNode(
+          id("a"),
+          Vector(id("a.t")),
+          FormatSet.of(ParagraphStyle(StyleId("ListParagraph")))
+        ),
+        text("a.t", "one"),
+        ParagraphNode(
+          id("b"),
+          Vector(id("b.t")),
+          FormatSet.of(ParagraphStyle(StyleId("ListParagraph")))
+        ),
+        text("b.t", "two")
+      )
+    )
+    styleOf(listed, "a", RenderProfile.Content) should include(
+      "margin-top: 0; margin-bottom: 0;"
+    )
+    styleOf(listed, "b", RenderProfile.Content) should include("margin-top: 0; margin-bottom: 8pt")
+  }
+
+  "A table cell" should "carry its shading and vertical alignment there and back" in {
+    import ember.editor.table.*
+    val table = document(
+      Vector("t"),
+      Vector(
+        TableNode(id("t"), Vector(id("r")), header = false),
+        TableRowNode(id("r"), Vector(id("c"))),
+        TableCellNode(
+          id("c"),
+          Vector(id("c.p")),
+          format = FormatSet.of(
+            CellShading(Color.rgb(0xd9e2f3)),
+            CellVerticalAlignment(VerticalAlign.Center)
+          )
+        ),
+        ParagraphNode(id("c.p"), Vector(id("c.t"))),
+        text("c.t", "cell")
+      )
+    )
+    val written = html(table)
+    written should include("""<td style="background-color: #d9e2f3; vertical-align: middle">""")
+    val back = imported(written)
+    back.inDocumentOrder.collect { case cell: TableCellNode => cell.format }.toVector shouldBe
+      Vector(
+        FormatSet.of(CellShading(Color.rgb(0xd9e2f3)), CellVerticalAlignment(VerticalAlign.Center))
+      )
+  }
+
+  "Hidden text" should "be left out of the export and shown dotted in the editor" in {
+    val hidden = document(
+      Vector("a"),
+      Vector(
+        ParagraphNode(id("a"), Vector(id("a.t"), id("a.h"))),
+        text("a.t", "seen "),
+        text("a.h", "unseen", Hidden)
+      )
+    )
+    styleOf(hidden, "a.h", RenderProfile.Content) shouldBe "display: none"
+    styleOf(hidden, "a.h", RenderProfile.Editor) shouldBe
+      "text-decoration: underline; text-decoration-style: dotted"
+    imported(html(hidden)).inDocumentOrder.collect { case run: TextNode =>
+      run.text -> run.marks
+    }.toVector shouldBe Vector("seen " -> MarkSet.empty, "unseen" -> MarkSet.of(Hidden))
+  }
+
+  "The editor's surface" should "add up the margins of its blocks, as Word spaces paragraphs" in {
+    styleOf(sample, "root", RenderProfile.Editor) shouldBe "display: flex; flex-direction: column"
+    profile.html.shapeIn(sample.root, sample, RenderProfile.Content) shouldBe
+      profile.html.shapeOf(sample.root, RenderProfile.Content)
   }

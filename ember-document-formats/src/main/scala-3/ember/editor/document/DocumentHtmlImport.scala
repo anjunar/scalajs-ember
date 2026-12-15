@@ -174,7 +174,48 @@ object DocumentHtmlImport:
         .find(_.name == "lang")
         .flatMap(attribute => LanguageTag.parse(attribute.value))
         .foreach(tag => marks += Language(tag))
-      marks
+      withoutBase(element, open, marks)
+
+  private val template: FormatResolver =
+    new FormatResolver(StyleSheet(DefaultTemplate.defaults, DefaultTemplate.styles))
+
+  private val headingTags: Map[String, Int] = (1 to 6).map(level => s"h$level" -> level).toMap
+
+  /** The marks a text block's style gives its text in the default template, for a `p` or a heading:
+    * what the block's own presentation repeats ([[FormatCss.inherited]]).
+    */
+  private def baseOf(element: HtmlFragment.Element): Option[MarkSet] =
+    val style =
+      if element.tag == "p" then
+        Some(styleOf(element, StyleKind.Paragraph).getOrElse(DefaultTemplate.Normal))
+      else
+        headingTags.get(element.tag).map { level =>
+          styleOf(element, StyleKind.Paragraph).getOrElse(StyleId(s"Heading$level"))
+        }
+    style.map(id =>
+      template.run(ParagraphInput(FormatSet.of(ParagraphStyle(id))), RunInput()).marks
+    )
+
+  /** A colour as HTML carries it: without the theme slot it came from. */
+  private def plain(mark: TextMark): TextMark = mark match
+    case TextColor(Color.Rgb(value, _))            => TextColor(Color.rgb(value))
+    case Highlight(Color.Rgb(value, _))            => Highlight(Color.rgb(value))
+    case UnderlineStyle(kind, Color.Rgb(value, _)) => UnderlineStyle(kind, Color.rgb(value))
+    case other                                     => other
+
+  /** Leaves out what a block's presentation says only because its style says it: a paragraph of the
+    * export writes its style's font for its runs, and the runs would carry it as direct formatting.
+    * Measured against the default template, the styles the import knows: pasted into a document
+    * whose styles differ, the text takes that document's styles, as text typed there would.
+    */
+  private def withoutBase(element: HtmlFragment.Element, open: MarkSet, marks: MarkSet): MarkSet =
+    baseOf(element) match
+      case None       => marks
+      case Some(base) =>
+        MarkSet.from(marks.marks.toVector.filterNot { mark =>
+          !open.contains(mark.markId) &&
+          base.get(mark.markId).exists(styled => plain(styled) == plain(mark))
+        })
 
   // ---------------------------------------------------------------------------------------
   // Blocks
@@ -260,10 +301,18 @@ object DocumentHtmlImport:
       val format = blockFormat(element)
       if format.isEmpty then heading else heading.copy(format = heading.format.overlaid(format))
     case cell: TableCellNode =>
-      declared(element).get(CssProperty.BackgroundColor) match
-        case Some(CssValue.Colour(colour)) =>
-          cell.copy(format = cell.format + CellShading(rgb(colour)))
-        case _ => cell
+      val values  = declared(element)
+      val shading = values.get(CssProperty.BackgroundColor).collect {
+        case CssValue.Colour(colour) => CellShading(rgb(colour))
+      }
+      val align = values.get(CssProperty.VerticalAlign).collect {
+        case CssValue.Vertical(CssVerticalAlign.Middle) =>
+          CellVerticalAlignment(VerticalAlign.Center)
+        case CssValue.Vertical(CssVerticalAlign.Bottom) =>
+          CellVerticalAlignment(VerticalAlign.Bottom)
+      }
+      val added = shading.toVector ++ align
+      if added.isEmpty then cell else cell.copy(format = added.foldLeft(cell.format)(_ + _))
     case other => other
 
   /** The two methods above as the import's presentation reader. */
