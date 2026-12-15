@@ -626,7 +626,11 @@ and a wrapping cell, all as intended.
   class path); the negative control `browser-alone` fails with 106 problems, as it should.
 * Boundary lint: `editorMetadata` and `tools/verify-editor-boundaries.mjs`, 46 projects, no cycles, no forbidden
   edges, modules or imports. The cross modules (`ember-view` included) ban `org.scalajs` and `javafx`.
-* Headless suites on both rows, scalafmt and the browser suite: see the end of this appendix.
+* Gate on `151c073` in a fresh clone with `core.autocrlf=false`, on the E-cores: `clean "Test/testOnly *"
+  editorMetadata`, 2,647 tests in 36 test runs on both rows (the four FX suites with 36, `ember-fx` with 4,
+  `ember-view` with 12 per row; sbt's summary `passed: total 152`), none failed or cancelled, exit 0;
+  `tools/verify-editor-boundaries.mjs` exit 0; `scalafmtCheckAll` exit 0.
+* Browser suite on the same clone: 939 passed in 3.1 min, the count of 2.0.0.
 
 **Found on the way.**
 
