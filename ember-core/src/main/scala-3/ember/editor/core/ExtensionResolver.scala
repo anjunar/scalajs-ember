@@ -117,15 +117,25 @@ object ExtensionResolver:
       .filterNot((replaced, into) => replaced == into)
       .toMap
 
-    Schema.of(descriptors*) match
-      case Right(schema) => Right(schema.withAliases(aliases))
-      case Left(errors)  =>
-        // Kann nur die Ersetzung selbst verursacht haben: doppelte Beitraege sind bereits
-        // ausgeschlossen, doppelte Ersetzungen ebenso.
+    val nodes      = Schema.of(descriptors*)
+    val marks      = MarkTypes.of(contributions.marks*)
+    val properties = PropertyTypes.of(contributions.properties*)
+
+    // All three are checked, so that one resolution names every duplicate.
+    (nodes, marks, properties) match
+      case (Right(schema), Right(markTypes), Right(propertyTypes)) =>
+        Right(schema.withRegistries(markTypes, propertyTypes).withAliases(aliases))
+      case _ =>
+        val errors = nodes.left.getOrElse(Vector.empty) ++ marks.left.getOrElse(Vector.empty) ++
+          properties.left.getOrElse(Vector.empty)
+        // A duplicate node type can only come from a replacement here: duplicate contributions
+        // and duplicate replacements are already ruled out. Duplicate mark and property
+        // descriptors are found here and nowhere earlier.
         Left(
-          errors.map(error =>
-            ExtensionError.DuplicateNodeType(error match {
-              case SchemaError.DuplicateTypeId(typeId) => typeId
-            })
-          )
+          errors.map {
+            case SchemaError.DuplicateTypeId(typeId) => ExtensionError.DuplicateNodeType(typeId)
+            case SchemaError.DuplicateMarkId(markId) => ExtensionError.DuplicateMarkType(markId)
+            case SchemaError.DuplicatePropertyId(propertyId) =>
+              ExtensionError.DuplicatePropertyType(propertyId)
+          }
         )

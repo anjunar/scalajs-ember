@@ -210,6 +210,7 @@ object DocumentValidator:
               violations += Violation.MissingElementDescriptor(id, descriptor.typeId)
             case _ =>
               violations ++= validateWith(descriptor, node, document)
+              violations ++= FormatValidation.check(node, document)
     }
     violations.result()
 

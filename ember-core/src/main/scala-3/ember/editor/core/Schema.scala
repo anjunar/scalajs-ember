@@ -1,6 +1,7 @@
 package ember.editor.core
 
-/** Registry der bekannten Node-Arten.
+/** Registry der bekannten Node-Arten, and since 3.0 of the descriptors of marks and properties
+  * ([[markTypes]], [[propertyTypes]]; docs/WORD-LEVEL-PLAN.md, C-WL2 and C-WL3).
   *
   * Heterogen, aber ohne oeffentliche `Map[String, Any]`: nach aussen sichtbar sind nur
   * [[NodeType]]-Werte mit existenziellem Parameter, und jeder typisierte Zugriff laeuft ueber
@@ -12,7 +13,9 @@ package ember.editor.core
   */
 final class Schema private (
     val types: Vector[NodeType[?]],
-    private val aliases: Map[NodeTypeId, NodeTypeId]
+    private val aliases: Map[NodeTypeId, NodeTypeId],
+    val markTypes: MarkTypes,
+    val propertyTypes: PropertyTypes
 ):
 
   private val byTypeId: Map[NodeTypeId, NodeType[?]] =
@@ -30,7 +33,25 @@ final class Schema private (
   def aliasedTypeIds: Set[NodeTypeId] = aliases.keySet
 
   private[core] def withAliases(additional: Map[NodeTypeId, NodeTypeId]): Schema =
-    if additional.isEmpty then this else new Schema(types, aliases ++ additional)
+    if additional.isEmpty then this
+    else new Schema(types, aliases ++ additional, markTypes, propertyTypes)
+
+  /** This schema with these mark descriptors in place of the ones it had. Fails if two describe the
+    * same mark.
+    */
+  def withMarkTypes(descriptors: MarkType[?]*): Either[Vector[SchemaError], Schema] =
+    MarkTypes.of(descriptors*).map(marks => new Schema(types, aliases, marks, propertyTypes))
+
+  private[core] def withRegistries(marks: MarkTypes, properties: PropertyTypes): Schema =
+    new Schema(types, aliases, marks, properties)
+
+  /** This schema with these property descriptors in place of the ones it had. Fails if two describe
+    * the same property.
+    */
+  def withPropertyTypes(descriptors: PropertyType[?]*): Either[Vector[SchemaError], Schema] =
+    PropertyTypes
+      .of(descriptors*)
+      .map(properties => new Schema(types, aliases, markTypes, properties))
 
   def knows(typeId: NodeTypeId): Boolean = byId(typeId).isDefined
 
@@ -49,9 +70,13 @@ final class Schema private (
   def descriptorFor(node: EditorNode): Option[NodeType[?]] =
     types.find(_.project(node).isDefined)
 
-  /** Ergaenzt weitere Arten. Schlaegt fehl, wenn ein Wire-Name doppelt vorkaeme. */
+  /** Ergaenzt weitere Arten. Schlaegt fehl, wenn ein Wire-Name doppelt vorkaeme. Mark and property
+    * descriptors stay.
+    */
   def extendedWith(additional: NodeType[?]*): Either[Vector[SchemaError], Schema] =
-    Schema.of((types ++ additional)*)
+    Schema
+      .of((types ++ additional)*)
+      .map(extended => new Schema(extended.types, aliases, markTypes, propertyTypes))
 
   override def toString: String =
     types.map(_.typeId.value).sorted.mkString("Schema(", ", ", ")")
@@ -69,7 +94,7 @@ object Schema:
       .sortBy(_.typeId.value)
 
     if duplicates.nonEmpty then Left(duplicates)
-    else Right(new Schema(descriptors.toVector, Map.empty))
+    else Right(new Schema(descriptors.toVector, Map.empty, MarkTypes.empty, PropertyTypes.empty))
 
   /** Wie [[of]], wirft aber bei Fehlern. Fuer im Code feststehende Schemata und Tests. */
   def unsafe(descriptors: NodeType[?]*): Schema =

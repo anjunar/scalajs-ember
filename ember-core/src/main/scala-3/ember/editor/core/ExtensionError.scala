@@ -39,6 +39,18 @@ object ExtensionError:
       s"`${typeId.value}` soll ersetzt werden, ist aber gar nicht registriert."
     override def path: DiagnosticPath = DiagnosticPath.field(typeId.value)
 
+  /** Two extensions contribute a descriptor of the same kind of mark. */
+  final case class DuplicateMarkType(markId: MarkId) extends ExtensionError:
+    def message: String =
+      s"The MarkId `${markId.value}` is described by more than one extension."
+    override def path: DiagnosticPath = DiagnosticPath.field(markId.value)
+
+  /** Two extensions contribute a descriptor of the same kind of property. */
+  final case class DuplicatePropertyType(propertyId: PropertyId) extends ExtensionError:
+    def message: String =
+      s"The PropertyId `${propertyId.value}` is described by more than one extension."
+    override def path: DiagnosticPath = DiagnosticPath.field(propertyId.value)
+
   /** Das Dokument wurde gegen ein anderes Schema gebaut als das aufgeloeste. */
   case object SchemaMismatch extends ExtensionError:
     def message: String =

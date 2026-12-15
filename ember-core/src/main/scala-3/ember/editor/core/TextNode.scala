@@ -7,7 +7,9 @@ package ember.editor.core
   * entscheidet dieser Typ ausdruecklich nicht; dafuer gibt es den `TextBoundaryService` des
   * Rich-Text-Moduls.
   */
-final case class TextNode(id: NodeId, text: String, marks: MarkSet) extends EditorNode
+final case class TextNode(id: NodeId, text: String, marks: MarkSet) extends MarkedNode:
+
+  def withMarks(marks: MarkSet): TextNode = copy(marks = marks)
 
 object TextNode extends NodeType[TextNode]:
 

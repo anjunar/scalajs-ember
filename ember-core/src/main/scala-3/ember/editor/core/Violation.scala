@@ -123,6 +123,27 @@ object Violation:
       s"`${nodeId.value}` hat Kinder, aber `${typeId.value}` ist kein ElementNodeType."
     override def path: DiagnosticPath = DiagnosticPath.node(nodeId.value)
 
+  // ---------------------------------------------------------------------------------------
+  // Marks and their "off" (docs/WORD-LEVEL-PLAN.md, 5.3.1)
+  // ---------------------------------------------------------------------------------------
+
+  /** A node carries a mark and its [[MarkOff]] at once, which says nothing. */
+  final case class MarkWithItsOff(nodeId: NodeId, target: MarkId, override val path: DiagnosticPath)
+      extends Violation:
+    def message: String =
+      s"`${nodeId.value}` carries `${target.value}` and its off together."
+
+  /** A node switches off a mark whose descriptor says it carries a value (F-WL5-12): a run says
+    * another value instead.
+    */
+  final case class OffOfValuedMark(
+      nodeId: NodeId,
+      target: MarkId,
+      override val path: DiagnosticPath
+  ) extends Violation:
+    def message: String =
+      s"`${nodeId.value}` switches off `${target.value}`, which carries a value."
+
   /** Ein Deskriptor hat seinen eigenen Knoten fachlich abgewiesen. */
   final case class NodeRejected(nodeId: NodeId, reason: String, override val path: DiagnosticPath)
       extends Violation:

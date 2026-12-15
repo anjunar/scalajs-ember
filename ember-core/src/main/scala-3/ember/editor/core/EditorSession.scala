@@ -288,7 +288,8 @@ final class EditorSession private (initial: EditorState, config: SessionConfig):
       val violations = candidate.changes.changedNodes.toVector
         .flatMap(document.node)
         .flatMap(node =>
-          document.schema.descriptorFor(node).toVector.flatMap(validateNode(_, node, document))
+          document.schema.descriptorFor(node).toVector.flatMap(validateNode(_, node, document)) ++
+            FormatValidation.check(node, document)
         )
 
       if violations.isEmpty then None else Some(UpdateError.InvalidDocument(violations))
