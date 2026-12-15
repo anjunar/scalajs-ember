@@ -5,6 +5,7 @@ import ember.editor.format.*
 import ember.editor.html.*
 import ember.editor.image.MediaUrlPolicy
 import ember.editor.link.LinkUrlPolicy
+import ember.editor.list.{ListNode, ListNumbering}
 import ember.editor.richtext.{HeadingNode, ParagraphNode, StandardMarks}
 import ember.editor.standard.{StandardHtmlImport, TableFormats}
 import ember.editor.table.TableCellNode
@@ -35,7 +36,9 @@ import ember.editor.table.TableCellNode
   * Word's HTML names its styles by class, `MsoTitle`, `MsoQuote`; a class of a style the default
   * template has becomes that style ([[policy]] keeps the classes). Its `mso-` declarations are
   * hints for Word and are left out silently; its `o:p` and other namespaced elements are unwrapped.
-  * Lists from `mso-list` come with WL3.
+  * Its lists, paragraphs with `mso-list`, become lists with a numbering definition ([[wordLists]]).
+  * A list in a profile of numbering becomes one with its definition where it names one of the
+  * default template's.
   */
 object DocumentHtmlImport:
 
@@ -56,7 +59,13 @@ object DocumentHtmlImport:
       .iterator
       .flatMap(_.value.split(' '))
       .filter(_.startsWith("Mso"))
-      .map(_.stripPrefix("Mso"))
+      // Word names the first, middle and last paragraph of a run of list paragraphs apart.
+      .map(
+        _.stripPrefix("Mso")
+          .stripSuffix("CxSpFirst")
+          .stripSuffix("CxSpMiddle")
+          .stripSuffix("CxSpLast")
+      )
       .flatMap(known.get)
       .find(_.kind == kind)
       .map(_.styleId)
@@ -300,6 +309,12 @@ object DocumentHtmlImport:
     case heading: HeadingNode =>
       val format = blockFormat(element)
       if format.isEmpty then heading else heading.copy(format = heading.format.overlaid(format))
+    case list: ListNode =>
+      element.attributes
+        .find(_.name == Numbered)
+        .flatMap(found => NumberingId.parse(found.value))
+        .filter(definitionIds.contains)
+        .fold(list)(id => list.copy(format = list.format + ListNumbering(id)))
     case cell: TableCellNode =>
       val values  = declared(element)
       val shading = values.get(CssProperty.BackgroundColor).collect {
@@ -324,6 +339,158 @@ object DocumentHtmlImport:
         created: EditorNode,
         scope: HtmlImportScope
     ): EditorNode = DocumentHtmlImport.node(element, created)
+    override def fragments(parsed: Vector[HtmlFragment]): Vector[HtmlFragment] =
+      DocumentHtmlImport.wordLists(parsed)
+
+  // ---------------------------------------------------------------------------------------
+  // Word's lists
+  // ---------------------------------------------------------------------------------------
+
+  /** The attribute through which a list rewritten from Word's paragraphs names its definition. */
+  private val Numbered = "data-ember-numbering"
+
+  private val definitionIds: Set[NumberingId] = DefaultTemplate.definitions.map(_.definition).toSet
+
+  /** A paragraph of a Word list, without its label: its list, its level (0 to 8) and the label. */
+  private final case class WordItem(
+      list: String,
+      level: Int,
+      label: String,
+      paragraph: HtmlFragment.Element
+  )
+
+  private def wordList(element: HtmlFragment.Element): Option[String] =
+    element.attributes.find(_.name == HtmlFragmentParser.WordList).map(_.value)
+
+  private def isLabel(fragment: HtmlFragment): Boolean = fragment match
+    case element: HtmlFragment.Element => wordList(element).exists(_.equalsIgnoreCase("ignore"))
+    case _                             => false
+
+  /** An element without Word's labels in it and without its `mso-list`; the first label's text. */
+  private def unlabelled(element: HtmlFragment.Element): (HtmlFragment.Element, String) =
+    val label                                                        = new StringBuilder
+    def strip(fragments: Vector[HtmlFragment]): Vector[HtmlFragment] = fragments.flatMap {
+      case found: HtmlFragment.Element if isLabel(found) =>
+        if label.isEmpty then label ++= HtmlFragmentParser.textOf(found)
+        Vector.empty
+      case inner: HtmlFragment.Element => Vector(inner.copy(children = strip(inner.children)))
+      case other                       => Vector(other)
+    }
+    val attributes = element.attributes.filterNot(_.name == HtmlFragmentParser.WordList)
+    (element.copy(attributes = attributes, children = strip(element.children)), label.toString)
+
+  private def itemOf(element: HtmlFragment.Element): Option[WordItem] =
+    if element.tag != "p" then None
+    else
+      wordList(element).flatMap { value =>
+        val parts           = value.split(' ').toVector.filter(_.nonEmpty)
+        val (levels, names) = parts.partition(_.toLowerCase.startsWith("level"))
+        levels.headOption.flatMap(_.drop(5).toIntOption).filter(l => l >= 1 && l <= 9).map {
+          level =>
+            val (paragraph, label) = unlabelled(element)
+            WordItem(names.mkString(" "), level - 1, label, paragraph)
+        }
+      }
+
+  /** What a label says: whether it counts, its number and whether it writes the levels above. */
+  private final case class LabelKind(ordered: Boolean, start: Int, multilevel: Boolean)
+
+  private def kindOf(label: String): LabelKind =
+    val raw     = label.filterNot(char => char.isWhitespace || char == ' ')
+    val body    = raw.stripSuffix(".").stripSuffix(")").stripPrefix("(")
+    val parts   = body.split('.').toVector
+    val digits  = body.nonEmpty && parts.forall(part => part.nonEmpty && part.forall(_.isDigit))
+    val letters = body.length < raw.length && body.nonEmpty && body.length <= 5 &&
+      body.forall(char => char.isLetter && char < '\u0080')
+    val start =
+      if digits then parts.last.toIntOption.getOrElse(1)
+      else if letters && body.length == 1 && !"iI".contains(body) then
+        body.toLowerCase.head - 'a' + 1
+      else 1
+    LabelKind(digits || letters, math.max(1, start), digits && parts.length > 1)
+
+  /** The list of the items from `items.head` on whose level is at least `level`. */
+  private def listAt(
+      items: List[WordItem],
+      level: Int,
+      top: Boolean
+  ): (HtmlFragment.Element, List[WordItem]) =
+    val kind    = kindOf(items.head.label)
+    val entries = scala.collection.mutable.ArrayBuffer.empty[HtmlFragment.Element]
+    var rest    = items
+    while rest.nonEmpty && rest.head.level >= level do
+      val item = rest.head
+      if item.level == level then
+        entries += HtmlFragment.Element("li", children = Vector(item.paragraph))
+        rest = rest.tail
+      else
+        val (inner, after) = listAt(rest, item.level, top = false)
+        if entries.isEmpty then entries += HtmlFragment.Element("li")
+        entries(entries.length - 1) = entries.last.copy(children = entries.last.children :+ inner)
+        rest = after
+    val definition =
+      if !top then None
+      else if !kind.ordered then Some(DefaultTemplate.Bullets)
+      else if kind.multilevel then Some(DefaultTemplate.Outline)
+      else Some(DefaultTemplate.Numbers)
+    val attributes =
+      Option.when(kind.ordered && kind.start != 1)(HtmlAttribute("start", kind.start.toString)) ++
+        definition.map(id => HtmlAttribute(Numbered, id.value))
+    (
+      HtmlFragment.Element(
+        if kind.ordered then "ol" else "ul",
+        attributes.toVector,
+        entries.toVector
+      ),
+      rest
+    )
+
+  private def nested(items: Vector[WordItem]): Vector[HtmlFragment] =
+    val lists = Vector.newBuilder[HtmlFragment]
+    var rest  = items.toList
+    while rest.nonEmpty do
+      val (list, after) = listAt(rest, rest.head.level, top = true)
+      lists += list
+      rest = after
+    lists.result()
+
+  /** Word's list paragraphs as the lists they are (docs/WORD-LEVEL-PLAN.md, 5.4 and 5.10).
+    *
+    * Word writes a list as paragraphs with `mso-list:l0 level1 lfo1` in their style, each with its
+    * label in a span marked `mso-list:Ignore` for readers that do not know its lists. Runs of such
+    * paragraphs of one list become nested `ol` and `ul` elements, by level; the labels go, and tell
+    * the kind, the start and the definition: bullets, numbers or the outline where a label writes
+    * the levels above it ("1.1."). A heading Word numbers loses its label: it is numbered through
+    * its style, which HTML does not carry.
+    */
+  def wordLists(fragments: Vector[HtmlFragment]): Vector[HtmlFragment] =
+    val out           = Vector.newBuilder[HtmlFragment]
+    var pending       = Vector.empty[WordItem]
+    def flush(): Unit =
+      if pending.nonEmpty then
+        out ++= nested(pending)
+        pending = Vector.empty
+    fragments.foreach {
+      case element: HtmlFragment.Element =>
+        itemOf(element) match
+          case Some(item) =>
+            if pending.nonEmpty && pending.head.list != item.list then flush()
+            pending :+= item
+          case None if isLabel(element) => ()
+          case None                     =>
+            flush()
+            val (cleaned, _) =
+              if wordList(element).isDefined || element.children.exists(isLabel) then
+                unlabelled(element)
+              else (element, "")
+            out += cleaned.copy(children = wordLists(cleaned.children))
+      case HtmlFragment.Text(value) if pending.nonEmpty && value.forall(_.isWhitespace) => ()
+      case other                                                                        =>
+        flush()
+        out += other
+    }
+    flush()
+    out.result()
 
   // ---------------------------------------------------------------------------------------
   // Rules

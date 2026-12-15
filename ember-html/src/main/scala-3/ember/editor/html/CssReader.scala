@@ -66,6 +66,20 @@ object CssReader:
     val last = all.reverse.distinctBy(_.property.name).reverse
     CssReading(last, dropped.result())
 
+  /** Word's `mso-list` in a style text: `l0 level1 lfo1` on a paragraph of a list, `Ignore` on the
+    * label Word writes for readers that do not know its lists. Letters, digits and spaces only.
+    */
+  def wordList(style: String): Option[String] =
+    declarations(style).iterator
+      .map(_.split(":", 2))
+      .collectFirst {
+        case Array(name, value) if name.trim.equalsIgnoreCase("mso-list") => value.trim
+      }
+      .filter(value =>
+        value.nonEmpty && value.length <= 40 && value
+          .forall(char => char.isLetterOrDigit || char == ' ')
+      )
+
   /** The declarations of a style text, split at `;` outside strings and brackets. */
   private def declarations(style: String): Vector[String] =
     val parts   = Vector.newBuilder[String]

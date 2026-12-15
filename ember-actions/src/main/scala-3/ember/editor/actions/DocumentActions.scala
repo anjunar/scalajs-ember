@@ -3,6 +3,7 @@ package ember.editor.actions
 import ember.editor.core.*
 import ember.editor.format.*
 import ember.editor.history.{History, HistoryCommands}
+import ember.editor.list.{ListNumberings, NumberingCommands}
 import ember.editor.richtext.{RangeFormatting, RichText, StandardMarks, TypingMarks}
 import ember.editor.toolbar.*
 
@@ -10,10 +11,10 @@ import ember.editor.toolbar.*
   * their state read from the selection's resolved formatting and what they do as commands of
   * `ember-format`, and drawn by the browser's toolbar and by JavaFX's.
   *
-  * The groups are Word's Home tab, as far as WL2 has it: history, styles (a gallery of the styles
+  * The groups are Word's Home tab, as far as WL3 has it: history, styles (a gallery of the styles
   * the document marks for it), font (family, size, the toggles, script, colour, highlight, clear
-  * formatting, the font dialog) and paragraph (alignment, line spacing, indent, the paragraph
-  * dialog).
+  * formatting, the font dialog) and paragraph (alignment, line spacing, bullets, numbering, a
+  * multilevel list, numbered headings, restart and continue, indent, the paragraph dialog).
   *
   * @param resolver
   *   the profile's resolver (`DocumentProfile.resolver`), shared with its views
@@ -410,6 +411,35 @@ final class DocumentActions(
               LineSpacing(LineRule.Multiple(per240))
             )
         ),
+        listAction("bullets", DefaultTemplate.Bullets, "format_list_bulleted"),
+        listAction("numbering", DefaultTemplate.Numbers, "format_list_numbered"),
+        listAction("multilevel", DefaultTemplate.Outline, "toc"),
+        ToolbarAction(
+          "number-headings",
+          text("number-headings"),
+          () => CommandState(enabled, Some(headingsNumbered.toString)),
+          () =>
+            command(
+              "number-headings",
+              NumberingCommands.NumberHeadings,
+              Option.when(!headingsNumbered)(DefaultTemplate.Headings)
+            ),
+          icon = Some("format_list_numbered_rtl")
+        ),
+        ToolbarAction(
+          "restart-numbering",
+          text("restart-numbering"),
+          () => CommandState(enabled && numbered),
+          () => command("restart-numbering", NumberingCommands.RestartNumbering, 1),
+          icon = Some("restart_alt")
+        ),
+        ToolbarAction(
+          "continue-numbering",
+          text("continue-numbering"),
+          () => CommandState(enabled && numbered),
+          () => command("continue-numbering", NumberingCommands.ContinueNumbering, ()),
+          icon = Some("playlist_add")
+        ),
         ToolbarAction(
           "indent-decrease",
           text("indent-decrease"),
@@ -432,6 +462,45 @@ final class DocumentActions(
           icon = Some("format_line_spacing")
         )
       )
+    )
+
+  // The definitions of the selection's blocks: the list each is in, or its own numbering.
+  private def definitions: Vector[Option[NumberingId]] =
+    val document = session.document
+    val ctx      = context
+    TextBlocks.blocksIn(document, session.selection).map { block =>
+      ListNumberings
+        .listOf(document, block)
+        .map(_.definition)
+        .orElse(ctx.block(document, block).numbering.map(_.definition))
+    }
+
+  private def numbered: Boolean = definitions.exists(_.isDefined)
+
+  // Whether the first heading style is numbered, as "number headings" numbers them all.
+  private def headingsNumbered: Boolean =
+    val sheet = StyleSheet.of(session.document)
+    sheet
+      .style(DefaultTemplate.heading(1))
+      .flatMap(style => ParagraphNumbering.ofStyle(style.styleId, sheet))
+      .exists(_.isInstanceOf[Numbering.Numbered])
+
+  /** Bullets, numbering, a multilevel list: the selection's paragraphs into a list of the
+    * definition, or out of it where they are in one already; pressed where every one is.
+    */
+  private def listAction(id: String, definition: NumberingId, icon: String) =
+    ToolbarAction(
+      id,
+      text(id),
+      () =>
+        val values  = definitions
+        val count   = values.count(_.contains(definition))
+        val pressed =
+          if count == 0 then "false" else if count == values.size then "true" else "mixed"
+        CommandState(enabled && values.nonEmpty, Some(pressed))
+      ,
+      () => command(id, NumberingCommands.ApplyList, definition),
+      icon = Some(icon)
     )
 
   // Each paragraph by half an inch, to the next multiple of it, as Word's buttons do; never

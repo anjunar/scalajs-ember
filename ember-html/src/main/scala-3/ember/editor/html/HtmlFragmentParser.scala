@@ -33,6 +33,11 @@ import scala.collection.mutable
   */
 object HtmlFragmentParser:
 
+  /** The attribute that keeps Word's `mso-list` of an element ([[CssReader.wordList]]): its lists
+    * are paragraphs, which a profile that reads Word's HTML turns back into lists.
+    */
+  val WordList: String = "data-ember-mso-list"
+
   /** Elements that cannot contain anything. */
   val voidTags: Set[String] = Set(
     "area",
@@ -144,7 +149,12 @@ object HtmlFragmentParser:
             if reason != HtmlImportPolicy.Silent then
               diagnostics += HtmlDiagnostic(HtmlLoss.DroppedAttribute, s"<$tag $name>: $reason")
             None
-      }
+      } ++ raw
+        .collectFirst { case ("style", value) => value }
+        .flatMap(CssReader.wordList)
+        .map(
+          HtmlAttribute(HtmlFragmentParser.WordList, _)
+        )
 
     /** The declarations of the closed list in a `style` attribute (C-WL9); each part dropped is
       * reported. §19.1 still holds: what comes out is typed and rebuilt, never the attribute's

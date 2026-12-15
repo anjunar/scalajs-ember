@@ -27,6 +27,12 @@ trait HtmlPresentationImport:
   /** The node a rule created for the element, with what its presentation says. */
   def node(element: HtmlFragment.Element, created: EditorNode, scope: HtmlImportScope): EditorNode
 
+  /** The parsed fragments before any rule sees them: a dialect whose structure is in its
+    * presentation, as Word's lists are in `mso-list`, is rewritten into the elements the rules
+    * know.
+    */
+  def fragments(parsed: Vector[HtmlFragment]): Vector[HtmlFragment] = parsed
+
 object HtmlPresentationImport:
 
   /** Reads nothing: the import of the content profile. */

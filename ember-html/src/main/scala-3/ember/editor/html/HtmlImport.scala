@@ -43,7 +43,7 @@ object HtmlImport:
       case Left(error)   => Left(HtmlImportError.Parse(error))
       case Right(parsed) =>
         val run = new Run(schema, support, generator, rootId, policy, parsed.diagnostics)
-        run.build(parsed.fragments)
+        run.build(support.presentation.fragments(parsed.fragments))
 
   /** One import, with the bookkeeping that would otherwise be threaded through every call. */
   private final class Run(

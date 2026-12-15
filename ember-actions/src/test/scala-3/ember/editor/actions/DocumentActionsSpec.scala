@@ -3,6 +3,7 @@ package ember.editor.actions
 import ember.editor.core.*
 import ember.editor.format.*
 import ember.editor.history.History
+import ember.editor.list.{ListExtension, ListNumberings, NumberingExtension}
 import ember.editor.richtext.*
 import ember.editor.toolbar.*
 import org.scalatest.funsuite.AnyFunSuite
@@ -11,11 +12,15 @@ final class DocumentActionsSpec extends AnyFunSuite:
 
   private final class Fixture(paragraphs: String*):
     val generator: NodeIdGenerator   = NodeIdGenerator.sequential("n")
-    val resolver: FormatMarkResolver = FormatMarkResolver()
+    val resolver: FormatMarkResolver = FormatMarkResolver(ListNumberings)
     val history: History             = new History()
     val resolved: ResolvedExtensions =
       ExtensionResolver.resolve(
-        FormatExtension.richText(generator, UnicodeTextBoundaries, resolver) :+ history
+        FormatExtension.richText(generator, UnicodeTextBoundaries, resolver) ++ Vector(
+          ListExtension(generator),
+          NumberingExtension(generator),
+          history
+        )
       ) match
         case Right(value) => value
         case Left(errors) => throw new IllegalStateException(errors.map(_.render).mkString("; "))
@@ -87,6 +92,12 @@ final class DocumentActionsSpec extends AnyFunSuite:
         "font-dialog",
         "alignment",
         "line-spacing",
+        "bullets",
+        "numbering",
+        "multilevel",
+        "number-headings",
+        "restart-numbering",
+        "continue-numbering",
         "indent-increase",
         "paragraph-dialog"
       ).forall(ids.contains)
@@ -306,3 +317,26 @@ final class DocumentActionsSpec extends AnyFunSuite:
     assert(measures.parse("1\"", "cm").contains(Length.emu(Length.PerInch)))
     assert(measures.show(Length.points(36), "in") == "0.5 in")
     assert(measures.parse("abc", "in").isEmpty)
+
+  test("Numbering lists the selection, reads pressed from it, and restarts (WL3)"):
+    val fixture = Fixture("one", "two", "three")
+    fixture.select(("t0", 0), ("t1", 3))
+    val numbering = fixture.item[ToolbarAction]("numbering")
+    assert(numbering.state().pressed.contains("false"))
+    assert(!fixture.item[ToolbarAction]("restart-numbering").state().enabled)
+    assert(numbering.activate() == Right(()))
+    assert(fixture.item[ToolbarAction]("numbering").state().pressed.contains("true"))
+    assert(fixture.item[ToolbarAction]("bullets").state().pressed.contains("false"))
+    assert(fixture.item[ToolbarAction]("restart-numbering").state().enabled)
+    assert(fixture.item[ToolbarAction]("bullets").activate() == Right(()))
+    assert(fixture.item[ToolbarAction]("bullets").state().pressed.contains("true"))
+    assert(fixture.item[ToolbarAction]("numbering").label == "Nummerierung")
+
+  test("Number headings numbers the heading styles and takes the numbers away again (WL3)"):
+    val fixture  = Fixture("Title")
+    val headings = fixture.item[ToolbarAction]("number-headings")
+    assert(headings.state().pressed.contains("false"))
+    assert(headings.activate() == Right(()))
+    assert(fixture.item[ToolbarAction]("number-headings").state().pressed.contains("true"))
+    assert(fixture.item[ToolbarAction]("number-headings").activate() == Right(()))
+    assert(fixture.item[ToolbarAction]("number-headings").state().pressed.contains("false"))
