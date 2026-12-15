@@ -51,7 +51,7 @@ object FxTestRuntime {
         case error: Throwable => ready.completeExceptionally(error)
       }
     }
-    try await(ready, 15L, "JavaFX Platform.startup")
+    try await(ready, TimeoutSeconds, "JavaFX Platform.startup")
     catch {
       case error: UnsupportedOperationException =>
         cancel(s"No JavaFX toolkit here: ${error.getMessage}")
@@ -59,9 +59,16 @@ object FxTestRuntime {
     }
   }
 
+  /** How long a test waits for the toolkit and for the FX thread. A whole build runs the JavaFX
+    * modules' forks beside the Scala.js linker and Node; there the first window of a fork took more
+    * than 15 s (the WL2 gate, docs/WORD-LEVEL-PLAN.md appendix L). A hang still fails, a minute
+    * later.
+    */
+  val TimeoutSeconds: Long = 60L
+
   /** Runs `body` on the FX thread and waits for it; also reports what failed on that thread since.
     */
-  def runOnFxAndWait[A](timeoutSeconds: Long = 15L)(body: => A): A = {
+  def runOnFxAndWait[A](timeoutSeconds: Long = TimeoutSeconds)(body: => A): A = {
     ensureStarted()
     if (Platform.isFxApplicationThread()) body
     else {
