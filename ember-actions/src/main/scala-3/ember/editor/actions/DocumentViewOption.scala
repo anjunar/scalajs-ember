@@ -11,7 +11,7 @@ enum DocumentViewOption:
   case Flow
 
   /** Pages, the start; the user may switch to the continuous surface. Needs a page view, which the
-    * page module brings (WL3); without one the editor shows the continuous surface.
+    * page module brings (WL5); without one the editor shows the continuous surface.
     */
   case Page
 

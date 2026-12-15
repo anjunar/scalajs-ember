@@ -33,6 +33,10 @@ does not link it.
   `Readings.recommended` (D-WL28). It returns `ResolvedBlockFormat`, `ResolvedRunFormat` and
   `ResolvedCellFormat`, typed accessors over the open sets, and memoizes by value.
 
+* **`TabLayout`**: where a tab goes, as Word decides it: the next custom stop, then the default stops behind the
+  last one, bar stops passed over; and how far it advances for a start, centre, end or decimal stop. Both
+  platforms' views lay their tabs out with it.
+
 The 83 resolution cases of spike S-WL5 (plan appendix H.3) are this module's fixtures: each runs under
 all 512 combinations of readings, on Scala.js and on the JVM.
 

@@ -51,7 +51,9 @@ A decorated text block (`decorated = true`) draws what JavaFX has no property fo
 word-processor plan: a run's background and an underline of a kind or colour as paths behind and over the text, laid
 out again after every layout, a raised or lowered run (`FxTextStyle.shift`), capitals and synthetic small capitals
 (`FxCaps`), a first line indented or hanging (`FxBlockStyle.firstLine`), tab stops (`tabs`, `tabInterval`), a margin
-and a border. [`ember-fx-document`](../ember-fx-document/README.md) uses them for the Word profile.
+and a border. A block with centre, end or decimal stops or with leaders (`FxBlockStyle.drawnTabs`, `FxTabStop`) lays
+its tabs out itself, as spacers sized after a first layout, and draws the leaders; left stops stay with JavaFX's
+`TabStopPolicy`. [`ember-fx-document`](../ember-fx-document/README.md) uses them for the Word profile.
 
 ### Positions
 

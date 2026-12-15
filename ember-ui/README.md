@@ -53,6 +53,10 @@ could be counted from outside by tag depth — and that would be a second descri
 structure that drifts the first time a mark doesn't render as exactly one element. The component
 already knows; it is simply asked.
 
+A run of the Word profile shows each tab in an element of its own (`RunTab`, switched on with
+`TextRunElement.setTabbed`), so that its tabs can be sized one by one. Such a run holds several text nodes:
+`TextRunElement.textHosts` gives each with the offset in the run's text it starts at, and `textHost` stays the first.
+
 ## What the browser needs
 
 `TextRunElement.resetText` rebuilds a run's DOM from a known value and discards anything the

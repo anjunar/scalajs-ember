@@ -20,7 +20,9 @@ module directly for a toolbar of your own.
 
 | Type | Role |
 | --- | --- |
-| `FxEditorToolbar`, `FxEditorToolbar.editorToolbar(...)` | One button per `ToolbarAction`, a separator between groups; `refresh`, `buttons`, `button(id)` |
+| `FxEditorToolbar`, `FxEditorToolbar.editorToolbar(...)` | One button per `ToolbarAction`, a field or buttons per other item, a separator between groups; `refresh`, `buttons`, `button(id)`, `field(id)`, `openDialog` |
+| `FxFormDialog` | A `DialogForm` as a window-modal dialog: a grid per section; `values`, `control(key)`, `error`, `applyNow`, `cancelNow` |
+| `FxValueBox`, `FxListBox`, `FxGlyphs` | The toolbar's fields over Scala EE UI's `ComboBox`, and the drawn glyphs of alignment |
 | `FxDialogHost` | Opens a window-modal dialog with text fields over a captured `DialogTarget`; one at a time |
 | `FxOpenDialog` | The open dialog: its fields, its error, Apply, Cancel and the further button |
 | `FxLinkDialog`, `FxImageDialog` | The browser's `LinkDialog` and `ImageDialog` on an `FxDialogHost` |
@@ -37,6 +39,16 @@ text, and its node's properties hold the action ID under `FxEditorToolbar.Comman
 The keyboard reaches the toolbar at one button (Tab): the arrows, Home and End move over the enabled buttons, Enter
 and Space activate one, Escape calls `focusEditor`. A click runs the action and gives the focus back to the editor.
 A failed action goes to `report`.
+
+### The other items
+
+The other item kinds of [`ember-toolbar-core`](../ember-toolbar-core/README.md) are drawn as the browser draws them,
+with JavaFX's controls: a `ToolbarChoice` whose options have icons as `ToggleButton`s with drawn glyphs (their
+properties hold the option's index under `FxEditorToolbar.ValueKey`), one without as a non-editable `ComboBox`; a font
+family or size as an editable `ComboBox` of the suggestions; a colour as a `ComboBox` with swatches; a gallery as a
+`ComboBox` whose cells show the entries' previews; a `ToolbarDialog` as a button that opens an `FxFormDialog`. A
+field is a focus stop of its own: the toolbar's keys leave it alone. A refused form stays open with its reason; the
+dialog closes with the toolbar.
 
 ### Dialogs
 
@@ -77,7 +89,8 @@ libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-fx-toolbar" % "3.0.0"
 ## Tests
 
 On the JavaFX application thread, in a shown window: `FxEditorToolbarSpec` (5: buttons and separators, states,
-pointer, keyboard, unmount) and `FxDialogHostSpec` (5: link set and removed, a failing Apply, Cancel, image inserted
+pointer, keyboard, unmount), `FxToolbarItemsSpec` (2: choices, values, a gallery, the disabled state; a form dialog
+refused, then applied) and `FxDialogHostSpec` (5: link set and removed, a failing Apply, Cancel, image inserted
 and edited, one dialog at a time, read-only, the owner unmounted). Cancelled where there is no display.
 
 ## Related modules

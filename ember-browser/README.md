@@ -108,6 +108,9 @@ Two accessors in [`ember-ui`](../ember-ui/README.md) supply the starting points
 recomputing them from outside by counting tags would be a second description of the same
 structure that drifts the first time a mark doesn't render as exactly one element.
 
+A run whose tabs are shown one by one has several text nodes; `DomPositionMap.textNodesOf` gives them with their
+offsets, and both directions go through it, as do the native input reader and the damage checks.
+
 Finding the document node for a DOM node goes the other way, **down** from the document: `nodeAt`
 walks the tree asking only `Node.contains` per level, rather than maintaining a second DOM→ID
 index (which would be a second ownership list). `data-ember-node` plays no part in this — it is a

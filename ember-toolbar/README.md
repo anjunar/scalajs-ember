@@ -61,7 +61,7 @@ the session's `History` instance.
 `ToolbarState.mark` reads effective `TypingMarks` at a caret, or the covered runs across a range.
 `aria-pressed` distinguishes `true`, `false` and `mixed`. Native buttons carry names and `disabled`;
 the bar has one tab stop, with arrow-left/right, Home and End moving between enabled buttons; Tab
-leaves the bar. Only a primary mouse-down originating from the focused editor prevents a focus
+leaves the bar. A field (below) is a tab stop of its own, whose arrow keys stay inside it. Only a primary mouse-down originating from the focused editor prevents a focus
 change — keyboard activation stays on the button. Background commits move neither focus nor native
 selection.
 
@@ -70,6 +70,27 @@ application to include; it uses visible borders, underlines and system colors un
 Colors, and disables motion under Reduced Motion. The library installs no global styles and reads
 neither `window` nor `document` at import time — toolbar and dialog host are only created in the
 browser, with the container and `SelectionPort` that belong to the editing surface.
+
+## The other items
+
+Beside actions the toolbar draws the other item kinds of [`ember-toolbar-core`](../ember-toolbar-core/README.md),
+as the Word profile's toolbar ([`ember-actions`](../ember-actions/README.md)) uses them:
+
+| Item | Drawn as |
+| --- | --- |
+| `ToolbarChoice` whose options all have an icon | one button per option, `data-command` the choice's ID, `data-value` the option's index, `aria-pressed` on the current one |
+| `ToolbarChoice` without icons | a `<select>` |
+| `ToolbarValue` of a font family or size | an `<input>` with a `<datalist>` of the suggestions; Enter or leaving the field sets what was typed, and a value that cannot be read is reported and the field shows the current one again |
+| `ToolbarValue` of a colour | a `<select>` whose options carry a swatch |
+| `ToolbarGallery` | a `<select>` whose options are styled as their entries' previews |
+| `ToolbarDialog` | a button that opens `FormDialog` with the item's `DialogForm` |
+
+`FormDialog` is a native `<dialog>` (`showModal`): one `<fieldset>` per section, controls named after the fields'
+keys in rows marked `data-field`, a check box `indeterminate` for a mixed value, Tab kept inside, and the buttons
+`data-dialog="apply"` and `data-dialog="cancel"`. A refused form stays open with the reason in its `role="alert"`
+region. Closing it gives the focus back to the editor with its selection. After a field or a dialog has done its
+work the focus goes back to the editor too. The stylesheet has the rules for fields, the ribbon's controls, the
+form dialog and `DocumentEditor`'s frame.
 
 ## Dialog contract
 

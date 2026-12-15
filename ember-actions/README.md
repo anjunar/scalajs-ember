@@ -11,7 +11,7 @@ draw the same actions with the item kinds of [`ember-toolbar-core`](../ember-too
 | Artifact | `com.anjunar:scala-ee-ui-ember-actions` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`) |
 | Scala package | `ember.editor.actions` |
-| Production dependencies | `scala-ee-ui-ember-core`, `-rich-text`, `-format`, `-history`, `-toolbar-core` |
+| Production dependencies | `scala-ee-ui-ember-core`, `-rich-text`, `-format`, `-history`, `-input`, `-list`, `-toolbar-core` |
 
 ## Overview
 
@@ -30,10 +30,25 @@ would get. A value or choice shows nothing where the selection holds more than o
 
 `font` and `paragraph` are the dialogs' fields for the selection (`FontSettings`, `ParagraphSettings`), each `None`
 where the selection holds more than one value. `applyFont(before, after)` and `applyParagraph(before, after)` set only
-the fields the user changed, as one step of the history. The dialogs themselves are the platforms':
-`DocumentDialogs.Font` and `DocumentDialogs.Paragraph` are their kinds.
+the fields the user changed, as one step of the history. The two dialog items carry their forms (`DocumentForms.font`
+and `DocumentForms.paragraph`, a `DialogForm` of `ember-toolbar-core`), which each platform draws as it draws any
+form: the fields Word's dialogs have as far as WL2 has their properties, the selection's values in them, an empty
+field or a mixed check box where the selection holds several. What the user leaves alone stays as it is; a value that
+cannot be read keeps the dialog open with the reason (`not-a-size`, `not-a-length`, ...).
 
 `ActionText` holds the labels by key, in English and German; an application lays its own words over them with `++`.
+
+`Measures` shows and reads lengths as the language does: German in centimetres with a decimal comma, English in
+inches with a point, spacing in points. Typed values may name `cm`, `mm`, `in`, `"` or `pt` and use either separator.
+
+`DocumentInput.keys` are Word's keys in the neutral chord tables both platforms read: `Ctrl+L`, `E`, `R`, `J` align,
+`Ctrl+Shift+N` sets Normal, `Ctrl+Alt+1` to `3` the headings. Placed before the standard tables they win where both
+answer, so `Ctrl+E` centres and is no longer inline code. `DocumentInput.tab` is Word's Tab: in a list it moves the
+item (Shift+Tab back), elsewhere it types a tab character; use it with `TabPolicy.IndentsUntilEscape`.
+
+`DocumentViewOption` says how an editor shows the document: `Flow` and `Page` with a switch between them, or
+`FlowOnly`, the continuous surface of a mail composer without pages. Until the page view of WL5 every option shows
+the continuous surface.
 
 ## Example
 
@@ -50,7 +65,8 @@ Not released yet (WL2 of the word-processor plan).
 
 ## Tests
 
-`DocumentActionsSpec` (11 tests), on both rows.
+`DocumentActionsSpec` (15 tests: the groups, toggles, values, the gallery, both forms with a mixed selection and in
+centimetres, `Measures`), on both rows.
 
 ## Related modules
 
