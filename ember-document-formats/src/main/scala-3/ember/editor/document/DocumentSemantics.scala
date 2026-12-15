@@ -3,8 +3,9 @@ package ember.editor.document
 import ember.editor.core.*
 import ember.editor.format.*
 import ember.editor.html.*
+import ember.editor.list.{ListItemNode, ListNode, ListNumberings, NumberingLabels}
 import ember.editor.richtext.{HeadingNode, ParagraphNode}
-import ember.editor.standard.{ParagraphSemantics, RichTextSemantics, StandardMarkTags, TableFormats}
+import ember.editor.standard.{ListSemantics, ParagraphSemantics, RichTextSemantics, StandardMarkTags, TableFormats}
 import ember.editor.table.TableCellNode
 
 /** The HTML of the Word profile's text (docs/WORD-LEVEL-PLAN.md, 5.3.6): paragraphs, headings and
@@ -19,17 +20,57 @@ import ember.editor.table.TableCellNode
   * One instance keeps the [[FormatContext]] of the last document it shaped, and with it the
   * resolver's cache, while the style sheet stays the same: the shapes of one editor or one export
   * come from one context.
+  *
+  * ==Numbering==
+  *
+  * In the editor a numbered block shows its label (docs/WORD-LEVEL-PLAN.md, 5.4): the shape names
+  * it in `data-ember-label`, which the browser's view draws in front of the first line and the
+  * caret cannot enter, and a list with a numbering definition is laid out by its paragraphs, which
+  * resolve the level's indents, so that it has no marker and no indent of its own. The export
+  * writes lists as HTML lists that the reader numbers, and paragraphs without the indents of a list
+  * level, since HTML carries no label (D-WL47).
+  *
+  * @param contexts
+  *   the resolver of the editor, which knows the lists a block is an item of
+  * @param labels
+  *   where the editor reads the labels
   */
-final class DocumentSemantics(contexts: FormatMarkResolver = FormatMarkResolver()):
+final class DocumentSemantics(
+    contexts: FormatMarkResolver = FormatMarkResolver(ListNumberings),
+    labels: NumberingLabels = NumberingLabels()
+):
 
-  private def contextOf(document: DocumentRead): FormatContext = contexts.contextOf(document)
+  private val exported = contexts.withNumbering(NumberingReader.head)
+
+  private def contextOf(document: DocumentRead, profile: RenderProfile): FormatContext =
+    if profile == RenderProfile.Editor then contexts.contextOf(document)
+    else exported.contextOf(document)
+
+  /** `data-ember-label`: the label of a numbered block in the editor, with a space behind it where
+    * the level says so.
+    */
+  private def labelOf(
+      id: NodeId,
+      document: DocumentRead,
+      profile: RenderProfile
+  ): Option[HtmlAttribute] =
+    if profile != RenderProfile.Editor then None
+    else
+      labels
+        .labelOf(document, id)
+        .flatMap { label =>
+          val text = label.suffix match
+            case LevelSuffix.Space => label.text + "\u00a0"
+            case _                 => label.text
+          HtmlAttribute.parse(DocumentSemantics.LabelAttribute, text)
+        }
 
   private def blockPresentation(
       id: NodeId,
       document: DocumentRead,
       profile: RenderProfile
   ): Vector[CssDeclaration] =
-    val context = contextOf(document)
+    val context = contextOf(document, profile)
     val base    = context.textWith(document, id, MarkSet.empty)
     val format  = context.block(document, id)
     val box     = BlockBox.of(format, BlockSides.of(document, id, context, format))
@@ -39,12 +80,16 @@ final class DocumentSemantics(contexts: FormatMarkResolver = FormatMarkResolver(
     * other than the default: Word reads its own styles back by these classes, and so does
     * [[DocumentHtmlImport]] for the styles of the default template.
     */
-  private def styleClass(format: FormatSet, document: DocumentRead): Option[HtmlAttribute] =
+  private def styleClass(
+      format: FormatSet,
+      document: DocumentRead,
+      profile: RenderProfile
+  ): Option[HtmlAttribute] =
     format
       .get(ParagraphStyle)
       .map(_.style)
       .filterNot(style =>
-        contextOf(document).sheet.default(StyleKind.Paragraph).exists(_.styleId == style)
+        contextOf(document, profile).sheet.default(StyleKind.Paragraph).exists(_.styleId == style)
       )
       .flatMap(style => HtmlAttribute.parse("class", s"Mso${style.value}"))
 
@@ -61,7 +106,8 @@ final class DocumentSemantics(contexts: FormatMarkResolver = FormatMarkResolver(
     ): HtmlShape = shapeOf(node, profile) match
       case element: HtmlShape.Element =>
         element.copy(
-          attributes = element.attributes ++ styleClass(node.format, document),
+          attributes = element.attributes ++ styleClass(node.format, document, profile) ++
+            labelOf(node.id, document, profile),
           presentation = blockPresentation(node.id, document, profile)
         )
       case other => other
@@ -80,8 +126,10 @@ final class DocumentSemantics(contexts: FormatMarkResolver = FormatMarkResolver(
         profile: RenderProfile
     ): HtmlShape = shapeOf(node, profile) match
       case element: HtmlShape.Element =>
-        element.copy(presentation =
-          blockPresentation(node.id, document, profile) :+ Css.fontWeight(CssFontWeight.Normal)
+        element.copy(
+          attributes = element.attributes ++ labelOf(node.id, document, profile),
+          presentation =
+            blockPresentation(node.id, document, profile) :+ Css.fontWeight(CssFontWeight.Normal)
         )
       case other => other
 
@@ -99,7 +147,7 @@ final class DocumentSemantics(contexts: FormatMarkResolver = FormatMarkResolver(
       TextBlocks.blockOf(document, node.id) match
         case None        => shapeOf(node, profile)
         case Some(block) =>
-          val context = contextOf(document)
+          val context = contextOf(document, profile)
           val base    = context.textWith(document, block, MarkSet.empty)
           val run     = context.textWith(document, node.id, node.marks)
           shapeOf(node, profile) match
@@ -158,8 +206,56 @@ final class DocumentSemantics(contexts: FormatMarkResolver = FormatMarkResolver(
         element.copy(presentation = element.presentation ++ shading ++ align)
       case other => other
 
-  /** The shapes of formatted text, the root and table cells. */
-  val semantics: HtmlSupport = HtmlSupport.of(root, paragraph, heading, text, cell)
+  /** Whether Ember lays a list out: in the editor, where it has a numbering definition. */
+  private def numbered(list: NodeId, document: DocumentRead, profile: RenderProfile): Boolean =
+    profile == RenderProfile.Editor && ListNumberings.definitionOf(document, list)._1.isDefined
+
+  // A column, as the root is, so that the space between two paragraphs of a list adds up as Word
+  // spaces them; no margin and no padding, since the paragraphs carry the level's indents.
+  private val laidOut: Vector[CssDeclaration] =
+    Css.column ++ Vector(Css.marginTop(Length.zero), Css.marginBottom(Length.zero)) :+
+      Css.paddingStart(Length.zero)
+
+  /** A list: in the editor one with a numbering definition has no marker and no indent. */
+  val list: HtmlSemantics[ListNode] = new HtmlSemantics[ListNode]:
+    val nodeType: NodeType[ListNode] = ListNode
+
+    def shapeOf(node: ListNode, profile: RenderProfile): HtmlShape =
+      ListSemantics.list.shapeOf(node, profile)
+
+    override def shapeIn(
+        node: ListNode,
+        document: DocumentRead,
+        profile: RenderProfile
+    ): HtmlShape = shapeOf(node, profile) match
+      case element: HtmlShape.Element if numbered(node.id, document, profile) =>
+        element.copy(presentation = element.presentation ++ laidOut)
+      case other => other
+
+  /** An item of such a list: a column without the marker of a list item. */
+  val item: HtmlSemantics[ListItemNode] = new HtmlSemantics[ListItemNode]:
+    val nodeType: NodeType[ListItemNode] = ListItemNode
+
+    def shapeOf(node: ListItemNode, profile: RenderProfile): HtmlShape =
+      ListSemantics.item.shapeOf(node, profile)
+
+    override def shapeIn(
+        node: ListItemNode,
+        document: DocumentRead,
+        profile: RenderProfile
+    ): HtmlShape = shapeOf(node, profile) match
+      case element: HtmlShape.Element
+          if document.parentOf(node.id).exists(numbered(_, document, profile)) =>
+        element.copy(presentation = element.presentation ++ Css.column)
+      case other => other
+
+  /** The shapes of formatted text, numbered lists, the root and table cells. */
+  val semantics: HtmlSupport = HtmlSupport.of(root, paragraph, heading, text, list, item, cell)
 
   /** The Word profile's HTML: formatted text before every standard shape, tables included. */
   val everything: HtmlSupport = semantics ++ TableFormats.everything
+
+object DocumentSemantics:
+
+  /** The attribute that names a numbered block's label in the editor. */
+  val LabelAttribute: String = "data-ember-label"

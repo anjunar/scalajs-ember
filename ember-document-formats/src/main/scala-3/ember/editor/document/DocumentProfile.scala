@@ -62,7 +62,7 @@ final class DocumentProfile(
   val json: JsonSupport = DocumentJsonSupport.everything(links, media)
 
   /** The shapes of formatted text. */
-  val semantics: DocumentSemantics = new DocumentSemantics(resolver)
+  val semantics: DocumentSemantics = new DocumentSemantics(resolver, labels)
 
   /** The HTML of every node of the profile, formatted text first. */
   val html: HtmlSupport = semantics.everything

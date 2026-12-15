@@ -4,7 +4,7 @@ import ember.editor.core.*
 import javafx.geometry.{Insets, Orientation, Point2D, Pos}
 import javafx.scene.{Group, Node}
 import javafx.scene.control.Label
-import javafx.scene.layout.{Background, BackgroundFill, Border, CornerRadii, Region, VBox}
+import javafx.scene.layout.{Background, BackgroundFill, Border, CornerRadii, HBox, Region, VBox}
 import javafx.scene.paint.Color
 import javafx.scene.shape.{ClosePath, LineTo, MoveTo, Path, PathElement, StrokeLineCap}
 import javafx.scene.text.{TabStop, TabStopPolicy, Text, TextAlignment, TextFlow}
@@ -45,6 +45,9 @@ import scala.jdk.CollectionConverters.*
   *   after a first layout (section 8 of docs/WORD-LEVEL-PLAN.md)
   * @param corner
   *   the radius of the background's corners
+  * @param label
+  *   the label of a numbered block, drawn after the first line's spacer as one index of the flow
+  *   that the model does not see
   */
 final case class FxBlockStyle(
     text: FxTextStyle = FxTextStyle.plain,
@@ -58,8 +61,14 @@ final case class FxBlockStyle(
     tabs: Vector[Double] = Vector.empty,
     tabInterval: Double = 0.0,
     corner: Double = 4.0,
-    drawnTabs: Vector[FxTabStop] = Vector.empty
+    drawnTabs: Vector[FxTabStop] = Vector.empty,
+    label: Option[FxLabel] = None
 )
+
+/** The label of a numbered block (docs/WORD-LEVEL-PLAN.md, 5.4): its text, in the block's text
+  * style, at least `width` wide, so that a tab behind it reaches the hanging indent.
+  */
+final case class FxLabel(text: String, width: Double)
 
 /** A running input-method composition, shown inline and underlined: `text` is shown at the model
   * index `at`, with the input method's caret `caret` characters into it. It is not in the document.
@@ -349,6 +358,10 @@ final class FxTextBlock(
     if blockStyle.firstLine != 0 then
       pieces += firstLineSpacer(blockStyle.firstLine)
       lead = 1
+    blockStyle.label.foreach { label =>
+      pieces += labelNode(label)
+      lead += 1
+    }
 
     def composing(): Unit =
       running.foreach { composition =>
@@ -501,6 +514,16 @@ final class FxTextBlock(
       start = end
       k += 1
     pieces.result()
+
+  /** The label of a numbered block, one node of the flow: its text in the block's style. */
+  private def labelNode(label: FxLabel): Node =
+    val text = new Text(label.text)
+    blockStyle.text.applyTo(text, context.theme)
+    val box = new HBox(text)
+    box.setMinWidth(label.width)
+    box.setMouseTransparent(true)
+    box.getStyleClass.add("ember-label")
+    box
 
   /** The first line's spacer: a fixed width ahead of the text, or a node of negative width that
     * pulls the first line back for a hanging indent (a `Region` clamps a negative width to 0, a

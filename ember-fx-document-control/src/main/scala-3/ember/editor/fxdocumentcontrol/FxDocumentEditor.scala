@@ -58,6 +58,9 @@ final class FxDocumentEditor private (
         identity
       )
 
+  // The views read the labels of numbered blocks from the session's index.
+  profile.labels.follow(session)
+
   private var editorComponent: FxEditableComponent = null
   private var toolbarComponent: FxEditorToolbar    = null
   private var statusLabel: jfxc.Label              = null
@@ -163,6 +166,7 @@ final class FxDocumentEditor private (
 
   override protected def onDispose(): Unit =
     if commits != null then commits.dispose()
+    profile.labels.unfollow(session)
     super.onDispose()
 
 object FxDocumentEditor:

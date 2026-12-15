@@ -256,5 +256,11 @@ final class FormatMarkResolver(
     last = Some(context)
     context
 
+  /** The same resolver reading numbering through `reader`: `NumberingReader.head` for an output
+    * that draws no labels and leaves lists to their reader.
+    */
+  def withNumbering(reader: NumberingReader): FormatMarkResolver =
+    FormatMarkResolver(reader, tables, readings)
+
   def inherited(document: DocumentRead, node: NodeId, mark: MarkId): Boolean =
     contextOf(document).inherited(document, node, mark)

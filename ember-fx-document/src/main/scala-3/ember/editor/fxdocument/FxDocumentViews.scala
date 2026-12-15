@@ -3,7 +3,8 @@ package ember.editor.fxdocument
 import ember.editor.core.*
 import ember.editor.format.*
 import ember.editor.fx.*
-import ember.editor.fxstandard.{FxStandardViews, FxTableCellView}
+import ember.editor.fxstandard.{FxListBlocks, FxListItemView, FxListView, FxStandardViews, FxTableCellView}
+import ember.editor.list.{ListItemNode, ListNode, ListNumberings, NumberingLabels}
 import ember.editor.richtext.{HeadingNode, ParagraphNode}
 import ember.editor.table.TableCellNode
 import javafx.geometry.Pos
@@ -20,8 +21,19 @@ import javafx.geometry.Pos
   *
   * One instance keeps the [[FormatContext]] of the last document it drew, and with it the
   * resolver's cache, while the style sheet stays the same.
+  *
+  * A numbered block shows its label in front of its first line ([[FxLabel]]); a list with a
+  * numbering definition is a column without markers, whose paragraphs carry the level's indents.
+  *
+  * @param contexts
+  *   the resolver, which knows the lists a block is an item of
+  * @param labels
+  *   where the labels are read: an editor makes it follow its session
   */
-final class FxDocumentViews(contexts: FormatMarkResolver = FormatMarkResolver()):
+final class FxDocumentViews(
+    contexts: FormatMarkResolver = FormatMarkResolver(ListNumberings),
+    labels: NumberingLabels = NumberingLabels()
+):
 
   private def contextOf(document: DocumentRead): FormatContext = contexts.contextOf(document)
 
@@ -30,7 +42,17 @@ final class FxDocumentViews(contexts: FormatMarkResolver = FormatMarkResolver())
     val context = contextOf(document)
     val format  = context.block(document, id)
     val box     = BlockBox.of(format, BlockSides.of(document, id, context, format))
-    FxFormatting.block(format, box, context.textWith(document, id, MarkSet.empty), theme)
+    val style   =
+      FxFormatting.block(format, box, context.textWith(document, id, MarkSet.empty), theme)
+    labels.labelOf(document, id) match
+      case None        => style
+      case Some(label) =>
+        val width =
+          if label.suffix == LevelSuffix.Tab && format.firstLineIndent.isNegative then
+            FxFormatting.px(-format.firstLineIndent)
+          else 0.0
+        val text = if label.suffix == LevelSuffix.Space then label.text + " " else label.text
+        style.copy(label = Some(FxLabel(text, width)))
 
   /** The style of a run, inside text of the style `around`. */
   def runStyleOf(run: TextNode, document: DocumentRead, around: FxTextStyle): FxTextStyle =
@@ -144,9 +166,61 @@ final class FxDocumentViews(contexts: FormatMarkResolver = FormatMarkResolver())
             case _                          => Pos.TOP_LEFT)
         case _ => ()
 
+  private def numbered(list: NodeId, document: DocumentRead): Boolean =
+    ListNumberings.definitionOf(document, list)._1.isDefined
+
+  private def column(view: FxView): Boolean = view match
+    case _: FxListBlocks => false
+    case _: FxBlocks     => true
+    case _               => false
+
+  /** A list: with a numbering definition a column without markers, otherwise as FX3 shows it. */
+  val list: FxNodeView[ListNode] = new FxNodeView[ListNode]:
+    val nodeType: NodeType[ListNode] = ListNode
+
+    def create(node: ListNode, context: FxViewContext): FxView = FxListView.create(node, context)
+
+    override def create(node: ListNode, document: DocumentRead, context: FxViewContext): FxView =
+      if numbered(node.id, document) then new FxBlocks(node.id, 0.0)
+      else FxListView.create(node, context)
+
+    def accepts(view: FxView, node: ListNode): Boolean = FxListView.accepts(view, node)
+
+    override def accepts(view: FxView, node: ListNode, document: DocumentRead): Boolean =
+      if numbered(node.id, document) then column(view) else FxListView.accepts(view, node)
+
+    def update(view: FxView, node: ListNode, context: FxViewContext): Unit =
+      FxListView.update(view, node, context)
+
+  /** An item of a list: in a numbered list a column whose blocks show their labels. */
+  val item: FxNodeView[ListItemNode] = new FxNodeView[ListItemNode]:
+    val nodeType: NodeType[ListItemNode] = ListItemNode
+
+    private def inNumbered(node: ListItemNode, document: DocumentRead): Boolean =
+      document.parentOf(node.id).exists(numbered(_, document))
+
+    def create(node: ListItemNode, context: FxViewContext): FxView =
+      FxListItemView.create(node, context)
+
+    override def create(
+        node: ListItemNode,
+        document: DocumentRead,
+        context: FxViewContext
+    ): FxView =
+      if inNumbered(node, document) then new FxBlocks(node.id, 0.0)
+      else FxListItemView.create(node, context)
+
+    def accepts(view: FxView, node: ListItemNode): Boolean = FxListItemView.accepts(view, node)
+
+    override def accepts(view: FxView, node: ListItemNode, document: DocumentRead): Boolean =
+      if inNumbered(node, document) then column(view) else FxListItemView.accepts(view, node)
+
+    def update(view: FxView, node: ListItemNode, context: FxViewContext): Unit = ()
+
   /** The Word profile's views ahead of the standard ones, which show everything else. */
   val support: FxViewSupport =
-    FxViewSupport(blocks = Seq(root, paragraph, heading, cell)) ++ FxStandardViews.support
+    FxViewSupport(blocks = Seq(root, paragraph, heading, list, item, cell)) ++
+      FxStandardViews.support
 
 object FxDocumentViews:
 
@@ -161,4 +235,4 @@ object FxDocumentViews:
 
   /** The views of a profile, sharing its resolver. */
   def of(profile: ember.editor.document.DocumentProfile): FxDocumentViews =
-    new FxDocumentViews(profile.resolver)
+    new FxDocumentViews(profile.resolver, profile.labels)

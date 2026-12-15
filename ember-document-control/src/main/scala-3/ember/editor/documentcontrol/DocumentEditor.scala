@@ -87,6 +87,8 @@ final class DocumentEditor private (
 
   private val tabs = DocumentTabs.attach(view, session, profile)
 
+  private val labels = DocumentLabels.attach(view, session, profile, surface)
+
   /** The selection between the session and the browser. */
   val selection: SelectionPort = SelectionPort.attachTo(session, view, surface)
 
@@ -175,6 +177,7 @@ final class DocumentEditor private (
     input.dispose()
     selection.dispose()
     tabs.dispose()
+    labels.dispose()
     view.dispose()
     session.dispose()
     container.removeChild(toolbarHost)

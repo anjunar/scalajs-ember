@@ -298,3 +298,30 @@ final class FxDocumentViewsSpec extends AnyFlatSpec with Matchers:
       f.fx(VBox.getMargin(f.frame("p0")).getBottom) shouldBe 0.0
     finally f.dispose()
   }
+
+  "A numbered list" should "show each item's label in front of its first line (WL3)" in {
+    val f = FxDocumentFixture.of(
+      Vector("a", "b", "c"),
+      plain("a", "Eins") ++ plain("b", "Zwei") ++ plain("c", "Drei")
+    )
+    try
+      f.fx {
+        val first = f.session.document.childrenOf(NodeId("a")).head
+        val last  = f.session.document.childrenOf(NodeId("c")).head
+        f.session.update(
+          _.select(RangeSelection(Point.textBefore(first, 0), Point.textBefore(last, 4))): Unit
+        )
+      }
+      f.dispatch(ember.editor.list.NumberingCommands.ApplyList, DefaultTemplate.Numbers)
+      // A hanging indent of 18 pt: the label takes it, and the text starts at the indent.
+      f.block("a").style.label shouldBe Some(FxLabel("1.", 24.0))
+      f.block("c").style.label.map(_.text) shouldBe Some("3.")
+      near(f.caretX("a", 0), 24.0, 1.5)
+      f.fx {
+        val first = f.session.document.childrenOf(NodeId("a")).head
+        f.session.update(_.select(RangeSelection.caret(Point.textBefore(first, 4))): Unit)
+      }
+      f.dispatch(RichText.InsertParagraph, ())
+      f.block("c").style.label.map(_.text) shouldBe Some("4.")
+    finally f.dispose()
+  }
