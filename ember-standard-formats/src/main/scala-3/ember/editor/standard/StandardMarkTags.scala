@@ -2,7 +2,6 @@ package ember.editor.standard
 
 import ember.editor.core.*
 import ember.editor.html.*
-import ember.editor.ui.*
 import ember.editor.richtext.*
 
 /** How the built-in marks become HTML tags.

@@ -29,8 +29,8 @@ exportJars := false
 // ---------------------------------------------------------------------------
 // 2.1, FX0 of docs/JAVAFX-PLAN.md: the headless modules on Scala.js and on the JVM.
 //
-// core, rich-text, list, link, image, code, table, history, html, markdown and json are
-// built from one source tree for both platforms with sbt 2's project
+// core, rich-text, list, link, image, code, table, history, html, markdown, json and
+// standard-formats are built from one source tree for both platforms with sbt 2's project
 // matrix, as Scala EE UI builds its core. Every other module needs the browser and stays a
 // plain Scala.js project that depends on the Scala.js rows (`emberCoreJS` and so on, below).
 //
@@ -805,6 +805,49 @@ lazy val emberHtml = projectMatrix
     )
   )
 
+// FX0: the format half of `standard` -- the HTML import rules, the JSON codecs and the Markdown
+// rules of the built-in node types, and the mark-to-tag table -- on both platforms. Same package,
+// `ember.editor.standard`: `standard` depends on it, so a Scala.js application sees the same
+// names in the same place as in 2.0. No view, no UI runtime: the lint bans `ember.editor.ui` and
+// Scala EE UI here, which is the line between the two modules.
+lazy val emberStandardFormats = projectMatrix
+  .in(file("ember-standard-formats"))
+  .withId("scalajs-ember-standard-formats")
+  .dependsOn(
+    emberCore,
+    emberRichText,
+    emberList,
+    emberLink,
+    emberCode,
+    emberImage,
+    emberMarkdown,
+    emberJson,
+    emberHtml
+  )
+  .settings(
+    name        := "scalajs-ember-standard-formats",
+    moduleName  := "scalajs-ember-standard-formats",
+    description := "HTML import, JSON codecs and Markdown rules of Ember's standard node types."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "scalajs-ember-core",
+        "scalajs-ember-rich-text",
+        "scalajs-ember-list",
+        "scalajs-ember-link",
+        "scalajs-ember-code",
+        "scalajs-ember-image",
+        "scalajs-ember-markdown",
+        "scalajs-ember-json",
+        "scalajs-ember-html"
+      ),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports
+    )
+  )
+
 // The Scala.js rows of the cross modules, for the browser-only modules below.
 lazy val emberCoreJS            = emberCore.js(scalaV)
 lazy val emberRichTextJS        = emberRichText.js(scalaV)
@@ -817,6 +860,7 @@ lazy val emberHistoryJS         = emberHistory.js(scalaV)
 lazy val emberHtmlJS            = emberHtml.js(scalaV)
 lazy val emberMarkdownJS        = emberMarkdown.js(scalaV)
 lazy val emberJsonJS            = emberJson.js(scalaV)
+lazy val emberStandardFormatsJS = emberStandardFormats.js(scalaV)
 
 /** Every cross module; their rows are aggregated by the root and named by `jvmRows`. */
 lazy val crossModules = Seq(
@@ -830,7 +874,8 @@ lazy val crossModules = Seq(
   emberHistory,
   emberHtml,
   emberMarkdown,
-  emberJson
+  emberJson,
+  emberStandardFormats
 )
 
 /** The sbt IDs of the JVM rows, for the `testJVM` and `publishLocalJVM` aliases. */
@@ -866,6 +911,9 @@ lazy val emberUi =
 // Das Integrationsmodul aus §6: einzeln waehlbare Standardadapter. Es ist der einzige Ort, an
 // dem Feature-Nodes und Renderer einander kennen -- deshalb kennen die Node-Module weder UI
 // noch HTML, und die Format-SPIs keine konkreten Feature-Nodes.
+//
+// FX0: the format half (HTML import, JSON codecs, Markdown rules) is `standard-formats`, built for
+// both platforms; this module keeps the views and depends on it, so its users see no change.
 lazy val emberStandard =
   Project(id = "scalajs-ember-standard", base = file("ember-standard"))
     .enablePlugins(ScalaJSPlugin)
@@ -882,6 +930,7 @@ lazy val emberStandard =
       emberMarkdownJS,
       emberJsonJS,
       emberHtmlJS,
+      emberStandardFormatsJS,
       emberUi
     )
     .settings(
@@ -910,6 +959,7 @@ lazy val emberStandard =
           "scalajs-ember-markdown",
           "scalajs-ember-json",
           "scalajs-ember-html",
+          "scalajs-ember-standard-formats",
           "scalajs-ember-ui"
         ),
         // `ember.editor.ui` fehlt hier mit Absicht: `standard` liegt in §6 *ueber* dem
