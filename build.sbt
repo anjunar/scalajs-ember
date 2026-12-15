@@ -1290,6 +1290,44 @@ lazy val editorTextProfile     = editorProfile("text")
 lazy val editorMarkdownProfile = editorProfile("markdown")
 lazy val editorStandardProfile = editorProfile("standard")
 
+// FX1, spike S-FX1 of docs/JAVAFX-PLAN.md: a throwaway JavaFX editor over Ember's session (JVM rows of core,
+// rich-text, history and input) on Scala EE UI's JavaFX DSL. Not published and not aggregated by the root, so
+// `Test/testOnly *`, `publishLocal` and the gate leave it out; it needs a display. Start it with
+// `sbt --server ember-fx-spike/run` (appendix F of the plan).
+lazy val openJfxV = "25.0.5.1"
+
+lazy val openJfxPlatform: String = {
+  val os   = sys.props("os.name").toLowerCase(java.util.Locale.ROOT)
+  val arch = sys.props("os.arch")
+  val arm  = arch == "aarch64" || arch == "arm64"
+  if (os.startsWith("windows")) if (arm) "win-aarch64" else "win"
+  else if (os.startsWith("mac")) if (arm) "mac-aarch64" else "mac"
+  else if (os.startsWith("linux")) if (arm) "linux-aarch64" else "linux"
+  else sys.error(s"Unsupported OpenJFX platform: $os ($arch)")
+}
+
+lazy val emberFxSpike =
+  Project(id = "ember-fx-spike", base = file("ember-fx-spike"))
+    .dependsOn(
+      emberCore.jvm(scalaV),
+      emberRichText.jvm(scalaV),
+      emberHistory.jvm(scalaV),
+      emberInput.jvm(scalaV)
+    )
+    .settings(
+      name           := "ember-fx-spike",
+      scalacOptions += "-deprecation",
+      publish / skip := true,
+      libraryDependencies += "com.anjunar" %% "scala-ee-ui-javafx-controls" % scalaEeUiV,
+      libraryDependencies ++= Seq("javafx-base", "javafx-graphics", "javafx-controls").map(m =>
+        ("org.openjfx" % m % openJfxV).classifier(openJfxPlatform)
+      ),
+      libraryDependencies += "org.scalatest" %% "scalatest" % "3.2.19" % Test,
+      Compile / run / mainClass := Some("ember.fxspike.Main"),
+      run / fork                := true,
+      run / javaOptions += "--enable-native-access=ALL-UNNAMED"
+    )
+
 // Both rows of every cross module, then the Scala.js-only modules. `Test/testOnly *` and
 // `publishLocal` from here cover both platforms.
 lazy val root = Project(id = "scalajs-ember-root", base = file("."))
