@@ -3442,10 +3442,53 @@ nodes, shapes and contexts that gained a field; the fourth parameter of `Documen
 `DocumentValidator.validate`; `fragmentAt`, `fragmentOf` and `fragments` of `ember-fx`; and four package-private
 members. This run is before the renames of C-WL15; the gate runs it again with the final names.
 
-### K.6 Left in WL1
+### K.6 Timings at 10,000 paragraphs
+
+`FlowBench`, the source of spike S-WL1 (`cdc8ade`, appendix E), unchanged, built into a scratch copy of each clone of
+K.5 and run against release 2.1.0 and against 3.0.0-SNAPSHOT at `485a79b`, in turn: on the JVM straight on `java`
+with the class directories (Oracle GraalVM 25.0.4.1, whose JIT is Graal), in Node.js 26.4.0 from the `fullLinkJS`
+output. i7-14700KF, every run pinned to the P-cores (affinity 0xFFFF), `LOADRUN.lock` held from 17:07:32 to 17:11:57
+local time, two rounds. Medians in microseconds, the lower and the higher of the two rounds.
+
+| At 10,000 paragraphs (34,913 nodes) | JVM, 2.1.0 | JVM, 3.0 | Node.js, 2.1.0 | Node.js, 3.0 |
+| --- | --- | --- | --- | --- |
+| typing one character | 28.7 to 31.3 | 10.0 to 10.4 | 30.8 to 33.5 | 14.6 |
+| undo of that keystroke | 6,690 to 7,030 | 5.2 to 5.3 | 43,080 to 45,590 | 6.9 to 7.0 |
+| redo of it | 6,650 to 6,920 | 3.3 to 3.4 | 42,730 to 45,280 | 6.3 |
+| Backspace at a run boundary (`previousRun`) | 2,320 to 2,460 | 12.5 | 9,690 to 10,510 | 15.6 to 15.7 |
+| Delete at a run boundary (`nextRun`) | 2,280 to 2,460 | 9.7 to 9.9 | 8,780 to 9,490 | 14.1 |
+| Backspace at the last paragraph's start (the join) | 2,420 to 2,550 | 133 to 134 | 9,020 to 9,710 | 375 to 390 |
+| Enter at the same place (the split) | 173 to 181 | 101 | 302 to 317 | 239 to 246 |
+| a mark switched on over one word (range formatting) | 5,130 to 5,410 | 25 to 26 | 17,730 to 19,290 | 32.1 to 32.4 |
+| the mark switched off again | 5,070 to 5,270 | 17.1 to 17.6 | 17,680 to 19,070 | 27.2 to 27.4 |
+
+At 1,000 paragraphs 3.0 takes 28 to 31 microseconds for `previousRun` and 49 to 54 for the mark on the JVM, 16 and
+33 to 35 in Node.js: what happens inside one paragraph no longer grows with the document. At 10,000 paragraphs
+`previousRun`, `nextRun` and range formatting are 180 to 700 times faster than in 2.1.0, undo and redo 1,200 to 7,200
+times. The qualifier of F-WL1-12 holds as written: what crosses a top-level
+block grows with the length of the root's child list. The join takes 112 to 125 microseconds at 1,000 paragraphs and
+133 to 134 at 10,000 on the JVM, 106 to 109 and 375 to 390 in Node.js; the split 120 to 130 and 101 on the JVM, 91 to
+94 and 239 to 246 in Node.js. That is one look through, and one copy of, a list of 10,000 ids, not a walk over the
+document.
+
+### K.7 Bundles
+
+The three content-profile bundles (`fullLinkJS`, as `tools/measure-editor-bundles.mjs` counts them), built in the
+two clones of K.5: release 2.1.0 and 3.0.0-SNAPSHOT at `485a79b`. The budget of 6.2 is 6 %.
+
+| Profile | Bytes | gzip | Brotli |
+| --- | --- | --- | --- |
+| text | 2,160,274 → 2,268,648 (+5.02 %) | 303,283 → 317,414 (+4.66 %) | 214,240 → 224,097 (+4.60 %) |
+| markdown | 2,779,316 → 2,889,897 (+3.98 %) | 388,191 → 403,067 (+3.83 %) | 274,437 → 284,026 (+3.49 %) |
+| standard | 3,156,531 → 3,281,568 (+3.96 %) | 435,900 → 452,425 (+3.79 %) | 303,211 → 314,507 (+3.73 %) |
+
+All three are within the budget; the text profile, the smallest, has the least room left (about 1 %). The renames of
+C-WL15 change names, not code, and the gate measures again.
+
+### K.8 Left in WL1
 
 * C-WL15, the renames, after the owner's answer to Q-WL12 (6.3).
 * The gate of section 9, from a clean clone: every suite on both rows and the JavaFX suites; the browser suite in
   Chromium, Firefox and WebKit; the fixtures; the model-based test with a head and stories; `previousRun` and range
-  formatting at 10,000 paragraphs, with the qualifier of F-WL1-12; the bundles within 6 %; TASTy-MiMa with the final
-  names; `scalafmtCheckAll` and the boundary checks.
+  formatting at 10,000 paragraphs (done, K.6: the renames change no code); the bundles within 6 % again; TASTy-MiMa
+  with the final names; `scalafmtCheckAll` and the boundary checks.
