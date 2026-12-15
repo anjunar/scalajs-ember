@@ -19,6 +19,13 @@ import ember.editor.core.*
   *
   * §8.2: "Links sind Inline-Container, keine Text-Mark." A link has children and a target; a mark
   * has neither. P14 builds it as a node.
+  *
+  * ==Descriptors==
+  *
+  * Since 3.0 each of the five has a [[MarkType]] ([[descriptors]], contributed by [[RichText]]):
+  * strong, emphasis and inline code say what text is, underline and strike how it looks. Strong,
+  * emphasis and strike are toggle properties in the sense of ECMA-376 17.7.3, underline is not
+  * (docs/WORD-LEVEL-PLAN.md, 5.3.1).
   */
 object StandardMarks:
 
@@ -45,29 +52,56 @@ object StandardMarks:
   def byMarkId(markId: MarkId): Option[TextMark] = byId.get(markId)
 
   // -----------------------------------------------------------------------------------------
+  // Descriptors
+  // -----------------------------------------------------------------------------------------
+
+  /** The descriptor of a mark without a value that is one object. */
+  private final class Presence(
+      mark: TextMark,
+      override val kind: MarkKind,
+      override val resolution: MarkResolution,
+      exclusive: Boolean
+  ) extends MarkType[TextMark]:
+    val markId: MarkId = mark.markId
+
+    def project(value: TextMark): Option[TextMark] = if value == mark then Some(mark) else None
+
+    override def excludes(other: MarkId, otherKind: MarkKind): Boolean =
+      exclusive && otherKind != MarkKind.Annotation
+
+  /** The descriptors of the five marks, in the order of [[all]].
+    *
+    * Inline code excludes every mark but an annotation. Not for taste: it says "this text is not
+    * prose, render it verbatim", every other mark says something about prose, and Markdown has no
+    * way to write bold inside a code span. A comment or a tracked change on code is another thing,
+    * and stays.
+    */
+  val descriptors: Vector[MarkType[?]] = Vector(
+    Presence(Strong, MarkKind.Semantic, MarkResolution.Toggle, exclusive = false),
+    Presence(Emphasis, MarkKind.Semantic, MarkResolution.Toggle, exclusive = false),
+    Presence(Underline, MarkKind.Format, MarkResolution.Override, exclusive = false),
+    Presence(Strike, MarkKind.Format, MarkResolution.Toggle, exclusive = false),
+    Presence(InlineCode, MarkKind.Semantic, MarkResolution.Override, exclusive = true)
+  )
+
+  /** The registry of [[descriptors]]. What the commands use where a schema describes no mark. */
+  val types: MarkTypes = MarkTypes.unsafe(descriptors*)
+
+  /** The mark descriptors of this schema, with [[descriptors]] for the five where it has none. */
+  def typesOf(schema: Schema): MarkTypes = schema.markTypes.orElse(types)
+
+  // -----------------------------------------------------------------------------------------
   // Conflicts
   // -----------------------------------------------------------------------------------------
 
-  /** Adds a mark, dropping the ones this profile considers incompatible with it.
+  /** Adds a mark, dropping the ones it conflicts with by [[types]].
     *
     * §8.2 leaves the decision to the profile: "Widersprueche und gegenseitiger Ausschluss werden
-    * vom Profil bestimmt." This profile has exactly one rule, and it is about `InlineCode`.
-    *
-    * ==Why InlineCode is exclusive==
-    *
-    * Not for taste. `InlineCode` says "this text is not prose, render it verbatim", and every other
-    * mark says something about prose. Markdown has no way to write bold inside a code span --
-    * backticks make their content literal, asterisks included -- so a run carrying both would be a
-    * document that §18 cannot export without loss. Deciding it here, once, is cheaper than a lossy
-    * diagnostic in every writer.
-    *
-    * The rule works in both directions: code displaces the others, and any other mark displaces
-    * code. Neither wins by being applied second.
+    * vom Profil bestimmt." This profile has exactly one rule, and it is about `InlineCode`: it
+    * displaces every mark but an annotation (see [[descriptors]]), and every such mark displaces
+    * it. Neither wins by being applied second. A mark also displaces its own [[MarkOff]].
     */
-  def add(marks: MarkSet, mark: TextMark): MarkSet =
-    if mark == InlineCode then MarkSet.of(InlineCode)
-    else if marks.contains(InlineCode.markId) then MarkSet.of(mark)
-    else marks + mark
+  def add(marks: MarkSet, mark: TextMark): MarkSet = types.put(marks, mark)
 
   /** Toggles a mark: removes it where it is set, adds it (with [[add]]'s rules) where it is not. */
   def toggle(marks: MarkSet, mark: TextMark): MarkSet =

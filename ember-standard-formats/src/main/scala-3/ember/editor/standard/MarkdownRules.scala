@@ -306,6 +306,11 @@ object MarkdownRules:
     ): Option[Vector[MarkdownInline]] = node match
       case value: BreakNode if value.kind == BreakKind.Hard =>
         Some(Vector(MarkdownInline.HardBreak(sink.fresh(), sink.nowhere)))
+      case value: BreakNode if value.kind != BreakKind.Soft =>
+        // Markdown has no pages and no columns: the break stays a line break, and what it was
+        // is lost.
+        sink.lost(s"A ${value.kind.toString.toLowerCase} break was written as a line break.")
+        Some(Vector(MarkdownInline.HardBreak(sink.fresh(), sink.nowhere)))
       case _: BreakNode =>
         // Ein weicher Umbruch im Dokument ist ein Zeilenumbruch im Quelltext, sonst nichts.
         Some(Vector(MarkdownInline.SoftBreak(sink.fresh(), sink.nowhere)))

@@ -164,19 +164,28 @@ object TextEditing:
 
         split.flatMap { moving =>
           val paragraphId = generator.nextFor(scope.document)
+          // The new paragraph takes the block's own formatting, as a word processor's Enter does
+          // (docs/WORD-LEVEL-PLAN.md, 5.3.2): a centred paragraph goes on centred.
+          val format = document.node(block) match
+            case Some(formatted: FormattedNode) => formatted.format
+            case _                              => FormatSet.empty
 
           // Bleibt nichts zu verschieben, bekommt der neue Block gleich einen leeren Textlauf
           // -- sonst haette der Caret keine gueltige Position, und die Normalisierung liefe
           // erst eine Runde spaeter.
           val fresh =
             if moving.nonEmpty then
-              scope.insert(container, blockIndex + 1, ParagraphNode.empty(paragraphId))
+              scope.insert(
+                container,
+                blockIndex + 1,
+                ParagraphNode(paragraphId, Vector.empty, format)
+              )
             else
               val textId = generator.nextFor(scope.document)
               scope.insert(
                 container,
                 blockIndex + 1,
-                ParagraphNode(paragraphId, Vector(textId)),
+                ParagraphNode(paragraphId, Vector(textId), format),
                 Vector(TextNode(textId, ""))
               )
 

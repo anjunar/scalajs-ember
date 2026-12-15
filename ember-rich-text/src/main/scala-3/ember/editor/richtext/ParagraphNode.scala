@@ -10,9 +10,20 @@ import ember.editor.core.*
   *
   * Enthaelt Inline-Inhalte -- im Umfang von P06 sind das Textlaeufe. Heading, Quote und Breaks
   * folgen in P12.
+  *
+  * `format` holds the paragraph's own block formatting (docs/WORD-LEVEL-PLAN.md, 5.3.2): empty, as
+  * in every document of the content profile, means everything is inherited.
   */
-final case class ParagraphNode(id: NodeId, children: Vector[NodeId]) extends ElementNode
+final case class ParagraphNode(
+    id: NodeId,
+    children: Vector[NodeId],
+    format: FormatSet = FormatSet.empty
+) extends ElementNode
+    with FormattedNode:
 
+  def withFormat(format: FormatSet): ParagraphNode = copy(format = format)
+
+/** The descriptor of a paragraph. */
 object ParagraphNode extends ElementNodeType[ParagraphNode]:
 
   val typeId: NodeTypeId = NodeTypeId("ember.rich-text.paragraph/1")
@@ -26,6 +37,7 @@ object ParagraphNode extends ElementNodeType[ParagraphNode]:
   def withChildren(node: ParagraphNode, children: Vector[NodeId]): ParagraphNode =
     node.copy(children = children)
 
+  /** A paragraph without children and without formatting. */
   def empty(id: NodeId): ParagraphNode = ParagraphNode(id, Vector.empty)
 
   override def validate(node: ParagraphNode, document: DocumentRead): Vector[Violation] =

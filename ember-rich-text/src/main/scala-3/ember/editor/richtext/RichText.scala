@@ -26,10 +26,14 @@ import ember.editor.core.*
   * @param boundaries
   *   Segmentierung fuer die Loeschbefehle. Austauschbar, damit spaeter ein `Intl.Segmenter`-Adapter
   *   danebentreten kann (§11).
+  * @param marks
+  *   What the levels below a run give it (styles, from WL2 on), for the style-aware toggle.
+  *   [[MarkResolver.none]] by default: nothing is inherited.
   */
 final class RichText private (
     generator: NodeIdGenerator,
-    boundaries: TextBoundaryService
+    boundaries: TextBoundaryService,
+    marks: MarkResolver
 ) extends Extension:
 
   val id: ExtensionId = ExtensionId("ember.rich-text")
@@ -46,6 +50,7 @@ final class RichText private (
         ThematicBreakNode
       ),
       fields = Vector(TypingMarks),
+      marks = StandardMarks.descriptors,
       preCommitRules = Vector(RichText.SelectionInOneStory),
       transforms = Vector(
         RichText.RootNeedsBlock(generator),
@@ -71,7 +76,7 @@ final class RichText private (
           CommandResult.Handled
         },
         CommandRegistration(RichText.ToggleMark) { (scope, mark) =>
-          RangeFormatting.toggleMark(scope, generator, mark)
+          RangeFormatting.toggleMark(scope, generator, mark, marks)
           CommandResult.Handled
         },
         CommandRegistration(RichText.SetHeading) { (scope, level) =>
@@ -124,7 +129,9 @@ object RichText:
   /** Takes the block at the caret back out of its quote. */
   val Unquote: EditorCommand[Unit] = EditorCommand.unit("rich-text.unquote")
 
-  /** Inserts a soft or a hard break. §8.2 keeps the two distinguishable. */
+  /** Inserts a break of this kind. §8.2 keeps soft and hard distinguishable; page and column breaks
+    * came with 3.0.
+    */
   val InsertBreak: EditorCommand[BreakKind] = EditorCommand.of[BreakKind]("rich-text.insert-break")
 
   /** Inserts a thematic break after the block at the caret. */
@@ -134,7 +141,16 @@ object RichText:
   def apply(
       generator: NodeIdGenerator,
       boundaries: TextBoundaryService = UnicodeTextBoundaries
-  ): RichText = new RichText(generator, boundaries)
+  ): RichText = new RichText(generator, boundaries, MarkResolver.none)
+
+  /** The profile with a resolver for what the levels below a run give it (docs/WORD-LEVEL-PLAN.md,
+    * 5.3.1).
+    */
+  def apply(
+      generator: NodeIdGenerator,
+      boundaries: TextBoundaryService,
+      marks: MarkResolver
+  ): RichText = new RichText(generator, boundaries, marks)
 
   /** Ein editierbares leeres Dokument: Wurzel, ein Absatz, ein leerer Textlauf.
     *

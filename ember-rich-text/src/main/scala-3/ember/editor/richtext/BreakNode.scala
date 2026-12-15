@@ -14,9 +14,17 @@ import ember.editor.core.*
   * side of a break. As a character, the two sides are the same offset with different affinity; as a
   * node, they are two distinct child positions. Selection, mapping and normalisation all become
   * simpler for it -- and the merge rule below gets a boundary it can actually see.
+  *
+  * Since 3.0 a break carries marks ([[MarkedNode]]): the character format a break has in a word
+  * processor, and the marks of a tracked insertion.
   */
-final case class BreakNode(id: NodeId, kind: BreakKind) extends AtomNode
+final case class BreakNode(id: NodeId, kind: BreakKind, marks: MarkSet = MarkSet.empty)
+    extends AtomNode
+    with MarkedNode:
 
+  def withMarks(marks: MarkSet): BreakNode = copy(marks = marks)
+
+/** The descriptor of a break, with constructors for the two kinds Markdown knows. */
 object BreakNode extends NodeType[BreakNode]:
 
   val typeId: NodeTypeId = NodeTypeId("ember.rich-text.break/1")

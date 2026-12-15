@@ -51,9 +51,11 @@ object RichTextSemantics:
     val nodeType: NodeType[BreakNode] = BreakNode
 
     def shapeOf(node: BreakNode, profile: RenderProfile): HtmlShape =
+      // A page or column break is a hard break where there are no pages: on a screen, in a
+      // mail.
       val tag = node.kind match
-        case BreakKind.Hard => "br"
-        case BreakKind.Soft => "span"
+        case BreakKind.Hard | BreakKind.Page | BreakKind.Column => "br"
+        case BreakKind.Soft                                     => "span"
       HtmlShape.Element(tag, Identity.of(node.id, profile))
 
   val thematicBreak: HtmlSemantics[ThematicBreakNode] = new HtmlSemantics[ThematicBreakNode]:

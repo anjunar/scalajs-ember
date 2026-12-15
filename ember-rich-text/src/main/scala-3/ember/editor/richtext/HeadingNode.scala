@@ -10,10 +10,21 @@ import ember.editor.core.*
   * editing behaviour, same normalisation. Six descriptors would mean six of everything, and
   * `SetHeading` would become a replacement of one type by another rather than a change of one
   * field. §8.3 reserves node type replacement for something else entirely.
+  *
+  * `format` holds the heading's own block formatting (docs/WORD-LEVEL-PLAN.md, 5.3.2). The level
+  * stays the semantic heading Markdown and HTML need, and implies the style `Heading n` (D-WL8).
   */
-final case class HeadingNode(id: NodeId, children: Vector[NodeId], level: HeadingLevel)
-    extends ElementNode
+final case class HeadingNode(
+    id: NodeId,
+    children: Vector[NodeId],
+    level: HeadingLevel,
+    format: FormatSet = FormatSet.empty
+) extends ElementNode
+    with FormattedNode:
 
+  def withFormat(format: FormatSet): HeadingNode = copy(format = format)
+
+/** The descriptor of a heading. */
 object HeadingNode extends ElementNodeType[HeadingNode]:
 
   val typeId: NodeTypeId = NodeTypeId("ember.rich-text.heading/1")
@@ -27,6 +38,7 @@ object HeadingNode extends ElementNodeType[HeadingNode]:
   def withChildren(node: HeadingNode, children: Vector[NodeId]): HeadingNode =
     node.copy(children = children)
 
+  /** A heading of this level without children and without formatting. */
   def empty(id: NodeId, level: HeadingLevel): HeadingNode = HeadingNode(id, Vector.empty, level)
 
   override def validate(node: HeadingNode, document: DocumentRead): Vector[Violation] =

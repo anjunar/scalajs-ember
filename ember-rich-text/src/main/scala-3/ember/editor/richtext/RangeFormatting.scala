@@ -31,6 +31,14 @@ import ember.editor.core.*
   * alternative -- inverting each run separately -- makes a second toggle a no-op for the user:
   * press it twice and the selection looks exactly as it did, only with the pieces swapped. Every
   * editor worth the name resolves this the same way, and §8.2 leaves the choice to the profile.
+  *
+  * ==Toggle reads what is shown (since 3.0)==
+  *
+  * "All bold" means: every run shows bold, whether by its own mark or by a style below it, as a
+  * [[MarkResolver]] says (docs/WORD-LEVEL-PLAN.md, 5.3.1). The state a toggle wants is the
+  * opposite. Where the levels below already give that state, the run's own mark and its [[MarkOff]]
+  * go; otherwise the run says it: with the mark, or with its "off". With [[MarkResolver.none]]
+  * nothing is inherited, no "off" is ever written, and a toggle does what it did in 2.x.
   */
 object RangeFormatting:
 
@@ -45,20 +53,57 @@ object RangeFormatting:
       generator: NodeIdGenerator,
       mark: TextMark
   ): Either[UpdateError, Unit] =
+    toggleMark(scope, generator, mark, MarkResolver.none)
+
+  /** Toggles a mark across the current selection, reading what the levels below the runs give
+    * through `resolver`.
+    */
+  def toggleMark(
+      scope: TransformScope,
+      generator: NodeIdGenerator,
+      mark: TextMark,
+      resolver: MarkResolver
+  ): Either[UpdateError, Unit] =
     scope.selection match
-      case Some(range: RangeSelection) if range.isCollapsed => toggleAtCaret(scope, range, mark)
-      case Some(range: RangeSelection) => toggleRange(scope, generator, range, mark)
+      case Some(range: RangeSelection) if range.isCollapsed =>
+        toggleAtCaret(scope, range, mark, resolver)
+      case Some(range: RangeSelection) => toggleRange(scope, generator, range, mark, resolver)
       case _                           => Right(())
+
+  /** The marks of text at `node` with the mark set to `wanted`: removed with its "off" where the
+    * levels below already give that state, otherwise stated -- the mark put by the descriptors'
+    * rules, or its "off". A mark with a value is never switched off (F-WL5-12): it is removed.
+    */
+  def withMark(
+      types: MarkTypes,
+      marks: MarkSet,
+      mark: TextMark,
+      wanted: Boolean,
+      inherited: Boolean
+  ): MarkSet =
+    val without = marks - mark.markId - MarkOff.idOf(mark.markId)
+    if wanted == inherited then without
+    else if wanted then types.put(without, mark)
+    else if types.isValued(mark.markId) then without
+    else types.put(without, MarkOff.of(mark))
 
   private def toggleAtCaret(
       scope: TransformScope,
       range: RangeSelection,
-      mark: TextMark
+      mark: TextMark,
+      resolver: MarkResolver
   ): Either[UpdateError, Unit] =
-    val current = TypingMarks.effective(scope)
+    val document = scope.document
+    val current  = TypingMarks.effective(scope)
+    val node     = range.focus match
+      case Point.Text(run, _, _)        => run
+      case Point.Children(parent, _, _) => parent
+    val inherited = resolver.inherited(document, node, mark.markId)
+    val shown     = MarkOff.stated(current, mark.markId).getOrElse(inherited)
+    val types     = StandardMarks.typesOf(document.schema)
     scope.setField(
       TypingMarks,
-      TypingMarksValue.Explicit(StandardMarks.toggle(current, mark), range.focus)
+      TypingMarksValue.Explicit(withMark(types, current, mark, !shown, inherited), range.focus)
     )
     Right(())
 
@@ -66,18 +111,30 @@ object RangeFormatting:
       scope: TransformScope,
       generator: NodeIdGenerator,
       range: RangeSelection,
-      mark: TextMark
+      mark: TextMark,
+      resolver: MarkResolver
   ): Either[UpdateError, Unit] =
     // Whether this adds or removes is decided *before* any splitting: afterwards the runs are
     // different nodes, and asking them would be asking about the result of our own work.
-    val covered  = runsIn(scope.document, range)
-    val removing = covered.nonEmpty && covered.forall(_.marks.contains(mark.markId))
+    val document = scope.document
+    val covered  = runsIn(document, range)
+    val removing = covered.nonEmpty && covered.forall(run =>
+      MarkResolver.shown(resolver, document, run.id, run.marks, mark.markId)
+    )
+    val types = StandardMarks.typesOf(document.schema)
 
-    applyToRange(
+    rewriteRange(
       scope,
       generator,
       range,
-      marks => if removing then marks - mark.markId else StandardMarks.add(marks, mark)
+      (current, run) =>
+        withMark(
+          types,
+          run.marks,
+          mark,
+          !removing,
+          resolver.inherited(current, run.id, mark.markId)
+        )
     )
 
   /** Rewrites the marks of every run the range touches.
@@ -90,6 +147,14 @@ object RangeFormatting:
       generator: NodeIdGenerator,
       range: RangeSelection,
       rewrite: MarkSet => MarkSet
+  ): Either[UpdateError, Unit] =
+    rewriteRange(scope, generator, range, (_, run) => rewrite(run.marks))
+
+  private def rewriteRange(
+      scope: TransformScope,
+      generator: NodeIdGenerator,
+      range: RangeSelection,
+      rewrite: (DocumentRead, TextNode) => MarkSet
   ): Either[UpdateError, Unit] =
     boundsOf(scope.document, range) match
       case None         => Right(())
@@ -108,14 +173,14 @@ object RangeFormatting:
 
   private def rewriteRuns(
       scope: TransformScope,
-      rewrite: MarkSet => MarkSet
+      rewrite: (DocumentRead, TextNode) => MarkSet
   ): Either[UpdateError, Unit] =
     scope.selection match
       case Some(range: RangeSelection) =>
         runsIn(scope.document, range).foldLeft[Either[UpdateError, Unit]](Right(())) {
           (accumulated, run) =>
             accumulated.flatMap { _ =>
-              val marks = rewrite(run.marks)
+              val marks = rewrite(scope.document, run)
               if marks == run.marks then Right(())
               else scope.replace(run.id, run.copy(marks = marks))
             }

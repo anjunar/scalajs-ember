@@ -4,14 +4,24 @@ import ember.editor.core.*
 
 /** A session with the rich-text profile installed, on a document the test describes.
   *
-  * The generator is sequential, so new IDs are predictable and a test can name them.
+  * The generator is sequential, so new IDs are predictable and a test can name them. A test of the
+  * style-aware toggle gives a [[MarkResolver]], and one that needs more descriptors gives the
+  * extensions that contribute them.
   */
-final class RichTextFixture(paragraphs: String*):
+final class RichTextFixture(
+    resolver: MarkResolver,
+    extensions: Vector[Extension],
+    paragraphs: Vector[String]
+):
+
+  def this(paragraphs: String*) = this(MarkResolver.none, Vector.empty, paragraphs.toVector)
 
   val generator: NodeIdGenerator = NodeIdGenerator.sequential("n")
 
   val resolved: ResolvedExtensions =
-    ExtensionResolver.resolve(Vector(RichText(generator))) match
+    ExtensionResolver.resolve(
+      RichText(generator, UnicodeTextBoundaries, resolver) +: extensions
+    ) match
       case Right(value) => value
       case Left(errors) => throw new IllegalStateException(errors.map(_.render).mkString("; "))
 

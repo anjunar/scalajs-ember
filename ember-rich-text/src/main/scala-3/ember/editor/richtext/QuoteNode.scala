@@ -13,9 +13,19 @@ import ember.editor.core.*
   * That single fact decides how quoting works: it is not a property one sets on a paragraph, it is
   * a container one puts paragraphs into. `Unquote` takes them back out again, which is why both
   * commands move children rather than replacing a node.
+  *
+  * `format` holds the quote's own block formatting (docs/WORD-LEVEL-PLAN.md, 5.3.2).
   */
-final case class QuoteNode(id: NodeId, children: Vector[NodeId]) extends ElementNode
+final case class QuoteNode(
+    id: NodeId,
+    children: Vector[NodeId],
+    format: FormatSet = FormatSet.empty
+) extends ElementNode
+    with FormattedNode:
 
+  def withFormat(format: FormatSet): QuoteNode = copy(format = format)
+
+/** The descriptor of a quote. */
 object QuoteNode extends ElementNodeType[QuoteNode]:
 
   val typeId: NodeTypeId = NodeTypeId("ember.rich-text.quote/1")
@@ -29,6 +39,7 @@ object QuoteNode extends ElementNodeType[QuoteNode]:
   def withChildren(node: QuoteNode, children: Vector[NodeId]): QuoteNode =
     node.copy(children = children)
 
+  /** A quote without children and without formatting. */
   def empty(id: NodeId): QuoteNode = QuoteNode(id, Vector.empty)
 
   /** A quote that is empty is a quote of nothing. It is removed during normalisation. */

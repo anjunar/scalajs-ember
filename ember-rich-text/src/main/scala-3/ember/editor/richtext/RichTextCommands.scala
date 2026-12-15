@@ -26,6 +26,9 @@ object BlockFormatting:
     * that operation -- "Ersetzt den Inhalt eines Knotens unter Beibehaltung von Identitaet und
     * Kindern" -- so points inside the block survive untouched. Removing the old block and inserting
     * a new one would move every child and invalidate every bookmark in it.
+    *
+    * The block keeps its formatting too: a paragraph made a heading is still centred
+    * (docs/WORD-LEVEL-PLAN.md, 5.3.2).
     */
   def setHeading(
       scope: TransformScope,
@@ -37,11 +40,15 @@ object BlockFormatting:
         (scope.document.node(block), level) match
           case (Some(heading: HeadingNode), Some(wanted)) if heading.level == wanted => Right(())
           case (Some(element: ElementNode), Some(wanted))                            =>
-            scope.replace(block, HeadingNode(block, element.children, wanted))
+            scope.replace(block, HeadingNode(block, element.children, wanted, formatOf(element)))
           case (Some(_: ParagraphNode), None)     => Right(())
           case (Some(element: ElementNode), None) =>
-            scope.replace(block, ParagraphNode(block, element.children))
+            scope.replace(block, ParagraphNode(block, element.children, formatOf(element)))
           case _ => Right(())
+
+  private def formatOf(node: EditorNode): FormatSet = node match
+    case formatted: FormattedNode => formatted.format
+    case _                        => FormatSet.empty
 
   /** Wraps the block at the caret in a quote.
     *
