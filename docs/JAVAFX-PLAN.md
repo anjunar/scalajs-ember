@@ -729,6 +729,11 @@ memory; a drag runs through the input's own steps (`startDrag`, `dropModes`, `dr
   problems) and `clipboard-alone` (28) fail, as they should.
 * Boundary lint: `editorMetadata`, `boundaryCheck` and `tools/verify-editor-boundaries.mjs`, 51 projects, no cycles,
   no forbidden edges, modules or imports.
+* Gate on `8838b05` in a fresh clone with `core.autocrlf=false`, on the E-cores: `clean "Test/testOnly *"
+  editorMetadata`, 2,736 tests in 39 test runs on both rows (FX3's 2,647, `ember-fx-input` with 61,
+  `ember-input-support` with 13 per row, `ShortcutChordSpec` with 2; sbt's summary `passed: total 165`, `cached 0`),
+  none failed or cancelled, exit 0; `tools/verify-editor-boundaries.mjs` exit 0; `scalafmtCheckAll` exit 0.
+* Browser suite on the same clone: 939 passed in 3.2 min, the count of 2.0.0.
 
 **Found on the way.**
 
