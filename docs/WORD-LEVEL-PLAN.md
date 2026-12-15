@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.11 (2026-12-15). **WL1 is done on `master`** (section 9): on 2026-12-15 at 14:54 local time the owner wrote "Bitte WL1 starten, wir warten nicht auf den maven release". It was begun on the local branch `wl1` in a worktree, cut from `master` at `7114c2a` (the release commit of 2.1.0), as 3.0.0-SNAPSHOT; after the release the owner allowed the merge at 16:08 ("Ja, nach master übernehmen"), and `master` was fast-forwarded to it. Nothing is pushed. This file on `master` is the authoritative copy of the plan. C-WL1 to C-WL9, C-WL12, C-WL13, C-WL16 and XT-WL1 are built, with [MIGRATION-3.0.md](MIGRATION-3.0.md) and a TASTy-MiMa run against 2.1.0 that shows exactly its breaks (appendix K). The names of 3.0 are decided and applied: at 17:29 the owner wrote "mach mal die artefakte scala-ee-ui-ember-*" (Q-WL12); the artifacts are `com.anjunar:scala-ee-ui-ember-<module>`, `ember-input` is in `ember.editor.input` (C-WL15, 6.3). The gate passed on 2026-12-15 (appendix K.8): WL1 is done, on `master` and not pushed. WL0 is complete: the five spikes have run, and the owner did both hand tests, of S-WL2 and of S-WL3, and reported no fault (appendices F and I). What WL0 leaves open are the nine resolution questions that need Word (appendix H.2), which wait for WL2 and DX1. The results of the spikes, as draft 0.8 summed them up: **Spike S-WL1 is done (appendix E): the head as a second root and stories read through `Flow` hold in the code, D-WL4 and D-WL5 are confirmed, and the break list of the foundation is exact (6.1.1). Spike S-WL2 is done (appendix F): the page view of fragments, option P3, holds in Chromium, Firefox and WebKit; D-WL12 is confirmed for the browser, the fallback P2 is needed in no engine, and 5.7.3 and 5.7.4 carry the rules the spike found.** The owner's hand test of it (dead keys, a Japanese input method and the spell check at a paragraph on two pages) found no fault (appendix F). **Spike S-WL4 is done (appendix G): the container, package and XML readers of `ember-docx` work from one source on the JVM and on Scala.js and refuse every hostile file they were given, and a census over the owner's two documents and 1,648 public test documents of Apache POI and LibreOffice has set the order inside DX1 to DX4. The public sets show which constructs exist, not how often people use them (Q-WL11, decided).** **Spike S-WL5 is done as far as it can be without Word (appendix H): a prototype of `FormatResolver` over prototypes of `FormatSet` and `MarkOff` resolves 83 cases derived from ECMA-376 on Scala.js and on the JVM. D-WL1 and D-WL2 are confirmed with additions, the place of numbering in 5.3.5 is corrected, and nine points of resolution stay open with both readings written down, because the standard is silent or Word differs from it and neither Word nor LibreOffice is here to check.** **Spike S-WL3 is done, the owner's hand test included (appendix I): on JavaFX 25 a paragraph on two pages is two `TextFlow`s with the same content, clipped and shifted, and caret, hit, selection, typing, Enter, undo, the mouse, copy and a composition hold across the edge through FX4's input unchanged; after every edit the pages equal a fresh layout. D-WL12 is confirmed for JavaFX. Of the twelve features of section 8 it checked, two are native, five emulations hold, four hold with limits, and character spacing waits, as expected. One page and three pages were printed through `PrinterJob` to the PDF printer without a dialog, and a 300-page document types within a frame.** Patrick added a requirement on 2026-12-15: a mode without visible pages, one continuous surface, for a mail composer (5.7.1, 5.12, 5.3.6); S-WL3 shows that the flow view and the page view swap over one session on JavaFX without losing the selection or the history. No code of the main working tree was changed for the spikes: they live in a git worktree on the branch `wl-spikes`, which is never merged. Patrick decided all questions of section 14 on 2026-12-15 as recommended, ruled out co-editing, and doubled the bundle budget of the foundation to 6 % (6.2). All five spikes have run. The JavaFX track has made the release commit of 2.1.0 ([JAVAFX-PLAN.md](JAVAFX-PLAN.md)). Section 13 lists the design decisions this plan takes by recommendation. |
+| Status | Draft 0.12 (2026-12-15). **WL2 is done on `master`** (section 9, appendix L): formatting and styles with their resolver, both flow views with one look, the toolbar with its dialogs, HTML with presentation and Word's paste, and the beginning of `DocumentEditor` on both platforms; D-WL28 to D-WL46 were taken by recommendation on the way. Its gate passed in its third run, in a clean clone at `a64b900`, after the tab elements had been taken out of the content profile's link path (F-WL2-1); the text profile has 0.25 % of the bundle budget left. Local commits, not pushed. **WL1 is done on `master`** (section 9): on 2026-12-15 at 14:54 local time the owner wrote "Bitte WL1 starten, wir warten nicht auf den maven release". It was begun on the local branch `wl1` in a worktree, cut from `master` at `7114c2a` (the release commit of 2.1.0), as 3.0.0-SNAPSHOT; after the release the owner allowed the merge at 16:08 ("Ja, nach master übernehmen"), and `master` was fast-forwarded to it. Nothing is pushed. This file on `master` is the authoritative copy of the plan. C-WL1 to C-WL9, C-WL12, C-WL13, C-WL16 and XT-WL1 are built, with [MIGRATION-3.0.md](MIGRATION-3.0.md) and a TASTy-MiMa run against 2.1.0 that shows exactly its breaks (appendix K). The names of 3.0 are decided and applied: at 17:29 the owner wrote "mach mal die artefakte scala-ee-ui-ember-*" (Q-WL12); the artifacts are `com.anjunar:scala-ee-ui-ember-<module>`, `ember-input` is in `ember.editor.input` (C-WL15, 6.3). The gate passed on 2026-12-15 (appendix K.8): WL1 is done, on `master` and not pushed. WL0 is complete: the five spikes have run, and the owner did both hand tests, of S-WL2 and of S-WL3, and reported no fault (appendices F and I). What WL0 leaves open are the nine resolution questions that need Word (appendix H.2), which wait for WL2 and DX1. The results of the spikes, as draft 0.8 summed them up: **Spike S-WL1 is done (appendix E): the head as a second root and stories read through `Flow` hold in the code, D-WL4 and D-WL5 are confirmed, and the break list of the foundation is exact (6.1.1). Spike S-WL2 is done (appendix F): the page view of fragments, option P3, holds in Chromium, Firefox and WebKit; D-WL12 is confirmed for the browser, the fallback P2 is needed in no engine, and 5.7.3 and 5.7.4 carry the rules the spike found.** The owner's hand test of it (dead keys, a Japanese input method and the spell check at a paragraph on two pages) found no fault (appendix F). **Spike S-WL4 is done (appendix G): the container, package and XML readers of `ember-docx` work from one source on the JVM and on Scala.js and refuse every hostile file they were given, and a census over the owner's two documents and 1,648 public test documents of Apache POI and LibreOffice has set the order inside DX1 to DX4. The public sets show which constructs exist, not how often people use them (Q-WL11, decided).** **Spike S-WL5 is done as far as it can be without Word (appendix H): a prototype of `FormatResolver` over prototypes of `FormatSet` and `MarkOff` resolves 83 cases derived from ECMA-376 on Scala.js and on the JVM. D-WL1 and D-WL2 are confirmed with additions, the place of numbering in 5.3.5 is corrected, and nine points of resolution stay open with both readings written down, because the standard is silent or Word differs from it and neither Word nor LibreOffice is here to check.** **Spike S-WL3 is done, the owner's hand test included (appendix I): on JavaFX 25 a paragraph on two pages is two `TextFlow`s with the same content, clipped and shifted, and caret, hit, selection, typing, Enter, undo, the mouse, copy and a composition hold across the edge through FX4's input unchanged; after every edit the pages equal a fresh layout. D-WL12 is confirmed for JavaFX. Of the twelve features of section 8 it checked, two are native, five emulations hold, four hold with limits, and character spacing waits, as expected. One page and three pages were printed through `PrinterJob` to the PDF printer without a dialog, and a 300-page document types within a frame.** Patrick added a requirement on 2026-12-15: a mode without visible pages, one continuous surface, for a mail composer (5.7.1, 5.12, 5.3.6); S-WL3 shows that the flow view and the page view swap over one session on JavaFX without losing the selection or the history. No code of the main working tree was changed for the spikes: they live in a git worktree on the branch `wl-spikes`, which is never merged. Patrick decided all questions of section 14 on 2026-12-15 as recommended, ruled out co-editing, and doubled the bundle budget of the foundation to 6 % (6.2). All five spikes have run. The JavaFX track has made the release commit of 2.1.0 ([JAVAFX-PLAN.md](JAVAFX-PLAN.md)). Section 13 lists the design decisions this plan takes by recommendation. |
 | Subject | the repository `anjunar/scala-ee-ui-ember` (called `scalajs-ember` until 2026-12-15, 6.3), checked out in `scala-ee/scala-ee-ui-ember` (until then `scala-ee/scalajs-ember`). WL1: on `master` since the fast-forward to `ee37a1d`, begun on the branch `wl1` from `7114c2a` (2.1.0), version 3.0.0-SNAPSHOT. Before WL1: branch `master`, 2.1.0-SNAPSHOT. Code read at `ad2848d`; `30567b2` (a fix in the spike) followed the same day. FX0, FX1, FX2a and FX2 are done, FX3 is in progress in the working tree. S-WL3 read and merged `master` at `a32f549`, with FX0 to FX6 done (section 12 states the cross-track requests against that code) |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1: browser, server-side rendering and JavaFX (OpenJFX 25) |
 | Toolchain | Scala 3.9.0, sbt 2.1.2, Scala.js 1.23 |
@@ -1410,7 +1410,7 @@ XR-FX1 in the JavaFX plan; the Word-level suites use the same one.
 
 | ID | Repository | What | Needed for |
 | --- | --- | --- | --- |
-| XR-WL1 | scala-ee-ui | controls the document toolbar needs on both platforms, where they are missing: colour picker, font and size combo box, a gallery with previews, a ruler. To be checked against the control modules at the start of WL2; Ember can build them locally first | WL2, WL5 |
+| XR-WL1 | scala-ee-ui | controls the document toolbar needs on both platforms, where they are missing: colour picker, font and size combo box, a gallery with previews, a ruler. To be checked against the control modules at the start of WL2; Ember can build them locally first. **Checked in WL2** (appendix L): the JavaFX controls have a `ComboBox` and a `ColorPicker`, the browser controls neither; neither has a gallery with previews or a ruler. Ember builds the toolbar's fields itself on both platforms (D-WL41), on JavaFX over Scala EE UI's `ComboBox`; nothing is asked of scala-ee-ui for WL2. The ruler waits for WL5 | WL2, WL5 |
 | XR-WL2 | scala-ee-docs | pages for the Word profile | each release |
 
 **Cross-track requests to the JavaFX track.** These are requests, not requirements: where the JavaFX track
@@ -1433,7 +1433,7 @@ records; a word overturns any of them. The ones marked ◆ shape the 3.0 break; 
 2026-12-15, subject to what spike S-WL1 finds in the code. S-WL1 has run (appendix E) and confirms the two it
 could test, D-WL4 and D-WL5; D-WL1 and D-WL2 were not part of it. S-WL2 has run (appendix F) and confirms the
 browser's half of D-WL12. S-WL5 has run (appendix H) and confirms D-WL1 and D-WL2, on prototypes of its own.
-S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12.
+S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-WL46 were taken while WL2 was built (appendix L).
 
 | ID | Decision | Instead of | Section |
 | --- | --- | --- | --- |
@@ -1464,6 +1464,25 @@ S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12.
 | D-WL25 | `ember-input` depends on `ember-rich-text`, so that `CompositionRegion` walks through `Flow` (WL1, C-WL16) | `Flow` in the core; a walk interface in the core | 7 |
 | D-WL26 | the JavaFX walks stop at the core's `OpaqueElementNode`; `ember-fx` keeps depending on the core and `ember-view` only (WL1, C-WL16) | `ember-fx` on `ember-rich-text` for `Flow` | 5.7.5 |
 | D-WL27 | after Q-WL12: sbt IDs `ember-<module>`, the artifact without the family prefix, as Scala EE UI names its projects; both boundary checks leave the build's own `scala-ee-ui-ember-*` artifacts to the project allowlist, since the blocklist entry `scala-ee-ui` matches them; `ember.editor.input` joins the imports forbidden below the input layer, and `ember-input`, `-input-support`, `-fx-input` and `-fx-control` forbid `ember.editor.browser` | IDs equal to the artifacts (`scala-ee-ui-ember-core`); the 2.x IDs kept | 6.3 |
+| D-WL28 | the resolver's default readings are `Readings.recommended` (F-WL5-10): Microsoft's reading where Microsoft has written that Word differs from the standard (Toggle, RegionOrder, LookDefault, Corners), Ember's for FirstLine and MissingStyle. The 83 cases still run under all 512 readings (WL2) | the standard's reading at every point | 5.3.5, H.2 |
+| D-WL29 | the default template is modelled on Word 2013 to 2021's `Normal.dotm`: Calibri 11 pt in the document defaults, 8 pt after, a line of 1.08; headings in Calibri Light in the theme's first accent, kept with the next paragraph; an empty document of the profile starts with it. The theme itself is not modelled: fonts and colours are the values it gives. DX1 compares it with a file Word writes (WL2) | an empty style sheet; Word 365's Aptos template | 5.3.4 |
+| D-WL30 | `FormatExtension` contributes `HeadNode`; every later part of the head (numbering, notes, headers) depends on it, so that one extension contributes the head (WL2) | each head part bringing the head | 5.2, 5.3.4 |
+| D-WL31 | `ApplyStyle` keeps a paragraph's direct formatting and its runs' marks; Word's rule that a paragraph style removes a character format covering more than half of the paragraph is not reproduced (WL2) | Word's 50 % rule | 5.3.7 |
+| D-WL32 | what Enter opens after a block is a seam of `RichText` (`BlockSplit`, injected like `MarkResolver`): the Word profile's `FollowingStyle` opens the style's next at the end of a paragraph and keeps a heading a heading when it is split; `BlockSplit.none` keeps 2.x's behaviour (WL2) | a Word-profile Enter handler beside the rich-text one | 5.3.4, 5.3.7 |
+| D-WL33 | the Word profile's HTML: semantic tags come from the resolved marks, a styled or coloured underline is CSS; a block carries its paragraph CSS and the run CSS its style gives, a run writes only what differs; headings get `font-weight: 400` where their style is not bold; a border style becomes the closest of CSS's; superscript and subscript are set at two thirds of the size. Word's `mso-` hints are left out without a diagnostic, Word's `Mso` classes are read as styles, a paragraph style is written as Word's class (WL2) | inline CSS for every property of every run; tags for nothing | 5.3.6 |
+| D-WL34 | a multiple of line spacing: the editor sets it against the font's own line height (ascender, descender and gap of a table of fonts, `FontMetrics`), the HTML export as Word writes it (the multiple itself); "at least" becomes "exactly" through HTML, since CSS has no minimum line height (WL2) | the multiple as CSS's `line-height` everywhere, which draws Calibri's lines about 20 % too tight | 5.3.6, 8 |
+| D-WL35 | a `CssDeclaration` keeps the typed value it was built from (`CssValue`), so an import reads values back without parsing text; line heights are written in thousandths; `HtmlPresentationImport` is an SPI beside the import rules, and the import policy takes class prefixes (`Mso`); `HtmlExport` is the body as HTML, which the clipboard uses (WL2) | the declaration as text only; Word-specific code in `ember-html` | 5.3.6 |
+| D-WL36 | a paragraph's box is drawn as Word draws it (`BlockBox`): borders outside the indents, their space inside; what the paragraphs beside it decide (contextual spacing, 17.3.1.9; a border group and its border between, 17.3.1.24) is the derived index `BlockNeighbours`, held equal to computing it afresh by a random-edit test. In the flow views spacing before and after adds up as Word adds it; that HTML collapses it outside the editor is accepted until the page view (WL2) | CSS's box model; spacing collapsed in the editor too | 5.3.6, 8 |
+| D-WL37 | hidden text is drawn dotted in the editor on both platforms and left out (`display: none`) in the export (WL2) | hidden text not shown in the editor | 8 |
+| D-WL38 | tab stops: `TabLayout` (`ember-format`) is Word's rule for where a tab goes, read by both views. In the browser a run shows each tab in an element of its own (`RunTab`, in `ember-document` behind the run shape of `ember-ui`, so that the content profile does not link it) sized after measuring, leaders as backgrounds; on JavaFX a block with centre, end or decimal stops or leaders lays its tabs out itself as spacers, left stops stay with `TabStopPolicy` (WL2) | CSS `tab-size` alone, which knows only one interval | 5.3.2, 8 |
+| D-WL39 | the action model is in `ember-toolbar-core`: `ToolbarItem` with the kinds `ToolbarAction`, `ToolbarChoice`, `ToolbarValue`, `ToolbarGallery` and `ToolbarDialog`; `ToolbarGroup` holds items (a 3.0 break, MIGRATION-3.0 section 2). `ember-actions` describes the Word profile's Home tab with them once, for both platforms (WL2) | a model of its own in `ember-actions`; actions only, with the toolbars knowing the rest | 5.12 |
+| D-WL40 | a dialog is described by a neutral form (`DialogForm`: sections of text, choice and check fields, and what applying the values does), which each platform draws as it draws any form; a refused form stays open with its reason; a mixed selection shows an empty field or an indeterminate check box, and what the user leaves alone stays as it is (WL2) | a dialog kind per dialog that each platform implements | 5.12 |
+| D-WL41 | the toolbars draw a choice whose options have icons as one button per option and one without as a list, a font or size as an editable box with suggestions, a colour as a list with swatches, the style gallery as a list whose entries show their style (a strip of previews later, with the ribbon); every field is a Tab stop of its own whose arrow keys stay inside it (WL2) | a gallery strip now; one Tab stop for the whole bar | 5.12 |
+| D-WL42 | Word's keys in the neutral tables, placed before the standard ones: `Ctrl+L`, `E`, `R`, `J` align, `Ctrl+Shift+N` sets Normal, `Ctrl+Alt+1` to `3` the headings, so `Ctrl+E` centres and no longer marks inline code in the Word profile; Tab types a tab character outside a list and indents in one, with `TabPolicy.IndentsUntilEscape` (WL2) | the standard keys unchanged; Tab always indenting | 5.12 |
+| D-WL43 | the dialogs show lengths by language: German in centimetres with a decimal comma, English in inches with a point, spacing in points; typed values may name `cm`, `mm`, `in`, `"` or `pt` and use either separator (WL2) | points everywhere; the platform's locale | 5.12 |
+| D-WL44 | `ClipboardCodec` takes the HTML import policy (`htmlPolicy`, by default the one of 2.x), so the Word profile's editors paste Word's styles as the profile's import reads them (WL2; MIGRATION-3.0 section 3) | a codec of the profile's own | 5.3.6, 5.12 |
+| D-WL45 | `DocumentEditor` begins as `ember-document-control` and `ember-fx-document-control`: the toolbar and the continuous surface, Ember JSON as the value. Every `DocumentViewOption` shows the continuous surface until the page view of WL5 hands the control a page view (WL2) | waiting with the shell until pages exist | 5.12 |
+| D-WL46 | What the Word profile draws differently in a shared module sits behind a seam its own module fills, so that the content profile does not link it: a run takes a `RunShape` (`ember-ui`), and the tabbed run with `RunTab` lives in `ember-document` (WL2, F-WL2-1) | the tab elements in `ember-ui`, as first built: the text profile at +6.67 %, over the budget | 4 (principle 7), 6.2, 5.6 |
 
 ## 14. Questions and decisions
 
@@ -3570,3 +3589,181 @@ Line endings: 148 files of the main working tree had CRLF endings from an earlie
 that the working tree matches the index. No commit contains a changed line from it.
 
 WL1 is done. Nothing is pushed, tagged or published.
+
+## Appendix L. WL2: evidence
+
+WL2 began on 2026-12-15 on the coordinator's brief to start it as this plan describes it, locally on `master`, with
+ordinary design questions decided by recommendation and recorded from D-WL28 on (section 13). It was built on
+`master` after the WL1 gate (`5a4a1b2`) and the rename of the repository (`a5a2e6d`, `87bd3d1`, pushed with the
+owner's word). Nothing of WL2 is pushed. This appendix collects the evidence of the phase and of its gate (section 9).
+
+### L.1 The commits
+
+| Commit | What |
+| --- | --- |
+| `5a37bf4` | `ember-format`: typed values, marks with values and presence marks with descriptors, the paragraph vocabulary of 5.3.2, `StyleSheetNode` and `StyleNode` in the head, `FormatResolver` ported from S-WL5 with `Readings.recommended` (D-WL28); the 83 cases of H.3 under all 512 readings on both rows |
+| `d40e847` | the commands of 5.3.7, `FormatExtension` (D-WL30), the default template (D-WL29), `StyleUsage` checked against a fresh computation over random edits, `ApplyStyle` (D-WL31), the `BlockSplit` seam and `FollowingStyle` (D-WL32) |
+| `75eaf48` | the projection brings what derived indexes invalidated up to date (C-WL10's refresh) |
+| `b696086` | `HtmlSemantics.shapeIn`, typed values in `CssDeclaration` (D-WL35), borders, paddings and `break-before` |
+| `2268723` | `ember-document-formats`: the profile's JSON, HTML with presentation and HTML import, Word's paste (D-WL33, D-WL34) |
+| `631366e` | `BlockBox` and `BlockSides` with the index `BlockNeighbours` (D-WL36), cells, hidden text (D-WL37) |
+| `49be0c4` | `ember-fx-document` and the seams of section 8 in `ember-fx` |
+| `a7d301e` | `ember-document`; `DocumentLook` and `DocumentSample`: one look, checked in three browsers and on JavaFX |
+| `497185f` | tab stops on both platforms (D-WL38) |
+| `d0ca38b` | the item kinds of `ember-toolbar-core` and `ember-actions` (D-WL39) |
+| `fce8cbd` | the toolbars' fields and form dialogs, Word's keys, `ember-document-control` and `ember-fx-document-control` (D-WL40 to D-WL45) |
+| `82e93bc` | the READMEs |
+| `6eb6ec4` | the JavaFX test runtime waits a minute (L.5) |
+| `a64b900` | the tab elements out of the content profile's link path, behind the run shape (D-WL46, F-WL2-1) |
+| this commit | D-WL28 to D-WL46, the check of XR-WL1, this appendix, [MIGRATION-3.0.md](MIGRATION-3.0.md) |
+
+### L.2 New modules and suites
+
+Seven modules are new, all at 3.0.0-SNAPSHOT and none released:
+
+| Module | Platforms | What |
+| --- | --- | --- |
+| `ember-format` | JS + JVM | the vocabulary, styles in the head, the resolver, the commands, `TabLayout`, `BlockBox` |
+| `ember-document-formats` | JS + JVM | the Word profile headless: JSON, HTML with presentation, the import of `style` and of Word's HTML, `DocumentProfile`, `DocumentLook`, `DocumentSample` |
+| `ember-document` | JS | the profile's browser views, `DocumentTabs` |
+| `ember-fx-document` | JVM | the profile's JavaFX views |
+| `ember-actions` | JS + JVM | the Home tab's actions, the dialogs' forms, Word's keys, the view option |
+| `ember-document-control` | JS | `DocumentEditor` in the browser |
+| `ember-fx-document-control` | JVM | `FxDocumentEditor` on JavaFX |
+
+23 suites are new: `ResolutionCaseSpec` (87 tests: the 83 cases, each under all 512 readings, and four about the
+cases), `FormatSetSpec` (15), `FormatCommandsSpec` (19), `StyleUsageSpec` (2), `BlockBoxSpec` (5), `TabLayoutSpec`
+(6), `DocumentJsonSpec` (6), `DocumentHtmlSpec` (11) and `DocumentActionsSpec` (15), each on both rows;
+`DocumentViewsSpec` (2) in the browser row; `FxDocumentViewsSpec` (9), `FxDocumentLookSpec` (4),
+`FxToolbarItemsSpec` (2) and `FxDocumentEditorSpec` (6) on JavaFX. `CssSpec` and `KeyedProjectionSpec` gained three
+and two tests on each row. In the browser, `document.spec.mjs` (6 tests) and `document-editor.spec.mjs` (8) are new,
+each in the three engines.
+
+### L.3 XR-WL1: the controls
+
+Checked against Scala EE UI 1.1 at the start of WL2. Its JavaFX controls have a `ComboBox` and a `ColorPicker`; its
+browser controls have neither; neither platform has a gallery with previews or a ruler. Ember builds the toolbar's
+fields itself (D-WL41): on JavaFX over Scala EE UI's `ComboBox` (`FxValueBox`, `FxListBox`), in the browser over
+native `select`, `input` and `datalist` (`ValueBox`, `ListBox`), and the form dialogs over `GridPane` and `<dialog>`.
+A colour is a list with swatches on both platforms, as in Word's menu, so `ColorPicker` is not used. Nothing is asked
+of scala-ee-ui for WL2; the ruler is WL5's.
+
+### L.4 The acceptance of WL2
+
+| Acceptance (section 9) | Result |
+| --- | --- |
+| the 83 resolution cases of S-WL5 pass on JS and JVM, under the readings decided by then | `ResolutionCaseSpec` on both rows: every case under each of the 512 combinations of readings, and the resolver's default is `Readings.recommended` (D-WL28). The nine points of H.2 stay open for Word (Q-WL5) |
+| a view test per property in three browsers and on JavaFX, emulations included | `DocumentLook` works out from the model alone how every block and run of `DocumentSample` looks, a property or two per paragraph, tab stops and their leaders included. `document.spec.mjs` holds the browser's computed styles and boxes to it in Chromium, Firefox and WebKit, `FxDocumentLookSpec` the JavaFX nodes; the emulations of section 8 (a run's background, underlines of a kind and colour, raised and lowered runs, small capitals, a hanging first line, tab stops, borders and shading) are among the properties checked |
+| HTML round trip of formatted documents | `DocumentHtmlSpec` on both rows: a formatted document, borders on every side, a hanging indent and a multiple come back from their HTML with the same resolved formatting; a paste from Word takes its styles by class and its direct formatting by `style`; table cells keep shading and vertical alignment |
+| a document formatted on one platform shows the same formatting on the other | the JSON of the profile is one cross module (`DocumentJsonSpec` on both rows), and both views are held to the same `DocumentLook` (`FxDocumentLookSpec` checks that the look is the one the browser's CSS gives). The editors on both platforms make and read the same JSON (`document-editor.spec.mjs`, `FxDocumentEditorSpec`) |
+
+### L.5 The gate
+
+Three runs, each in a clean clone of `master` in the session's scratch folder (LF line endings, no build output, and
+an sbt disk cache of its own that was empty), published only into the private Ivy home of L.7. `LOADRUN.lock` was
+absent at every start; the browser suite and the CI's benchmark steps held it, on the P-cores.
+
+* **Run 1**, at `82e93bc`: compile, tests, link and publish in one sbt invocation ran out of memory in the tests
+  (F-WL2-3). In separate invocations, two suites of `ember-fx-standard` timed out waiting for the FX thread under the
+  full load (F-WL2-2). Fixed in `6eb6ec4`.
+* **Run 2**, at `6eb6ec4`: every step passed, but the bundles put the text profile over the budget (F-WL2-1). Fixed
+  in `a64b900`.
+* **Run 3**, at `a64b900`, is the gate's result:
+
+| Step | Result |
+| --- | --- |
+| `compile`, `Test/compile`, `ember-fx-spike/compile`, `scalafmtCheckAll` | no error: 117 compile runs over 1,457 source files, all 70 projects |
+| `test` | 249 suites with 3,645 tests, all passed, "cached 0": Scala.js 125 suites and 1,870 tests, JVM 124 and 1,775, the JavaFX suites among them. The same suites with the same counts as run 2 |
+| ... against WL1 | each of WL1's 226 suites is there: 222 with the same number of tests, 4 with more (`CssSpec` 12 → 15 and `KeyedProjectionSpec` 12 → 14, on both rows), none with fewer. 23 suites are new (L.2) |
+| `fullLinkJS` of the integration and the three profiles, `editorMetadata`, `publishLocal` | no error; 62 artifacts into the private Ivy home, none into `~/.ivy2` |
+| the browser suite, with the CI's JSON report | 981 tests in 29 files in Chromium, Firefox and WebKit: WL1's 939 and the 14 of `document.spec.mjs` and `document-editor.spec.mjs` in each engine. 979 passed; the other two are the `test.fail` of WebKit on Windows (clipboard), as in 2.1.0 and WL1 |
+| the other steps of `verify.yml` | the tests of the tools (8), the boundaries (70 projects without cycles or forbidden dependencies and imports), the versioned corpora (11 cases), the server import, `benchmarks/run.mjs`, `test:bench` (15), `test:bench:stress` (3: a block of 100,001 nodes moved in 92 to 139 ms in the three engines), the evidence summary, and the demo's GitHub Pages build with its test (`verify:pages`, 11 of 11) |
+| the benchmarks | core, history and the string form within the spread K.8 measured: at 100,001 paragraphs the string form takes 234 ms in runs 2 and 3, against 225 to 241 ms in K.8 |
+| bundles, TASTy-MiMa | L.6, L.7 |
+
+`scalafmtSbtCheck` still fails on `build.sbt` and `project/plugins.sbt`, as in 2.1.0 and WL1 (K.8); the CI does not
+run it.
+
+
+### L.6 Bundles
+
+The three content-profile bundles (`fullLinkJS`, as `tools/measure-editor-bundles.mjs` counts them) against release
+2.1.0 (K.7), in the gate's clone. The budget of 6.2 is 6 %.
+
+| Profile | Bytes | gzip | Brotli |
+| --- | --- | --- | --- |
+| text | 2,160,274 → 2,284,560 (+5.75 %) | 303,283 → 320,612 (+5.71 %) | 214,240 → 225,962 (+5.47 %) |
+| markdown | 2,779,316 → 2,905,912 (+4.55 %) | 388,191 → 406,311 (+4.67 %) | 274,437 → 286,438 (+4.37 %) |
+| standard | 3,156,531 → 3,297,609 (+4.47 %) | 435,900 → 455,649 (+4.53 %) | 303,211 → 316,971 (+4.54 %) |
+
+All three are within the budget. Run 2 measured the text profile at 2,304,266 bytes (+6.67 %), with the tab elements
+in `ember-ui`; moving them to `ember-document` (D-WL46) took 19,553 to 19,706 bytes off each profile (F-WL2-1).
+Against the WL1 gate (K.7, 2,266,214 bytes) WL2 adds 18,346 bytes to the text profile, the seams of F-WL2-1. The text
+profile has 0.25 % of the budget left.
+
+### L.7 API: TASTy-MiMa against 2.1.0
+
+TASTy-MiMa 1.4.1 with tasty-query 1.10.0, from the scratch harness of K.5: each 2.1.0 artifact against its
+counterpart published from the gate's clone (`a64b900`) into a private Ivy home inside the session's scratch folder,
+never into `~/.ivy2`. The seven new modules have no 2.1.0 counterpart. The artifacts of run 2 gave the same lines.
+
+| Row | Artifacts | Without problems | With problems |
+| --- | --- | --- | --- |
+| Scala.js (`_sjs1_3`) | 28 | 13 | 15 (214) |
+| JVM (`_3`) | 24 | 10 | 14 (187) |
+
+Compared line by line with the WL1 gate's run (K.5), every problem of WL1 is there unchanged, and WL2 adds 12 on
+Scala.js and 20 on the JVM, all in [MIGRATION-3.0.md](MIGRATION-3.0.md):
+
+| Module | Problems (JS, JVM) | What |
+| --- | --- | --- |
+| html | 3, 3 | `apply`, `copy` and the constructor of `HtmlImportPolicy`, which gained `classPrefixes` (sections 2.1 and 3) |
+| clipboard-core | 1, 1 | the constructor of `ClipboardCodec`, which gained `htmlPolicy` (D-WL44, section 3) |
+| toolbar-core | 6, 6 | `ToolbarGroup` holds items (D-WL39, section 2.2): its second field, `actions` now a `def`, `apply`, `copy`, `copy$default$2` and the constructor |
+| fx | –, 10 | `apply`, `copy` and the constructor of `FxTextStyle` and of `FxBlockStyle`, the constructor of `FxTextBlock` (section 3); and three package-private: `FxViewSupport.create` and `update`, the constructor of `FxProjectionBackend` |
+| ui | 2, – | package-private: `ViewSupport.create` and `update` (`private[ui]`), which take the document now |
+
+What TASTy-MiMa does not see was read from the diff since `5a4a1b2`: the new members of open types in section 2.4
+(`HtmlSemantics.shapeIn`, the document-aware `create`, `accepts` and `update` of `NodeView` and `FxNodeView`, all
+concrete). No enum or sealed type of 2.1.0 gained a case in WL2.
+
+
+### L.8 Findings
+
+* **F-WL2-1, the text profile went over the budget.** The gate's first runs measured the content-profile bundles
+  against 2.1.0 at +6.67 % (text), +5.26 % (markdown) and +5.09 % (standard) in bytes: the text profile over the
+  budget of 6 % (6.2), where principle 7 and the overview promise that the content profile does not pay for the
+  Word profile. Half of the 69.5 KB that WL2 had added to the text profile's `fastLinkJS` output since the WL1 gate
+  were the tab elements of D-WL38 in `ember-ui` and `ember-browser`, which every profile links. *Fixed:* they moved
+  behind a seam (D-WL46, `a64b900`), and the text profile is at +5.75 % (L.6). What WL2 still adds to it, about
+  18 KB, are the seams the Word profile needs in shared modules: the block split (D-WL32), views that read the
+  document they are in, the projection's refresh of what derived indexes invalidate, the run shape, and the
+  mapping of a run that holds several text nodes. *Decides:* 0.25 % of the budget is left for the text profile.
+  WL3 and WL4 put what they need in shared modules behind such seams too and measure the bundles before their gate;
+  where a seam does not fit into the rest, the owner is asked for more, as for F-WL1-15.
+* **F-WL2-2, the JavaFX suites need longer under full load.** In the gate's first run, two suites of
+  `ember-fx-standard` timed out after 15 s waiting for the FX thread while every test task ran at once; alone they
+  passed (6 suites, 46 tests). The test runtime of `ember-fx-testkit` waits a minute now (`6eb6ec4`); a test that
+  is not slow waits no longer than before.
+* **F-WL2-3, the whole gate in one sbt invocation runs out of memory.** The first attempt ran compile, tests, link
+  and publish in one `sbt -batch` invocation, and the server (4 GiB) ran out of heap during the tests. The gate
+  runs them in three invocations (L.5).
+
+
+### L.9 Not done, not verified
+
+* Word itself: neither Word nor LibreOffice is on this machine (Q-WL5). The nine points of H.2, the default template
+  (D-WL29), the font metrics of D-WL34 and the HTML of a paste were derived from the standard, Microsoft's notes and
+  Word's HTML as files show it; DX1 compares them with files Word writes.
+* Outside the editor, HTML collapses the space between paragraphs where Word adds it (D-WL36); the page view of WL5
+  lays it out as Word does.
+* The page view, the ruler, zoom, the status bar and the gallery as a strip of previews: WL5 and later (D-WL41,
+  D-WL45). `DocumentViewOption.Page` shows the continuous surface until then.
+* Keep rules, widow and orphan control and page breaks before a paragraph are kept in the model and its JSON, and
+  take effect only with pages (WL5).
+* A screen-reader check of the toolbar's fields and the form dialogs; the keyboard paths are tested, the reading is
+  not.
+* Real input methods in the editors: both editors use the input layers of 2.1.0, whose own suites cover them; no
+  hand test was made in WL2.
+
+WL2 is done. Nothing is pushed, tagged or published.

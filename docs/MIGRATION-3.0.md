@@ -8,14 +8,15 @@ after it is additive.
 Most applications need four things:
 
 1. Change the version and the artifact names (section 1).
-2. Add one wildcard to every pattern that takes a node, an HTML shape or a JSON context apart by position (section 2.1).
+2. Add wildcards to every pattern that takes a node, an HTML shape, a JSON context or a JavaFX style apart by position
+   (section 2.1).
 3. Add the new cases to exhaustive matches over `BreakKind` and the sealed error types, or give those matches a
-   default (section 2.2).
+   default (section 2.3).
 4. Import `ember.editor.input` where the input types of `ember-input` are used: intents, bindings, key chords,
    composition, `EditorMode`, `TabPolicy` (section 1).
 
 Everything else compiles unchanged. Libraries built against 2.x have to be compiled again, because several
-signatures gained a parameter (section 3).
+signatures gained a parameter (section 3). An application that assembles its own toolbar groups reads section 2.2.
 
 This list was checked with TASTy-MiMa: 2.1.0 against 3.0.0, every Scala.js row and every JVM row. It reports these
 breaks and no others (section 7).
@@ -111,9 +112,9 @@ against 2.x that names one of these types in a signature has to be compiled agai
 
 ### 2.1 Patterns that take a case class apart by position
 
-These case classes gained a field as their last parameter. The new field has a default, so code that constructs
-them or calls `copy` compiles unchanged. A pattern that lists the fields by position needs one more wildcard, or two
-for `ImageNode`.
+These case classes gained fields after their last parameter. The new fields have defaults, so code that constructs
+them or calls `copy` compiles unchanged. A pattern that lists the fields by position needs one more wildcard for each
+new field: one for most, two for `ImageNode`, six for `FxTextStyle`, seven for `FxBlockStyle`.
 
 | Module | Type | 2.x fields | Added in 3.0 |
 | --- | --- | --- | --- |
@@ -135,6 +136,9 @@ for `ImageNode`.
 | core | `ExtensionContributions` | `nodeTypes` … `commands` (7 fields) | `marks: Vector[MarkType[?]]`, `properties: Vector[PropertyType[?]]` |
 | json | `DecodeContext` | `codecVersion, path, limits, marks` | `properties: PropertySupport`, `unknown: UnknownNodePolicy` |
 | json | `EncodeContext` | `nodeId, path, marks` | `properties: PropertySupport` |
+| html | `HtmlImportPolicy` | `droppedTags, entities, limits` | `classPrefixes: Set[String]` (the class prefixes an import keeps; `Set("language-")` as in 2.x) |
+| fx | `FxTextStyle` | `bold, italic, underline, strikethrough, monospace, scale, color` | `family`, `size`, `background`, `decoration`, `shift`, `caps` |
+| fx | `FxBlockStyle` | `text, padding, background, alignment, lineSpacing` | `margin`, `border`, `firstLine`, `tabs`, `tabInterval`, `corner`, `drawnTabs` |
 
 ```scala
 // 2.x
@@ -153,7 +157,27 @@ A node codec that writes its own nodes should write the new field too: `FormatJs
 `format` and `marks` and leaves both out when they are empty, so an unformatted node is written as 2.x wrote it.
 The standard codecs do this already.
 
-### 2.2 New cases of enums and sealed types
+### 2.2 Toolbar groups hold items
+
+`ToolbarGroup` (`ember-toolbar-core`) held `actions: Vector[ToolbarAction]`; it holds `items: Vector[ToolbarItem]` now,
+so that a group can show a choice, a value, a gallery or a dialog beside its commands. `ToolbarAction` is one kind of
+`ToolbarItem`, so constructing a group compiles unchanged, and `group.actions` still gives its commands (the
+actions among its items). What changes:
+
+```scala
+// 2.x
+group.copy(actions = group.actions.map(rename))
+case ToolbarGroup(label, actions) => actions.map(_.id)
+
+// 3.0
+group.mapActions(rename)
+case ToolbarGroup(label, items) => items.map(_.id)   // every item has an ID and a label
+```
+
+A toolbar of 2.x shows the commands of its groups as before; the other kinds are drawn by `ember-toolbar` and
+`ember-fx-toolbar` from 3.0 on.
+
+### 2.3 New cases of enums and sealed types
 
 A match over all cases without a default gets an "exhaustive" warning, which is an error under `-Werror`.
 
@@ -171,7 +195,7 @@ None of the new cases can occur in a document without a head, formats or `MarkOf
 that. Where an application shows a break to the user, a page break and a column break are new: Ember's HTML writes
 both as `<br>`, Markdown as a hard line break with a reported loss.
 
-### 2.3 Members that are new on open types
+### 2.4 Members that are new on open types
 
 These members are concrete, so an implementation compiles unchanged unless it already has a member of the same
 name.
@@ -181,6 +205,9 @@ name.
 | core | `DocumentRead` | `headId: Option[NodeId]` (`None`), `topOf(id)` |
 | core | `StateField` | `initialFor(document)` (the field's `initial`) |
 | json | `NodeJsonCodec` | `writtenVersion(node)` (the codec's `codecVersion`) |
+| html | `HtmlSemantics` | `shapeIn(node, document, profile)` (its `shapeOf`) |
+| ui | `NodeView` | `create`, `accepts` and `update` with the document (the ones without it) |
+| fx | `FxNodeView` | `create`, `accepts` and `update` with the document (the ones without it) |
 
 ## 3. Binary breaks: compile again
 
@@ -197,9 +224,16 @@ library built against 2.x stops linking against 3.0 until it is compiled again; 
 | fx | `FxTextBlock.fragments` | a `def` instead of a `val` (a block can be split into fragments now) |
 | fx | `FxTextBlock.fragmentAt(index)` | `fragmentAt(index, atLineEnd = false)` |
 | fx | `FxPositionMap.fragmentOf(location)` | `fragmentOf(location, atLineEnd = false)` |
+| html | `HtmlImportPolicy.apply`, `copy`, constructor | one more field (2.1) |
+| clipboard-core | the constructor of `ClipboardCodec` | a last parameter `htmlPolicy: HtmlImportPolicy = HtmlImportPolicy.default`, the import policy of a paste |
+| toolbar-core | `ToolbarGroup.apply`, `copy`, constructor, `actions` | `items` instead of `actions`, which is a `def` now (section 2.2) |
+| fx | `FxTextStyle` and `FxBlockStyle`: `apply`, `copy`, constructor | more fields (2.1) |
+| fx | the constructor of `FxTextBlock` | a last parameter `decorated: Boolean = false` |
 
-TASTy-MiMa also reports four package-private members: `Document.trusted` (`private[core]`), `JsonSupport.decode`
-and `MarkSupport.decode` (`private[json]`) and the constructor of `FxTextFragment` (`private[fx]`). They are not API.
+TASTy-MiMa also reports package-private members: `Document.trusted` (`private[core]`), `JsonSupport.decode` and
+`MarkSupport.decode` (`private[json]`), `ViewSupport.create` and `update` (`private[ui]`), and in `ember-fx`
+`FxViewSupport.create` and `update`, the constructor of `FxTextFragment` and that of the class `FxProjectionBackend`
+(`private[fx]`). They are not API.
 
 ## 4. Behaviour that changed for 2.x documents
 
@@ -215,8 +249,8 @@ Each of these was a fault in 2.x or follows from a fault that was fixed.
 * **The HTML parser reads `style`** (C-WL9). 2.x dropped a `style` attribute as a whole and reported it as a
   loss. 3.0 reads a closed list of CSS properties through `CssReader` into typed declarations on the fragment
   (`HtmlFragment.Element.presentation`) and reports only what it drops. The HTML import of the standard profile
-  does not turn them into formatting yet; that comes with WL2. An application that counts the parser's diagnostics
-  sees fewer of them.
+  does not turn them into formatting; that of the Word profile (`ember-document-formats`, WL2) does. An application
+  that counts the parser's diagnostics sees fewer of them.
 * **The HTML attribute list accepts `colspan`, `rowspan` and `hidden`.** Ember writes them for merged table cells
   (C-WL7); a 2.x document has none.
 * **Undo and redo compare the nodes of their history entry** (C-WL13), not the whole document. The result is the
@@ -258,15 +292,31 @@ For reference, the main new API; none of it needs a change in existing code.
 * fx: `FxTextBlock.split`, `FxTextFragment.fromLine`, `toLine`, `range`, `lines`, `allLines`, and
   `FxFragmentRoot` for a page view.
 
+From WL2, the Word profile:
+
+* new modules: `ember-format` (the vocabulary, styles in the head, the resolver, the commands), `ember-document-formats`
+  (its JSON, HTML and HTML import), `ember-document` and `ember-fx-document` (its views), `ember-actions` (the toolbar's
+  actions, forms and keys), `ember-document-control` and `ember-fx-document-control` (`DocumentEditor`);
+* rich-text: `BlockSplit`, and a `RichText.apply` that takes it;
+* html: `HtmlExport`, `HtmlPresentationImport` and `HtmlImportSupport.withPresentation`, the typed values of
+  `CssDeclaration` (`CssValue`), more properties in the closed list;
+* toolbar-core: `ToolbarItem` with `ToolbarChoice`, `ToolbarValue`, `ToolbarGallery`, `ToolbarDialog`, and the forms
+  of dialogs (`DialogForm`, `FormSection`, `FormField`, `FormOption`); `ToolbarGroup.mapActions`;
+* toolbar and fx-toolbar: the fields of those items and `FormDialog`, `FxFormDialog`;
+* ui and browser: `RunShape` and `RunBody` with `TextRunElement.setShape`, `runBody` and `textHosts`,
+  `DomPositionMap.textNodesOf`; the tab elements of the Word profile (`RunTab`, `TabbedRun`) are in `ember-document`;
+* fx: `FxTabStop`, `FxDecoration`, `FxStroke`, `FxCaps`, `FxTextBlock.setRunStyle`, `invalidate`, `styleOf`, `textOf`.
+
 ## 7. How this list was checked
 
 TASTy-MiMa 1.4.1 (with tasty-query 1.10.0), run from a scratch harness outside the repository: each 2.1.0 artifact
 (`scalajs-ember-<module>`) against its 3.0.0-SNAPSHOT counterpart (`scala-ee-ui-ember-<module>`), both published from
-scratch clones into a private Ivy home. Of the 28 Scala.js artifacts, 16 report no problem and 12 report 202; of the
-24 JVM artifacts, 12 report none and 12 report 167. Every problem is one of these:
+scratch clones into a private Ivy home; the modules that are new in 3.0 have nothing to be compared with. Of the 28
+Scala.js artifacts, 13 report no problem and 15 report 214; of the 24 JVM artifacts, 10 report none and 14 report 187.
+Every problem is one of these:
 
-- a missing member of section 3, one of its four package-private members, or the `val` that became a `def` (60 on
-  Scala.js in eight artifacts, 64 on the JVM in nine: the same eight and `ember-fx`);
+- a member of section 2.2 or 3, one of the package-private members named there, or a `val` that became a `def` (72
+  on Scala.js in eleven artifacts, 84 on the JVM in eleven);
 - the package move of section 1 (142 on Scala.js, 103 on the JVM). In `ember-input` the 31 classes and the type
   alias `ChordBinding` are missing from `ember.editor.browser`. In `ember-browser`, `ember-browser-support`,
   `ember-input-support` and `ember-fx-input` it is every member whose signature names one of them: TASTy-MiMa reports
@@ -274,6 +324,6 @@ scratch clones into a private Ivy home. Of the 28 Scala.js artifacts, 16 report 
   tasty-query.
 
 TASTy-MiMa does not report new enum cases, new cases of sealed types or new concrete members, which is why sections
-2.2 and 2.3 come from reading the diff.
+2.3 and 2.4 come from reading the diff.
 
 The evidence is in appendix K of the plan.
