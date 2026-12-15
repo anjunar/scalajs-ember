@@ -105,7 +105,16 @@ object FxFormatting:
 
   /** The border of a box: one stroke per side, none where a side has no border. */
   def border(box: BlockBox): Option[javafx.scene.layout.Border] =
-    if box.top.isEmpty && box.bottom.isEmpty && box.start.isEmpty && box.end.isEmpty then None
+    sides(box.top, box.start, box.bottom, box.end)
+
+  /** A border of four sides: one stroke per side, none where a side has no border. */
+  def sides(
+      top: Option[Border],
+      start: Option[Border],
+      bottom: Option[Border],
+      end: Option[Border]
+  ): Option[javafx.scene.layout.Border] =
+    if top.isEmpty && bottom.isEmpty && start.isEmpty && end.isEmpty then None
     else
       def paint(side: Option[Border]): FxColor = side.fold(FxColor.TRANSPARENT)(found =>
         found.color match
@@ -125,16 +134,16 @@ object FxFormatting:
       Some(
         new javafx.scene.layout.Border(
           new BorderStroke(
-            paint(box.top),
-            paint(box.end),
-            paint(box.bottom),
-            paint(box.start),
-            style(box.top),
-            style(box.end),
-            style(box.bottom),
-            style(box.start),
+            paint(top),
+            paint(end),
+            paint(bottom),
+            paint(start),
+            style(top),
+            style(end),
+            style(bottom),
+            style(start),
             CornerRadii.EMPTY,
-            new BorderWidths(width(box.top), width(box.end), width(box.bottom), width(box.start)),
+            new BorderWidths(width(top), width(end), width(bottom), width(start)),
             Insets.EMPTY
           )
         )

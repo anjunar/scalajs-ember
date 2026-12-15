@@ -160,7 +160,7 @@ final class FxPositionMap private[fx] (view: FxDocumentView):
       x: Double,
       y: Double
   ): Option[FxTextBlock] =
-    val children = container.placed
+    val children = container.hitCandidates
     if children.isEmpty then None
     else
       val nearest = children.minBy { child =>

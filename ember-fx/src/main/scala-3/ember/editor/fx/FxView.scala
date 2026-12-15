@@ -46,6 +46,11 @@ trait FxContainerView extends FxView:
     */
   def childrenPlaced(views: Vector[FxView]): Unit = ()
 
+  /** The views a point of the content is looked for among: by default the placed ones. A table
+    * hands over its cells, which reach over rows when merged, and leaves out those an area covers.
+    */
+  def hitCandidates: Vector[FxView] = placed
+
 /** A block container: its children one under the other in a `VBox`.
   *
   * The document's root view is one, and so are quotes, list items and table cells, each with its

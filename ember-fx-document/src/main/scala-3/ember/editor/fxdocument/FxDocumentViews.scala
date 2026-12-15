@@ -3,16 +3,16 @@ package ember.editor.fxdocument
 import ember.editor.core.*
 import ember.editor.format.*
 import ember.editor.fx.*
-import ember.editor.fxstandard.{FxListBlocks, FxListItemView, FxListView, FxStandardViews, FxTableCellView}
+import ember.editor.fxstandard.{FxListBlocks, FxListItemView, FxListView, FxStandardViews, FxTableCellView, FxTableRowView, FxTableView}
 import ember.editor.list.{ListItemNode, ListNode, ListNumberings, NumberingLabels}
 import ember.editor.richtext.{HeadingNode, ParagraphNode}
-import ember.editor.table.TableCellNode
-import javafx.geometry.Pos
+import ember.editor.table.{TableCellNode, TableNode, TablePlaces, TableRowNode, Tables}
+import javafx.geometry.{Insets, Pos}
 
 /** The JavaFX views of the Word profile (docs/WORD-LEVEL-PLAN.md, WL2): paragraphs and headings
   * with their resolved formatting, the document root as a column whose blocks space themselves,
-  * table cells with their shading; every other node as `ember-fx-standard` shows it. The twin of
-  * `DocumentSemantics` in the browser.
+  * tables with their columns' widths, rows with their heights, cells with their look; every other
+  * node as `ember-fx-standard` shows it. The twin of `DocumentSemantics` in the browser.
   *
   * A paragraph's look comes from the styles in the head, so its view reads the document
   * ([[FxNodeView]]'s document methods). When a style changes, the session's indexes name the
@@ -31,7 +31,7 @@ import javafx.geometry.Pos
   *   where the labels are read: an editor makes it follow its session
   */
 final class FxDocumentViews(
-    contexts: FormatMarkResolver = FormatMarkResolver(ListNumberings),
+    contexts: FormatMarkResolver = FormatMarkResolver(ListNumberings, TablePlaces),
     labels: NumberingLabels = NumberingLabels()
 ):
 
@@ -137,34 +137,146 @@ final class FxDocumentViews(
 
     def update(view: FxView, node: RootNode, context: FxViewContext): Unit = ()
 
-  /** A table cell with its shading and the vertical alignment of its content. */
+  /** A table cell with its look: shading, borders and margins from its own format, its table's and
+    * its table style's regions, and the vertical alignment of its content. Of two cells that meet,
+    * the one above or before draws the line between them, unless the other states its own.
+    */
   val cell: FxNodeView[TableCellNode] = new FxNodeView[TableCellNode]:
     val nodeType: NodeType[TableCellNode] = TableCellNode
 
     def create(node: TableCellNode, context: FxViewContext): FxView =
+      FxTableCellView.create(node, context)
+
+    override def create(
+        node: TableCellNode,
+        document: DocumentRead,
+        context: FxViewContext
+    ): FxView =
       val view = FxTableCellView.create(node, context)
-      update(view, node, context)
+      update(view, node, document, context)
       view
 
     def accepts(view: FxView, node: TableCellNode): Boolean = FxTableCellView.accepts(view, node)
 
     def update(view: FxView, node: TableCellNode, context: FxViewContext): Unit =
       FxTableCellView.update(view, node, context)
+
+    override def update(
+        view: FxView,
+        node: TableCellNode,
+        document: DocumentRead,
+        context: FxViewContext
+    ): Unit =
+      FxTableCellView.update(view, node, context)
       view match
-        case cell: FxTableCellView =>
-          node.format.get(CellShading).map(_.fill).collect { case rgb: Color.Rgb => rgb } match
-            case Some(rgb) =>
-              cell.box.setBackground(
-                new javafx.scene.layout.Background(
-                  new javafx.scene.layout.BackgroundFill(FxFormatting.color(rgb), null, null)
-                )
-              )
-            case None => cell.show(cell.isHeader)
-          cell.box.setAlignment(node.format.get(CellVerticalAlignment).map(_.align) match
-            case Some(VerticalAlign.Center) => Pos.CENTER_LEFT
-            case Some(VerticalAlign.Bottom) => Pos.BOTTOM_LEFT
-            case _                          => Pos.TOP_LEFT)
-        case _ => ()
+        case shown: FxTableCellView if !node.covered => look(shown, node, document)
+        case _                                       => ()
+
+  private def look(view: FxTableCellView, node: TableCellNode, document: DocumentRead): Unit =
+    val context = contextOf(document)
+    val placed  = Tables.contextOfCell(document, node.id)
+    val table = placed.fold(FormatSet.empty)(at => context.table(document, at.grid.table.id).format)
+    val format = context.cell(document, node.id).fold(node.format)(_.format)
+    val own    = node.format.get(CellBorders)
+    val border = placed.flatMap { at =>
+      val (rows, columns)           = at.grid.extentOf(at.row, at.column)
+      val first                     = rows.start == 0
+      val leftmost                  = columns.start == 0
+      val (top, start, bottom, end) = TableLooks.borders(
+        table,
+        format,
+        first,
+        leftmost,
+        rows.last == at.grid.rowCount - 1,
+        columns.last == at.grid.columns - 1
+      )
+      FxFormatting.sides(
+        top.filter(_ => first || own.exists(_.top.isDefined)),
+        start.filter(_ => leftmost || own.exists(_.start.isDefined)),
+        bottom,
+        end
+      )
+    }
+    val space = TableLooks.margins(table, format)
+    view.frame(
+      format.get(CellShading).map(_.fill).collect { case rgb: Color.Rgb =>
+        FxFormatting.color(rgb)
+      },
+      border,
+      new Insets(
+        FxFormatting.px(space.top),
+        FxFormatting.px(space.end),
+        FxFormatting.px(space.bottom),
+        FxFormatting.px(space.start)
+      )
+    )
+    view.box.setAlignment(format.get(CellVerticalAlignment).map(_.align) match
+      case Some(VerticalAlign.Center) => Pos.CENTER_LEFT
+      case Some(VerticalAlign.Bottom) => Pos.BOTTOM_LEFT
+      case _                          => Pos.TOP_LEFT)
+
+  /** A table with its columns' widths and its place; its cells draw its lines. */
+  val table: FxNodeView[TableNode] = new FxNodeView[TableNode]:
+    val nodeType: NodeType[TableNode] = TableNode
+
+    def create(node: TableNode, context: FxViewContext): FxView = FxTableView.create(node, context)
+
+    override def create(node: TableNode, document: DocumentRead, context: FxViewContext): FxView =
+      val view = FxTableView.create(node, context)
+      update(view, node, document, context)
+      view
+
+    def accepts(view: FxView, node: TableNode): Boolean = FxTableView.accepts(view, node)
+
+    def update(view: FxView, node: TableNode, context: FxViewContext): Unit =
+      FxTableView.update(view, node, context)
+
+    override def update(
+        view: FxView,
+        node: TableNode,
+        document: DocumentRead,
+        context: FxViewContext
+    ): Unit = view match
+      case shown: FxTableView =>
+        val format  = contextOf(document).table(document, node.id).format
+        val columns = Tables.grid(document, node.id).fold(0)(_.columns)
+        shown.grid.setBorder(null)
+        shown.grid.setColumnWidths(
+          format
+            .get(ColumnWidths)
+            .map(_.widths)
+            .filter(_.length >= columns)
+            .fold(Vector.empty[Double])(_.take(columns).map(FxFormatting.px))
+        )
+        format.get(TableAlignment).map(_.align) match
+          case Some(TableAlign.Center) => shown.grid.setPlacement(0.5, 0.0)
+          case Some(TableAlign.End)    => shown.grid.setPlacement(1.0, 0.0)
+          case _                       =>
+            shown.grid.setPlacement(
+              0.0,
+              format.get(TableIndent).fold(0.0)(found => FxFormatting.px(found.length))
+            )
+      case _ => ()
+
+  /** A row with the height it states. */
+  val row: FxNodeView[TableRowNode] = new FxNodeView[TableRowNode]:
+    val nodeType: NodeType[TableRowNode] = TableRowNode
+
+    def create(node: TableRowNode, context: FxViewContext): FxView =
+      val view = FxTableRowView.create(node, context)
+      update(view, node, context)
+      view
+
+    def accepts(view: FxView, node: TableRowNode): Boolean = FxTableRowView.accepts(view, node)
+
+    def update(view: FxView, node: TableRowNode, context: FxViewContext): Unit = view match
+      case shown: FxTableRowView =>
+        shown.row.setHeight(
+          node.format
+            .get(RowHeight)
+            .map(found => (FxFormatting.px(found.height), found.rule == HeightRule.Exactly))
+        )
+      case _ => ()
 
   private def numbered(list: NodeId, document: DocumentRead): Boolean =
     ListNumberings.definitionOf(document, list)._1.isDefined
@@ -219,7 +331,7 @@ final class FxDocumentViews(
 
   /** The Word profile's views ahead of the standard ones, which show everything else. */
   val support: FxViewSupport =
-    FxViewSupport(blocks = Seq(root, paragraph, heading, list, item, cell)) ++
+    FxViewSupport(blocks = Seq(root, paragraph, heading, list, item, table, row, cell)) ++
       FxStandardViews.support
 
 object FxDocumentViews:

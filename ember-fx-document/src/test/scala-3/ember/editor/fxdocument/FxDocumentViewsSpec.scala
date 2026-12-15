@@ -277,6 +277,92 @@ final class FxDocumentViewsSpec extends AnyFlatSpec with Matchers:
     finally f.dispose()
   }
 
+  /** A table of three rows and three columns, `a` merged over two rows and two columns. */
+  private def merged(format: FormatSet = FormatSet.empty): FxDocumentFixture =
+    def cell(name: String, spans: FormatSet = FormatSet.empty): Vector[EditorNode] =
+      TableCellNode(NodeId(name), Vector(NodeId(s"$name.p")), format = spans) +:
+        plain(s"$name.p", name)
+    FxDocumentFixture.of(
+      Vector("t", "after"),
+      Vector(
+        TableNode(
+          NodeId("t"),
+          Vector(NodeId("r0"), NodeId("r1"), NodeId("r2")),
+          header = false,
+          Vector.fill(3)(ColumnAlignment.Default),
+          format
+        ),
+        TableRowNode(NodeId("r0"), Vector(NodeId("a"), NodeId("x1"), NodeId("b"))),
+        TableRowNode(NodeId("r1"), Vector(NodeId("x2"), NodeId("x3"), NodeId("c"))),
+        TableRowNode(NodeId("r2"), Vector(NodeId("d"), NodeId("e"), NodeId("g")))
+      ) ++ cell("a", FormatSet.of(ColumnSpan(2), RowSpan(2))) ++
+        cell("x1", FormatSet.of(Covered)) ++ cell("x2", FormatSet.of(Covered)) ++
+        cell("x3", FormatSet.of(Covered)) ++ cell("b") ++ cell("c") ++ cell("d") ++ cell("e") ++
+        cell("g") ++ plain("after", "Danach")
+    )
+
+  private def box(f: FxDocumentFixture, id: String): Region =
+    f.fx(f.view.viewFor(NodeId(id)).get.asInstanceOf[FxBlocks].box)
+
+  private def sceneBounds(f: FxDocumentFixture, id: String) =
+    f.fx(box(f, id).localToScene(box(f, id).getLayoutBounds))
+
+  "A table" should "lay a merged cell out over the columns and rows it spans, and hide the covered" in {
+    val f = merged(FormatSet.of(ColumnWidths(Vector(pt(100), pt(50), pt(80)))))
+    try
+      val a = sceneBounds(f, "a")
+      near(a.getWidth, px(150))
+      near(a.getHeight, sceneBounds(f, "b").getHeight + sceneBounds(f, "c").getHeight, 1.5)
+      near(sceneBounds(f, "c").getMinX - a.getMinX, px(150))
+      near(sceneBounds(f, "g").getWidth, px(80))
+      f.fx(box(f, "x1").isVisible) shouldBe false
+      f.fx(box(f, "x3").isVisible) shouldBe false
+      // A click into the merged cell's second row finds the merged cell, not the covered one.
+      val inside = f.fx {
+        val bounds = f.view.content.sceneToLocal(a)
+        f.view.positions.hit(bounds.getMinX + 10, bounds.getMaxY - 4)
+      }
+      inside.map(_._1.block) shouldBe Some(NodeId("a.p"))
+    finally f.dispose()
+  }
+
+  it should "stand centred, and draw its style's lines and shading in its cells" in {
+    val f = merged(
+      FormatSet.of(
+        TableStyle(DefaultTemplate.GridTable4),
+        ColumnWidths(Vector(pt(100), pt(50), pt(80))),
+        TableAlignment(TableAlign.Center)
+      )
+    )
+    try
+      val a     = sceneBounds(f, "a")
+      val after = f.fx(f.frame("after").localToScene(f.frame("after").getLayoutBounds))
+      near(a.getMinX - after.getMinX, (after.getWidth - px(230)) / 2, 2.0)
+      f.fx(box(f, "a").getBackground.getFills.get(0).getFill) shouldBe FxColor.rgb(0x44, 0x72, 0xc4)
+      val stroke = f.fx(box(f, "e").getBorder.getStrokes.get(0))
+      stroke.getBottomStyle shouldBe BorderStrokeStyle.SOLID
+      stroke.getBottomStroke shouldBe FxColor.rgb(0x8e, 0xaa, 0xdb)
+      // The cell above draws the line between them.
+      stroke.getTopStyle shouldBe BorderStrokeStyle.NONE
+      // The first row's text is white, by the region of the style.
+      f.fx(f.textOf("b.p", "b").getFill) shouldBe FxColor.WHITE
+    finally f.dispose()
+  }
+
+  it should "draw its cells again when a row goes in above them" in {
+    val f = merged(FormatSet.of(TableStyle(DefaultTemplate.GridTable4)))
+    try
+      f.fx(f.textOf("b.p", "b").getFill) shouldBe FxColor.WHITE
+      f.fx {
+        val run = f.session.document.childrenOf(NodeId("d.p")).head
+        f.session.update(_.select(RangeSelection.caret(Point.textBefore(run, 0))): Unit)
+      }
+      f.selectBlock("b.p")
+      f.dispatch(TableCommands.InsertRow, RowPosition.Above)
+      f.fx(f.textOf("b.p", "b").getFill) should not be FxColor.WHITE
+    finally f.dispose()
+  }
+
   "A change of a style" should "redraw every paragraph it reaches, and their neighbours" in {
     val f = FxDocumentFixture.of(
       Vector("p0", "p1"),
