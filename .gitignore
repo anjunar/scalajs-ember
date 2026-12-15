@@ -9,3 +9,4 @@ dist/
 *.iws
 *.ipr
 .DS_Store
+.sbt/

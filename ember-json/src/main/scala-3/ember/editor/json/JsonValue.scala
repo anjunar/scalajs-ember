@@ -2,8 +2,6 @@ package ember.editor.json
 
 import ember.editor.core.*
 
-import scala.scalajs.js
-
 /** Ein JSON-Wert als geschlossenes ADT.
   *
   * §19.2 verlangt genau das: "`NodeJsonCodec[N]` verarbeitet ein geschlossenes JSON-Value-ADT;

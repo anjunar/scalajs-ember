@@ -2,11 +2,13 @@ package ember.editor.json
 
 import ember.editor.core.*
 
-import scala.scalajs.js
-
 /** Die Plattformgrenze: Text zu [[JsonValue]] und zurueck.
   *
-  * Hier und nur hier steht `js.JSON`. Alles darueber arbeitet auf dem ADT.
+  * FX0: reading text is the platform's (`JsonTextPlatform`): `js.JSON.parse` on Scala.js, a strict
+  * parser of this module on the JVM. Both give the same value for the same text, under the same
+  * limits and with the first error found in the same order. Writing is shared and was never
+  * `js.JSON.stringify`; only a number that is not a whole number up to 2^53 is written by the
+  * platform, in JavaScript's form on both. Alles darueber arbeitet auf dem ADT.
   */
 object JsonText:
 
@@ -21,10 +23,16 @@ object JsonText:
     * fuer eine Diagnose, die kein Datenverlust ist: der letzte Wert gewinnt, deterministisch und
     * dokumentiert.
     *
+    * The JVM's parser (FX0) keeps this rule on purpose, and JavaScript's order of an object's keys
+    * with it: keys that are array indices first, in ascending order, then the others in the order
+    * of their first occurrence. The same text gives the same [[JsonValue]] on both platforms.
+    *
     * '''Doppelte Node-IDs bleiben davon unberuehrt.''' Sie sind der Fall, der wirklich zaehlt, und
     * deshalb steht die Knotenliste im Format als Array und nicht als Objekt, das nach ID
     * schluesselt -- so bleibt eine doppelte ID sichtbar und wird zum Fehler
     * ([[DecodeError.DuplicateNodeId]]).
+    *
+    * The text of a [[DecodeError.MalformedJson]] is the platform's and may differ between them.
     */
   def parse(text: String, limits: DecodeLimits): Either[DecodeError, JsonValue] =
     if text.length > limits.maxSourceChars then
@@ -32,76 +40,12 @@ object JsonText:
         DecodeError
           .LimitExceeded("maxSourceChars", limits.maxSourceChars, text.length, DiagnosticPath.Root)
       )
-    else
-      val raw =
-        try Right(js.JSON.parse(text))
-        catch case error: Throwable => Left(DecodeError.MalformedJson(describe(error)))
-      raw.flatMap(convert(_, 0, limits, DiagnosticPath.Root))
-
-  private def describe(error: Throwable): String =
-    Option(error.getMessage).filter(_.nonEmpty).getOrElse(error.getClass.getSimpleName)
-
-  private def convert(
-      raw: js.Any,
-      depth: Int,
-      limits: DecodeLimits,
-      at: DiagnosticPath
-  ): Either[DecodeError, JsonValue] =
-    if depth > limits.maxJsonDepth then
-      Left(DecodeError.LimitExceeded("maxJsonDepth", limits.maxJsonDepth, depth, at))
-    else if raw == null then Right(JsonValue.Null)
-    else
-      js.typeOf(raw) match
-        case "boolean" => Right(JsonValue.Bool(raw.asInstanceOf[Boolean]))
-        case "string"  => Right(JsonValue.Str(raw.asInstanceOf[String]))
-        case "number"  =>
-          val number = raw.asInstanceOf[Double]
-          // JSON kennt weder NaN noch Unendlich. `js.JSON.parse` erzeugt sie nicht -- die
-          // Pruefung steht hier, weil dieselbe Funktion spaeter auch fremde js.Any-Werte
-          // konvertieren koennte und ein NaN im Dokument nicht mehr serialisierbar waere.
-          if number.isNaN || number.isInfinite then
-            Left(DecodeError.InvalidValue(s"`$number` ist in JSON nicht darstellbar.", at))
-          else Right(JsonValue.Num(number))
-        case "object" =>
-          if js.Array.isArray(raw) then
-            convertArray(raw.asInstanceOf[js.Array[js.Any]], depth, limits, at)
-          else convertObject(raw.asInstanceOf[js.Object], depth, limits, at)
-        case other =>
-          Left(DecodeError.InvalidValue(s"Unerwarteter JavaScript-Typ `$other`.", at))
-
-  private def convertArray(
-      raw: js.Array[js.Any],
-      depth: Int,
-      limits: DecodeLimits,
-      at: DiagnosticPath
-  ): Either[DecodeError, JsonValue] =
-    if raw.length > limits.maxArrayLength then
-      Left(DecodeError.LimitExceeded("maxArrayLength", limits.maxArrayLength, raw.length, at))
-    else
-      collect(raw.indices) { index =>
-        convert(raw(index), depth + 1, limits, at.index(index))
-      }.map(JsonValue.Arr(_))
-
-  private def convertObject(
-      raw: js.Object,
-      depth: Int,
-      limits: DecodeLimits,
-      at: DiagnosticPath
-  ): Either[DecodeError, JsonValue] =
-    val keys = js.Object.keys(raw)
-    if keys.length > limits.maxObjectFields then
-      Left(DecodeError.LimitExceeded("maxObjectFields", limits.maxObjectFields, keys.length, at))
-    else
-      val dynamic = raw.asInstanceOf[js.Dynamic]
-      collect(keys.toVector) { key =>
-        convert(dynamic.selectDynamic(key), depth + 1, limits, at.field(key))
-          .map(key -> _)
-      }.map(JsonValue.Obj(_))
+    else JsonTextPlatform.parse(text, limits)
 
   /** Der erste Fehler bricht ab. §19.2: "bevor eine Session oder View entsteht" -- eine
     * Teilkonvertierung waere schon der halbgueltige Zustand, den die Abnahme ausschliesst.
     */
-  private def collect[A, B](items: Iterable[A])(
+  private[json] def collect[A, B](items: Iterable[A])(
       step: A => Either[DecodeError, B]
   ): Either[DecodeError, Vector[B]] =
     val built                        = Vector.newBuilder[B]
@@ -206,7 +150,7 @@ object JsonText:
   /** Ganze Zahlen ohne `.0`. Ein `1.0` waere gueltiges JSON, aber ein Roundtrip-Unterschied. */
   private def renderNumber(value: Double): String =
     if value.isWhole && value.abs <= 9007199254740991d then value.toLong.toString
-    else value.toString
+    else JsonTextPlatform.formatNumber(value)
 
   private def quote(text: String, out: StringBuilder): Unit =
     out += '"'

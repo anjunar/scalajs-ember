@@ -1,9 +1,11 @@
 import org.scalajs.linker.interface.{ESVersion, ModuleKind}
 import org.scalajs.sbtplugin.ScalaJSPlugin
 
-version      := "2.0.0"
+import scala.util.chaining.scalaUtilChainingOps
+
+version      := "2.1.0-SNAPSHOT"
 organization := "com.anjunar"
-scalaVersion := "3.9.0"
+scalaVersion := scalaV
 ThisBuild / scalafixDependencies += "com.anjunar" %% "scala-ee-ui-rules" % "1.1.0"
 
 // Avoids locked inter-project jars on Windows when the persistent sbt server is used.
@@ -23,6 +25,77 @@ exportJars := false
 // steht in UI_EDITOR_ARCHITECTURE.md §6; angelegt wird ein Modul erst in der Phase,
 // die es tatsaechlich braucht -- keine leeren Platzhalterprojekte.
 // ---------------------------------------------------------------------------
+
+// ---------------------------------------------------------------------------
+// 2.1, FX0 of docs/JAVAFX-PLAN.md: the headless modules on Scala.js and on the JVM.
+//
+// core, rich-text, list, link, image, code, table, history, html, markdown and json are
+// built from one source tree for both platforms with sbt 2's project
+// matrix, as Scala EE UI builds its core. Every other module needs the browser and stays a
+// plain Scala.js project that depends on the Scala.js rows (`emberCoreJS` and so on, below).
+//
+// The Scala.js row is the matrix's default row and keeps the sbt ID the module always had
+// (`scalajs-ember-core`), so every command, script and tool that names a module means what it
+// meant in 2.0; it publishes `scalajs-ember-core_sjs1_3` as before. The JVM row is
+// `scalajs-ember-coreJVM` and publishes `scalajs-ember-core_3`: the artifact keeps its name and
+// the platform is in the suffix (Q-FX2). Shared sources stay in `src/main/scala-3`; what one
+// platform needs alone lives in `src/main/scala-js` or `src/main/scala-jvm`, and the same under
+// `src/test`.
+//
+// A matrix row's base directory is sbt's `.sbt/matrix/<id>`, not the module directory: a path
+// into the module is `projectMatrixBaseDirectory`, as the Markdown NOTICE mapping below shows.
+// ---------------------------------------------------------------------------
+
+lazy val scalaV = "3.9.0"
+
+/** The Scala.js row is the default: its sbt ID has no suffix, the JVM row's ends in `JVM`. */
+lazy val scalaJsFirst = Seq(VirtualAxis.js, VirtualAxis.scalaABIVersion(scalaV))
+
+def platformSources(platform: String): Seq[Setting[?]] = Seq(
+  Compile / unmanagedSourceDirectories +=
+    projectMatrixBaseDirectory.value / "src" / "main" / s"scala-$platform",
+  Test / unmanagedSourceDirectories +=
+    projectMatrixBaseDirectory.value / "src" / "test" / s"scala-$platform"
+)
+
+/** What no cross module may import on either row: Scala.js's own packages (`org.scalajs.dom`
+  * was banned before; the whole of `org.scalajs` is now) and JavaFX. The JVM row also bans
+  * `scala.scalajs`, which the Scala.js row may use in `src/main/scala-js` alone.
+  */
+lazy val crossForbiddenImports = Seq("org.scalajs", "javafx")
+
+/** The same as artifacts, matched against `organization:name` by the sbt lint. The JVM row also
+  * bans every artifact of `org.scala-js`. `tools/verify-editor-boundaries.mjs` matches artifact
+  * names only, so these two entries are the sbt lint's alone.
+  */
+lazy val crossForbiddenModules = Seq("org.openjfx:")
+
+/** The two rows of a headless module, each with the module's boundary (see `boundarySettings`).
+  * The JVM row's project edges are the JVM rows of the same modules, `<id>JVM`.
+  */
+def crossRows(
+    allowedProjects: Seq[String],
+    forbiddenImports: Seq[String],
+    forbiddenModules: Seq[String] = forbiddenArtifacts :+ "scalajs-dom"
+)(matrix: ProjectMatrix): ProjectMatrix =
+  matrix
+    .defaultAxes(scalaJsFirst*)
+    .jsPlatform(
+      scalaVersions = Seq(scalaV),
+      settings = commonJsSettings ++ platformSources("js") ++ boundarySettings(
+        allowedProjects = allowedProjects,
+        forbiddenImports = forbiddenImports ++ crossForbiddenImports,
+        forbiddenModules = forbiddenModules ++ crossForbiddenModules
+      )
+    )
+    .jvmPlatform(
+      scalaVersions = Seq(scalaV),
+      settings = platformSources("jvm") ++ boundarySettings(
+        allowedProjects = allowedProjects.map(_ + "JVM"),
+        forbiddenImports = forbiddenImports ++ crossForbiddenImports :+ "scala.scalajs",
+        forbiddenModules = forbiddenModules ++ crossForbiddenModules :+ "org.scala-js:"
+      )
+    )
 
 lazy val commonJsSettings = Seq(
   scalaJSLinkerConfig := scalaJSLinkerConfig.value
@@ -253,20 +326,20 @@ lazy val forbiddenUpwardImports =
     "ember.editor.control"
   )
 
-lazy val emberCore = Project(id = "scalajs-ember-core", base = file("ember-core"))
-  .enablePlugins(ScalaJSPlugin)
+lazy val emberCore = projectMatrix
+  .in(file("ember-core"))
+  .withId("scalajs-ember-core")
   .settings(
     name        := "scalajs-ember-core",
     moduleName  := "scalajs-ember-core",
     description := "Headless document model, transactions and commands for the Ember editor."
   )
   .settings(testSettings)
-  .settings(commonJsSettings)
   .settings(publishSettings)
   // §6: Der Kern haengt an nichts ausser der Standardbibliothek, und er kennt keines der
   // Module, die auf ihm aufbauen -- auch nicht die Formatmodule.
-  .settings(
-    boundarySettings(
+  .pipe(
+    crossRows(
       allowedProjects = Seq.empty,
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
         Seq(
@@ -274,131 +347,120 @@ lazy val emberCore = Project(id = "scalajs-ember-core", base = file("ember-core"
           "ember.editor.html",
           "ember.editor.markdown",
           "ember.editor.json"
-        ),
-      forbiddenModules = forbiddenArtifacts :+ "scalajs-dom"
+        )
     )
   )
 
-lazy val emberRichText =
-  Project(id = "scalajs-ember-rich-text", base = file("ember-rich-text"))
-    .enablePlugins(ScalaJSPlugin)
-    .dependsOn(emberCore)
-    .settings(
-      name        := "scalajs-ember-rich-text",
-      moduleName  := "scalajs-ember-rich-text",
-      description := "Paragraphs, marks and text editing semantics for the Ember editor."
+lazy val emberRichText = projectMatrix
+  .in(file("ember-rich-text"))
+  .withId("scalajs-ember-rich-text")
+  .dependsOn(emberCore)
+  .settings(
+    name        := "scalajs-ember-rich-text",
+    moduleName  := "scalajs-ember-rich-text",
+    description := "Paragraphs, marks and text editing semantics for the Ember editor."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  // §6: rich-text haengt ausschliesslich am Kern. Ebenfalls headless -- die
+  // Unicode-Grenzen sind reines Scala, kein `Intl.Segmenter`.
+  .pipe(
+    crossRows(
+      allowedProjects = Seq("scalajs-ember-core"),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports
     )
-    .settings(testSettings)
-    .settings(commonJsSettings)
-    .settings(publishSettings)
-    // §6: rich-text haengt ausschliesslich am Kern. Ebenfalls headless -- die
-    // Unicode-Grenzen sind reines Scala, kein `Intl.Segmenter`.
-    .settings(
-      boundarySettings(
-        allowedProjects = Seq("scalajs-ember-core"),
-        forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports,
-        forbiddenModules = forbiddenArtifacts :+ "scalajs-dom"
-      )
-    )
+  )
 
 // §6: List/ListItem, Ein-/Ausruecken, Listennormalisierung. Haengt am Rich-Text-Profil, weil
 // ein ListItem Blockinhalte enthaelt (§8.2) und der haeufigste davon ein Absatz ist.
-lazy val emberList =
-  Project(id = "scalajs-ember-list", base = file("ember-list"))
-    .enablePlugins(ScalaJSPlugin)
-    .dependsOn(emberCore, emberRichText)
-    .settings(
-      name        := "scalajs-ember-list",
-      moduleName  := "scalajs-ember-list",
-      description := "Ordered and unordered lists with indent, outdent and normalisation."
+lazy val emberList = projectMatrix
+  .in(file("ember-list"))
+  .withId("scalajs-ember-list")
+  .dependsOn(emberCore, emberRichText)
+  .settings(
+    name        := "scalajs-ember-list",
+    moduleName  := "scalajs-ember-list",
+    description := "Ordered and unordered lists with indent, outdent and normalisation."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq("scalajs-ember-core", "scalajs-ember-rich-text"),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
+        Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
     )
-    .settings(testSettings)
-    .settings(commonJsSettings)
-    .settings(publishSettings)
-    .settings(
-      boundarySettings(
-        allowedProjects = Seq("scalajs-ember-core", "scalajs-ember-rich-text"),
-        forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
-          Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json"),
-        forbiddenModules = forbiddenArtifacts :+ "scalajs-dom"
-      )
-    )
+  )
 
 // §6: Image/Media-Referenzen, Atom-Semantik, validierte Quellen und Masse. Haengt allein am
 // Kern -- ein Bild ist ein Inline-Atom ohne Kinder und braucht kein Textprofil.
-lazy val emberImage =
-  Project(id = "scalajs-ember-image", base = file("ember-image"))
-    .enablePlugins(ScalaJSPlugin)
-    .dependsOn(emberCore)
-    .settings(
-      name        := "scalajs-ember-image",
-      moduleName  := "scalajs-ember-image",
-      description := "Reference-based media with a validated source policy for Ember."
+lazy val emberImage = projectMatrix
+  .in(file("ember-image"))
+  .withId("scalajs-ember-image")
+  .dependsOn(emberCore)
+  .settings(
+    name        := "scalajs-ember-image",
+    moduleName  := "scalajs-ember-image",
+    description := "Reference-based media with a validated source policy for Ember."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq("scalajs-ember-core"),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
+        Seq(
+          "ember.editor.richtext",
+          "ember.editor.html",
+          "ember.editor.markdown",
+          "ember.editor.json"
+        )
     )
-    .settings(testSettings)
-    .settings(commonJsSettings)
-    .settings(publishSettings)
-    .settings(
-      boundarySettings(
-        allowedProjects = Seq("scalajs-ember-core"),
-        forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
-          Seq(
-            "ember.editor.richtext",
-            "ember.editor.html",
-            "ember.editor.markdown",
-            "ember.editor.json"
-          ),
-        forbiddenModules = forbiddenArtifacts :+ "scalajs-dom"
-      )
-    )
+  )
 
 // §6: CodeBlock, Sprache als Metadatum, Code-Editing. Auf dem Rich-Text-Profil, weil ein
 // Codeblock aus einem Absatz entsteht und wieder zu einem wird.
-lazy val emberCode =
-  Project(id = "scalajs-ember-code", base = file("ember-code"))
-    .enablePlugins(ScalaJSPlugin)
-    .dependsOn(emberCore, emberRichText)
-    .settings(
-      name        := "scalajs-ember-code",
-      moduleName  := "scalajs-ember-code",
-      description := "Code blocks with typed language metadata, independent of highlighting."
+lazy val emberCode = projectMatrix
+  .in(file("ember-code"))
+  .withId("scalajs-ember-code")
+  .dependsOn(emberCore, emberRichText)
+  .settings(
+    name        := "scalajs-ember-code",
+    moduleName  := "scalajs-ember-code",
+    description := "Code blocks with typed language metadata, independent of highlighting."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq("scalajs-ember-core", "scalajs-ember-rich-text"),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
+        Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
     )
-    .settings(testSettings)
-    .settings(commonJsSettings)
-    .settings(publishSettings)
-    .settings(
-      boundarySettings(
-        allowedProjects = Seq("scalajs-ember-core", "scalajs-ember-rich-text"),
-        forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
-          Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json"),
-        forbiddenModules = forbiddenArtifacts :+ "scalajs-dom"
-      )
-    )
+  )
 
 // X01: tables with their own selection contract. On the rich-text profile, because a cell holds
 // paragraphs; the formats and the browser bindings live in `standard` and `browser-support`, so a
 // headless server can edit tables without linking either.
-lazy val emberTable =
-  Project(id = "scalajs-ember-table", base = file("ember-table"))
-    .enablePlugins(ScalaJSPlugin)
-    .dependsOn(emberCore, emberRichText, emberHistory % "test->compile")
-    .settings(
-      name       := "scalajs-ember-table",
-      moduleName := "scalajs-ember-table",
-      description := "Tables with rectangular cell selection, structural commands and normalisation."
+lazy val emberTable = projectMatrix
+  .in(file("ember-table"))
+  .withId("scalajs-ember-table")
+  .dependsOn(emberCore, emberRichText, emberHistory % "test->compile")
+  .settings(
+    name        := "scalajs-ember-table",
+    moduleName  := "scalajs-ember-table",
+    description := "Tables with rectangular cell selection, structural commands and normalisation."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects =
+        Seq("scalajs-ember-core", "scalajs-ember-rich-text", "scalajs-ember-history"),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
+        Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
     )
-    .settings(testSettings)
-    .settings(commonJsSettings)
-    .settings(publishSettings)
-    .settings(
-      boundarySettings(
-        allowedProjects =
-          Seq("scalajs-ember-core", "scalajs-ember-rich-text", "scalajs-ember-history"),
-        forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
-          Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json"),
-        forbiddenModules = forbiddenArtifacts :+ "scalajs-dom"
-      )
-    )
+  )
 
 // X02: syntax highlighting as a view extension. The lexers and the scheduler are plain Scala and
 // run anywhere; `CodeDecorations` paints the result with the CSS Custom Highlight API and never
@@ -407,7 +469,7 @@ lazy val emberTable =
 lazy val emberCodeHighlighting =
   Project(id = "scalajs-ember-code-highlighting", base = file("ember-code-highlighting"))
     .enablePlugins(ScalaJSPlugin)
-    .dependsOn(emberCore, emberCode, emberUi)
+    .dependsOn(emberCoreJS, emberCodeJS, emberUi)
     .settings(
       name        := "scalajs-ember-code-highlighting",
       moduleName  := "scalajs-ember-code-highlighting",
@@ -433,26 +495,24 @@ lazy val emberCodeHighlighting =
 
 // §6: LinkNode, Link-Commands und Link-URL-Policy. Wie `list` auf dem Rich-Text-Profil, weil
 // ein Link Inline-Inhalte enthaelt (§8.2) -- Textlaeufe, spaeter auch Inline-Atome.
-lazy val emberLink =
-  Project(id = "scalajs-ember-link", base = file("ember-link"))
-    .enablePlugins(ScalaJSPlugin)
-    .dependsOn(emberCore, emberRichText)
-    .settings(
-      name        := "scalajs-ember-link",
-      moduleName  := "scalajs-ember-link",
-      description := "Typed inline links with a validated URL policy for the Ember editor."
+lazy val emberLink = projectMatrix
+  .in(file("ember-link"))
+  .withId("scalajs-ember-link")
+  .dependsOn(emberCore, emberRichText)
+  .settings(
+    name        := "scalajs-ember-link",
+    moduleName  := "scalajs-ember-link",
+    description := "Typed inline links with a validated URL policy for the Ember editor."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq("scalajs-ember-core", "scalajs-ember-rich-text"),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
+        Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
     )
-    .settings(testSettings)
-    .settings(commonJsSettings)
-    .settings(publishSettings)
-    .settings(
-      boundarySettings(
-        allowedProjects = Seq("scalajs-ember-core", "scalajs-ember-rich-text"),
-        forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
-          Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json"),
-        forbiddenModules = forbiddenArtifacts :+ "scalajs-dom"
-      )
-    )
+  )
 
 // §6: Scala-Syntaxparser, Writer, SourceMap und typisierte AST-Adapter-SPI. Haengt allein am
 // Kern, und das ist die Aussage: der Parser baut einen Syntaxbaum, kein Dokument. Welcher
@@ -461,61 +521,61 @@ lazy val emberLink =
 //
 // Enthaelt eine Portierung von commonmark.js (BSD-2-Clause, Copyright (c) 2014 John
 // MacFarlane); der Lizenztext steht in `ember-markdown/NOTICE`.
-lazy val emberMarkdown =
-  Project(id = "scalajs-ember-markdown", base = file("ember-markdown"))
-    .enablePlugins(ScalaJSPlugin)
-    .dependsOn(emberCore)
-    .settings(
-      name        := "scalajs-ember-markdown",
-      moduleName  := "scalajs-ember-markdown",
-      description := "CommonMark block parser, syntax AST and source map for the Ember editor."
-    )
-    .settings(testSettings)
-    .settings(commonJsSettings)
-    .settings(publishSettings)
-    // The BSD-2-Clause licence of commonmark.js requires its notice in binary redistributions,
-    // so it ships at the root of the published jars and not only in the repository.
-    //
-    // As a package mapping, not as a resource: sbt 2 leaves a resource that lies outside the
-    // resource directories out of `packageBin`, and `mappings` takes virtual file references
-    // (the same route the scalajs-ui build notes for its README).
-    .settings(
-      Compile / packageBin / mappings += {
-        val notice = baseDirectory.value / "NOTICE"
-        fileConverter.value.toVirtualFile(notice.toPath) -> "NOTICE"
-      },
-      Compile / packageSrc / mappings += {
-        val notice = baseDirectory.value / "NOTICE"
-        fileConverter.value.toVirtualFile(notice.toPath) -> "NOTICE"
-      }
-    )
-    // Die Konformitaetsfixtures werden zu Scala-Quelltext erzeugt, statt zur Laufzeit gelesen:
-    // ein Scala.js-Test hat kein Dateisystem und keinen Classpath (siehe `SpecFixtures`).
-    .settings(
-      Test / sourceGenerators += Def.task {
-        MarkdownSpecFixtures.generate(
-          specFile = (Test / resourceDirectory).value / "markdown" / "spec-0.31.2.txt",
-          target = (Test / sourceManaged).value,
-          log = streams.value.log
-        )
-      }.taskValue
-    )
-    .settings(
-      boundarySettings(
-        allowedProjects = Seq("scalajs-ember-core"),
-        forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
-          Seq(
-            "ember.editor.richtext",
-            "ember.editor.list",
-            "ember.editor.link",
-            "ember.editor.code",
-            "ember.editor.image",
-            "ember.editor.html",
-            "ember.editor.json"
-          ),
-        forbiddenModules = forbiddenArtifacts :+ "scalajs-dom"
+lazy val emberMarkdown = projectMatrix
+  .in(file("ember-markdown"))
+  .withId("scalajs-ember-markdown")
+  .dependsOn(emberCore)
+  .settings(
+    name        := "scalajs-ember-markdown",
+    moduleName  := "scalajs-ember-markdown",
+    description := "CommonMark block parser, syntax AST and source map for the Ember editor."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  // The BSD-2-Clause licence of commonmark.js requires its notice in binary redistributions,
+  // so it ships at the root of the published jars and not only in the repository.
+  //
+  // As a package mapping, not as a resource: sbt 2 leaves a resource that lies outside the
+  // resource directories out of `packageBin`, and `mappings` takes virtual file references
+  // (the same route the scalajs-ui build notes for its README). From the module directory, which
+  // a matrix row's `baseDirectory` is not (see FX0 above).
+  .settings(
+    Compile / packageBin / mappings += {
+      val notice = projectMatrixBaseDirectory.value / "NOTICE"
+      fileConverter.value.toVirtualFile(notice.toPath) -> "NOTICE"
+    },
+    Compile / packageSrc / mappings += {
+      val notice = projectMatrixBaseDirectory.value / "NOTICE"
+      fileConverter.value.toVirtualFile(notice.toPath) -> "NOTICE"
+    }
+  )
+  // Die Konformitaetsfixtures werden zu Scala-Quelltext erzeugt, statt zur Laufzeit gelesen:
+  // ein Scala.js-Test hat kein Dateisystem und keinen Classpath (siehe `SpecFixtures`).
+  // FX0: the same generator for both rows; each row writes into its own `sourceManaged`.
+  .settings(
+    Test / sourceGenerators += Def.task {
+      MarkdownSpecFixtures.generate(
+        specFile = (Test / resourceDirectory).value / "markdown" / "spec-0.31.2.txt",
+        target = (Test / sourceManaged).value,
+        log = streams.value.log
       )
+    }.taskValue
+  )
+  .pipe(
+    crossRows(
+      allowedProjects = Seq("scalajs-ember-core"),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
+        Seq(
+          "ember.editor.richtext",
+          "ember.editor.list",
+          "ember.editor.link",
+          "ember.editor.code",
+          "ember.editor.image",
+          "ember.editor.html",
+          "ember.editor.json"
+        )
     )
+  )
 
 // §6: Input, SelectionPort, Composition, Mutationen, Fokus und Hydration-Aktivierung.
 // P20 baut davon die Hydration; Eingabe und Selection sind P21 bis P23.
@@ -526,7 +586,7 @@ lazy val emberMarkdown =
 lazy val emberBrowser =
   Project(id = "scalajs-ember-browser", base = file("ember-browser"))
     .enablePlugins(ScalaJSPlugin)
-    .dependsOn(emberCore, emberRichText, emberHtml, emberUi)
+    .dependsOn(emberCoreJS, emberRichTextJS, emberHtmlJS, emberUi)
     .settings(
       name        := "scalajs-ember-browser",
       moduleName  := "scalajs-ember-browser",
@@ -562,13 +622,13 @@ lazy val emberBrowserSupport =
   Project(id = "scalajs-ember-browser-support", base = file("ember-browser-support"))
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(
-      emberCore,
-      emberRichText,
-      emberList,
-      emberLink,
-      emberCode,
-      emberTable,
-      emberHistory,
+      emberCoreJS,
+      emberRichTextJS,
+      emberListJS,
+      emberLinkJS,
+      emberCodeJS,
+      emberTableJS,
+      emberHistoryJS,
       emberUi,
       emberBrowser
     )
@@ -607,7 +667,7 @@ lazy val emberBrowserSupport =
 lazy val emberClipboard =
   Project(id = "scalajs-ember-clipboard", base = file("ember-clipboard"))
     .enablePlugins(ScalaJSPlugin)
-    .dependsOn(emberCore, emberRichText, emberJson, emberHtml, emberBrowser)
+    .dependsOn(emberCoreJS, emberRichTextJS, emberJsonJS, emberHtmlJS, emberBrowser)
     .settings(
       name       := "scalajs-ember-clipboard",
       moduleName := "scalajs-ember-clipboard",
@@ -638,15 +698,15 @@ lazy val emberForms =
   Project(id = "scalajs-ember-forms", base = file("ember-forms"))
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(
-      emberCore,
-      emberMarkdown,
-      emberJson,
-      emberHtml,
+      emberCoreJS,
+      emberMarkdownJS,
+      emberJsonJS,
+      emberHtmlJS,
       emberUi,
       emberBrowser,
-      emberImage,
+      emberImageJS,
       emberClipboard,
-      emberHistory % "test->compile"
+      emberHistoryJS % "test->compile"
     )
     .settings(
       name        := "scalajs-ember-forms",
@@ -680,72 +740,101 @@ lazy val emberForms =
 // §6: Wire-ADT, Node-Codecs, Schema-/Dokumentversionen, Validierung. Haengt nur am Kern --
 // Persistenz ist keine Frage des Renderers, und ein Server, der Dokumente speichert, soll
 // weder UI noch HTML mitlinken muessen.
-lazy val emberJson =
-  Project(id = "scalajs-ember-json", base = file("ember-json"))
-    .enablePlugins(ScalaJSPlugin)
-    .dependsOn(emberCore)
-    .settings(
-      name        := "scalajs-ember-json",
-      moduleName  := "scalajs-ember-json",
-      description := "Versioned JSON wire format, node codecs and schema migration for Ember."
+//
+// FX0: the one module with platform code. `JsonText` reads text through
+// `JsonTextPlatform`: `js.JSON.parse` on Scala.js (src/main/scala-js), a strict parser of its own
+// with the same results on the JVM (src/main/scala-jvm).
+lazy val emberJson = projectMatrix
+  .in(file("ember-json"))
+  .withId("scalajs-ember-json")
+  .dependsOn(emberCore)
+  .settings(
+    name        := "scalajs-ember-json",
+    moduleName  := "scalajs-ember-json",
+    description := "Versioned JSON wire format, node codecs and schema migration for Ember."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq("scalajs-ember-core"),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
+        Seq("ember.editor.richtext", "ember.editor.html", "ember.editor.markdown")
     )
-    .settings(testSettings)
-    .settings(commonJsSettings)
-    .settings(publishSettings)
-    .settings(
-      boundarySettings(
-        allowedProjects = Seq("scalajs-ember-core"),
-        forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
-          Seq("ember.editor.richtext", "ember.editor.html", "ember.editor.markdown"),
-        forbiddenModules = forbiddenArtifacts :+ "scalajs-dom"
-      )
-    )
+  )
 
 // §6: Undo/Redo, Gruppierung, Limits, History-Commands. Haengt nur am Kern -- §14 fuehrt das
 // Modul als "headless und optional", und eine Anwendung ohne Undo linkt es nicht mit.
-lazy val emberHistory =
-  Project(id = "scalajs-ember-history", base = file("ember-history"))
-    .enablePlugins(ScalaJSPlugin)
-    .dependsOn(emberCore)
-    .settings(
-      name        := "scalajs-ember-history",
-      moduleName  := "scalajs-ember-history",
-      description := "Deterministic undo and redo with explicit grouping rules for Ember."
+lazy val emberHistory = projectMatrix
+  .in(file("ember-history"))
+  .withId("scalajs-ember-history")
+  .dependsOn(emberCore)
+  .settings(
+    name        := "scalajs-ember-history",
+    moduleName  := "scalajs-ember-history",
+    description := "Deterministic undo and redo with explicit grouping rules for Ember."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq("scalajs-ember-core"),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
+        Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
     )
-    .settings(testSettings)
-    .settings(commonJsSettings)
-    .settings(publishSettings)
-    .settings(
-      boundarySettings(
-        allowedProjects = Seq("scalajs-ember-core"),
-        forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
-          Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json"),
-        forbiddenModules = forbiddenArtifacts :+ "scalajs-dom"
-      )
-    )
+  )
 
 // Zunaechst nur die Semantik-SPI. Parser und Importregeln folgen mit P24; §19.1 haelt fest,
 // dass `HtmlFragment` dabei keine eigene Update-/Diff-Laufzeit bekommt -- es ist eine
 // Beschreibung, kein View-Baum.
-lazy val emberHtml =
-  Project(id = "scalajs-ember-html", base = file("ember-html"))
-    .enablePlugins(ScalaJSPlugin)
-    .dependsOn(emberCore)
-    .settings(
-      name        := "scalajs-ember-html",
-      moduleName  := "scalajs-ember-html",
-      description := "Semantic HTML contract and fragment representation for the Ember editor."
+lazy val emberHtml = projectMatrix
+  .in(file("ember-html"))
+  .withId("scalajs-ember-html")
+  .dependsOn(emberCore)
+  .settings(
+    name        := "scalajs-ember-html",
+    moduleName  := "scalajs-ember-html",
+    description := "Semantic HTML contract and fragment representation for the Ember editor."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq("scalajs-ember-core"),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports
     )
-    .settings(testSettings)
-    .settings(commonJsSettings)
-    .settings(publishSettings)
-    .settings(
-      boundarySettings(
-        allowedProjects = Seq("scalajs-ember-core"),
-        forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports,
-        forbiddenModules = forbiddenArtifacts :+ "scalajs-dom"
-      )
-    )
+  )
+
+// The Scala.js rows of the cross modules, for the browser-only modules below.
+lazy val emberCoreJS            = emberCore.js(scalaV)
+lazy val emberRichTextJS        = emberRichText.js(scalaV)
+lazy val emberListJS            = emberList.js(scalaV)
+lazy val emberLinkJS            = emberLink.js(scalaV)
+lazy val emberImageJS           = emberImage.js(scalaV)
+lazy val emberCodeJS            = emberCode.js(scalaV)
+lazy val emberTableJS           = emberTable.js(scalaV)
+lazy val emberHistoryJS         = emberHistory.js(scalaV)
+lazy val emberHtmlJS            = emberHtml.js(scalaV)
+lazy val emberMarkdownJS        = emberMarkdown.js(scalaV)
+lazy val emberJsonJS            = emberJson.js(scalaV)
+
+/** Every cross module; their rows are aggregated by the root and named by `jvmRows`. */
+lazy val crossModules = Seq(
+  emberCore,
+  emberRichText,
+  emberList,
+  emberLink,
+  emberImage,
+  emberCode,
+  emberTable,
+  emberHistory,
+  emberHtml,
+  emberMarkdown,
+  emberJson
+)
+
+/** The sbt IDs of the JVM rows, for the `testJVM` and `publishLocalJVM` aliases. */
+lazy val jvmRows = crossModules.map(_.jvm(scalaV).id)
 
 // Das einzige publizierte Modul, das UI kennt. Es haengt an `ui-core` -- einem auf Maven
 // Central veroeffentlichten Artefakt --, die Publish-Regel aus §6 ist damit gewahrt: der POM
@@ -753,7 +842,7 @@ lazy val emberHtml =
 lazy val emberUi =
   Project(id = "scalajs-ember-ui", base = file("ember-ui"))
     .enablePlugins(ScalaJSPlugin)
-    .dependsOn(emberCore, emberHtml)
+    .dependsOn(emberCoreJS, emberHtmlJS)
     .settings(
       name        := "scalajs-ember-ui",
       moduleName  := "scalajs-ember-ui",
@@ -782,17 +871,17 @@ lazy val emberStandard =
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(
       emberClipboard % "test->compile",
-      emberHistory   % "test->compile",
-      emberCore,
-      emberRichText,
-      emberList,
-      emberLink,
-      emberCode,
-      emberImage,
-      emberTable,
-      emberMarkdown,
-      emberJson,
-      emberHtml,
+      emberHistoryJS % "test->compile",
+      emberCoreJS,
+      emberRichTextJS,
+      emberListJS,
+      emberLinkJS,
+      emberCodeJS,
+      emberImageJS,
+      emberTableJS,
+      emberMarkdownJS,
+      emberJsonJS,
+      emberHtmlJS,
       emberUi
     )
     .settings(
@@ -835,11 +924,11 @@ lazy val emberToolbar =
   Project(id = "scalajs-ember-toolbar", base = file("ember-toolbar"))
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(
-      emberCore,
-      emberRichText,
-      emberHistory,
-      emberLink,
-      emberImage,
+      emberCoreJS,
+      emberRichTextJS,
+      emberHistoryJS,
+      emberLinkJS,
+      emberImageJS,
       emberClipboard,
       emberUi,
       emberBrowser
@@ -884,7 +973,7 @@ lazy val emberControl =
       emberStandard,
       emberToolbar,
       emberForms,
-      emberTable,
+      emberTableJS,
       emberCodeHighlighting
     )
     .settings(
@@ -933,10 +1022,10 @@ lazy val emberIntegration =
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(
       emberClipboard,
-      emberCore,
-      emberRichText,
-      emberMarkdown,
-      emberHtml,
+      emberCoreJS,
+      emberRichTextJS,
+      emberMarkdownJS,
+      emberHtmlJS,
       emberUi,
       emberBrowser,
       emberBrowserSupport,
@@ -944,7 +1033,7 @@ lazy val emberIntegration =
       emberToolbar,
       emberStandard,
       emberCodeHighlighting,
-      emberTable,
+      emberTableJS,
       emberControl
     )
     .settings(
@@ -1019,15 +1108,15 @@ lazy val emberDemo =
   Project(id = "scalajs-ember-demo", base = file("ember-demo"))
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(
-      emberCore,
-      emberRichText,
-      emberList,
-      emberLink,
-      emberCode,
-      emberImage,
-      emberJson,
-      emberHistory,
-      emberHtml,
+      emberCoreJS,
+      emberRichTextJS,
+      emberListJS,
+      emberLinkJS,
+      emberCodeJS,
+      emberImageJS,
+      emberJsonJS,
+      emberHistoryJS,
+      emberHtmlJS,
       emberUi,
       emberBrowser,
       emberBrowserSupport,
@@ -1035,7 +1124,7 @@ lazy val emberDemo =
       emberToolbar,
       emberStandard,
       emberCodeHighlighting,
-      emberTable
+      emberTableJS
     )
     .settings(
       name                                 := "scalajs-ember-demo",
@@ -1089,9 +1178,9 @@ def editorProfile(profile: String): Project =
   Project(id = s"scalajs-ember-profile-$profile", base = file(s"benchmarks/profiles/$profile"))
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(
-      emberCore,
-      emberRichText,
-      emberHistory,
+      emberCoreJS,
+      emberRichTextJS,
+      emberHistoryJS,
       emberStandard,
       emberUi,
       emberBrowser,
@@ -1111,35 +1200,31 @@ lazy val editorTextProfile     = editorProfile("text")
 lazy val editorMarkdownProfile = editorProfile("markdown")
 lazy val editorStandardProfile = editorProfile("standard")
 
+// Both rows of every cross module, then the Scala.js-only modules. `Test/testOnly *` and
+// `publishLocal` from here cover both platforms.
 lazy val root = Project(id = "scalajs-ember-root", base = file("."))
   .aggregate(
-    emberClipboard,
-    emberCore,
-    emberRichText,
-    emberList,
-    emberLink,
-    emberCode,
-    emberCodeHighlighting,
-    emberTable,
-    emberImage,
-    emberMarkdown,
-    emberJson,
-    emberHistory,
-    emberHtml,
-    emberUi,
-    emberBrowser,
-    emberBrowserSupport,
-    emberForms,
-    emberToolbar,
-    emberControl,
-    editorTextProfile,
-    editorMarkdownProfile,
-    editorStandardProfile,
-    emberStandard,
-    emberIntegration,
-    emberDemo
+    (crossModules.flatMap(_.projectRefs) ++ Seq[ProjectReference](
+      emberClipboard,
+      emberCodeHighlighting,
+      emberUi,
+      emberBrowser,
+      emberBrowserSupport,
+      emberForms,
+      emberToolbar,
+      emberControl,
+      editorTextProfile,
+      editorMarkdownProfile,
+      editorStandardProfile,
+      emberStandard,
+      emberIntegration,
+      emberDemo
+    ))*
   )
   .settings(
     name           := "scalajs-ember",
-    publish / skip := true
+    publish / skip := true,
+    // The JVM rows alone (FX0), e.g. `sbt --server testJVM`.
+    addCommandAlias("testJVM", jvmRows.map(id => s"$id/Test/testOnly *").mkString(";", ";", "")),
+    addCommandAlias("publishLocalJVM", jvmRows.map(_ + "/publishLocal").mkString(";", ";", ""))
   )
