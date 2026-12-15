@@ -1597,6 +1597,21 @@ lazy val fxSettings = Seq(
   libraryDependencies ++= Seq("javafx-base", "javafx-graphics", "javafx-controls").map(m =>
     ("org.openjfx" % m % openJfxV % Provided).classifier(openJfxPlatform)
   ),
+  // The platform's native jars are this build's, not the users': kept out of the POM, as Scala EE UI does for its
+  // JavaFX modules. OpenJFX's own POMs choose the platform's classes for an application. The test kit is not published,
+  // so its test-scoped entry goes too.
+  pomPostProcess := { (node: scala.xml.Node) =>
+    new scala.xml.transform.RuleTransformer(new scala.xml.transform.RewriteRule {
+      override def transform(n: scala.xml.Node): Seq[scala.xml.Node] = n match {
+        case e: scala.xml.Elem
+            if e.label == "dependency" && (e \ "groupId").text == "org.openjfx" && (e \ "classifier").text.nonEmpty =>
+          Nil
+        case e: scala.xml.Elem if e.label == "dependency" && (e \ "artifactId").text.startsWith("ember-fx-testkit") =>
+          Nil
+        case other => other
+      }
+    }).transform(node).head
+  },
   // The suites start the JavaFX toolkit: never in the sbt server, and with a display only (they cancel without).
   Test / fork := true,
   Test / javaOptions += "--enable-native-access=ALL-UNNAMED"
@@ -1841,8 +1856,29 @@ lazy val emberFxControl =
       )
     )
 
+// FX6: the runnable JavaFX demo, not published: `sbt ember-fx-demo/run`. An application, so it brings OpenJFX's native
+// jars of this platform at run time, which the libraries leave to their users.
+lazy val emberFxDemo =
+  Project(id = "ember-fx-demo", base = file("ember-fx-demo"))
+    // The demo's model is marked @reflect; the plug-in describes it for the form.
+    .enablePlugins(ScalaEeReflectionPlugin)
+    .dependsOn(emberFxControl, emberFxTestkit % "test->compile")
+    .settings(
+      name                      := "ember-fx-demo",
+      publish / skip            := true,
+      reflectionScope           := ReflectionScope.Annotated,
+      Compile / run / mainClass := Some("ember.editor.fxdemo.FxDemo"),
+      run / fork                := true,
+      run / javaOptions += "--enable-native-access=ALL-UNNAMED",
+      libraryDependencies ++= Seq("javafx-base", "javafx-graphics", "javafx-controls").map(m =>
+        ("org.openjfx" % m % openJfxV).classifier(openJfxPlatform)
+      )
+    )
+    .settings(testSettings)
+    .settings(fxSettings)
+
 lazy val fxModules =
-  Seq(emberFxTestkit, emberFx, emberFxStandard, emberFxInput, emberFxToolbar, emberFxControl)
+  Seq(emberFxTestkit, emberFx, emberFxStandard, emberFxInput, emberFxToolbar, emberFxControl, emberFxDemo)
 
 // Both rows of every cross module, then the Scala.js-only modules. `Test/testOnly *` and
 // `publishLocal` from here cover both platforms.

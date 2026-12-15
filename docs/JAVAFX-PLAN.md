@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.10 (2026-12-15). **FX0, FX2a, FX2, FX1, FX3, FX4 and FX5 done** (section 5, evidence in appendices C to I). FX3 built the view (`ember-view`, `ember-fx`, `ember-fx-standard`), FX4 the input (`ember-fx-input` on `ember-input-support` and `ember-clipboard-core`; the owner's hand test passed, H.6), FX5 the toolbar and the form control: `ember-fx-toolbar` and `ember-fx-control` on three new cross modules, `ember-forms-core`, `ember-toolbar-core` (XT-WL4) and `ember-control-core` (appendix I). JS API unchanged against 2.0.0 (TASTy-MiMa). Q-FX1 to Q-FX5 decided (section 8). XT-WL items: section 4.1. One new cross-repository item, XR-FX4 (a JavaFX form in Scala EE UI). Next: FX6 (demo, docs, the release checklist for 2.1.0). |
+| Status | Draft 0.11 (2026-12-15). **FX0 to FX5 done, FX6 done up to the release itself** (section 5, evidence in appendices C to J). FX3 built the view (`ember-view`, `ember-fx`, `ember-fx-standard`), FX4 the input (`ember-fx-input` on `ember-input-support` and `ember-clipboard-core`; the owner's hand test passed, H.6), FX5 the toolbar and the form control (`ember-fx-toolbar`, `ember-fx-control` on `ember-forms-core`, `ember-toolbar-core` and `ember-control-core`; appendix I), FX6 the demo (`sbt ember-fx-demo/run`), the READMEs and the release checklist ([RELEASE-2.1.0.md](RELEASE-2.1.0.md); appendix J). JS API unchanged against 2.0.0 (TASTy-MiMa). Q-FX1 to Q-FX5 decided (section 8). XT-WL items: section 4.1. Open: the owner's hand test of the demo (J.4), XR-FX4, and the release, which is the owner's. |
 | Subject | `scala-ee/scalajs-ember`, branch `master`, `2173893` (2.0.0 released as `26f5b26`) |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1 (`dccf218`): core on JVM/JS/Native; `scala-ee-ui-javafx`, `-javafx-controls`, `-javafx-richtext`, `-javafx-terminal` on OpenJFX 25.0.5.1 |
 | Toolchain | Scala 3.9.0, sbt 2.1.2, Scala.js 1.23 |
@@ -92,7 +92,8 @@ Scala.js and the JVM with sbt 2's `projectMatrix`, as `scala-ee-ui` already does
 | **fx-standard** (new, FX3 done) | JVM | FX node views for paragraph, heading, quote, break, thematic break, list, link, image, code block, table and cell selection; the standard marks' styles | new |
 | **fx-toolbar** (new, FX5 done) | JVM | command toolbar and dialogs on `scala-ee-ui-javafx-controls`, over `toolbar-core` | new |
 | **fx-control** (new, FX5 done) | JVM | the editor as a form control of Scala EE UI on JavaFX, Markdown as its value, like `ember-control`; a minimal JavaFX form (`FxForm`) until XR-FX4 | new |
-| fx-demo, fx-integration (new, not published) | JVM | runnable demo; tests on the FX thread | new |
+| **fx-demo** (new, not published, FX6 done) | JVM | the runnable demo: a form with the editor, `sbt ember-fx-demo/run` | new |
+| fx-integration (not made) | JVM | tests on the FX thread: they live in each FX module instead (`FxTestRuntime`), and the demo has its own | — |
 
 The boundary lint (`boundaryCheck`) gets one more rule: nothing below `fx` may import `javafx.*`, and nothing in
 the cross modules may import `org.scalajs.*` or `javafx.*`.
@@ -133,7 +134,7 @@ The relayed items XT-WL1 to XT-WL6 of that plan (its section 12), and what was t
 | **FX3** fx + fx-standard (**done** 2026-12-15, appendix G) | the view, position map, caret/selection overlay, standard node views; `DocumentProjection` generalized | Ember's projection tests rerun against the FX view on the FX thread |
 | **FX4** fx-input (**done** 2026-12-15, appendix H; the owner's hand test passed the same day) | keyboard, IME, mouse, clipboard, drag and drop, history grouping for typing and composition | an FX acceptance suite mirroring the browser suite's intent cases |
 | **FX5** fx-toolbar + fx-control (**done** 2026-12-15, appendix I) | toolbar, dialogs, form control with Markdown value | a form in `scala-ee-ui-forms` on JavaFX edits and submits Markdown |
-| **FX6** demo, docs, release | fx-demo, README, docs site page | release as 2.1.0 (Q-FX2), signed and uploaded by the owner |
+| **FX6** demo, docs, release (**done** 2026-12-15 up to the release, appendix J) | fx-demo, README, docs site page | release as 2.1.0 (Q-FX2), signed and uploaded by the owner ([RELEASE-2.1.0.md](RELEASE-2.1.0.md)); the docs site is another repository |
 | later | virtualization for very long documents, accessibility beyond the basics, spell checking, page layout (see the Word-like editor answer of the same day) | |
 
 FX0 and FX2 change only the build and move files; they can start at once and do not depend on the surface
@@ -908,3 +909,60 @@ and its icons; the browser control's mode links (edit and read-only views by URL
   17, `ember-toolbar-core` 14; sbt's summary `passed: total 174`, `cached 0`), none failed or cancelled, exit 0;
   `tools/verify-editor-boundaries.mjs` exit 0, 59 projects; `scalafmtCheckAll` exit 0.
 * Browser suite on the same clone: 939 passed in 3.4 min, the count of 2.0.0.
+
+## Appendix J. FX6: demo, documents, release preparation (2026-12-15)
+
+**J.1 What was built.**
+
+* **`ember-fx-demo`** (new, JVM, not published, package `ember.editor.fxdemo`): `DemoView`, an `FxForm` over an
+  `Article` (`@reflect`, its body `@NotBlank`) with an `FxEditor` with every plug-in, and around it Submit,
+  Read-only, Markdown source, Load sample and Clear; `FxDemo`, its `main`, started with `sbt ember-fx-demo/run`;
+  given a PNG path it writes a picture of the window and closes. `FxDemoSpec` runs the view on the FX thread: the
+  sample is shown, submitted, an empty body refused with its message, read-only and the source view switch.
+* **READMEs**: the root README (module table, limits, the demo), `ember-fx-demo`, and FX5's modules (appendix I).
+* **[RELEASE-2.1.0.md](RELEASE-2.1.0.md)**: what 2.1.0 is (52 artifacts, 32 of them new), the checks that are done,
+  what is open, and the owner's steps in order: push and CI, version, `publishSigned`, upload, check from Central,
+  tag, GitHub release, docs site. None of them was done.
+
+**J.2 Found while preparing the release.**
+
+* **F-FX6-1, the CI's Java cannot build the JavaFX modules.** `verify.yml` ran Java 21; OpenJFX 25's classes are
+  Java 23 class files (major version 67, checked in `javafx-base` 25.0.5.1). The three jobs that build now set
+  Java 25, as this machine builds. The CI has not run since FX0: the commits are local.
+* **F-FX6-2, the POMs named this machine's OpenJFX jars and the test kit.** `fxSettings` keeps the native jars of the
+  build's platform as `Provided` with a classifier (`win` here), and the FX modules' tests depend on the unpublished
+  `ember-fx-testkit`; both were in the POMs (`javafx-base`, `-graphics` and `-controls` with `<classifier>win</classifier>`
+  as `provided`, the test kit as `test`; seen in `publishLocal`'s POM of `ember-fx-input`). Neither scope reaches a
+  user, but a POM should not name a platform or an unpublished artifact.
+  `pomPostProcess` drops them, as Scala EE UI 1.1 does for its JavaFX modules; the POMs name
+  `org.openjfx:javafx-controls:25.0.5.1` without a classifier and Scala EE UI at 1.1.0.
+* **F-FX6-3, short labels the font does not have.** The demo's picture showed `❝` and `▦` as boxes in Windows'
+  default font, and `Bild` was German among English labels: the quote, table and image buttons now say `“”`,
+  `Table` and `Image`.
+* **The docs site** (`scala-ee-docs`) has no page on the JavaFX editor and names Ember 2.0.0: another repository, so
+  it is step 8 of the release checklist, not done here.
+
+**J.3 Gate.** See the end of this appendix.
+
+**J.4 Hand test for the owner.** In `scala-ee\scalajs-ember`, with Java 23 or later:
+
+```
+sbt ember-fx-demo/run
+```
+
+A window opens with the sample article in the editor. To try:
+
+1. Toolbar: select a word, then B, I, H1, the list buttons, the quote and the code block; the tooltips name every
+   button; the table buttons are enabled only with the caret in the table.
+2. Toolbar by keyboard: Shift+Tab from the editor reaches the toolbar at one button, the arrows move, Enter
+   presses, Escape returns to the editor.
+3. Link: select a word, Link, address `https://example.com`, Apply. With the caret in the link, Link shows the
+   address and offers Remove link.
+4. Image: Image with `https://example.com/a.png` is refused with a message, the dialog stays; `/media/cat.webp`
+   with width `320` is inserted (no picture loads, there is no server behind `/media`).
+5. Submit: the Markdown under "Submitted Markdown" has the changes (`**…**`, the link `[…](…)`,
+   `![…](/media/cat.webp){width=320}`).
+6. Read-only: the toolbar goes, typing does nothing, selecting and copying still work; off again, editing works.
+7. Markdown source: the Markdown in a text area; change something there, switch back: the visual editor shows it.
+8. Clear, then Submit: "Not submitted: Write something first."; Load sample brings the article back.
+9. Optional: German dead keys and a Japanese input method in the editor, as in H.6.

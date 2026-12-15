@@ -402,16 +402,16 @@ object FxEditor {
     "heading-1"           -> "H1",
     "heading-2"           -> "H2",
     "heading-3"           -> "H3",
-    "quote"               -> "❝",
-    "unquote"             -> "✕❝",
+    "quote"               -> "“”",
+    "unquote"             -> "✕“”",
     "bullet-list"         -> "•",
     "ordered-list"        -> "1.",
     "indent"              -> "⇥",
     "outdent"             -> "⇤",
     "link"                -> "Link",
-    "image"               -> "Bild",
+    "image"               -> "Image",
     "code-block"          -> "{ }",
-    "table-insert"        -> "▦",
+    "table-insert"        -> "Table",
     "rule"                -> "―",
     "table-row-above"     -> "↑+",
     "table-row-below"     -> "↓+",
@@ -419,7 +419,7 @@ object FxEditor {
     "table-column-after"  -> "→+",
     "table-delete-row"    -> "−↔",
     "table-delete-column" -> "−↕",
-    "table-delete"        -> "✕▦"
+    "table-delete"        -> "✕Table"
   )
 
   /** The editor as a field of the enclosing [[FxForm]], or alone with `standalone = true`. */

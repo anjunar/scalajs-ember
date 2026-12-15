@@ -17,7 +17,8 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '21'
+          # OpenJFX 25 (the ember-fx modules) needs Java 23 or later.
+          java-version: '25'
           cache: sbt
       - uses: sbt/setup-sbt@v1
       - uses: actions/setup-node@v5
@@ -43,7 +44,8 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '21'
+          # OpenJFX 25 (the ember-fx modules) needs Java 23 or later.
+          java-version: '25'
           cache: sbt
       - uses: sbt/setup-sbt@v1
       - uses: actions/setup-node@v5
@@ -94,7 +96,8 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '21'
+          # OpenJFX 25 (the ember-fx modules) needs Java 23 or later.
+          java-version: '25'
           cache: sbt
       - uses: sbt/setup-sbt@v1
       - uses: actions/setup-node@v5

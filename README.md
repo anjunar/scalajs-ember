@@ -150,7 +150,8 @@ editable.
   and drag and drop ([`ember-fx-input`](ember-fx-input/README.md)), the toolbar and its dialogs
   ([`ember-fx-toolbar`](ember-fx-toolbar/README.md)) and the editor as a form control with Markdown as its value
   ([`ember-fx-control`](ember-fx-control/README.md)); no media upload there yet
-  ([docs/JAVAFX-PLAN.md](docs/JAVAFX-PLAN.md)).
+  ([docs/JAVAFX-PLAN.md](docs/JAVAFX-PLAN.md)). The JavaFX modules need Java 23 or later (OpenJFX 25); try them with
+  `sbt ember-fx-demo/run` ([`ember-fx-demo`](ember-fx-demo/README.md)).
 - Ember has no renderer, VDOM or scheduler of its own. The view layer is built on
   [Scala EE UI](https://github.com/anjunar/scala-ee-ui) (`scala-ee-ui-browser`).
 - Underline, strikethrough, image dimensions and media IDs have no CommonMark form. Under `LossPolicy.Strict` the
@@ -206,6 +207,7 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-fx-toolbar`](ember-fx-toolbar/README.md) | JVM | `fxtoolbar` | toolbar-core, `scala-ee-ui-javafx-controls` | The command toolbar and the link and image dialogs on JavaFX |
 | [`ember-fx-control`](ember-fx-control/README.md) | JVM | `fxcontrol` | fx-input, fx-standard, fx-toolbar, control-core, `scala-ee-ui-forms` | The editor as a form control of Scala EE UI on JavaFX, Markdown as its value |
 | [`ember-demo`](ember-demo/README.md) | JS | `demo` | most modules + `scala-ee-ui-browser-viewport` | Runnable showcase application, not published |
+| [`ember-fx-demo`](ember-fx-demo/README.md) | JVM | `fxdemo` | fx-control | The JavaFX demo (`sbt ember-fx-demo/run`), not published |
 | [`ember-integration`](ember-integration/README.md) | JS | `integration` | every module | Real-browser test harness, not published |
 
 `ember-core`, `ember-rich-text`, `ember-history`, `ember-json`, `ember-html`, `ember-markdown`,
