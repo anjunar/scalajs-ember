@@ -8,10 +8,15 @@ import ember.editor.core.*
   * Staende lesen will, verzweigt hier. Das Envelope hat vorher geprueft, dass sie nicht
   * '''groesser''' als die eigene ist: ein neuerer Payload kann Felder enthalten, deren Bedeutung
   * dieser Stand nicht kennt, und ihn stillschweigend als alten zu lesen waere Datenverlust.
+  *
+  * Since 3.0 also the property codecs, for a node's `format`, and the policy for a mark or a
+  * property without a codec ([[FormatJson]]).
   */
 final case class DecodeContext(
     codecVersion: Int,
     path: DiagnosticPath,
     limits: DecodeLimits,
-    marks: MarkSupport
+    marks: MarkSupport,
+    properties: PropertySupport = PropertySupport.empty,
+    unknown: UnknownNodePolicy = UnknownNodePolicy.Strict
 )

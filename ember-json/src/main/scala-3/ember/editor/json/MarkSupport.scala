@@ -2,7 +2,12 @@ package ember.editor.json
 
 import ember.editor.core.*
 
-/** Registry der Markierungscodecs. */
+/** Registry der Markierungscodecs.
+  *
+  * Since 3.0 two kinds of marks need no codec of their own: a [[MarkOff]], which the core defines
+  * and this registry writes as `{"mark":"ember.core.mark-off/1","target":"..."}`, and an
+  * [[UnsupportedMark]], kept under [[UnknownNodePolicy.Preserve]] and written back as it came.
+  */
 final class MarkSupport private (val codecs: Vector[MarkJsonCodec[?]]):
 
   private val byId: Map[MarkId, MarkJsonCodec[?]] =
@@ -15,9 +20,22 @@ final class MarkSupport private (val codecs: Vector[MarkJsonCodec[?]]):
       nodeId: NodeId,
       at: DiagnosticPath
   ): Either[EncodeError, JsonValue] =
-    codecs.find(_.project(mark).isDefined) match
-      case Some(codec) => Right(write(codec, mark))
-      case None        => Left(EncodeError.NoMarkCodec(nodeId, mark.markId, at))
+    mark match
+      case MarkOff(target) =>
+        Right(
+          JsonValue.Obj(
+            Vector(
+              "mark"   -> JsonValue.Str(MarkOff.typeName),
+              "target" -> JsonValue.Str(target.value)
+            )
+          )
+        )
+      case kept: UnsupportedMark =>
+        Right(JsonValue.Obj(("mark" -> JsonValue.Str(kept.markId.value)) +: kept.payload.fields))
+      case _ =>
+        codecs.find(_.project(mark).isDefined) match
+          case Some(codec) => Right(write(codec, mark))
+          case None        => Left(EncodeError.NoMarkCodec(nodeId, mark.markId, at))
 
   private def write[M <: TextMark](codec: MarkJsonCodec[M], mark: TextMark): JsonValue =
     val fields = codec.project(mark).map(codec.encode).getOrElse(Vector.empty)
@@ -25,7 +43,8 @@ final class MarkSupport private (val codecs: Vector[MarkJsonCodec[?]]):
 
   private[json] def decode(
       value: JsonValue,
-      at: DiagnosticPath
+      at: DiagnosticPath,
+      unknown: UnknownNodePolicy = UnknownNodePolicy.Strict
   ): Either[DecodeError, TextMark] =
     for
       payload <- value.asObject(at)
@@ -33,9 +52,28 @@ final class MarkSupport private (val codecs: Vector[MarkJsonCodec[?]]):
       markId  <- MarkId
         .parse(name)
         .toRight(DecodeError.InvalidValue(s"Keine gueltige MarkId: `$name`", at))
-      codec <- byId.get(markId).toRight(DecodeError.UnknownMark(name, at))
-      mark  <- codec.decode(payload, at)
+      mark <-
+        if name == MarkOff.typeName then decodeOff(payload, at)
+        else
+          byId.get(markId) match
+            case Some(codec) => codec.decode(payload, at)
+            case None        =>
+              unknown match
+                case UnknownNodePolicy.Strict   => Left(DecodeError.UnknownMark(name, at))
+                case UnknownNodePolicy.Preserve =>
+                  Right(UnsupportedMark(markId, UnsupportedValues.without("mark", payload)))
     yield mark
+
+  private def decodeOff(payload: JsonValue.Obj, at: DiagnosticPath): Either[DecodeError, MarkOff] =
+    for
+      raw    <- payload.string("target", at)
+      target <- MarkId
+        .parse(raw)
+        .filter(id => MarkOff.targetOf(id).isEmpty)
+        .toRight(
+          DecodeError.InvalidValue(s"Not a mark an off can name: `$raw`", at.field("target"))
+        )
+    yield MarkOff(target)
 
 object MarkSupport:
 

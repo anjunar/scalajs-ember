@@ -42,18 +42,26 @@ object StandardJsonCodecs:
   // Rich Text
   // -----------------------------------------------------------------------------------------
 
-  val paragraph: NodeJsonCodec[ParagraphNode] = childrenOnly(ParagraphNode)(ParagraphNode(_, _))
+  val paragraph: NodeJsonCodec[ParagraphNode] =
+    formattedChildrenOnly(ParagraphNode)(ParagraphNode(_, Vector.empty, _))
 
-  val quote: NodeJsonCodec[QuoteNode] = childrenOnly(QuoteNode)(QuoteNode(_, _))
+  val quote: NodeJsonCodec[QuoteNode] =
+    formattedChildrenOnly(QuoteNode)(QuoteNode(_, Vector.empty, _))
 
   val heading: NodeJsonCodec[HeadingNode] = new NodeJsonCodec[HeadingNode]:
     val nodeType: NodeType[HeadingNode] = HeadingNode
+
+    override def codecVersion: Int = 2
+
+    override def writtenVersion(node: HeadingNode): Int = formattedVersion(node.format)
 
     def encode(
         node: HeadingNode,
         context: EncodeContext
     ): Either[EncodeError, Vector[(String, JsonValue)]] =
-      Right(Vector("level" -> JsonValue.num(node.level.level)))
+      FormatJson
+        .format(node.format, context)
+        .map(format => ("level" -> JsonValue.num(node.level.level)) +: format)
 
     def decode(
         id: NodeId,
@@ -72,16 +80,29 @@ object StandardJsonCodecs:
               context.path.field("level")
             )
           )
-      yield HeadingNode(id, Vector.empty, level)
+        format <- FormatJson.readFormat(payload, context)
+      yield HeadingNode(id, Vector.empty, level, format)
 
+  /** A break: its kind, and its marks since 3.0. Version 2 for a page or a column break and for a
+    * break with marks, which a 2.x reader does not know; version 1, as in 2.x, otherwise.
+    */
   val breaks: NodeJsonCodec[BreakNode] = new NodeJsonCodec[BreakNode]:
     val nodeType: NodeType[BreakNode] = BreakNode
+
+    override def codecVersion: Int = 2
+
+    override def writtenVersion(node: BreakNode): Int =
+      node.kind match
+        case BreakKind.Soft | BreakKind.Hard if node.marks.isEmpty => 1
+        case _                                                     => 2
 
     def encode(
         node: BreakNode,
         context: EncodeContext
     ): Either[EncodeError, Vector[(String, JsonValue)]] =
-      Right(Vector("kind" -> JsonValue.Str(node.kind.toString.toLowerCase)))
+      FormatJson
+        .marks(node.marks, context)
+        .map(marks => ("kind" -> JsonValue.Str(node.kind.toString.toLowerCase)) +: marks)
 
     def decode(
         id: NodeId,
@@ -95,21 +116,27 @@ object StandardJsonCodecs:
           .toRight(
             DecodeError.InvalidValue(s"`$raw` ist keine Umbruchart.", context.path.field("kind"))
           )
-      yield BreakNode(id, kind)
+        marks <- FormatJson.readMarks(payload, context)
+      yield BreakNode(id, kind, marks)
 
   val thematicBreak: NodeJsonCodec[ThematicBreakNode] = new NodeJsonCodec[ThematicBreakNode]:
     val nodeType: NodeType[ThematicBreakNode] = ThematicBreakNode
 
+    override def codecVersion: Int = 2
+
+    override def writtenVersion(node: ThematicBreakNode): Int = formattedVersion(node.format)
+
     def encode(
         node: ThematicBreakNode,
         context: EncodeContext
-    ): Either[EncodeError, Vector[(String, JsonValue)]] = Right(Vector.empty)
+    ): Either[EncodeError, Vector[(String, JsonValue)]] = FormatJson.format(node.format, context)
 
     def decode(
         id: NodeId,
         payload: JsonValue.Obj,
         context: DecodeContext
-    ): Either[DecodeError, ThematicBreakNode] = Right(ThematicBreakNode(id))
+    ): Either[DecodeError, ThematicBreakNode] =
+      FormatJson.readFormat(payload, context).map(ThematicBreakNode(id, _))
 
   // -----------------------------------------------------------------------------------------
   // Listen
@@ -283,6 +310,37 @@ object StandardJsonCodecs:
           payload: JsonValue.Obj,
           context: DecodeContext
       ): Either[DecodeError, N] = Right(make(id, Vector.empty))
+
+  /** A codec for a formatted element whose only content is its children and its formatting.
+    *
+    * Version 2 since 3.0, which added the formatting. A node without formatting is written as
+    * version 1, byte for byte as in 2.x, and a 2.x reader still reads it; one with formatting is
+    * written as version 2, which a 2.x reader refuses instead of dropping the formatting.
+    */
+  private def formattedChildrenOnly[N <: ElementNode & FormattedNode](
+      kind: NodeType[N]
+  )(make: (NodeId, FormatSet) => N): NodeJsonCodec[N] =
+    new NodeJsonCodec[N]:
+      val nodeType: NodeType[N] = kind
+
+      override def codecVersion: Int = 2
+
+      override def writtenVersion(node: N): Int = formattedVersion(node.format)
+
+      def encode(
+          node: N,
+          context: EncodeContext
+      ): Either[EncodeError, Vector[(String, JsonValue)]] =
+        FormatJson.format(node.format, context)
+
+      def decode(
+          id: NodeId,
+          payload: JsonValue.Obj,
+          context: DecodeContext
+      ): Either[DecodeError, N] = FormatJson.readFormat(payload, context).map(make(id, _))
+
+  /** The version a formatted node is written as: 1 without formatting, as in 2.x, otherwise 2. */
+  private[standard] def formattedVersion(format: FormatSet): Int = if format.isEmpty then 1 else 2
 
   private def dataless(mark: TextMark): MarkJsonCodec[TextMark] = new MarkJsonCodec[TextMark]:
     val markId: MarkId = mark.markId

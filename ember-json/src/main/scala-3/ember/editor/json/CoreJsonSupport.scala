@@ -37,21 +37,9 @@ object CoreJsonSupport:
         node: TextNode,
         context: EncodeContext
     ): Either[EncodeError, Vector[(String, JsonValue)]] =
-      val base = Vector("text" -> JsonValue.Str(node.text))
-      if node.marks.isEmpty then Right(base)
-      else encodeMarks(node, context).map(marks => base :+ ("marks" -> JsonValue.Arr(marks)))
-
-    private def encodeMarks(
-        node: TextNode,
-        context: EncodeContext
-    ): Either[EncodeError, Vector[JsonValue]] =
-      node.marks.marks.foldLeft[Either[EncodeError, Vector[JsonValue]]](Right(Vector.empty)) {
-        (accumulated, mark) =>
-          for
-            written <- accumulated
-            encoded <- context.marks.encode(mark, context.nodeId, context.path.field("marks"))
-          yield written :+ encoded
-      }
+      FormatJson
+        .marks(node.marks, context)
+        .map(marks => ("text" -> JsonValue.Str(node.text)) +: marks)
 
     def decode(
         id: NodeId,
@@ -61,7 +49,7 @@ object CoreJsonSupport:
       for
         value <- payload.string("text", context.path)
         _     <- checkLength(value, context)
-        marks <- decodeMarks(payload, context)
+        marks <- FormatJson.readMarks(payload, context)
       yield TextNode(id, value, marks)
 
     private def checkLength(value: String, context: DecodeContext): Either[DecodeError, Unit] =
@@ -75,26 +63,6 @@ object CoreJsonSupport:
             context.path.field("text")
           )
         )
-
-    private def decodeMarks(
-        payload: JsonValue.Obj,
-        context: DecodeContext
-    ): Either[DecodeError, MarkSet] =
-      val at = context.path.field("marks")
-      payload.get("marks") match
-        case None | Some(JsonValue.Null) => Right(MarkSet.empty)
-        case Some(value)                 =>
-          value
-            .asArray(at)
-            .flatMap { entries =>
-              entries.zipWithIndex.foldLeft[Either[DecodeError, MarkSet]](Right(MarkSet.empty)) {
-                case (accumulated, (entry, index)) =>
-                  for
-                    built <- accumulated
-                    mark  <- context.marks.decode(entry, at.index(index))
-                  yield built + mark
-              }
-            }
 
   /** The head has no fields of its own either: its children are written by the envelope. Not part
     * of [[all]], as [[HeadNode]] is not part of `Schema.core`: a profile that has a head adds both.

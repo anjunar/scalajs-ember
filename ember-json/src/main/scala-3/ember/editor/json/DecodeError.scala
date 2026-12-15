@@ -54,6 +54,13 @@ object DecodeError:
       extends DecodeError:
     def message: String = s"Fuer die Markierung `$markId` ist kein MarkJsonCodec registriert."
 
+  /** A block property has no [[PropertyJsonCodec]], under [[UnknownNodePolicy.Strict]]. */
+  final case class UnknownProperty(propertyId: String, override val path: DiagnosticPath)
+      extends DecodeError:
+    def message: String =
+      s"No PropertyJsonCodec is registered for the property `$propertyId`. " +
+        "With `UnknownNodePolicy.Preserve` it would be kept as an UnsupportedProperty."
+
   final case class UnsupportedCodecVersion(
       typeId: String,
       found: Int,

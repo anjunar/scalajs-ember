@@ -115,6 +115,8 @@ object DocumentJson:
         // das ist der Sinn der Erhaltung (§19.2).
         case unsupported: UnsupportedNode =>
           Right((unsupported.typeId, unsupported.codecVersion, unsupported.payload.fields))
+        case unsupported: UnsupportedHeadPart =>
+          Right((unsupported.typeId, unsupported.codecVersion, unsupported.payload.fields))
         case _ => support.encode(node, at)
 
     described.map { (typeId, codecVersion, payload) =>
@@ -338,7 +340,14 @@ object DocumentJson:
       support: JsonSupport,
       config: DecodeConfig
   ): Either[Vector[DecodeError], DecodeResult] =
-    val built    = entries.map(entry => entry -> buildNode(entry, schema, support, config))
+    // The entries directly under the head: an unknown node there is kept as a head part.
+    val underHead = headId
+      .flatMap(head => entries.find(_.id == head))
+      .map(_.children.toSet)
+      .getOrElse(Set.empty[NodeId])
+    val built = entries.map(entry =>
+      entry -> buildNode(entry, underHead.contains(entry.id), schema, support, config)
+    )
     val failures = built.collect { case (_, Left(error)) => error }
 
     // Alle Knotenfehler auf einmal. Wer einen fremden Payload debuggt, will nicht zwanzig Laeufe
@@ -347,18 +356,32 @@ object DocumentJson:
     if failures.nonEmpty then Left(failures)
     else
       val nodes       = built.collect { case (_, Right(node)) => node }
-      val diagnostics = built.collect { case (entry, Right(_: UnsupportedNode)) =>
-        DecodeDiagnostic(
-          s"Die Knotenart `${entry.typeId.value}` ist unbekannt und wurde als UnsupportedNode " +
-            "erhalten. Sie ist nicht bearbeitbar (§19.2).",
-          entry.at
-        )
+      val diagnostics = built.flatMap {
+        case (entry, Right(_: UnsupportedNode)) =>
+          Vector(
+            DecodeDiagnostic(
+              s"Die Knotenart `${entry.typeId.value}` ist unbekannt und wurde als UnsupportedNode " +
+                "erhalten. Sie ist nicht bearbeitbar (§19.2).",
+              entry.at
+            )
+          )
+        case (entry, Right(_: UnsupportedHeadPart)) =>
+          Vector(
+            DecodeDiagnostic(
+              s"The node type `${entry.typeId.value}` is unknown and was kept as an " +
+                "UnsupportedHeadPart. It cannot be edited.",
+              entry.at
+            )
+          )
+        case (entry, Right(node)) => keptValues(entry, node)
+        case _                    => Vector.empty
       }
 
+      val kept = Vector(UnsupportedNode, UnsupportedHeadPart).filter(descriptor =>
+        nodes.exists(descriptor.project(_).isDefined)
+      )
       val effective =
-        if nodes.exists(_.isInstanceOf[UnsupportedNode]) then
-          schema.extendedWith(UnsupportedNode).getOrElse(schema)
-        else schema
+        if kept.isEmpty then schema else schema.extendedWith(kept*).getOrElse(schema)
 
       Document.build(effective, rootId, nodes, headId) match
         case Left(violations) => Left(Vector(DecodeError.InvalidDocument(violations)))
@@ -368,8 +391,32 @@ object DocumentJson:
             .left
             .map(Vector(_))
 
+  /** The marks and properties of a node that were kept without a codec, one diagnostic each. */
+  private def keptValues(entry: Entry, node: EditorNode): Vector[DecodeDiagnostic] =
+    val marks = node match
+      case marked: MarkedNode =>
+        marked.marks.marks.collect { case mark: UnsupportedMark =>
+          DecodeDiagnostic(
+            s"The mark `${mark.markId.value}` is unknown and was kept as an UnsupportedMark.",
+            entry.at.field("marks")
+          )
+        }
+      case _ => Vector.empty
+    val properties = node match
+      case formatted: FormattedNode =>
+        formatted.format.properties.collect { case property: UnsupportedProperty =>
+          DecodeDiagnostic(
+            s"The property `${property.propertyId.value}` is unknown and was kept as an " +
+              "UnsupportedProperty.",
+            entry.at.field("format")
+          )
+        }
+      case _ => Vector.empty
+    marks ++ properties
+
   private def buildNode(
       entry: Entry,
+      headPart: Boolean,
       schema: Schema,
       support: JsonSupport,
       config: DecodeConfig
@@ -379,6 +426,17 @@ object DocumentJson:
         config.unknownNodes match
           case UnknownNodePolicy.Strict =>
             Left(DecodeError.UnknownNodeType(entry.typeId.value, entry.at))
+          case UnknownNodePolicy.Preserve if headPart =>
+            Right(
+              UnsupportedHeadPart(
+                entry.id,
+                entry.typeId,
+                entry.codecVersion,
+                entry.payload,
+                entry.children,
+                UnsupportedNode.fallbackOf(entry.payload)
+              )
+            )
           case UnknownNodePolicy.Preserve =>
             Right(
               UnsupportedNode(
@@ -406,7 +464,8 @@ object DocumentJson:
                 entry.payload,
                 entry.codecVersion,
                 config.limits,
-                entry.at
+                entry.at,
+                config.unknownNodes
               )
               placed <- attachChildren(node, entry, descriptor)
             yield placed

@@ -29,8 +29,19 @@ trait NodeJsonCodec[N <: EditorNode]:
 
   def nodeType: NodeType[N]
 
-  /** Version der Feldbelegung dieser Knotenart. Beginnt bei 1. */
+  /** Version der Feldbelegung dieser Knotenart. Beginnt bei 1. The highest version this codec
+    * reads.
+    */
   def codecVersion: Int = 1
+
+  /** The version written for this node: [[codecVersion]] by default.
+    *
+    * A codec whose version rose because its node can carry something new writes the old version for
+    * a node that carries nothing of it, so that such a node is written byte for byte as before and
+    * an older reader still reads it (docs/WORD-LEVEL-PLAN.md, 6.2). A node that does carry it gets
+    * the new version, which an older reader refuses instead of dropping what it does not know.
+    */
+  def writtenVersion(node: N): Int = codecVersion
 
   /** Die eigenen Felder des Knotens, in fester Reihenfolge.
     *

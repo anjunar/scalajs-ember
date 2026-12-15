@@ -121,19 +121,44 @@ final class HeadJsonSpec extends AnyFlatSpec with Matchers:
     }
   }
 
-  /** A finding of the spike rather than a wish: the preserve policy keeps an unknown node as an
-    * `UnsupportedNode`, which is no head part, and the core lets nothing else stand directly under
-    * the head. So a head part of a later version cannot be carried yet (appendix E of the plan).
+  /** F-WL1-9: an `UnsupportedNode` is no head part, and the core lets nothing else stand directly
+    * under the head. The decoder keeps an unknown node there in a head-part form of its own, so
+    * that a head part of a later version survives this reader.
     */
-  "An unknown node directly under the head" should "not be kept yet, even under the preserve policy" in {
+  "An unknown node directly under the head" should "be kept as an unsupported head part under the preserve policy" in {
     val text = encode(document)
       .replace(
         """{"id":"head","type":"ember.core.head/1","codecVersion":1,"children":["sheet","header"]}""",
         """{"id":"head","type":"ember.core.head/1","codecVersion":1,"children":["sheet","header","w"]}"""
       )
       .stripSuffix("]}") +
+      """,{"id":"w","type":"example.numbering/1","codecVersion":3,"levels":[1,2],"children":[]}]}"""
+    inside(DocumentJson.decodeString(text, schema, support, preserve)) { case Right(result) =>
+      inside(result.document.node(NodeId("w"))) { case Some(part: UnsupportedHeadPart) =>
+        part.typeId shouldBe NodeTypeId("example.numbering/1")
+        part.codecVersion shouldBe 3
+      }
+      result.document.parentOf(NodeId("w")) shouldBe Some(NodeId("head"))
+      result.diagnostics.map(_.message) shouldBe Vector(
+        "The node type `example.numbering/1` is unknown and was kept as an UnsupportedHeadPart. " +
+          "It cannot be edited."
+      )
+      encode(result.document) shouldBe text
+    }
+    inside(decode(text)) { case Left(Vector(error: DecodeError.UnknownNodeType)) =>
+      error.typeId shouldBe "example.numbering/1"
+    }
+  }
+
+  "An unknown node that the head's children do not name" should "stay an unsupported node" in {
+    val text = encode(document)
+      .replace(
+        """{"id":"header","type":"ember.test.header/1","codecVersion":1,"children":["hp"]}""",
+        """{"id":"header","type":"ember.test.header/1","codecVersion":1,"children":["hp","w"]}"""
+      )
+      .stripSuffix("]}") +
       """,{"id":"w","type":"example.numbering/1","codecVersion":1,"children":[]}]}"""
-    inside(decode(text, preserve)) { case Left(Vector(DecodeError.InvalidDocument(violations))) =>
-      violations shouldBe Vector(Violation.NotAHeadPart(NodeId("head"), NodeId("w")))
+    inside(decode(text, preserve)) { case Right(decoded) =>
+      decoded.node(NodeId("w")).exists(_.isInstanceOf[UnsupportedNode]) shouldBe true
     }
   }
