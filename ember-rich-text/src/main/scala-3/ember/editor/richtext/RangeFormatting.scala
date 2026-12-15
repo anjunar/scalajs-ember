@@ -160,12 +160,23 @@ object RangeFormatting:
       case _ => ()
     // Native select-all and paragraph selections use container boundaries. They cover the
     // same text as text endpoints, including ranges that begin/end beside inline atoms.
-    val covered = runOrder(document).flatMap(id =>
+    //
+    // The candidates are the runs of the range's story from the first run at or after
+    // the start to the last run at or before the end ([[Flow]]). They used to be every run of the
+    // document, each compared with both points. A run between the two is covered if it has text;
+    // the run a text endpoint stands in is covered if the range takes some of it.
+    val candidates =
+      (for
+        first <- Flow.runAtOrAfter(document, start)
+        last  <- Flow.runAtOrBefore(document, end)
+      yield Flow.runsBetween(document, first, last)).getOrElse(Vector.empty)
+    val covered = candidates.flatMap(id =>
       document.node(id).collect {
         case run: TextNode
             if run.text.nonEmpty &&
-              document.comparePoints(start, Point.textBefore(id, run.text.length)) < 0 &&
-              document.comparePoints(Point.textBefore(id, 0), end) < 0 =>
+              !textPointOf(start)
+                .exists((node, offset) => node == id && offset >= run.text.length) &&
+              !textPointOf(end).exists((node, offset) => node == id && offset <= 0) =>
           run
       }
     )
@@ -183,13 +194,6 @@ object RangeFormatting:
     case Point.Text(node, offset, _) => Some((node, offset))
     case _                           => None
 
-  /** Every text run in document order. The order §11 means -- tree order, never ID order. */
-  private def runOrder(document: DocumentRead): Vector[NodeId] =
-    document
-      .subtreeOf(document.rootId)
-      .filter(id => document.node(id).exists(_.isInstanceOf[TextNode]))
-      .toVector
-
   /** The runs the range covers, in document order, including partially covered ones.
     *
     * A run at an endpoint counts only if the range actually contains some of its text: a caret
@@ -199,17 +203,16 @@ object RangeFormatting:
     boundsOf(document, range) match
       case None         => Vector.empty
       case Some(bounds) =>
-        val order = runOrder(document)
-        val from  = order.indexOf(bounds.startNode)
-        val to    = order.indexOf(bounds.endNode)
-        if from < 0 || to < 0 then Vector.empty
-        else
-          order
-            .slice(from, to + 1)
-            .flatMap(id => document.node(id).collect { case run: TextNode => run })
-            .filter(run => coversSomeOf(bounds, run, order))
+        // The runs from the first to the last, walked in the story they are in
+        // ([[Flow.runsBetween]]). The order §11 means -- tree order, never ID order -- and no
+        // longer a list of every run in the document. A note between the two is passed as one
+        // unit: a mark over a stretch of text does not reach into the notes anchored in it.
+        Flow
+          .runsBetween(document, bounds.startNode, bounds.endNode)
+          .flatMap(id => document.node(id).collect { case run: TextNode => run })
+          .filter(run => coversSomeOf(bounds, run))
 
-  private def coversSomeOf(bounds: Bounds, run: TextNode, order: Vector[NodeId]): Boolean =
+  private def coversSomeOf(bounds: Bounds, run: TextNode): Boolean =
     val start = if run.id == bounds.startNode then bounds.startOffset else 0
     val end   = if run.id == bounds.endNode then bounds.endOffset else run.text.length
     end > start

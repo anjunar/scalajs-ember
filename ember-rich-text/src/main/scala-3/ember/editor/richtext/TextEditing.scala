@@ -183,9 +183,9 @@ object TextEditing:
           for
             _ <- fresh
             _ <- moveAll(scope, moving, paragraphId)
-            target = scope.document
-              .subtreeOf(paragraphId)
-              .find(id => asText(scope.document, id).isDefined)
+            // The first run of the block's own flow. A subtree scan would find a run
+            // inside a note that happens to stand at the block's start.
+            target = Flow.firstRunIn(scope.document, paragraphId)
             _ <- scope.select(
               RangeSelection.caret(
                 target
@@ -462,7 +462,10 @@ object TextEditing:
     */
   private def discardAcross(scope: TransformScope)(id: NodeId): Either[UpdateError, Unit] =
     val document = scope.document
-    if document.parentOf(id).exists(Isolation.isStructural(document, _)) ||
+    // An opaque element is a unit of the text around it and goes with that text, even
+    // where it is a story and therefore isolating.
+    if Flow.isOpaque(document, id) then scope.remove(id)
+    else if document.parentOf(id).exists(Isolation.isStructural(document, _)) ||
       Isolation.isIsolating(document, id)
     then clearIsolated(scope, id)
     else scope.remove(id)
@@ -509,12 +512,15 @@ object TextEditing:
         yield ()
       case _ => Right(())
 
+  // The walk is [[Flow.nodes]], which stays out of opaque elements, and an opaque
+  // element counts like an atom: a block that holds a note is not empty, whatever the note holds.
   private def isEmptyBlock(document: DocumentRead, block: NodeId): Boolean =
-    document.subtreeOf(block).forall { id =>
+    Flow.nodes(document, block).forall { id =>
       document.node(id) match
-        case Some(run: TextNode)  => run.text.isEmpty
-        case Some(_: ElementNode) => true
-        case _                    => false
+        case Some(run: TextNode)        => run.text.isEmpty
+        case Some(_: OpaqueElementNode) => false
+        case Some(_: ElementNode)       => true
+        case _                          => false
     }
 
   /** Closes the seam between two runs that a removal has made neighbours. */
@@ -607,13 +613,27 @@ object TextEditing:
       case (Some(target), Some(source))
           if target != source && Isolation.shared(document, into, from) =>
         val moving = document.childrenOf(source)
+        val seam   = document.childrenOf(target).length
+        // Where the joined text begins (F-WL1-7 of docs/WORD-LEVEL-PLAN.md). Behind `into`, unless
+        // something stands after it in its block -- a picture, a note, a break: then the text
+        // begins behind that, at the first thing that came over, and the end of `into` would put
+        // the caret in front of the unit instead of behind it.
+        val holder =
+          (into +: document.ancestorsOf(into)).find(document.parentOf(_).contains(target))
+        val behind  = holder.exists(id => document.childrenOf(target).lastOption.exists(_ != id))
+        def caret() =
+          if !behind then Point.textBefore(into, textOf(scope.document, into).length)
+          else
+            moving.headOption.filter(id =>
+              scope.document.node(id).exists(_.isInstanceOf[TextNode])
+            ) match
+              case Some(first) => Point.textBefore(first, 0)
+              case None        => Point.childrenBefore(target, seam)
         for
-          _ <- moveAll(scope, moving, target, scope.document.childrenOf(target).length)
+          _ <- moveAll(scope, moving, target, seam)
           _ <- scope.remove(source)
           _ <- pruneEmptyParents(scope, document.parentOf(source))
-          _ <- scope.select(
-            RangeSelection.caret(Point.textBefore(into, textOf(scope.document, into).length))
-          )
+          _ <- scope.select(RangeSelection.caret(caret()))
         yield ()
       case _ => Right(())
 
@@ -662,7 +682,8 @@ object TextEditing:
     neighbours(document, point).flatMap { (parent, children, index) =>
       children
         .lift(index - 1)
-        .filter(id => document.node(id).exists(_.isInstanceOf[AtomNode]))
+        // An opaque element (a note) goes as a whole, like an atom.
+        .filter(id => Flow.isUnit(document, id))
         .map(atom => (parent, atom, index - 1))
     }
 
@@ -671,7 +692,7 @@ object TextEditing:
     neighbours(document, point).flatMap { (parent, children, index) =>
       children
         .lift(index)
-        .filter(id => document.node(id).exists(_.isInstanceOf[AtomNode]))
+        .filter(id => Flow.isUnit(document, id))
         .map(atom => (parent, atom, index))
     }
 
@@ -808,12 +829,32 @@ object TextEditing:
 
       case Point.Children(parent, index, _) =>
         val children = document.childrenOf(parent)
-        val ahead    = children.lift(index).flatMap(asText(document, _)).map((_, 0))
-        val behind   = children
+        val ahead  = children.lift(index).flatMap(runAtEdge(document, _, first = true)).map((_, 0))
+        val behind = children
           .lift(index - 1)
-          .flatMap(asText(document, _))
+          .flatMap(runAtEdge(document, _, first = false))
           .map(node => (node, textOf(document, node).length))
         ahead.orElse(behind)
+
+  /** The run a caret stands at when it stands at the edge of this sibling.
+    *
+    * The sibling itself if it is a run. If it is a block, the first or the last run of the block's
+    * own flow -- a caret between two blocks of a story is shown at the start of the second, and
+    * typing there used to put a bare run under the story's top, which the root took and a story
+    * with a content rule refuses. Beside an atom, an inline element or an opaque element there is
+    * no such run, as before: the caret stands next to those.
+    */
+  private[richtext] def runAtEdge(
+      document: DocumentRead,
+      id: NodeId,
+      first: Boolean
+  ): Option[NodeId] =
+    document.node(id) match
+      case Some(_: TextNode)                                 => Some(id)
+      case Some(_: InlineElementNode | _: OpaqueElementNode) => None
+      case Some(_: ElementNode)                              =>
+        if first then Flow.firstRunIn(document, id) else Flow.lastRunIn(document, id)
+      case _ => None
 
   private def asText(document: DocumentRead, id: NodeId): Option[NodeId] =
     document.node(id).collect { case text: TextNode => text.id }
@@ -821,21 +862,13 @@ object TextEditing:
   private def textOf(document: DocumentRead, id: NodeId): String =
     document.node(id).collect { case text: TextNode => text.text }.getOrElse("")
 
-  /** Alle Textlaeufe des Dokuments in Dokumentordnung. */
-  private def runsOf(document: DocumentRead): Vector[NodeId] =
-    document.subtreeOf(document.rootId).filter(asText(document, _).isDefined).toVector
-
+  // The neighbouring run comes from [[Flow]], which walks siblings and parents inside
+  // the run's story. It used to come from a list of every run in the document, built on each call.
   private def previousRun(document: DocumentRead, node: NodeId): Option[NodeId] =
-    val runs = runsOf(document)
-    runs.indexOf(node) match
-      case index if index > 0 => Some(runs(index - 1))
-      case _                  => None
+    Flow.previousRun(document, node)
 
   private def nextRun(document: DocumentRead, node: NodeId): Option[NodeId] =
-    val runs = runsOf(document)
-    runs.indexOf(node) match
-      case index if index >= 0 && index + 1 < runs.length => Some(runs(index + 1))
-      case _                                              => None
+    Flow.nextRun(document, node)
 
   private def sameBlock(document: DocumentRead, left: NodeId, right: NodeId): Boolean =
     blockOf(document, left) == blockOf(document, right)

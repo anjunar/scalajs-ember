@@ -175,8 +175,23 @@ object BlockFormatting:
     */
   private[richtext] def blockAtCaret(scope: TransformScope): Option[NodeId] =
     caretOf(scope).flatMap {
-      case Point.Text(node, _, _)       => scope.document.parentOf(node)
-      case Point.Children(parent, _, _) => Some(parent)
+      case Point.Text(node, _, _)           => scope.document.parentOf(node)
+      case Point.Children(parent, index, _) =>
+        // A boundary between blocks -- of the root, a note, a quote -- means the block
+        // the caret is shown in: the one that holds the run the boundary resolves to, as typing
+        // resolves it ([[TextEditing.runAtEdge]]). The container used to be taken for "the block",
+        // and a heading was made of the root or of a note; the commit refused that. Where no run
+        // is next to the boundary -- an empty block -- the container is the block, as before.
+        val document = scope.document
+        val children = document.childrenOf(parent)
+        children
+          .lift(index)
+          .flatMap(TextEditing.runAtEdge(document, _, first = true))
+          .orElse(
+            children.lift(index - 1).flatMap(TextEditing.runAtEdge(document, _, first = false))
+          )
+          .flatMap(Flow.blockOf(document, _))
+          .orElse(Some(parent))
     }
 
   private def caretOf(scope: TransformScope): Option[Point] =

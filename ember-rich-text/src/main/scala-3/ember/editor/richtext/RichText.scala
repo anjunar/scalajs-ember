@@ -46,6 +46,7 @@ final class RichText private (
         ThematicBreakNode
       ),
       fields = Vector(TypingMarks),
+      preCommitRules = Vector(RichText.SelectionInOneStory),
       transforms = Vector(
         RichText.RootNeedsBlock(generator),
         RichText.BlockNeedsText(generator),
@@ -163,10 +164,55 @@ object RichText:
 
   /** Die Caretposition am Anfang des Dokuments, sofern es einen Textlauf gibt. */
   def caretAtStart(document: DocumentRead): Option[Selection] =
-    document
-      .subtreeOf(document.rootId)
-      .find(id => document.node(id).exists(_.isInstanceOf[TextNode]))
+    // The first run of the body's own flow. A subtree scan would land inside a note
+    // that stands at the very start of the text.
+    Flow
+      .firstRunIn(document, document.rootId)
       .map(id => RangeSelection.caret(Point.textBefore(id, 0)))
+
+  // -----------------------------------------------------------------------------------------
+  // Stories
+  // -----------------------------------------------------------------------------------------
+
+  /** A range selection has both ends in one story (docs/WORD-LEVEL-PLAN.md, 5.2.1 and F-WL1-14).
+    *
+    * The core cannot say so: it knows the points of a selection exist, and stories are this
+    * profile's idea. The editing commands never make a range across two stories; this rule is the
+    * safety net for a selection that code sets. It judges only a commit whose selection changed, so
+    * a document that holds no story (every 2.x document) pays nothing but the comparison.
+    */
+  val SelectionInOneStory: PreCommitRule =
+    PreCommitRule("rich-text.selection-in-one-story") { candidate =>
+      if !candidate.selectionChanged then None
+      else
+        candidate.selection.collect {
+          case range: RangeSelection if !Flow.inOneStory(candidate.document, range) =>
+            RangeAcrossStories(range.anchor, range.focus)
+        }
+    }
+
+  /** A story keeps at least one block: the rule `RootNeedsBlock` keeps for the body, for a story
+    * node type that an extension contributes (F-WL1-10 of docs/WORD-LEVEL-PLAN.md).
+    *
+    * A transform is bound to one node type, so the extension that contributes a story type
+    * registers one of these for it. The empty paragraph it inserts gets its run from
+    * `BlockNeedsText`, as under the root.
+    *
+    * @param nodeType
+    *   the story node type, for example a note or a header
+    * @param generator
+    *   source of the paragraph's id
+    */
+  final case class StoryNeedsBlock[N <: ElementNode](
+      nodeType: NodeType[N],
+      generator: NodeIdGenerator
+  ) extends Transform[N]:
+    val name: String                   = s"rich-text.story-needs-block.${nodeType.typeId.value}"
+    override val phase: TransformPhase = TransformPhase.Late
+
+    def transform(node: N, scope: TransformScope): Unit =
+      if node.children.isEmpty then
+        scope.insert(node.id, 0, ParagraphNode.empty(generator.nextFor(scope.document))): Unit
 
   // -----------------------------------------------------------------------------------------
   // Normalisierung

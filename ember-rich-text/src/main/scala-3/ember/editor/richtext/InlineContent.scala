@@ -6,7 +6,10 @@ import ember.editor.core.*
 object InlineContent:
   def validate(node: ElementNode, document: DocumentRead): Vector[Violation] =
     node.children.flatMap(document.node).collect {
-      case child: ElementNode if !child.isInstanceOf[InlineElementNode] =>
+      // An opaque element is one unit to the inline content around it, whatever it
+      // holds: the blocks of a note are not blocks of this paragraph.
+      case child: ElementNode
+          if !child.isInstanceOf[InlineElementNode] && !child.isInstanceOf[OpaqueElementNode] =>
         Violation.NodeRejected(
           node.id,
           "Inline content cannot contain a block",
