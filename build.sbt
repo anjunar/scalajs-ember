@@ -851,7 +851,8 @@ lazy val emberHtml = projectMatrix
 lazy val emberInput = projectMatrix
   .in(file("ember-input"))
   .withId("scalajs-ember-input")
-  .dependsOn(emberCore, emberRichText % "test->compile")
+  // Rich text for `Flow`: a composition protects a block of its own story (C-WL16).
+  .dependsOn(emberCore, emberRichText)
   .settings(
     name        := "scalajs-ember-input",
     moduleName  := "scalajs-ember-input",

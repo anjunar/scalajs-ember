@@ -149,8 +149,11 @@ final class HighlightScheduler(
     highlighter.forget(block)
     if shown.remove(block) then sink.clear(block)
 
+  /** Every code block of the document, in every story: the body with the notes in it, and what
+    * hangs under the head, such as a header (C-WL16).
+    */
   private def markAll(): Unit =
-    session.document.inDocumentOrder.foreach {
+    (session.document.inDocumentOrder ++ session.document.inHeadOrder).foreach {
       case code: CodeBlockNode => dirty += code.id
       case _                   => ()
     }

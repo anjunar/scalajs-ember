@@ -60,6 +60,21 @@ object DocumentFragment:
       val selected = selection match
         case n: NodeSelection => n.normalized(document).nodes
         case _                => Set.empty[NodeId]
+      // The story the selection is in, whose top stands in for the fragment's root (C-WL16): a copy
+      // inside a note is the note's blocks, not the body paragraph around the note, and a copy in a
+      // header under the head is the header's blocks.
+      val top = range
+        .map((start, _) => Flow.storyOfPoint(document, start))
+        .orElse(
+          selected.toVector
+            .sortWith((left, right) =>
+              document
+                .comparePoints(Point.childrenBefore(left, 0), Point.childrenBefore(right, 0)) < 0
+            )
+            .headOption
+            .map(Flow.storyOf(document, _))
+        )
+        .getOrElse(document.rootId)
       val kept                       = Map.empty[NodeId, EditorNode]
       def whole(id: NodeId): Boolean =
         if selected.nonEmpty then
@@ -72,9 +87,10 @@ object DocumentFragment:
                 document.comparePoints(end, Point.childrenBefore(parent, index + 1)) >= 0
               case _ => false
           }
-      document.inDocumentOrder.toVector.reverse.foreach {
-        case root: RootNode =>
-          kept(root.id) = root.copy(children = root.children.filter(kept.contains))
+      document.subtreeOf(top).flatMap(document.node).toVector.reverse.foreach {
+        case story if story.id == top =>
+          kept(document.rootId) =
+            RootNode(document.rootId, document.childrenOf(top).filter(kept.contains))
         case text: TextNode =>
           if whole(text.id) then kept(text.id) = text
           else
@@ -94,14 +110,14 @@ object DocumentFragment:
         case atom => if whole(atom.id) then kept(atom.id) = atom
       }
       def open(point: Point): Int =
-        val chain = document.ancestorsOf(point.owner).filterNot(_ == document.rootId) ++
+        val chain = document.ancestorsOf(point.owner).takeWhile(_ != top) ++
           (point match
-            case Point.Children(id, _, _) if id != document.rootId => Vector(id)
-            case _                                                 => Vector.empty)
+            case Point.Children(id, _, _) if id != top => Vector(id)
+            case _                                     => Vector.empty)
         chain.count(kept.contains)
       val edges = range.map { (a, b) => (open(a), open(b)) }.getOrElse {
-        val order = document.inDocumentOrder.map(_.id).filter(selected.contains).toVector
-        def parents(id: NodeId) = document.ancestorsOf(id).count(_ != document.rootId)
+        val order               = document.subtreeOf(top).filter(selected.contains).toVector
+        def parents(id: NodeId) = document.ancestorsOf(id).takeWhile(_ != top).size
         if order.isEmpty then (0, 0) else (parents(order.head), parents(order.last))
       }
       val body                            = kept.values.toVector

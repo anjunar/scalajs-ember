@@ -62,15 +62,15 @@ object Tables:
   // Carets
   // -----------------------------------------------------------------------------------------
 
+  /** The first run in a cell, row or table, in the flow of its story: a note in a cell is one unit
+    * there, and its text is not where the caret goes (C-WL16, F-WL1-13).
+    */
   def firstRun(document: DocumentRead, node: NodeId): Option[NodeId] =
-    document.subtreeOf(node).find(id => document.node(id).exists(_.isInstanceOf[TextNode]))
+    Flow.firstRunIn(document, node)
 
+  /** The last run in a cell, row or table, in the flow of its story; see [[firstRun]]. */
   def lastRun(document: DocumentRead, node: NodeId): Option[NodeId] =
-    document
-      .subtreeOf(node)
-      .filter(id => document.node(id).exists(_.isInstanceOf[TextNode]))
-      .toVector
-      .lastOption
+    Flow.lastRunIn(document, node)
 
   def startOf(document: DocumentRead, node: NodeId): Point =
     firstRun(document, node)

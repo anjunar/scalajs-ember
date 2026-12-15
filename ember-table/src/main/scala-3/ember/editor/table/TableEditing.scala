@@ -105,14 +105,16 @@ object TableEditing:
 
     block.flatMap(id => document.parentOf(id).zip(document.indexOfChild(id)).map((id, _))) match
       case Some((id, (container, index))) =>
+        // Over the paragraph's own flow: a note in it is one unit, and a paragraph that holds
+        // one is not empty, whatever the note holds (C-WL16, F-WL1-5).
         val empty = document.node(id).exists(_.isInstanceOf[ParagraphNode]) &&
-          document
-            .subtreeOf(id)
+          Flow
+            .nodes(document, id)
             .forall(child =>
-              document.node(child) match
+              !Flow.isUnit(document, child) && (document.node(child) match
                 case Some(text: TextNode) => text.text.isEmpty
                 case Some(_: ElementNode) => true
-                case _                    => false
+                case _                    => false)
             )
         if empty then (container, index, true) else (container, index + 1, false)
       case None =>
