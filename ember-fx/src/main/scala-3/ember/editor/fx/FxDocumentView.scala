@@ -216,8 +216,9 @@ final class FxDocumentView private (
   private def onCommit(commit: Commit): Unit =
     engine.apply(commit)
     val changes = commit.changes
+    // A restyled block may change its height as a new one does: invalidated counts as structure.
     if changes.created.nonEmpty || changes.removed.nonEmpty || changes.moved.nonEmpty ||
-      changes.childListChanged.nonEmpty || changes.documentReplaced
+      changes.childListChanged.nonEmpty || changes.documentReplaced || commit.invalidated.nonEmpty
     then structureChanged()
     else if commit.documentChanged then accessible = null
     if commit.previous.selection != commit.current.selection && content.isFocused then

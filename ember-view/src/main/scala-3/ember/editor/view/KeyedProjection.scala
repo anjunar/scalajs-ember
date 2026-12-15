@@ -34,8 +34,9 @@ import scala.collection.mutable
   *   1. Update the changed nodes; replace a view that cannot show its node any more.
   *   1. Forget removed nodes -- '''last''', because a removed container is the source of the nodes
   *      that are just leaving it.
-  *   1. Refresh the owners of changed subtrees ([[ProjectionBackend.ownsSubtree]]), then tell the
-  *      backend which nodes changed.
+  *   1. Refresh the owners of changed subtrees ([[ProjectionBackend.ownsSubtree]]).
+  *   1. Refresh what the session's derived indexes invalidated ([[Commit.invalidated]]) with the
+  *      inline content of each block, then tell the backend which nodes changed.
   *
   * Step 3 looks like a detour and is the point of it: a splice writes the changed range, a full
   * update the whole run, and on a long paragraph that is the difference §15.1 is about.
@@ -95,6 +96,20 @@ final class KeyedProjection[V, G](backend: ProjectionBackend[V, G]):
           }
       }
 
+  /** The inline content of a block: its runs and atoms, and what inline elements hold, down to the
+    * next block or opaque element. Those show what is theirs and are named on their own where their
+    * derived data changed.
+    */
+  private def inlineContentOf(id: NodeId): Iterator[NodeId] =
+    current.childrenOf(id).iterator.flatMap { child =>
+      current.node(child) match
+        case Some(_: OpaqueElementNode) => Iterator.single(child)
+        case Some(_: InlineElementNode) => Iterator.single(child) ++ inlineContentOf(child)
+        case Some(_: ElementNode)       => Iterator.empty
+        case Some(_)                    => Iterator.single(child)
+        case None                       => Iterator.empty
+    }
+
   /** Forgets every view. Taking the root's view down is the caller's, as placing it was. */
   def clear(): Unit =
     views.clear()
@@ -138,6 +153,20 @@ final class KeyedProjection[V, G](backend: ProjectionBackend[V, G]):
               backend.refreshSubtree(view, element, current)
             }
           }
+        }
+      // What a derived index changed without a change of the node (Commit.invalidated): a style
+      // that hundreds of blocks resolve, a list label (XT-WL2). A block's runs show its style too,
+      // so they are brought up to date with it; what the change set updated is up to date already.
+      val derived = commit.invalidated.filter(id => current.contains(id) && !changes.updated(id))
+      if derived.nonEmpty then
+        val shown = derived.flatMap(id => Iterator.single(id) ++ inlineContentOf(id))
+        refresh(shown -- changes.updated -- changes.created)
+        shown.foreach { id =>
+          touched += id
+          var parent = current.parentOf(id)
+          while parent.nonEmpty && !touched(parent.get) do
+            touched += parent.get
+            parent = current.parentOf(parent.get)
         }
       backend.applied(touched)
     finally incoming = Set.empty

@@ -106,11 +106,27 @@ final class KeyedProjectionSpec extends AnyFlatSpec with Matchers {
       view.text =
         element.children.flatMap(document.node).collect { case run: TextNode => run.text }.mkString
 
-  private final class Fixture(owning: Boolean = false):
+  /** A derived index of the test: the length of the first run, which "the third paragraph shows",
+    * so that a change of it invalidates `p2`.
+    */
+  private object FirstLength extends DerivedIndex[Int]:
+    val name: String                         = "test.first-length"
+    val initial: Int                         = 0
+    def compute(document: DocumentRead): Int =
+      document.node(NodeId("t0")).collect { case run: TextNode => run.text.length }.getOrElse(0)
+    def invalidated(before: Int, after: Int): Set[NodeId] =
+      if before == after then Set.empty else Set(NodeId("p2"))
+
+  private object FirstLengthExtension extends Extension:
+    val id: ExtensionId                             = ExtensionId("test.first-length")
+    override def contribute: ExtensionContributions =
+      ExtensionContributions(fields = Vector(FirstLength))
+
+  private final class Fixture(owning: Boolean = false, extra: Vector[Extension] = Vector.empty):
     val generator: NodeIdGenerator = NodeIdGenerator.sequential("n")
 
     private val resolved = ExtensionResolver
-      .resolve(Vector(RichText(generator)))
+      .resolve(RichText(generator) +: extra)
       .getOrElse(throw new AssertionError("extensions do not resolve"))
 
     val session: EditorSession = EditorSession
@@ -268,5 +284,23 @@ final class KeyedProjectionSpec extends AnyFlatSpec with Matchers {
     fixture.view("p1").text shouldBe "WeltDrei"
     fixture.projection.viewFor(NodeId("p2")) shouldBe None
     fixture.root.group.ids.map(_.value) shouldBe Vector("p0", "p1")
+  }
+
+  "A derived index" should "have the projection bring what it invalidated up to date, with the runs" in {
+    val fixture = new Fixture(extra = Vector(FirstLengthExtension))
+    fixture.update(_.spliceText(NodeId("t0"), 5, 0, "!"): Unit)
+    fixture.view("p2").updates shouldBe 1
+    fixture.view("t2").updates shouldBe 1
+    Vector("p0", "p1", "t1").foreach(id => fixture.view(id).updates shouldBe 0)
+    fixture.update(_.spliceText(NodeId("t1"), 0, 0, "-"): Unit)
+    fixture.view("p2").updates shouldBe 1
+  }
+
+  it should "refresh an owning view whose block it invalidated" in {
+    val fixture = new Fixture(owning = true, extra = Vector(FirstLengthExtension))
+    fixture.update(_.spliceText(NodeId("t0"), 5, 0, "!"): Unit)
+    fixture.view("p2").updates shouldBe 1
+    fixture.view("p2").refreshes shouldBe 2
+    fixture.view("p1").refreshes shouldBe 1
   }
 }
