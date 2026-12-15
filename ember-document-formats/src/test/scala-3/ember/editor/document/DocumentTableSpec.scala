@@ -151,13 +151,14 @@ final class DocumentTableSpec extends AnyFlatSpec with Matchers:
     cell should include("border-top: 0.5pt solid #8eaadb")
   }
 
-  it should "write the same table to the output" in {
+  it should "write the same table to the output, without the cells an area covers" in {
     val html = HtmlExport.render(styled, profile.html).getOrElse(fail("no shape"))
     html should startWith(
       "<table style=\"border-collapse: collapse; width: 150pt; margin-left: auto"
     )
     html should include("colspan=\"2\"")
-    html should include("hidden")
+    html should not include ("hidden")
+    "<td".r.findAllIn(html).size shouldBe 3
   }
 
   // ---------------------------------------------------------------------------------------

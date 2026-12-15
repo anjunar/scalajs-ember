@@ -42,6 +42,10 @@ object HtmlExport:
           values(node.id) =
             if presentation.isEmpty && kept.isEmpty then marked
             else HtmlFragment.Element("span", kept, Vector(marked), presentation)
+        case Some(HtmlShape.Element(_, attributes, _, _, _)) if attributes.exists(_.name == "hidden") =>
+          // An element its own shape hides is left out (a cell a merged area covers, 5.5): a
+          // reader that does not know `hidden`, a mail client for one, would show it.
+          ()
         case Some(HtmlShape.Element(tag, attributes, inner, _, presentation)) =>
           val content = document.childrenOf(node.id).flatMap(values.get)
           val wrapped = inner.foldRight(content)((tag, children) =>
