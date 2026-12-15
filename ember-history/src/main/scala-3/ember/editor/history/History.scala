@@ -242,23 +242,46 @@ final class History(
   // Wiederherstellen
   // -----------------------------------------------------------------------------------------
 
+  /** One step back or forward: the state to restore, the stacks after it, and what the entry knows
+    * about the difference (C-WL13 of docs/WORD-LEVEL-PLAN.md).
+    */
+  private final case class Restore(
+      target: HistorySnapshot,
+      next: HistoryState,
+      from: Document,
+      changed: Option[Set[NodeId]]
+  ):
+    /** The nodes to compare, if the draft stands exactly at the entry's other end.
+      *
+      * An entry keeps the nodes its commits changed, and its two snapshots differ in those and no
+      * others. That only helps a restore that starts at one of the two: after a commit the history
+      * ignored, the session stands somewhere else, and then every node is compared, as before.
+      */
+    def changedFrom(draft: Document): Option[Set[NodeId]] = changed.filter(_ => draft eq from)
+
   /** Die Zielstufe eines Undo: der Stand '''davor'''. */
-  private def undone: HistoryState => Option[(HistorySnapshot, HistoryState)] =
-    _.undone.map((entry, next) => (entry.before, next))
+  private def undone: HistoryState => Option[Restore] =
+    _.undone.map((entry, next) =>
+      Restore(entry.before, next, entry.after.document, entry.changedNodes)
+    )
 
-  private def redone: HistoryState => Option[(HistorySnapshot, HistoryState)] =
-    _.redone.map((entry, next) => (entry.after, next))
+  private def redone: HistoryState => Option[Restore] =
+    _.redone.map((entry, next) =>
+      Restore(entry.after, next, entry.before.document, entry.changedNodes)
+    )
 
-  private def step(
-      take: HistoryState => Option[(HistorySnapshot, HistoryState)]
-  ): Either[UpdateError, Boolean] =
+  private def step(take: HistoryState => Option[Restore]): Either[UpdateError, Boolean] =
     requireInstalled()
     take(current) match
-      case None                 => Right(false)
-      case Some((target, next)) =>
+      case None                                        => Right(false)
+      case Some(restore @ Restore(target, next, _, _)) =>
         session
           .update(TransactionMeta.history) { transaction =>
-            transaction.restore(target.document, target.selection): Unit
+            transaction.restore(
+              target.document,
+              target.selection,
+              restore.changedFrom(transaction.document)
+            ): Unit
             target.fields.foreach(_.applyTo(transaction))
             transaction.setField(
               PendingRestore,
@@ -279,13 +302,13 @@ final class History(
 
   private def run(
       scope: TransformScope,
-      take: HistoryState => Option[(HistorySnapshot, HistoryState)]
+      take: HistoryState => Option[Restore]
   ): CommandResult =
     val staged = scope.field(PendingRestore).filter(_.revision == session.state.revision)
     take(staged.map(_.next).getOrElse(current)) match
-      case None                 => CommandResult.Pass
-      case Some((target, next)) =>
-        scope.restore(target.document, target.selection) match
+      case None                                        => CommandResult.Pass
+      case Some(restore @ Restore(target, next, _, _)) =>
+        scope.restore(target.document, target.selection, restore.changedFrom(scope.document)) match
           case Right(_) =>
             target.fields.foreach(_.applyTo(scope))
             scope.setField(
