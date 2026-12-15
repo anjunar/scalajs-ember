@@ -181,6 +181,7 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-core`](ember-core/README.md) | JS + JVM | `core` | — | Immutable document model, transactions, commands, extensions |
 | [`ember-rich-text`](ember-rich-text/README.md) | JS + JVM | `richtext` | core | Paragraphs, headings, marks, text editing, Unicode boundaries |
 | [`ember-list`](ember-list/README.md) | JS + JVM | `list` | core, rich-text | Ordered/unordered lists, indent/outdent |
+| [`ember-format`](ember-format/README.md) | JS + JVM | `format` | core, rich-text | Character and paragraph formatting, styles in the head, the style resolver (Word profile) |
 | [`ember-link`](ember-link/README.md) | JS + JVM | `link` | core, rich-text | Typed inline links with a validated URL policy |
 | [`ember-image`](ember-image/README.md) | JS + JVM | `image` | core | Reference-based media as inline atoms |
 | [`ember-code`](ember-code/README.md) | JS + JVM | `code` | core, rich-text | Code blocks with typed language metadata |

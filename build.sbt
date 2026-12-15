@@ -402,6 +402,29 @@ lazy val emberList = projectMatrix
     )
   )
 
+// docs/WORD-LEVEL-PLAN.md, 5.3 and section 7: the formatting of the Word profile. Typed values, the
+// marks with values, the paragraph vocabulary, styles in the head and the resolver. Headless, on
+// the core and the rich-text profile alone; its formats (JSON, HTML) live in
+// ember-document-formats, its views in ember-document and ember-fx-document.
+lazy val emberFormat = projectMatrix
+  .in(file("ember-format"))
+  .withId("ember-format")
+  .dependsOn(emberCore, emberRichText)
+  .settings(
+    name        := "scala-ee-ui-ember-format",
+    moduleName  := "scala-ee-ui-ember-format",
+    description := "Character and paragraph formatting, styles and their resolution for Ember."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq("ember-core", "ember-rich-text"),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
+        Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
+    )
+  )
+
 // §6: Image/Media-Referenzen, Atom-Semantik, validierte Quellen und Masse. Haengt allein am
 // Kern -- ein Bild ist ein Inline-Atom ohne Kinder und braucht kein Textprofil.
 lazy val emberImage = projectMatrix
@@ -1117,6 +1140,7 @@ lazy val emberControlCore = projectMatrix
 lazy val emberCoreJS            = emberCore.js(scalaV)
 lazy val emberRichTextJS        = emberRichText.js(scalaV)
 lazy val emberListJS            = emberList.js(scalaV)
+lazy val emberFormatJS          = emberFormat.js(scalaV)
 lazy val emberLinkJS            = emberLink.js(scalaV)
 lazy val emberImageJS           = emberImage.js(scalaV)
 lazy val emberCodeJS            = emberCode.js(scalaV)
@@ -1139,6 +1163,7 @@ lazy val crossModules = Seq(
   emberCore,
   emberRichText,
   emberList,
+  emberFormat,
   emberLink,
   emberImage,
   emberCode,
