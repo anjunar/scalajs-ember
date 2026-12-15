@@ -28,6 +28,20 @@ trait FxNodeView[N <: EditorNode]:
 
   def update(view: FxView, node: N, context: FxViewContext): Unit
 
+  /** [[create]] with the document the node is in, for a view whose look depends on more than its
+    * node: a paragraph whose style is in the head. The projection calls these; by default they
+    * leave the document out.
+    */
+  def create(node: N, document: DocumentRead, context: FxViewContext): FxView =
+    create(node, context)
+
+  /** [[accepts]] with the document the node is in. */
+  def accepts(view: FxView, node: N, document: DocumentRead): Boolean = accepts(view, node)
+
+  /** [[update]] with the document the node is in. */
+  def update(view: FxView, node: N, document: DocumentRead, context: FxViewContext): Unit =
+    update(view, node, context)
+
 /** How an inline node shows inside a [[FxTextBlock]]: an inline element (a link) passes a style on
   * to its children; an inline atom (an image, a line break) stands for one model index.
   */
@@ -86,16 +100,25 @@ final class FxViewSupport private (
   def inlineFor(node: EditorNode): Option[FxInlineView[?]] =
     inlines.find(_.nodeType.project(node).isDefined)
 
-  private[fx] def create(node: EditorNode, context: FxViewContext): FxView =
+  private[fx] def create(
+      node: EditorNode,
+      document: DocumentRead,
+      context: FxViewContext
+  ): FxView =
     blockFor(node) match
-      case Some(view) => build(view, node, context)
+      case Some(view) => build(view, node, document, context)
       case None       =>
         throw EditorContractViolation(
           s"No JavaFX view registered for `${node.id.value}` (${node.getClass.getSimpleName})."
         )
 
-  private[fx] def update(view: FxView, node: EditorNode, context: FxViewContext): Boolean =
-    blockFor(node).exists(refresh(_, view, node, context))
+  private[fx] def update(
+      view: FxView,
+      node: EditorNode,
+      document: DocumentRead,
+      context: FxViewContext
+  ): Boolean =
+    blockFor(node).exists(refresh(_, view, node, document, context))
 
   /** The style of a run with these marks, inside text of the given style. */
   def styleOf(marks: MarkSet, inherited: FxTextStyle): FxTextStyle =
@@ -124,22 +147,24 @@ final class FxViewSupport private (
   private def build[N <: EditorNode](
       view: FxNodeView[N],
       node: EditorNode,
+      document: DocumentRead,
       context: FxViewContext
   ): FxView =
     view.nodeType
       .project(node)
-      .map(view.create(_, context))
+      .map(view.create(_, document, context))
       .getOrElse(throw EditorContractViolation(s"The view rejects `${node.id.value}`."))
 
   private def refresh[N <: EditorNode](
       view: FxNodeView[N],
       shown: FxView,
       node: EditorNode,
+      document: DocumentRead,
       context: FxViewContext
   ): Boolean =
     view.nodeType.project(node).exists { typed =>
-      if view.accepts(shown, typed) then
-        view.update(shown, typed, context)
+      if view.accepts(shown, typed, document) then
+        view.update(shown, typed, document, context)
         true
       else false
     }

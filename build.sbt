@@ -1786,6 +1786,45 @@ lazy val emberFxStandard =
       )
     )
 
+// WL2 of docs/WORD-LEVEL-PLAN.md: the Word profile on JavaFX, the twin of `ember-document` in the browser: text
+// blocks with their resolved formatting and the emulations of section 8 of the plan.
+lazy val emberFxDocument =
+  Project(id = "ember-fx-document", base = file("ember-fx-document"))
+    .dependsOn(
+      emberFx,
+      emberFxStandard,
+      emberCore.jvm(scalaV),
+      emberRichText.jvm(scalaV),
+      emberFormat.jvm(scalaV),
+      emberTable.jvm(scalaV),
+      emberDocumentFormats.jvm(scalaV),
+      emberFxTestkit % "test->compile"
+    )
+    .settings(
+      name        := "scala-ee-ui-ember-fx-document",
+      moduleName  := "scala-ee-ui-ember-fx-document",
+      description := "JavaFX views of Ember's Word profile."
+    )
+    .settings(testSettings)
+    .settings(publishSettings)
+    .settings(fxSettings)
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "ember-fx",
+          "ember-fx-standard",
+          "ember-coreJVM",
+          "ember-rich-textJVM",
+          "ember-formatJVM",
+          "ember-tableJVM",
+          "ember-document-formatsJVM",
+          "ember-fx-testkit"
+        ),
+        forbiddenImports = fxForbiddenImports,
+        forbiddenModules = fxForbiddenModules
+      )
+    )
+
 /** The JavaFX modules, aggregated by the root and named by the JVM aliases. */
 // FX4 of docs/JAVAFX-PLAN.md: keyboard, mouse, input methods, clipboard and drag and drop for the JavaFX view, over
 // the same binding tables as the browser (`ember-input-support`) and the platform-neutral clipboard.
@@ -1963,7 +2002,16 @@ lazy val emberFxDemo =
     .settings(fxSettings)
 
 lazy val fxModules =
-  Seq(emberFxTestkit, emberFx, emberFxStandard, emberFxInput, emberFxToolbar, emberFxControl, emberFxDemo)
+  Seq(
+    emberFxTestkit,
+    emberFx,
+    emberFxStandard,
+    emberFxDocument,
+    emberFxInput,
+    emberFxToolbar,
+    emberFxControl,
+    emberFxDemo
+  )
 
 // Both rows of every cross module, then the Scala.js-only modules. `Test/testOnly *` and
 // `publishLocal` from here cover both platforms.
@@ -1996,7 +2044,14 @@ lazy val root = Project(id = "ember-root", base = file("."))
     ),
     addCommandAlias(
       "publishLocalJVM",
-      (jvmRows ++ Seq(emberFx.id, emberFxStandard.id, emberFxInput.id, emberFxToolbar.id, emberFxControl.id))
+      (jvmRows ++ Seq(
+        emberFx.id,
+        emberFxStandard.id,
+        emberFxDocument.id,
+        emberFxInput.id,
+        emberFxToolbar.id,
+        emberFxControl.id
+      ))
         .map(_ + "/publishLocal")
         .mkString(";", ";", "")
     )

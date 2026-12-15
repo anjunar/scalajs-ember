@@ -210,6 +210,7 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-control`](ember-control/README.md) | JS | `control` | control-core, browser-support, standard, toolbar, forms, table, code-highlighting, `scala-ee-ui-browser-forms`, `scala-ee-ui-browser-viewport` | The editor as a form control of Scala EE UI, Markdown as its value |
 | [`ember-fx`](ember-fx/README.md) | JVM | `fx` | core, view, `scala-ee-ui-javafx`, JavaFX 25 | The document view on JavaFX: text blocks, position map, caret and selection, viewport cull, accessibility |
 | [`ember-fx-standard`](ember-fx-standard/README.md) | JVM | `fxstandard` | fx and the standard node modules | JavaFX views of the standard nodes and marks |
+| [`ember-fx-document`](ember-fx-document/README.md) | JVM | `fxdocument` | fx, fx-standard, format, document-formats | The Word profile on JavaFX: paragraphs, headings and cells with their resolved formatting, section 8's emulations |
 | [`ember-fx-input`](ember-fx-input/README.md) | JVM | `fxinput` | fx, input-support, clipboard-core, history | Keyboard, mouse, input methods, clipboard and drag and drop on JavaFX |
 | [`ember-fx-toolbar`](ember-fx-toolbar/README.md) | JVM | `fxtoolbar` | toolbar-core, `scala-ee-ui-javafx-controls` | The command toolbar and the link and image dialogs on JavaFX |
 | [`ember-fx-control`](ember-fx-control/README.md) | JVM | `fxcontrol` | fx-input, fx-standard, fx-toolbar, control-core, `scala-ee-ui-forms` | The editor as a form control of Scala EE UI on JavaFX, Markdown as its value |
@@ -226,7 +227,7 @@ as a whole and reopens exactly the core, browser and server modules, so an accid
 `ember-control` fails the build.
 
 `ember-control-core` needs Scala EE UI's core (`scala-ee-ui-core`) for its translatable messages, and no browser module.
-`ember-fx`, `ember-fx-standard` and `ember-fx-input` (JVM only) depend on Scala EE UI's JavaFX module (`scala-ee-ui-javafx`)
+`ember-fx`, `ember-fx-standard`, `ember-fx-document` and `ember-fx-input` (JVM only) depend on Scala EE UI's JavaFX module (`scala-ee-ui-javafx`)
 instead, `ember-fx-toolbar` on its JavaFX controls and `ember-fx-control` also on its forms.
 Their lint keeps out Scala.js, every browser module of Ember and Scala EE UI, and HTML; the cross modules below them
 keep out `javafx`. Their suites run on the JavaFX application thread in a forked JVM and are cancelled where there is

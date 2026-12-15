@@ -46,8 +46,8 @@ final case class FxTheme(
 
   /** A font of this theme, shared: a document asks for the same handful thousands of times. */
   def font(style: FxTextStyle): Font =
-    val familyName = if style.monospace then monoFamily else family
-    val size       = fontSize * style.scale
+    val familyName = if style.monospace then monoFamily else style.family.getOrElse(family)
+    val size       = style.size.getOrElse(fontSize) * style.scale
     FxTheme.fonts.getOrElseUpdate(
       (familyName, style.bold, style.italic, size),
       Font.font(

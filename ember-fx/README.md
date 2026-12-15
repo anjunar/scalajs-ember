@@ -42,6 +42,17 @@ with a block view gets one view, kept across commits. A text block draws its who
 such as links as styles of their runs, inline atoms (line breaks, images) as one character or one node each. A
 keystroke in a paragraph writes one `Text`'s text, and nothing else in the scene.
 
+A view whose look depends on more than its node – a paragraph whose style is in the head – overrides
+`FxNodeView`'s `create`, `accepts` and `update` with the document; the projection calls those, and they fall back to
+the ones without it. Such a view sets its runs' styles with `FxTextBlock.setRunStyle` and redraws after a style
+change with `invalidate()`.
+
+A decorated text block (`decorated = true`) draws what JavaFX has no property for, from section 8 of the
+word-processor plan: a run's background and an underline of a kind or colour as paths behind and over the text, laid
+out again after every layout, a raised or lowered run (`FxTextStyle.shift`), capitals and synthetic small capitals
+(`FxCaps`), a first line indented or hanging (`FxBlockStyle.firstLine`), tab stops (`tabs`, `tabInterval`), a margin
+and a border. [`ember-fx-document`](../ember-fx-document/README.md) uses them for the Word profile.
+
 ### Positions
 
 `FxPositionMap` translates between model points (`Point.Text`, `Point.Children`) and `FxLocation(block, index)`,
@@ -109,7 +120,7 @@ modules below it ban `javafx` imports in turn.
 
 ## Related modules
 
-- [`ember-view`](../ember-view/README.md) — the projection engine.
-- [`ember-fx-standard`](../ember-fx-standard/README.md) — the views of the standard nodes.
-- [`ember-fx-input`](../ember-fx-input/README.md) — keyboard, mouse, input methods, clipboard and drag and drop.
-- [`ember-ui`](../ember-ui/README.md) — the browser view.
+- [`ember-view`](../ember-view/README.md) â the projection engine.
+- [`ember-fx-standard`](../ember-fx-standard/README.md) â the views of the standard nodes.
+- [`ember-fx-input`](../ember-fx-input/README.md) â keyboard, mouse, input methods, clipboard and drag and drop.
+- [`ember-ui`](../ember-ui/README.md) â the browser view.

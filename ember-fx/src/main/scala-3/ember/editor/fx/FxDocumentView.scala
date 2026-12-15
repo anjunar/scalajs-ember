@@ -79,8 +79,10 @@ final class FxDocumentView private (
 
   private val context = new FxViewContext(theme, support ++ FxCoreViews.support, options.images)
 
-  private val engine =
-    new KeyedProjection[FxView, FxKeyedChildren](new FxProjectionBackend(context, _ => ()))
+  private val engine: KeyedProjection[FxView, FxKeyedChildren] =
+    new KeyedProjection[FxView, FxKeyedChildren](
+      new FxProjectionBackend(context, _ => (), () => engine.document)
+    )
 
   /** The editing surface: the region the document is drawn in, which takes the focus and answers
     * assistive technology. Input handlers go here.

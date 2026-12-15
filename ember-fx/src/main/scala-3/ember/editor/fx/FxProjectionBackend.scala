@@ -11,12 +11,21 @@ import ember.editor.view.ProjectionBackend
   */
 private[fx] final class FxProjectionBackend(
     context: FxViewContext,
-    applied: collection.Set[NodeId] => Unit
+    applied: collection.Set[NodeId] => Unit,
+    document: () => Option[DocumentRead]
 ) extends ProjectionBackend[FxView, FxKeyedChildren]:
 
-  def create(node: EditorNode): FxView = context.support.create(node, context)
+  // The document the projection is bringing its views to: a view of the Word profile reads its
+  // styles there.
+  private def current: DocumentRead =
+    document().getOrElse(
+      throw EditorContractViolation("The JavaFX projection has no document while it builds a view.")
+    )
 
-  def update(view: FxView, node: EditorNode): Boolean = context.support.update(view, node, context)
+  def create(node: EditorNode): FxView = context.support.create(node, current, context)
+
+  def update(view: FxView, node: EditorNode): Boolean =
+    context.support.update(view, node, current, context)
 
   def attach(
       view: FxView,

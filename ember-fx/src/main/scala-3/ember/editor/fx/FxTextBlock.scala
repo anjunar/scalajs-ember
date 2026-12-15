@@ -1,29 +1,59 @@
 package ember.editor.fx
 
 import ember.editor.core.*
-import javafx.geometry.{Insets, Point2D, Pos}
-import javafx.scene.Node
+import javafx.geometry.{Insets, Orientation, Point2D, Pos}
+import javafx.scene.{Group, Node}
 import javafx.scene.control.Label
-import javafx.scene.layout.{Background, BackgroundFill, CornerRadii, VBox}
+import javafx.scene.layout.{Background, BackgroundFill, Border, CornerRadii, Region, VBox}
 import javafx.scene.paint.Color
-import javafx.scene.shape.PathElement
-import javafx.scene.text.{Text, TextAlignment, TextFlow}
+import javafx.scene.shape.{ClosePath, LineTo, MoveTo, Path, PathElement, StrokeLineCap}
+import javafx.scene.text.{TabStop, TabStopPolicy, Text, TextAlignment, TextFlow}
 
 import scala.collection.mutable
 import scala.jdk.CollectionConverters.*
 
 /** The look of a text block: the style its text starts from, and its frame.
   *
-  * A node view derives it from its node -- a heading's level, a code block -- and, later, from
-  * paragraph attributes (alignment, indents, spacing, docs/WORD-LEVEL-PLAN.md): those are fields
+  * A node view derives it from its node -- a heading's level, a code block -- and from paragraph
+  * formatting (alignment, indents, spacing, borders, docs/WORD-LEVEL-PLAN.md): those are fields
   * here, so a view that knows them sets them without a new kind of block.
+  *
+  * @param padding
+  *   the space between the frame and the text
+  * @param background
+  *   the frame's fill
+  * @param lineSpacing
+  *   the extra space below each line, negative to set lines closer than the font's own height
+  *   (`TextFlow.lineSpacing`)
+  * @param margin
+  *   the space around the frame, in a column of blocks: the space before and after a paragraph, its
+  *   indents beyond its border
+  * @param border
+  *   the frame's border
+  * @param firstLine
+  *   how far the first line starts after the others, negative for a hanging indent: a spacer at the
+  *   start of the flow, one index wide, that the model does not see (docs/WORD-LEVEL-PLAN.md,
+  *   section 8)
+  * @param tabs
+  *   tab stops, from the frame's start edge, whatever the padding: as Word counts them from the
+  *   margin and not from the indent
+  * @param tabInterval
+  *   the stops after the last of [[tabs]], 0 for JavaFX's default
+  * @param corner
+  *   the radius of the background's corners
   */
 final case class FxBlockStyle(
     text: FxTextStyle = FxTextStyle.plain,
     padding: Insets = Insets.EMPTY,
     background: Option[Color] = None,
     alignment: TextAlignment = TextAlignment.LEFT,
-    lineSpacing: Double = 0.0
+    lineSpacing: Double = 0.0,
+    margin: Insets = Insets.EMPTY,
+    border: Option[Border] = None,
+    firstLine: Double = 0.0,
+    tabs: Vector[Double] = Vector.empty,
+    tabInterval: Double = 0.0,
+    corner: Double = 4.0
 )
 
 /** A running input-method composition, shown inline and underlined: `text` is shown at the model
@@ -56,13 +86,24 @@ final case class FxComposition(at: Int, text: String, caret: Int)
   * one fragment until a page view splits it ([[split]]): a paragraph that crosses a page edge is
   * two, each a flow of the whole paragraph seen through a window on its lines (XT-WL1 of
   * docs/WORD-LEVEL-PLAN.md, measured in spike S-WL3). Nothing that asks for geometry assumes one.
+  *
+  * ==Decorated==
+  *
+  * A block made with `decorated` draws what JavaFX's `Text` cannot (section 8 of
+  * docs/WORD-LEVEL-PLAN.md): a run's background as a path behind the text, from the flow's range
+  * shape, and an underline of another kind or colour as paths over it, from the flow's underline
+  * shape. The block's own background and border then belong to a frame around the flow, so that a
+  * run's background lies on the block's. A page view's mirrors do not draw them yet (WL5).
   */
 final class FxTextBlock(
     val nodeId: NodeId,
     context: FxViewContext,
     initial: FxBlockStyle,
-    val captioned: Boolean = false
+    val captioned: Boolean = false,
+    val decorated: Boolean = false
 ) extends FxView:
+
+  require(!(captioned && decorated), "A text block is captioned or decorated, not both.")
 
   /** The flow the content stands in. */
   val flow: TextFlow = new TextFlow()
@@ -77,13 +118,21 @@ final class FxTextBlock(
     label
   }
 
+  private val decorations: Option[FxDecoratedFrame] =
+    Option.when(decorated)(new FxDecoratedFrame(flow, () => redecorate()))
+
   private val frame: Node = caption match
     case Some(label) =>
       val box = new VBox(0.0, label, flow)
       box.setFillWidth(true)
       box.setAlignment(Pos.TOP_RIGHT)
       box
-    case None => flow
+    case None => decorations.getOrElse(flow)
+
+  /** The region that draws the block's background and border: the frame of a decorated block, the
+    * flow otherwise.
+    */
+  private def framing: Region = decorations.getOrElse(flow)
 
   def node: Node = frame
 
@@ -133,17 +182,45 @@ final class FxTextBlock(
   /** Changes the block's style. The text is drawn again at the next [[render]]. */
   def setStyle(next: FxBlockStyle): Unit =
     if next != blockStyle then
+      val before = blockStyle
       blockStyle = next
       flow.setPadding(next.padding)
-      flow.setBackground(
+      framing.setBackground(
         next.background
-          .map(color => new Background(new BackgroundFill(color, new CornerRadii(4), null)))
+          .map(color =>
+            new Background(
+              new BackgroundFill(
+                color,
+                if next.corner > 0 then new CornerRadii(next.corner) else CornerRadii.EMPTY,
+                null
+              )
+            )
+          )
           .orNull
       )
+      framing.setBorder(next.border.orNull)
       flow.setTextAlignment(next.alignment)
       flow.setLineSpacing(next.lineSpacing)
+      if before == null || before.tabs != next.tabs || before.tabInterval != next.tabInterval then
+        flow.setTabStopPolicy(FxTextBlock.tabPolicy(next.tabs, next.tabInterval))
+      VBox.setMargin(frame, if next.margin == Insets.EMPTY then null else next.margin)
       dirty = true
       syncMirrors()
+
+  private var styler: Option[(TextNode, DocumentRead, FxTextStyle) => FxTextStyle] = None
+
+  /** Styles the block's runs with a function of its own instead of their marks: the Word profile's
+    * resolved formatting, which comes from the document's styles. It gets the run, the document and
+    * the style of the text around the run.
+    */
+  def setRunStyle(style: (TextNode, DocumentRead, FxTextStyle) => FxTextStyle): Unit =
+    styler = Some(style)
+    dirty = true
+
+  /** Draws the content again at the next [[render]], although no node of it changed: for a view
+    * whose look comes from outside its nodes, a style for one.
+    */
+  def invalidate(): Unit = dirty = true
 
   /** A small text above the block's top right corner, for a code block's language. Only for a
     * captioned block; empty hides it.
@@ -185,6 +262,11 @@ final class FxTextBlock(
   private val runTexts                             = mutable.HashMap.empty[NodeId, Text]
   private val atoms   = mutable.HashMap.empty[NodeId, (EditorNode, Node)]
   private var renders = 0
+
+  /** Whether the flow starts with the first line's spacer: one flow index before the model's. */
+  private var lead                                            = 0
+  private var spacer: (Double, Node)                          = null
+  private var decorationRuns: Vector[(Int, Int, FxTextStyle)] = Vector.empty
 
   /** How often the block's content was drawn; for tests, which check that unchanged blocks stay
     * untouched.
@@ -234,9 +316,16 @@ final class FxTextBlock(
     val text      = new StringBuilder
     val usedRuns  = mutable.HashSet.empty[NodeId]
     val usedAtoms = mutable.HashSet.empty[NodeId]
+    val decorated = Vector.newBuilder[(Int, Int, FxTextStyle)]
     var position  = 0
     var inserted  = running.forall(_.text.isEmpty)
     var lastChar  = '\u0000'
+
+    // The first line's spacer: one index of the flow before the model's first.
+    lead = 0
+    if blockStyle.firstLine != 0 then
+      pieces += firstLineSpacer(blockStyle.firstLine)
+      lead = 1
 
     def composing(): Unit =
       running.foreach { composition =>
@@ -265,18 +354,28 @@ final class FxTextBlock(
         marks += position
         document.node(childId) match
           case Some(run: TextNode) =>
-            val runStyle = context.support.styleOf(run.marks, style)
-            val value    = run.text
-            val at       = running.map(_.at).getOrElse(-1)
+            val runStyle = styler match
+              case Some(styled) => styled(run, document, style)
+              case None         => context.support.styleOf(run.marks, style)
+            val value = run.text
+            val at    = running.map(_.at).getOrElse(-1)
             if !inserted && at >= position && at < position + value.length then
               val head = value.substring(0, at - position)
               if head.nonEmpty then pieces += runText(run.id, head, runStyle)
               composing()
               val tail = value.substring(at - position)
-              val rest = new Text(tail)
+              val rest = new Text(FxTextBlock.cased(tail, runStyle.caps))
               runStyle.applyTo(rest, theme)
               pieces += rest
-            else if value.nonEmpty then pieces += runText(run.id, value, runStyle)
+            else if value.nonEmpty then
+              if runStyle.caps == FxCaps.Small then
+                smallCaps(run.id, value, runStyle).foreach { (key, text) =>
+                  pieces += text
+                  usedRuns += key
+                }
+              else pieces += runText(run.id, value, runStyle)
+            if decorations.isDefined && runStyle.isDecorated && value.nonEmpty then
+              decorated += ((position, position + value.length, runStyle))
             usedRuns += run.id
             segs += Segment(run.id, position, value.length, text = true, parent.id, index)
             text.append(value)
@@ -305,6 +404,8 @@ final class FxTextBlock(
 
     runTexts.filterInPlace((id, _) => usedRuns(id))
     atoms.filterInPlace((id, _) => usedAtoms(id))
+    decorationRuns = decorated.result()
+    decorations.foreach(_.requestLayout())
     segments = segs.result()
     boundaries = bounds.result()
     modelLength = position
@@ -319,10 +420,85 @@ final class FxTextBlock(
 
   /** The `Text` of a run, kept while the run lives: typing changes its text, not the node. */
   private def runText(id: NodeId, value: String, style: FxTextStyle): Text =
-    val node = runTexts.getOrElseUpdate(id, new Text())
-    if node.getText != value then node.setText(value)
+    val node  = runTexts.getOrElseUpdate(id, new Text())
+    val shown = FxTextBlock.cased(value, style.caps)
+    if node.getText != shown then node.setText(shown)
     style.applyTo(node, context.theme)
     node
+
+  /** A run in small capitals, synthetic (JavaFX has no OpenType features): each stretch of lower
+    * case as capitals at 80 % of the size in a `Text` of its own, on the same baseline. The pieces
+    * add up to the run's length, so every index stays.
+    */
+  private def smallCaps(id: NodeId, value: String, style: FxTextStyle): Vector[(NodeId, Text)] =
+    val size    = style.size.getOrElse(context.theme.fontSize) * style.scale
+    val small   = style.copy(size = Some(size * 0.8), scale = 1.0, caps = FxCaps.Normal)
+    val capital = style.copy(caps = FxCaps.Normal)
+    def lower(char: Char): Boolean =
+      Character.isLowerCase(char) && FxTextStyle.upper(char.toString) != char.toString
+    val pieces = Vector.newBuilder[(NodeId, Text)]
+    var start  = 0
+    var k      = 0
+    while start < value.length do
+      val isLower = lower(value.charAt(start))
+      var end     = start + 1
+      while end < value.length && lower(value.charAt(end)) == isLower do end += 1
+      val key   = if k == 0 then id else NodeId(s"${id.value}~caps~$k")
+      val piece = value.substring(start, end)
+      pieces += key -> runText(
+        key,
+        if isLower then FxTextStyle.upper(piece) else piece,
+        if isLower then small else capital
+      )
+      start = end
+      k += 1
+    pieces.result()
+
+  /** The first line's spacer: a fixed width ahead of the text, or a node of negative width that
+    * pulls the first line back for a hanging indent (a `Region` clamps a negative width to 0, a
+    * `Group` does not have to). Kept while the width stays.
+    */
+  private def firstLineSpacer(width: Double): Node =
+    if spacer == null || spacer._1 != width then
+      val node =
+        if width > 0 then
+          val region = new Region()
+          region.setMinWidth(width)
+          region.setPrefWidth(width)
+          region.setMaxWidth(width)
+          region
+        else
+          new Group():
+            override def prefWidth(height: Double): Double = width
+            override def minWidth(height: Double): Double  = width
+            override def maxWidth(height: Double): Double  = width
+      spacer = (width, node)
+    spacer._2
+
+  /** Draws the runs' backgrounds and decorations of a decorated block from the flow's geometry: at
+    * every layout, since a new width wraps the lines anew.
+    */
+  private def redecorate(): Unit = decorations.foreach { frame =>
+    val back  = Vector.newBuilder[Node]
+    val front = Vector.newBuilder[Node]
+    decorationRuns.foreach { (start, end, style) =>
+      val from = displayIndex(start)
+      val to   = displayIndex(end)
+      style.background.foreach { color =>
+        val path = new Path(flow.getRangeShape(from, to, false)*)
+        path.setFill(color)
+        path.setStroke(null)
+        back += path
+      }
+      style.decoration.foreach { decoration =>
+        val color = decoration.color.getOrElse(style.color.in(context.theme))
+        FxTextBlock.rectangles(flow.getUnderlineShape(from, to).toVector).foreach { line =>
+          front ++= FxTextBlock.stroke(decoration.stroke, line, color)
+        }
+      }
+    }
+    frame.draw(back.result(), front.result())
+  }
 
   /** An inline atom's node, kept while the atom's value is the same instance. */
   private def atomNode(atom: EditorNode, style: FxTextStyle): (Node, Char) =
@@ -383,21 +559,25 @@ final class FxTextBlock(
   // For the fragments: from model indexes to the flow's characters and back
   // -----------------------------------------------------------------------------------------
 
-  /** Where a model index is among the flow's characters: after a composition that starts before it.
+  /** Where a model index is among the flow's characters: after the first line's spacer, and after a
+    * composition that starts before it.
     */
   private[fx] def displayIndex(index: Int): Int =
     val at = math.max(0, math.min(index, modelLength))
-    running match
+    lead + (running match
       case Some(composition) if at > composition.at => at + composition.text.length
-      case _                                        => at
+      case _                                        => at)
 
-  /** The model index of a flow character index: inside a composition, its start. */
+  /** The model index of a flow character index: inside a composition, its start; the first line's
+    * spacer is the model's first index.
+    */
   private[fx] def modelIndex(display: Int): Int =
+    val shown = display - lead
     val index = running match
-      case Some(composition) if display > composition.at + composition.text.length =>
-        display - composition.text.length
-      case Some(composition) if display > composition.at => composition.at
-      case _                                             => display
+      case Some(composition) if shown > composition.at + composition.text.length =>
+        shown - composition.text.length
+      case Some(composition) if shown > composition.at => composition.at
+      case _                                           => shown
     math.max(0, math.min(index, modelLength))
 
   /** The number of characters the flow shows, placeholder and composition included. */
@@ -406,6 +586,96 @@ final class FxTextBlock(
 object FxTextBlock:
 
   private val placeholderKey = NodeId("ember.fx.placeholder")
+
+  /** Text as its case is shown; small capitals are split by the block ([[FxCaps]]). */
+  private[fx] def cased(value: String, caps: FxCaps): String =
+    if caps == FxCaps.All then FxTextStyle.upper(value) else value
+
+  /** The tab stops of a flow; `null` for JavaFX's default. */
+  private[fx] def tabPolicy(stops: Vector[Double], interval: Double): TabStopPolicy =
+    if stops.isEmpty && interval <= 0 then null
+    else
+      val policy = new TabStopPolicy()
+      policy.tabStops().setAll(stops.map(new TabStop(_)).asJava)
+      if interval > 0 then policy.setDefaultInterval(interval)
+      policy
+
+  /** The rectangles of a shape made of closed four-cornered paths, as `getUnderlineShape` gives
+    * them: left, top, right, bottom.
+    */
+  private[fx] def rectangles(
+      elements: Vector[PathElement]
+  ): Vector[(Double, Double, Double, Double)] =
+    val found         = Vector.newBuilder[(Double, Double, Double, Double)]
+    var points        = Vector.empty[(Double, Double)]
+    def close(): Unit =
+      if points.nonEmpty then
+        val xs = points.map(_._1)
+        val ys = points.map(_._2)
+        found += ((xs.min, ys.min, xs.max, ys.max))
+      points = Vector.empty
+    elements.foreach {
+      case move: MoveTo =>
+        close()
+        points = Vector((move.getX, move.getY))
+      case line: LineTo => points :+= (line.getX, line.getY)
+      case _: ClosePath => close()
+      case _            => ()
+    }
+    close()
+    found.result()
+
+  /** An underline of a kind over one line's underline rectangle (spike S-WL3's emulation). */
+  private[fx] def stroke(
+      kind: FxStroke,
+      line: (Double, Double, Double, Double),
+      color: Color
+  ): Vector[Node] =
+    val (left, top, right, bottom)            = line
+    val thickness                             = math.max(1.0, bottom - top)
+    def bar(dy: Double, height: Double): Path =
+      val path = new Path(
+        new MoveTo(left, top + dy),
+        new LineTo(right, top + dy),
+        new LineTo(right, top + dy + height),
+        new LineTo(left, top + dy + height),
+        new ClosePath()
+      )
+      path.setFill(color)
+      path.setStroke(null)
+      path
+    def dashed(dashes: Double*): Path =
+      val y    = top + thickness / 2
+      val path = new Path(new MoveTo(left, y), new LineTo(right, y))
+      path.setStroke(color)
+      path.setStrokeWidth(thickness)
+      path.setStrokeLineCap(StrokeLineCap.BUTT)
+      path.getStrokeDashArray.setAll(
+        dashes.map(dash => java.lang.Double.valueOf(dash * thickness))*
+      )
+      path
+    kind match
+      case FxStroke.Single => Vector(bar(0, thickness))
+      case FxStroke.Thick  => Vector(bar(0, thickness * 2))
+      case FxStroke.Double => Vector(bar(-thickness, thickness), bar(thickness * 1.5, thickness))
+      case FxStroke.Dotted => Vector(dashed(1, 2))
+      case FxStroke.Dashed => Vector(dashed(4, 3))
+      case FxStroke.Wavy   =>
+        val y        = top + thickness / 2
+        val amp      = 1.5 * thickness
+        val elements = Vector.newBuilder[PathElement]
+        elements += new MoveTo(left, y)
+        var x  = left
+        var up = true
+        while x < right do
+          x = math.min(right, x + 2 * thickness)
+          elements += new LineTo(x, if up then y - amp else y + amp)
+          up = !up
+        val path = new Path(elements.result().asJava)
+        path.setStroke(color)
+        path.setStrokeWidth(thickness)
+        path.setFill(null)
+        Vector(path)
 
   /** An element and every node below it, in document order. */
   private def subtree(element: ElementNode, document: DocumentRead): Vector[EditorNode] =
@@ -433,6 +703,7 @@ object FxTextBlock:
       target.setLineSpacing(source.getLineSpacing)
     if target.getTabStopPolicy != source.getTabStopPolicy then
       target.setTabStopPolicy(source.getTabStopPolicy)
+    if target.getBorder != source.getBorder then target.setBorder(source.getBorder)
     val from = source.getChildren
     val to   = target.getChildren
     val same = from.size == to.size && (0 until from.size).forall { i =>
@@ -610,3 +881,47 @@ final case class FxLine(
     right: Double,
     bottom: Double
 )
+
+/** The frame of a decorated [[FxTextBlock]]: the block's background and border around its flow, a
+  * layer of run backgrounds between them and the text, and a layer of decorations over the text.
+  * Both layers are in the flow's coordinates and are drawn again after every layout.
+  */
+private[fx] final class FxDecoratedFrame(flow: TextFlow, redraw: () => Unit) extends Region:
+
+  private val back  = new Group()
+  private val front = new Group()
+  Vector(back, front).foreach { layer =>
+    layer.setManaged(false)
+    layer.setMouseTransparent(true)
+  }
+  getChildren.setAll(back, flow, front)
+
+  override def getContentBias: Orientation = Orientation.HORIZONTAL
+
+  private def across: Double = snappedLeftInset + snappedRightInset
+
+  override protected def computeMinWidth(height: Double): Double = across + flow.minWidth(-1)
+
+  override protected def computePrefWidth(height: Double): Double = across + flow.prefWidth(-1)
+
+  override protected def computeMinHeight(width: Double): Double =
+    snappedTopInset + snappedBottomInset + flow.minHeight(if width < 0 then -1 else width - across)
+
+  override protected def computePrefHeight(width: Double): Double =
+    snappedTopInset + snappedBottomInset + flow.prefHeight(if width < 0 then -1 else width - across)
+
+  override protected def layoutChildren(): Unit =
+    val x = snappedLeftInset
+    val y = snappedTopInset
+    flow.resizeRelocate(x, y, getWidth - across, getHeight - y - snappedBottomInset)
+    flow.layout()
+    Vector(back, front).foreach { layer =>
+      layer.setLayoutX(x)
+      layer.setLayoutY(y)
+    }
+    redraw()
+
+  /** Shows these paths, in the flow's coordinates. */
+  def draw(behind: Vector[Node], over: Vector[Node]): Unit =
+    back.getChildren.setAll(behind*)
+    front.getChildren.setAll(over*)
