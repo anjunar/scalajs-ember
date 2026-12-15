@@ -25,9 +25,29 @@ final class ClipboardCodec(
     maxDocumentDepth = 64
   )
 
+  /** The fragment as plain text, as HTML and in Ember's internal format.
+    *
+    * The internal format is the document's JSON envelope inside a small one of its own. A fragment
+    * that carries a head (C-WL12) writes it there and nowhere else; its envelope then says
+    * `formatVersion` 2, which a reader of 2.x refuses, and that reader takes the HTML instead. When
+    * this profile's codecs cannot write a part of the head, the fragment is written without it.
+    */
   def encode(fragment: DocumentFragment): Either[ClipboardError, ClipboardData] =
     val plain    = text(fragment.document)
-    val internal = DocumentJson.encode(fragment.document, json).toOption.map { document =>
+    val headless = Option
+      .when(fragment.document.headId.isDefined)(
+        Document.build(
+          fragment.document.schema,
+          fragment.document.rootId,
+          fragment.document.inDocumentOrder.toVector
+        )
+      )
+      .flatMap(_.toOption)
+    val written = DocumentJson
+      .encode(fragment.document, json)
+      .toOption
+      .orElse(headless.flatMap(DocumentJson.encode(_, json).toOption))
+    val internal = written.map { document =>
       JsonText.render(
         JsonValue.obj(
           "format"    -> JsonValue.Str("ember-fragment"),

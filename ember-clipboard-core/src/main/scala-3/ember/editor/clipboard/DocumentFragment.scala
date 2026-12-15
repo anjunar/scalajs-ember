@@ -2,11 +2,19 @@ package ember.editor.clipboard
 
 import ember.editor.core.*
 import ember.editor.richtext.*
-import scala.collection.mutable.Map
+import scala.collection.mutable.{LinkedHashSet, Map}
 
 /** A validated, detached slice. Open depths count containers below its synthetic root along the
   * first/last branch. IDs are retained on extraction and remapped only when inserting a copy into a
   * receiving document.
+  *
+  * ==The head==
+  *
+  * A fragment of a document with a head may carry a head of its own (docs/WORD-LEVEL-PLAN.md,
+  * section 5.2.2 and C-WL12): the head nodes its content names through [[HeadReference]], the nodes
+  * those name in turn, and the parts above them. A paste merges them into the receiving document's
+  * head by id, keeping their ids. A fragment whose content names nothing in the head has none, and
+  * is the fragment of 2.x.
   */
 final class DocumentFragment private (
     val document: Document,
@@ -15,6 +23,9 @@ final class DocumentFragment private (
 ):
   def roots: Vector[NodeId] = document.childrenOf(document.rootId)
   def isEmpty: Boolean      = roots.isEmpty
+
+  /** The head parts the fragment carries; empty when it has no head. */
+  def head: Vector[NodeId] = document.headId.map(document.childrenOf).getOrElse(Vector.empty)
 
 object DocumentFragment:
   def create(
@@ -93,8 +104,55 @@ object DocumentFragment:
         def parents(id: NodeId) = document.ancestorsOf(id).count(_ != document.rootId)
         if order.isEmpty then (0, 0) else (parents(order.head), parents(order.last))
       }
-      Document
-        .build(document.schema, document.rootId, kept.values.toVector)
+      val body                            = kept.values.toVector
+      def build(head: Vector[EditorNode]) = Document.build(
+        document.schema,
+        document.rootId,
+        body ++ head,
+        if head.isEmpty then None else document.headId
+      )
+      headsFor(document, body).iterator
+        .map(build)
+        .collectFirst { case built @ Right(_) => built }
+        .getOrElse(build(Vector.empty))
         .left
         .map(v => ClipboardError(v.map(_.render).mkString("; ")))
         .flatMap(create(_, edges._1, edges._2))
+
+  /** The heads a copy of `body` may carry, the narrowest first.
+    *
+    * The first holds the head nodes the body names, everything those name in turn, and each one's
+    * ancestors up to the head with their children narrowed to what is carried. A head part may
+    * refuse to be narrowed -- its validation sees children missing -- and the second therefore
+    * holds every part that is named into, whole. A copy whose head is refused both ways carries
+    * none: the content is what was asked for.
+    */
+  private def headsFor(document: Document, body: Vector[EditorNode]): Vector[Vector[EditorNode]] =
+    document.headId match
+      case None         => Vector.empty
+      case Some(headId) =>
+        val named                         = LinkedHashSet.empty[NodeId]
+        def visit(node: EditorNode): Unit =
+          HeadReference.namedBy(node).foreach { id =>
+            if id != headId && document.contains(id) && document.topOf(id) == headId &&
+              named.add(id)
+            then document.subtreeOf(id).flatMap(document.node).foreach(visit)
+          }
+        body.foreach(visit)
+        if named.isEmpty then Vector.empty
+        else
+          val whole    = named.iterator.flatMap(document.subtreeOf).toSet
+          val carried  = whole ++ whole.iterator.flatMap(document.ancestorsOf)
+          val narrowed = document.inHeadOrder
+            .filter(node => carried.contains(node.id))
+            .map {
+              case element: ElementNode if !whole.contains(element.id) =>
+                FragmentNodes.children(document, element, element.children.filter(carried.contains))
+              case node => node
+            }
+            .toVector
+          val parts     = document.childrenOf(headId).filter(carried.contains)
+          val wholeHead = document.node(headId).toVector.collect { case head: ElementNode =>
+            FragmentNodes.children(document, head, parts)
+          } ++ parts.flatMap(document.subtreeOf).flatMap(document.node)
+          Vector(narrowed, wholeHead)

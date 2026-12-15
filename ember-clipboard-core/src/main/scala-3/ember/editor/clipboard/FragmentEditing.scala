@@ -47,17 +47,22 @@ private[clipboard] object FragmentEditing:
   ): Either[UpdateError, Unit] =
     if fragment.isEmpty then Right(())
     else
+      // The body is checked against the receiving schema; the head is merged part by part and
+      // leaves behind what the receiving document cannot take (`FragmentHead`).
       Document.build(
         scope.document.schema,
         fragment.document.rootId,
-        fragment.document.nodes.toVector
+        fragment.document.inDocumentOrder.toVector
       ) match
         case Left(errors) => scope.reject(ClipboardError(errors.map(_.render).mkString("; ")))
         case Right(_)     =>
           delete(scope).flatMap { _ =>
             scope.selection match
               case Some(range: RangeSelection) if range.isCollapsed =>
-                insertAt(scope, fragment, range.focus, generator)
+                // The head first: the body's fresh ids then avoid the head nodes it brought.
+                FragmentHead
+                  .merge(scope, fragment.document)
+                  .flatMap(_ => insertAt(scope, fragment, range.focus, generator))
               case _ => scope.reject(ClipboardError("Einfügeziel fehlt."))
           }
 
@@ -69,11 +74,15 @@ private[clipboard] object FragmentEditing:
   ): Either[UpdateError, Unit] =
     val source = fragment.document
     val used   = MutableSet.from(scope.document.ids)
-    val remap  = source.ids.map { id =>
-      val fresh = generator.next(used.contains)
-      used += fresh
-      id -> fresh
-    }.toMap
+    val body   = source.inDocumentOrder.toVector
+    val remap  = body
+      .map(_.id)
+      .map { id =>
+        val fresh = generator.next(used.contains)
+        used += fresh
+        id -> fresh
+      }
+      .toMap
     // Copied nodes have not entered the draft yet. Splits must reserve their IDs
     // as well, including when an injected generator reuses the first free ID.
     val reserved = new NodeIdGenerator:
@@ -81,7 +90,7 @@ private[clipboard] object FragmentEditing:
         val id = generator.next(candidate => used.contains(candidate) || isTaken(candidate))
         used += id
         id
-    val copied = source.nodes.map { node =>
+    val copied = body.map { node =>
       val keyed  = FragmentNodes.rekey(source, node, remap(node.id))
       val result = keyed match
         case element: ElementNode =>
