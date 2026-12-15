@@ -239,9 +239,8 @@ private[control] final class NativeEditorAdapter(
       "table-delete-column" -> "remove",
       "table-delete"        -> "delete"
     )
-    def iconGroups = groups.map(group =>
-      group.copy(actions = group.actions.map(action => action.copy(icon = icons.get(action.id))))
-    )
+    def iconGroups =
+      groups.map(group => group.mapActions(action => action.copy(icon = icons.get(action.id))))
     val ribbon = toolbarMode == EditorToolbarMode.Ribbon
     // Ember's labels are constructor values. Replace only the toolbar when the locale changes;
     // the document view, selection, composition controller, uploads and undo history stay alive.

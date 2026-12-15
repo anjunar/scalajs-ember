@@ -15,7 +15,7 @@ final case class ToolbarAction(
     activate: () => Either[EditorError, Unit],
     shortLabel: Option[String] = None,
     icon: Option[String] = None
-)
+) extends ToolbarItem
 
 object ToolbarAction:
   def command[A](

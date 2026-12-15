@@ -1,8 +1,8 @@
 # scala-ee-ui-ember-toolbar-core
 
-The toolbar model of [`ember-toolbar`](../ember-toolbar/README.md) without its components: actions, groups and
-their states, and the document side of the link and image dialogs. Headless and cross-built, so the browser's
-toolbar and the JavaFX one ([`ember-fx-toolbar`](../ember-fx-toolbar/README.md)) draw the same model.
+The toolbar model of [`ember-toolbar`](../ember-toolbar/README.md) without its components: actions and the other
+item kinds, groups and their states, and the document side of the link and image dialogs. Headless and
+cross-built, so the browser's toolbar and the JavaFX one ([`ember-fx-toolbar`](../ember-fx-toolbar/README.md)) draw the same model.
 
 | | |
 | --- | --- |
@@ -20,8 +20,14 @@ stays `ember.editor.toolbar`, and `ember-toolbar` depends on this module, so cod
 
 | Type | Role |
 | --- | --- |
+| `ToolbarItem` | Anything a toolbar shows; the kinds below |
 | `ToolbarAction` | One command: ID, label, optional short label and icon, its state, what it does |
-| `ToolbarGroup` | A labelled group of actions |
+| `ToolbarChoice` | One of a fixed set of values (`ToolbarOption`s), such as a paragraph's alignment |
+| `ToolbarValue` | A value of an open range the user may type: a font, a size, a colour (`ValueKind`) |
+| `ToolbarGallery` | Entries that show what they do (`GalleryEntry` with a `Preview`), such as a document's styles |
+| `ToolbarDialog` | Opens a dialog of a `DialogKind` the platform knows |
+| `ValueState` | Enabled, and the current value of a choice, value or gallery (`None` where the selection holds several) |
+| `ToolbarGroup` | A labelled group of items; `actions` are its commands, `mapActions` changes them |
 | `CommandState` | Enabled, and the pressed state (`"true"`, `"false"`, `"mixed"`) of a toggle |
 | `ToolbarState` | A mark's state at the selection, read as the formatting commands read it |
 | `ToolbarFailure` | Why an action or a dialog could not run |

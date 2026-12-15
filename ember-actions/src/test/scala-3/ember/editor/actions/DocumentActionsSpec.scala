@@ -1,0 +1,229 @@
+package ember.editor.actions
+
+import ember.editor.core.*
+import ember.editor.format.*
+import ember.editor.history.History
+import ember.editor.richtext.*
+import ember.editor.toolbar.*
+import org.scalatest.funsuite.AnyFunSuite
+
+final class DocumentActionsSpec extends AnyFunSuite:
+
+  private final class Fixture(paragraphs: String*):
+    val generator: NodeIdGenerator   = NodeIdGenerator.sequential("n")
+    val resolver: FormatMarkResolver = FormatMarkResolver()
+    val history: History             = new History()
+    val resolved: ResolvedExtensions =
+      ExtensionResolver.resolve(
+        FormatExtension.richText(generator, UnicodeTextBoundaries, resolver) :+ history
+      ) match
+        case Right(value) => value
+        case Left(errors) => throw new IllegalStateException(errors.map(_.render).mkString("; "))
+    private val root           = NodeId("root")
+    private val head           = NodeId("head")
+    val session: EditorSession =
+      EditorSession.create(
+        Document.unsafe(
+          resolved.schema,
+          root,
+          (RootNode(root, paragraphs.indices.map(index => NodeId(s"p$index")).toVector) +:
+            paragraphs.zipWithIndex.toVector.flatMap { (content, index) =>
+              Vector(
+                ParagraphNode(NodeId(s"p$index"), Vector(NodeId(s"t$index"))),
+                TextNode(NodeId(s"t$index"), content)
+              )
+            }) ++
+            (HeadNode(head, Vector(StyleSheetNode.fixedId)) +: DefaultTemplate.nodes),
+          Some(head)
+        ),
+        resolved,
+        resolved.sessionConfig()
+      ) match
+        case Right(value) => value
+        case Left(errors) => throw new IllegalStateException(errors.map(_.render).mkString("; "))
+    var on: Boolean = true
+    val actions = new DocumentActions(session, resolver, ActionText.German, Some(history), () => on)
+
+    def select(from: (String, Int), to: (String, Int)): Unit =
+      session.update(
+        _.select(
+          RangeSelection(
+            Point.textBefore(NodeId(from._1), from._2),
+            Point.textBefore(NodeId(to._1), to._2)
+          )
+        ): Unit
+      ): Unit
+
+    def selectBlock(block: String): Unit =
+      val all = runs(block)
+      select((all.head.id.value, 0), (all.last.id.value, all.last.text.length))
+
+    def item[A <: ToolbarItem](id: String): A =
+      actions.groups.flatMap(_.items).find(_.id == id).get.asInstanceOf[A]
+
+    def runs(block: String): Vector[TextNode] =
+      Flow
+        .runs(session.document, NodeId(block))
+        .flatMap(session.document.node)
+        .collect { case run: TextNode => run }
+        .toVector
+
+  test("The groups follow Word's Home tab and take their labels from the text"):
+    val fixture = Fixture("Hello world")
+    assert(
+      fixture.actions.groups
+        .map(_.label) == Vector("Verlauf", "Formatvorlagen", "Schriftart", "Absatz")
+    )
+    val ids = fixture.actions.groups.flatMap(_.items).map(_.id)
+    assert(
+      Seq(
+        "undo",
+        "style",
+        "font-family",
+        "font-size",
+        "bold",
+        "text-color",
+        "highlight",
+        "font-dialog",
+        "alignment",
+        "line-spacing",
+        "indent-increase",
+        "paragraph-dialog"
+      ).forall(ids.contains)
+    )
+    assert(fixture.item[ToolbarAction]("bold").label == "Fett")
+
+  test("Bold reads true, false or mixed from the selection and toggles it"):
+    val fixture = Fixture("Hello world")
+    fixture.select(("t0", 0), ("t0", 5))
+    val bold = fixture.item[ToolbarAction]("bold")
+    assert(bold.state().pressed.contains("false"))
+    assert(bold.activate().isRight)
+    assert(bold.state().pressed.contains("true"))
+    fixture.selectBlock("p0")
+    assert(fixture.item[ToolbarAction]("bold").state().pressed.contains("mixed"))
+    assert(fixture.history.canUndo)
+
+  test("The size box shows the resolved size, sets a new one and refuses what is not a size"):
+    val fixture = Fixture("Hello world")
+    fixture.select(("t0", 0), ("t0", 11))
+    val size = fixture.item[ToolbarValue[Double]]("font-size")
+    assert(size.state().current.contains(11.0))
+    assert(size.parse("14,5").contains(14.5))
+    assert(size.parse("big").isEmpty)
+    assert(size.set(14.5).isRight)
+    assert(fixture.item[ToolbarValue[Double]]("font-size").state().current.contains(14.5))
+    assert(fixture.runs("p0").forall(_.marks.contains(FontSize.markId)))
+
+  test("The font box sets a family; mixed families show no value"):
+    val fixture = Fixture("Hello world")
+    fixture.select(("t0", 0), ("t0", 5))
+    val family = fixture.item[ToolbarValue[String]]("font-family")
+    assert(family.set("Georgia").isRight)
+    assert(fixture.item[ToolbarValue[String]]("font-family").state().current.contains("Georgia"))
+    fixture.selectBlock("p0")
+    assert(fixture.item[ToolbarValue[String]]("font-family").state().current.isEmpty)
+    assert(fixture.item[ToolbarValue[String]]("font-family").suggestions().contains("Georgia"))
+
+  test("The style gallery offers the template's gallery styles and applies one to the paragraph"):
+    val fixture = Fixture("Title", "Body")
+    fixture.select(("t0", 0), ("t0", 0))
+    val gallery = fixture.item[ToolbarGallery[StyleId]]("style")
+    val entries = gallery.entries()
+    assert(entries.nonEmpty)
+    val heading = entries.find(_.value == DefaultTemplate.heading(1)).get
+    assert(heading.preview.size.exists(_ > 14.0 * 96 / 72))
+    assert(gallery.choose(DefaultTemplate.heading(1)).isRight)
+    assert(
+      fixture
+        .item[ToolbarGallery[StyleId]]("style")
+        .state()
+        .current
+        .contains(DefaultTemplate.heading(1))
+    )
+
+  test("Alignment and line spacing are choices over the selected paragraphs"):
+    val fixture = Fixture("One", "Two")
+    fixture.select(("t0", 0), ("t1", 3))
+    val align = fixture.item[ToolbarChoice[Align]]("alignment")
+    assert(align.choose(Align.Center).isRight)
+    assert(fixture.item[ToolbarChoice[Align]]("alignment").state().current.contains(Align.Center))
+    val spacing = fixture.item[ToolbarChoice[Int]]("line-spacing")
+    assert(spacing.options.map(_.label).take(3) == Vector("1.0", "1.15", "1.5"))
+    assert(spacing.choose(360).isRight)
+    assert(fixture.actions.paragraph.lineSpacing.contains(Some(LineRule.Multiple(360))))
+
+  test("Indent moves by half an inch and never before the margin"):
+    val fixture = Fixture("One")
+    fixture.select(("t0", 0), ("t0", 0))
+    val more = fixture.item[ToolbarAction]("indent-increase")
+    assert(more.activate().isRight)
+    assert(more.activate().isRight)
+    assert(fixture.actions.paragraph.indentStart.contains(Length.emu(Length.PerInch)))
+    val less = fixture.item[ToolbarAction]("indent-decrease")
+    assert(less.activate().isRight)
+    assert(less.activate().isRight)
+    assert(less.activate().isRight)
+    assert(fixture.actions.paragraph.indentStart.contains(Length.zero))
+
+  test("The font dialog reads the selection and sets only what changed, in one undo step"):
+    val fixture = Fixture("Hello world")
+    fixture.select(("t0", 0), ("t0", 11))
+    val before = fixture.actions.font
+    assert(before.bold.contains(false))
+    assert(before.size.contains(11.0))
+    val after = before.copy(
+      bold = Some(true),
+      size = Some(16),
+      underline = Some(Some(UnderlineKind.Double)),
+      color = Some(Color.rgb(0xc00000)),
+      script = Some(Some(Script.Superscript))
+    )
+    assert(fixture.actions.applyFont(before, after).isRight)
+    val now = fixture.actions.font
+    assert(now.bold.contains(true))
+    assert(now.size.contains(16.0))
+    assert(now.underline.contains(Some(UnderlineKind.Double)))
+    assert(now.color.contains(Color.rgb(0xc00000)))
+    assert(now.script.contains(Some(Script.Superscript)))
+    assert(now.italic.contains(false))
+    assert(fixture.history.undo().isRight)
+    assert(fixture.actions.font == before)
+
+  test("The paragraph dialog sets indents, spacing and the line rule"):
+    val fixture = Fixture("One", "Two")
+    fixture.select(("t0", 0), ("t1", 3))
+    val before = fixture.actions.paragraph
+    val after  = before.copy(
+      indentStart = Some(Length.points(36)),
+      firstLine = Some(Length.points(-18)),
+      spaceAfter = Some(Length.points(12)),
+      lineSpacing = Some(Some(LineRule.Exactly(Length.points(18))))
+    )
+    assert(fixture.actions.applyParagraph(before, after).isRight)
+    val now = fixture.actions.paragraph
+    assert(now.indentStart.contains(Length.points(36)))
+    assert(now.firstLine.contains(Length.points(-18)))
+    assert(now.spaceAfter.contains(Length.points(12)))
+    assert(now.lineSpacing.contains(Some(LineRule.Exactly(Length.points(18)))))
+
+  test("Nothing runs while the editor takes no commands"):
+    val fixture = Fixture("Hello")
+    fixture.select(("t0", 0), ("t0", 5))
+    fixture.on = false
+    val bold = fixture.item[ToolbarAction]("bold")
+    assert(!bold.state().enabled)
+    assert(bold.activate().isLeft)
+    assert(
+      fixture.actions
+        .applyFont(fixture.actions.font, fixture.actions.font.copy(bold = Some(true)))
+        .isLeft
+    )
+
+  test("Colours and sizes parse as a person types them"):
+    assert(DocumentActions.parseColor("Automatisch")("#C00000").contains(Some(0xc00000)))
+    assert(DocumentActions.parseColor("Automatisch")("automatisch").contains(None))
+    assert(DocumentActions.parseColor("Automatisch")("red").isEmpty)
+    assert(DocumentActions.parsePoints("12 pt").contains(12.0))
+    assert(DocumentActions.showPoints(10.5) == "10.5")
+    assert(DocumentActions.showSpacing(276) == "1.15")

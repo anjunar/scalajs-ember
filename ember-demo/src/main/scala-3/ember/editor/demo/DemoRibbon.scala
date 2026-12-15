@@ -198,9 +198,7 @@ object DemoRibbon:
       "delete-column" -> "remove",
       "delete-table"  -> "delete"
     )
-    groups.map(group =>
-      group.copy(actions = group.actions.map(action => action.copy(icon = icons.get(action.id))))
-    )
+    groups.map(group => group.mapActions(action => action.copy(icon = icons.get(action.id))))
 
   private def blockState(session: EditorSession, id: String, base: CommandState): CommandState =
     def ancestors(start: NodeId): Vector[EditorNode] =

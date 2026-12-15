@@ -1113,6 +1113,37 @@ lazy val emberToolbarCore = projectMatrix
     )
   )
 
+// WL2: the Word profile's action model (docs/WORD-LEVEL-PLAN.md, 5.12): its toolbar groups over `ember-toolbar-core`'s
+// items, the font and paragraph dialogs' settings, read from the selection's resolved formatting and set through
+// `ember-format`'s commands. Headless and cross-built: the browser's toolbar and JavaFX's draw the same actions.
+lazy val emberActions = projectMatrix
+  .in(file("ember-actions"))
+  .withId("ember-actions")
+  .dependsOn(emberCore, emberRichText, emberFormat, emberHistory, emberToolbarCore)
+  .settings(
+    name        := "scala-ee-ui-ember-actions",
+    moduleName  := "scala-ee-ui-ember-actions",
+    description := "The action model of Ember's Word profile: toolbar groups and dialog settings, on any platform."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "ember-core",
+        "ember-rich-text",
+        "ember-format",
+        "ember-history",
+        "ember-toolbar-core",
+        "ember-link",
+        "ember-image",
+        "ember-clipboard-core"
+      ),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports.filterNot(_ == "ember.editor.toolbar") ++
+        Seq("ember.editor.standard", "ember.editor.markdown", "ember.editor.html")
+    )
+  )
+
 // FX5: the platform-neutral half of `ember-control`: the persisted Markdown dialect (`UiMarkdownCodec`, the image
 // grammar with `{width=N}`, the media URL policy), the control's message keys, its command groups and the content of
 // its link and image dialogs, in the same package. The browser's control and the JavaFX one (`ember-fx-control`)
@@ -1198,6 +1229,7 @@ lazy val emberInputSupportJS    = emberInputSupport.js(scalaV)
 lazy val emberClipboardCoreJS   = emberClipboardCore.js(scalaV)
 lazy val emberFormsCoreJS       = emberFormsCore.js(scalaV)
 lazy val emberToolbarCoreJS     = emberToolbarCore.js(scalaV)
+lazy val emberActionsJS         = emberActions.js(scalaV)
 lazy val emberControlCoreJS     = emberControlCore.js(scalaV)
 
 /** Every cross module; their rows are aggregated by the root and named by `jvmRows`. */
@@ -1222,6 +1254,7 @@ lazy val crossModules = Seq(
   emberClipboardCore,
   emberFormsCore,
   emberToolbarCore,
+  emberActions,
   emberControlCore
 )
 

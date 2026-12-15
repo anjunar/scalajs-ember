@@ -249,11 +249,7 @@ final class FxEditor private[fxcontrol] (
     )
     val groups = model
       .groups(() => openForm(dialogs.link), () => openForm(dialogs.image))
-      .map(group =>
-        group.copy(actions =
-          group.actions.map(a => a.copy(shortLabel = FxEditor.shortLabels.get(a.id)))
-        )
-      )
+      .map(_.mapActions(a => a.copy(shortLabel = FxEditor.shortLabels.get(a.id))))
     DslLayer.renderInto(surface) {
       toolbarComponent = FxEditorToolbar.editorToolbar(
         session,
