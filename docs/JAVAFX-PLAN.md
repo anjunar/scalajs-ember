@@ -899,3 +899,12 @@ modules or imports. `ember-control` 19, `ember-forms` 10, `ember-fx-input` 61 te
 **Not in FX5:** media upload on JavaFX (the button is left out); the browser's menu and floating toolbar layouts
 and its icons; the browser control's mode links (edit and read-only views by URL): on JavaFX the application sets
 `editable` and `markdownMode`; a placeholder. The hand test of the form control comes with FX6's demo.
+
+**Gate.**
+
+* Gate on `d3f1d0b` in a fresh clone with `core.autocrlf=false`, on the E-cores: `clean "Test/testOnly *"
+  editorMetadata`, 2,842 tests in 46 test runs on both rows (FX4's 2,736, `ember-fx-toolbar` with 10,
+  `ember-fx-control` with 11, and the JVM rows of the moved suites: `ember-forms-core` 54, `ember-control-core`
+  17, `ember-toolbar-core` 14; sbt's summary `passed: total 174`, `cached 0`), none failed or cancelled, exit 0;
+  `tools/verify-editor-boundaries.mjs` exit 0, 59 projects; `scalafmtCheckAll` exit 0.
+* Browser suite on the same clone: 939 passed in 3.4 min, the count of 2.0.0.
