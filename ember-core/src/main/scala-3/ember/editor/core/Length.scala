@@ -31,8 +31,10 @@ object Length:
   /** EMU in one twip (1/20 point), the unit of most DOCX paragraph properties. */
   val PerTwip: Int = 635
 
+  /** No length at all. */
   val zero: Length = 0
 
+  /** A length of this many EMU, the unit the type counts in. */
   def emu(value: Int): Length = value
 
   /** Whole points; refuses a value that does not fit. */
@@ -60,18 +62,23 @@ object Length:
       throw EditorContractViolation(s"$value $unit do not fit a Length.")
     result.toInt
 
+  /** Shorter before longer; a negative length is shorter than zero. */
   given Ordering[Length] = Ordering.Int
 
   extension (length: Length)
     /** The length in EMU. */
     def toEmu: Int = length
 
+    /** The sum of two lengths, in EMU; like `Int`, it does not check for overflow. */
     def +(other: Length): Length = length + other
 
+    /** The difference of two lengths, in EMU; like `Int`, it does not check for overflow. */
     def -(other: Length): Length = length - other
 
+    /** The same length the other way: a first-line indent turned into a hanging one. */
     def unary_- : Length = -length
 
+    /** Whether the length is below zero, as a hanging indent is. */
     def isNegative: Boolean = length < 0
 
     /** The length in points, rounded to hundredths and written without a trailing zero: `12`,

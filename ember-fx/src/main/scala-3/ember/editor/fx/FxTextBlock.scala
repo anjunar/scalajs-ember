@@ -526,6 +526,7 @@ final class FxTextFragment private[fx] (
   def top: Double =
     if fromLine == 0 then 0.0 else lines.headOption.map(_.top).getOrElse(0.0)
 
+  /** Where the window ends; see [[top]]. */
   def bottom: Double =
     if toLine.isEmpty then flow.getHeight
     else lines.lastOption.map(_.bottom).getOrElse(flow.getHeight)

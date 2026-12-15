@@ -14,7 +14,9 @@ import ember.editor.core.*
 final class CssProperty private (val name: String):
   override def toString: String = name
 
-/** The properties of the presentation. */
+/** The properties of the presentation, each value named after the CSS property it is (`TextAlign`
+  * is `text-align`).
+  */
 object CssProperty:
   val TextAlign       = new CssProperty("text-align")
   val MarginTop       = new CssProperty("margin-top")
@@ -95,14 +97,20 @@ enum CssTextAlign(val keyword: String):
 opaque type CssFontWeight = Int
 
 object CssFontWeight:
+
+  /** 400, the weight of body text. */
   val Normal: CssFontWeight = 400
-  val Bold: CssFontWeight   = 700
+
+  /** 700, the weight `font-weight: bold` stands for. */
+  val Bold: CssFontWeight = 700
 
   /** A weight, if `value` is one of the nine. */
   def of(value: Int): Option[CssFontWeight] =
     Option.when(value >= 100 && value <= 900 && value % 100 == 0)(value)
 
-  extension (weight: CssFontWeight) def value: Int = weight
+  extension (weight: CssFontWeight)
+    /** The weight as a number, 100 to 900. */
+    def value: Int = weight
 
 /** The lines drawn through text. */
 enum CssTextLine(val keyword: String):
@@ -157,10 +165,13 @@ object Css:
   private def length(value: Length): String =
     if value == Length.zero then "0" else value.pointsText + "pt"
 
+  /** `text-align`: how the lines of a block sit between its margins. */
   def textAlign(align: CssTextAlign): CssDeclaration = declare(CssProperty.TextAlign, align.keyword)
 
+  /** `margin-top`, in points: the space before a block. */
   def marginTop(value: Length): CssDeclaration = declare(CssProperty.MarginTop, length(value))
 
+  /** `margin-bottom`, in points: the space after a block. */
   def marginBottom(value: Length): CssDeclaration = declare(CssProperty.MarginBottom, length(value))
 
   /** The margin where a line starts; `margin-left` while Ember lays out left-to-right scripts only
@@ -174,6 +185,9 @@ object Css:
   /** The indent of a block's first line; negative for a hanging indent. */
   def textIndent(value: Length): CssDeclaration = declare(CssProperty.TextIndent, length(value))
 
+  /** `line-height`: a multiple of the font's line as a bare number (`1.15`), an exact height in
+    * points.
+    */
   def lineHeight(value: CssLineHeight): CssDeclaration = value match
     case CssLineHeight.Multiple(hundredths) =>
       val whole    = hundredths / 100
@@ -200,17 +214,24 @@ object Css:
       throw EditorContractViolation("A font family list names at least one family.")
     declare(CssProperty.FontFamily, (quoted ++ generic.map(_.keyword)).mkString(", "))
 
+  /** `font-size`, in points. */
   def fontSize(value: Length): CssDeclaration = declare(CssProperty.FontSize, length(value))
 
+  /** `font-weight`, as a number. */
   def fontWeight(weight: CssFontWeight): CssDeclaration =
     declare(CssProperty.FontWeight, weight.value.toString)
 
+  /** `font-style`: `italic`, or `normal` to switch an inherited italic off. */
   def italic(on: Boolean): CssDeclaration =
     declare(CssProperty.FontStyle, if on then "italic" else "normal")
 
+  /** `font-variant`: `small-caps`, or `normal` to switch inherited small capitals off. */
   def smallCaps(on: Boolean): CssDeclaration =
     declare(CssProperty.FontVariant, if on then "small-caps" else "normal")
 
+  /** `text-transform`: `uppercase`, or `none` to switch inherited capitals off. The text itself
+    * keeps its case.
+    */
   def allCaps(on: Boolean): CssDeclaration =
     declare(CssProperty.TextTransform, if on then "uppercase" else "none")
 
@@ -224,14 +245,18 @@ object Css:
       if ordered.isEmpty then "none" else ordered.map(_.keyword).mkString(" ")
     )
 
+  /** `vertical-align`: raised, lowered or on the baseline. */
   def verticalAlign(align: CssVerticalAlign): CssDeclaration =
     declare(CssProperty.VerticalAlign, align.keyword)
 
+  /** `letter-spacing`, in points; negative to set letters closer. */
   def letterSpacing(value: Length): CssDeclaration =
     declare(CssProperty.LetterSpacing, length(value))
 
+  /** `color`: the colour of the text, as `#rrggbb`. */
   def color(value: CssColor): CssDeclaration = declare(CssProperty.Color, value.hex)
 
+  /** `background-color`: the colour behind the text, as `#rrggbb`. */
   def backgroundColor(value: CssColor): CssDeclaration =
     declare(CssProperty.BackgroundColor, value.hex)
 

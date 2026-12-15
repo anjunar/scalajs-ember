@@ -44,6 +44,10 @@ trait FxCullingRoot:
   * A root view without it is searched block by block.
   */
 trait FxFragmentRoot:
+
+  /** The fragment under the point `(x, y)` of the content, or else the one nearest to it; `None`
+    * while the view shows no fragment.
+    */
   def fragmentNear(x: Double, y: Double): Option[FxTextFragment]
 
 /** An editor session shown on JavaFX: the document projected onto JavaFX nodes, the caret and the

@@ -34,6 +34,9 @@ final case class CssReading(declarations: Vector[CssDeclaration], dropped: Vecto
   */
 object CssReader:
 
+  /** One `style` attribute value read: the declarations kept and what was dropped and why, as
+    * [[CssReading]] describes them. Never fails; what it cannot read it drops.
+    */
   def read(style: String): CssReading =
     val kept    = Vector.newBuilder[CssDeclaration]
     val dropped = Vector.newBuilder[String]
