@@ -130,15 +130,15 @@ lazy val publishSettings = Seq(
   pomIncludeRepository    := { _ => false },
   versionScheme           := Some("early-semver"),
   licenses                := Seq("MIT" -> uri("https://opensource.org/licenses/MIT")),
-  homepage                := Some(uri("https://github.com/anjunar/scalajs-ember")),
+  homepage                := Some(uri("https://github.com/anjunar/scala-ee-ui-ember")),
   // Central validates these POM fields and rejects a bundle without them.
   organizationName     := "Anjunar",
   organizationHomepage := Some(uri("https://github.com/anjunar")),
   scmInfo              := Some(
     ScmInfo(
-      uri("https://github.com/anjunar/scalajs-ember"),
-      "scm:git:https://github.com/anjunar/scalajs-ember.git",
-      Some("scm:git:git@github.com:anjunar/scalajs-ember.git")
+      uri("https://github.com/anjunar/scala-ee-ui-ember"),
+      "scm:git:https://github.com/anjunar/scala-ee-ui-ember.git",
+      Some("scm:git:git@github.com:anjunar/scala-ee-ui-ember.git")
     )
   ),
   developers := List(

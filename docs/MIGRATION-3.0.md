@@ -77,6 +77,12 @@ Inside this repository the sbt IDs follow Scala EE UI's convention: the artifact
 also the folder. So `ember-core` and `ember-coreJVM` replace `scalajs-ember-core` and `scalajs-ember-coreJVM`, and
 the root is `ember-root`.
 
+**The repository.** It was renamed from `anjunar/scalajs-ember` to
+[`anjunar/scala-ee-ui-ember`](https://github.com/anjunar/scala-ee-ui-ember) on 2026-12-15. GitHub forwards links
+to the old name, and a clone keeps working; `git remote set-url origin https://github.com/anjunar/scala-ee-ui-ember.git`
+makes it explicit. The rename does not touch the coordinates above. The demo is now at
+[anjunar.github.io/scala-ee-ui-ember](https://anjunar.github.io/scala-ee-ui-ember/); the old address answers 404.
+
 **The package of `ember-input`.** Its types move from `ember.editor.browser` to `ember.editor.input`. In 2.1 they
 kept the browser's package so that 2.0 code compiled unchanged (Q-FX4). On the JVM, though, that meant importing a
 package named after the browser (F-FX4-1). `ember-browser` keeps `ember.editor.browser` for its own types:

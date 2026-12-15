@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url'
 const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..')
 const pages = resolve(repoRoot, 'target', 'ember-pages')
 const port = Number(process.env.EMBER_PAGES_PORT ?? 4202)
-const prefix = '/scalajs-ember/'
+const prefix = '/scala-ee-ui-ember/'
 const types = new Map([
   ['.html', 'text/html; charset=utf-8'], ['.css', 'text/css; charset=utf-8'],
   ['.js', 'text/javascript; charset=utf-8'], ['.map', 'application/json; charset=utf-8'],

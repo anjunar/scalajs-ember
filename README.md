@@ -1,4 +1,4 @@
-# Scala JS Ember
+# Scala EE UI Ember
 
 A headless-first rich-text editor engine for Scala.js. One immutable document drives server-rendered HTML and a
 hydrated editor in the browser; there is no `contenteditable` command layer underneath.
@@ -16,7 +16,11 @@ in the editor as a form control (`scalajs-ember-control` in 2.x, `scala-ee-ui-em
 
 **Documentation: [docs.anjunar.com/en/guides/ui/ember](https://docs.anjunar.com/en/guides/ui/ember)**  
 Website: [English](https://anjunar.com/en/scalajs-ember) · [Deutsch](https://anjunar.com/de/scalajs-ember)
-Demo: [anjunar.github.io/scalajs-ember](https://anjunar.github.io/scalajs-ember/)
+Demo: [anjunar.github.io/scala-ee-ui-ember](https://anjunar.github.io/scala-ee-ui-ember/)
+
+The repository was called `scalajs-ember` until 2026-12-15. GitHub forwards the old repository links; the demo
+moved to the address above, and the old one answers 404. The artifact coordinates are not affected: 2.x stays
+`scalajs-ember-*`, 3.0 is `scala-ee-ui-ember-*`.
 
 ## Installation
 

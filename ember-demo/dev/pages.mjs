@@ -7,7 +7,7 @@ const repoRoot = resolve(demoRoot, '..')
 const source = resolve(demoRoot, 'dev')
 const linker = resolve(repoRoot, 'target', 'ember-demo-full')
 const output = resolve(repoRoot, 'target', 'ember-pages')
-const basePath = '/scalajs-ember/'
+const basePath = '/scala-ee-ui-ember/'
 
 await rm(output, { recursive: true, force: true })
 await mkdir(output, { recursive: true })

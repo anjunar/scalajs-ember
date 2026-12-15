@@ -76,8 +76,8 @@ npm --prefix ember-demo run verify      # full build + Playwright tests
 ```
 
 The published showcase lives at
-[anjunar.github.io/scalajs-ember](https://anjunar.github.io/scalajs-ember/). Every push to
-`master` builds the optimized application, checks it under its real subpath (`/scalajs-ember/`),
+[anjunar.github.io/scala-ee-ui-ember](https://anjunar.github.io/scala-ee-ui-ember/). Every push to
+`master` builds the optimized application, checks it under its real subpath (`/scala-ee-ui-ember/`),
 and then publishes the Pages artifact. Pull requests build and check the same artifact without
 publishing it — a pre-rendered HTML page in Node, hydrated in the browser.
 

@@ -90,7 +90,9 @@ final class DemoApp extends ElementComponent:
             div {
               classes = Seq("demo-footer")
               text("Mit Scala.js UI gebaut. Angetrieben von Ember.") {}
-              anchor() { href = "https://github.com/anjunar/scalajs-ember"; text("Quellcode ↗") {} }
+              anchor() {
+                href = "https://github.com/anjunar/scala-ee-ui-ember"; text("Quellcode ↗") {}
+              }
             }
           }
         }

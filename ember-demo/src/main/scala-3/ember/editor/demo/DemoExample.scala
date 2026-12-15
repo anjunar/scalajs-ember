@@ -35,7 +35,7 @@ object DemoExample:
         |2. Gib ihr eine verständliche Struktur.
         |3. Lies den Text noch einmal aus der Sicht deiner Leser.
         |
-        |Mehr über das Projekt findest du auf [GitHub](https://github.com/anjunar/scalajs-ember).
+        |Mehr über das Projekt findest du auf [GitHub](https://github.com/anjunar/scala-ee-ui-ember).
         |""".stripMargin
     ),
     DemoExample(
@@ -97,7 +97,7 @@ object DemoExample:
         |
         |---
         |
-        |Weiterlesen: [Das Ember-Projekt](https://github.com/anjunar/scalajs-ember).
+        |Weiterlesen: [Das Ember-Projekt](https://github.com/anjunar/scala-ee-ui-ember).
         |""".stripMargin
     ),
     DemoExample(
