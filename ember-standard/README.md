@@ -23,6 +23,13 @@ row's `th`, `caption` dropped with a diagnostic). No `everything` bundle include
 application opts tables in explicitly (see [`ember-table`](../ember-table/README.md)); the linker
 only pulls in table code when `TableSupport` is actually reachable.
 
+Since 2.1 every one of these objects adds only its views: the semantics are
+`ParagraphSemantics`, `RichTextSemantics`, `ListSemantics`, `LinkSemantics`, `CodeSemantics`,
+`ImageSemantics` and `TableFormats` in
+[`ember-standard-formats`](../ember-standard-formats/README.md), which runs on the JVM too. The
+`*Support` objects keep every 2.0 member and forward it to the same instance there
+(`FormatForwardingSpec`).
+
 Two more adapter families deliberately do **not** produce HTML. Since 2.1 they live, with the HTML
 import rules and `StandardMarkTags`, in
 [`ember-standard-formats`](../ember-standard-formats/README.md): the same package, a dependency of
@@ -131,7 +138,9 @@ sbt --server "scalajs-ember-standard/Test/testOnly *"
 `MarkdownDocumentSpec` (source → syntax → nodes and back in one pass, with no HTML and no DOM in
 between) and `StandardJsonRoundTripSpec` (the built-in codecs via round-trips rather than expected
 payloads) moved with the format adapters to `ember-standard-formats`, together with
-`HtmlImportSpec`, `HtmlSecuritySpec` and `ReviewFormatProbeSpec`.
+`HtmlImportSpec`, `HtmlSecuritySpec` and `ReviewFormatProbeSpec`. The JSON, Markdown and HTML
+import tests of tables followed in 2.1 (`TableFormatsSpec`); `TableFormatSpec` here keeps the
+views.
 
 `ProjectionSpec` runs headless against an `SsrCursor` — the same path `DocumentView` takes with any
 cursor, so SSR and browser producing the same output is not a coordination between two

@@ -210,6 +210,10 @@ final class HtmlImportSpec extends AnyFlatSpec with Matchers {
     outline("""<pre><code class="language-scala">x</code></pre>""") shouldBe """code(scala)["x"]"""
   }
 
+  it should "take its language from the pre element, where Ember's own HTML puts it" in {
+    outline("""<pre class="language-scala"><code>x</code></pre>""") shouldBe """code(scala)["x"]"""
+  }
+
   it should "not turn the inner code into an inline mark" in {
     val result = imported("<pre><code>x</code></pre>")
     val runs   = result.document.inDocumentOrder.collect { case run: TextNode => run }

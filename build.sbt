@@ -810,6 +810,11 @@ lazy val emberHtml = projectMatrix
 // `ember.editor.standard`: `standard` depends on it, so a Scala.js application sees the same
 // names in the same place as in 2.0. No view, no UI runtime: the lint bans `ember.editor.ui` and
 // Scala EE UI here, which is the line between the two modules.
+//
+// FX2a: also the semantic HTML of the standard nodes (`*Semantics`) and the table formats
+// (`TableFormats`); the `*Support` objects of `standard` forward to them and add the views. It
+// depends on `table` for that, as `standard` always did; no bundle includes tables, and the
+// Scala.js linker keeps their code out unless an application reaches `TableFormats`.
 lazy val emberStandardFormats = projectMatrix
   .in(file("ember-standard-formats"))
   .withId("scalajs-ember-standard-formats")
@@ -820,6 +825,7 @@ lazy val emberStandardFormats = projectMatrix
     emberLink,
     emberCode,
     emberImage,
+    emberTable,
     emberMarkdown,
     emberJson,
     emberHtml
@@ -840,6 +846,7 @@ lazy val emberStandardFormats = projectMatrix
         "scalajs-ember-link",
         "scalajs-ember-code",
         "scalajs-ember-image",
+        "scalajs-ember-table",
         "scalajs-ember-markdown",
         "scalajs-ember-json",
         "scalajs-ember-html"

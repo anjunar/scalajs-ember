@@ -179,7 +179,7 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-json`](ember-json/README.md) | JS + JVM | `json` | core | Versioned JSON wire format, schema migration |
 | [`ember-html`](ember-html/README.md) | JS + JVM | `html` | core | Semantic HTML contract, fragment import/export |
 | [`ember-markdown`](ember-markdown/README.md) | JS + JVM | `markdown` | core | CommonMark 0.31.2 parser, writer, source maps |
-| [`ember-standard-formats`](ember-standard-formats/README.md) | JS + JVM | `standard` | core, rich-text, list, link, code, image, markdown, json, html | HTML import, JSON codecs and Markdown rules of the standard node types |
+| [`ember-standard-formats`](ember-standard-formats/README.md) | JS + JVM | `standard` | core, rich-text, list, link, code, image, table, markdown, json, html | Semantic HTML, HTML import, JSON codecs and Markdown rules of the standard node types and tables |
 | [`ember-ui`](ember-ui/README.md) | JS | `ui` | core, html, `scala-ee-ui-browser`, `scala-ee-ui-ssr` | Keyed document projection onto the UI runtime |
 | [`ember-browser`](ember-browser/README.md) | JS | `browser` | core, rich-text, html, ui | Hydration, selection mapping, input pipeline |
 | [`ember-browser-support`](ember-browser-support/README.md) | JS | `browsersupport` | browser + feature modules | Concrete keyboard/input bindings per feature |

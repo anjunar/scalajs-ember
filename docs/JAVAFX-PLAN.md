@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.2 (2026-12-15). **FX0 done** (section 5, evidence in appendix C); Q-FX1 to Q-FX5 decided as recommended (section 8). Next: FX1 (spike S-FX1) and FX2. |
+| Status | Draft 0.3 (2026-12-15). **FX0 and FX2a done** (section 5, evidence in appendices C and D); Q-FX1 to Q-FX5 decided as recommended (section 8). Next: FX2, then FX1 (spike S-FX1). |
 | Subject | `scala-ee/scalajs-ember`, branch `master`, `2173893` (2.0.0 released as `26f5b26`) |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1 (`dccf218`): core on JVM/JS/Native; `scala-ee-ui-javafx`, `-javafx-controls`, `-javafx-richtext`, `-javafx-terminal` on OpenJFX 25.0.5.1 |
 | Toolchain | Scala 3.9.0, sbt 2.1.2, Scala.js 1.23 |
@@ -95,6 +95,7 @@ the cross modules may import `org.scalajs.*` or `javafx.*`.
 | Phase | Content | Acceptance |
 | --- | --- | --- |
 | **FX0** Cross-build (**done** 2026-12-15, appendix C) | `projectMatrix` for the ten headless modules, json and standard-formats; JVM `JsonText`; the CommonMark fixtures' source generator for both rows; JVM test row in the gate | every headless suite green on JS and JVM; JS API unchanged against 2.0.0 (TASTy-MiMa); `publishLocal` of both rows |
+| **FX2a** Formats on the JVM (**done** 2026-12-15, appendix D) | the semantic HTML of the standard nodes and the table formats (JSON, Markdown, HTML import) from the JS-only `*Support` objects into `standard-formats`, which they forward to | a table round-trips through JSON, Markdown and HTML on the JVM; JS API unchanged against 2.0.0 (TASTy-MiMa); all suites green |
 | **FX1** Spike S-FX1 (surface) | throwaway prototype of F1: typing, delete, caret left/right/up/down/home/end by visual line, mouse and shift selection, German dead keys, a Windows IME (Japanese or Chinese), 1,000 and 10,000 paragraphs | the owner sees it run; keystroke latency and scrolling measured; decides Q-FX1 |
 | **FX2** input | move the neutral half of `ember-browser` into `ember-input` | browser suites and the Playwright suite unchanged and green |
 | **FX3** fx + fx-standard | the view, position map, caret/selection overlay, standard node views; `DocumentProjection` generalized | Ember's projection tests rerun against the FX view on the FX thread |
@@ -226,10 +227,55 @@ both rows and a `scala.scalajs` import in `src/main/scala-jvm` fails the JVM row
 
 **Found on the way, for later phases.**
 
-* The HTML semantics of the standard nodes (`ParagraphSupport.semantics` and the other `*Support.semantics`) and
+* (Done in FX2a, appendix D.) The HTML semantics of the standard nodes (`ParagraphSupport.semantics` and the other `*Support.semantics`) and
   the table formats (`TableSupport.json`, `.markdownRules`, `.htmlImport`) sit in the seven view objects of
   `ember-standard`, so they are not on the JVM yet. Without `TableSupport.json` the JVM cannot decode a document
   with a table, and FX4's HTML clipboard needs the semantics. Proposal for FX2 or FX3: additive objects in
   `standard-formats` (for example `TableFormats`, `ParagraphSemantics`) that the `*Support` objects forward to,
   checked with TASTy-MiMa like FX0.
 * Every module README ended with a stray `</content>` line; removed.
+
+## Appendix D. FX2a: formats on the JVM, evidence (2026-12-15)
+
+Done on `master` in one local commit after `9e6c93f` (see the commit list in the report). The finding of appendix
+C: the semantic HTML of the standard nodes and the table formats sat in the JS-only `*Support` objects of
+`ember-standard`.
+
+**Change.** New objects in `ember-standard-formats` (Scala.js and JVM): `ParagraphSemantics`, `RichTextSemantics`,
+`ListSemantics`, `LinkSemantics`, `CodeSemantics`, `ImageSemantics` (every member of the `*Support` objects but
+`views`) and `TableFormats` (semantic HTML, JSON codecs, GFM Markdown rule, HTML import rules of tables). The seven
+`*Support` objects keep every 2.0 member with its type and forward it to the same instance; they add only `views`.
+`standard-formats` now depends on `ember-table`, as `ember-standard` always did.
+
+**Two old HTML import gaps, fixed.** The JVM round trip (Markdown → document → HTML from the semantics → HTML import
+→ Markdown) found two places where Ember's own HTML did not come back as it went out. Both are 2.0 behaviour on
+Scala.js too:
+
+* A code block's language: `CodeSemantics` writes `<pre class="language-x"><code>`, the import read the class only
+  from the inner `<code>`. It now reads the `<pre>` first, then the `<code>`.
+* A table's column alignment: the import put `align` on the cells but not on the table, and the table is where the
+  column facts live; `TableNormalization` copies the table's alignments onto the cells as soon as the table enters a
+  session, so a pasted table lost its alignment there and in its Markdown. The import now takes each column's
+  alignment from the first cell in it that has one. A table without any `align` imports as before.
+
+**Tests** (`sbt --server "Test/testOnly *"`):
+
+| Row | Suites | Tests | Failed |
+| --- | --- | --- | --- |
+| Scala.js, after FX0 | 81 | 1444 | 0 |
+| Scala.js, after FX2a | 83 | 1454 | 0 |
+| JVM, after FX0 | 56 | 1068 | 0 |
+| JVM, after FX2a | 57 | 1084 | 0 |
+
+`TableFormatsSpec` (both rows, 15 tests): the nine JSON, Markdown and HTML import tests of `TableFormatSpec`, its
+bundle test on the new objects (`TableFormatSpec` keeps the two view tests and the bundle test on the `*Support`
+objects), and five new ones: the table's semantic HTML, semantics for
+every standard node type, a document of every standard node type keeping its Markdown through semantic HTML and the
+HTML import, a table round trip through JSON, Markdown and HTML, and a pasted table keeping its column alignment in a
+session. `HtmlImportSpec` has one more test (the language on `<pre>`, both rows). `FormatForwardingSpec` (Scala.js,
+3 tests) checks that every forwarded member is the same instance and that the views cover the same node types.
+
+**API.** TASTy-MiMa as in appendix C, the 20 Scala.js modules of 2.0.0 against the new `2.1.0-SNAPSHOT`: 0 problems.
+
+**Browser.** The full suite as in appendix C: server import without browser globals in order, **939 passed** in
+Chromium, Firefox and WebKit, 0 failed.
