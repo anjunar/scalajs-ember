@@ -2,7 +2,7 @@ package ember.editor.fxdocument
 
 import ember.editor.core.*
 import ember.editor.document.{BlockLook, DocumentLook, DocumentSample, EdgeLook, RunLook}
-import ember.editor.format.FormatMarkResolver
+import ember.editor.format.{FormatMarkResolver, TabAlign}
 import ember.editor.fx.*
 import javafx.scene.layout.{Region, VBox}
 import javafx.scene.paint.Color as FxColor
@@ -144,7 +144,10 @@ final class FxDocumentLookSpec extends AnyFlatSpec with Matchers with BeforeAndA
             look.caps match
               case "all"   => text.getText shouldBe run.text.toUpperCase
               case "small" => style.caps shouldBe FxCaps.Small
-              case _       => text.getText shouldBe run.text
+              case _       =>
+                // The whole run, or up to its first tab where the block lays out its tabs itself.
+                run.text should startWith(text.getText)
+                text.getText.length should be >= run.text.takeWhile(_ != '\t').length
           }
         }
       }
@@ -158,4 +161,28 @@ final class FxDocumentLookSpec extends AnyFlatSpec with Matchers with BeforeAndA
     looks.exists(_.borderTop.nonEmpty) shouldBe true
     looks.exists(_.background.nonEmpty) shouldBe true
     looks.exists(_.firstLine < 0) shouldBe true
+  }
+
+  "Every tab of the sample" should "end at its stop: start, centre, end, decimal, default, hanging" in {
+    DocumentSample.tabChecks.foreach { (block, checks) =>
+      val name = block.value
+      val text = runs(block).map(_.text).mkString
+      val tabs = text.indices.filter(text(_) == '\t').toVector
+      withClue(s"$name: ") { tabs.length shouldBe checks.length }
+      // In the column's coordinates, as the stops count.
+      def x(index: Int): Double = f.fx {
+        f.flow(name).localToScene(f.caretX(name, index), 0).getX - column
+      }
+      checks.zipWithIndex.foreach { (check, k) =>
+        val start = tabs(k) + 1
+        val end   = tabs.lift(k + 1).getOrElse(text.length)
+        val shown = check.align match
+          case TabAlign.Center  => (x(start) + x(end)) / 2
+          case TabAlign.End     => x(end)
+          case TabAlign.Decimal =>
+            x(start + text.substring(start, end).indexWhere(c => c == '.' || c == ','))
+          case _ => x(start)
+        near(s"$name, tab ${k + 1} (${check.align})", shown, check.position, 1.0)
+      }
+    }
   }

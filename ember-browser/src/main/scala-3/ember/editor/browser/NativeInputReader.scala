@@ -37,14 +37,14 @@ final class NativeInputReader(positions: DomPositionMap, scope: BrowserScope):
   def readRun(id: NodeId, document: DocumentRead): NativeImport =
     document.node(id) match
       case Some(run: TextNode) =>
-        (positions.textNodeOf(id), positions.hostOf(id)) match
-          case (Right(textNode), Right(wrapper)) =>
-            val inNode = textNode.data
-            val whole  = wrapper.textContent
+        (positions.textOf(id), positions.hostOf(id)) match
+          case (Right(inNode), Right(wrapper)) =>
+            val whole = wrapper.textContent
 
-            // The projection owns exactly one text node per run (§15.1). If the wrapper now holds
-            // more than it, the browser built structure, and a splice would leave that structure
-            // standing next to a corrected model.
+            // The projection owns exactly one text node per run (§15.1), or the pieces and tabs of a
+            // run whose tabs are shown one by one. If the wrapper now holds more than they do, the
+            // browser built structure, and a splice would leave that structure standing next to a
+            // corrected model.
             if whole != inNode then
               // Only text below the wrapper: the run's content is still just text, so it can be
               // imported -- the view is what needs putting back together.

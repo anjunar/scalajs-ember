@@ -68,6 +68,36 @@ object DocumentSample:
     plain("list-1", FormatSet.of(ParagraphStyle(StyleId("ListParagraph"))), "A list paragraph"),
     plain("list-2", FormatSet.of(ParagraphStyle(StyleId("ListParagraph"))), "and its neighbour"),
     plain("quote", FormatSet.of(ParagraphStyle(StyleId("Quote"))), "A quote in its style"),
+    plain(
+      "tabs-left",
+      FormatSet.of(TabStops.of(TabStop(pt(108)))),
+      "Name\tValue\tthen a default stop"
+    ),
+    plain(
+      "tabs-aligned",
+      FormatSet.of(
+        TabStops.of(
+          TabStop(pt(144), TabAlign.Center),
+          TabStop(pt(360), TabAlign.End, TabLeader.Dots)
+        )
+      ),
+      "Left\tCentred\tRight end"
+    ),
+    plain(
+      "tabs-decimal",
+      FormatSet.of(TabStops.of(TabStop(pt(180), TabAlign.Decimal))),
+      "Price\t12.50"
+    ),
+    plain(
+      "tabs-hanging",
+      FormatSet.of(IndentStart(pt(36)), FirstLineIndent(-pt(18))),
+      "1.\tA hanging paragraph whose tab goes to the indent, where its other lines begin too."
+    ),
+    Block(
+      "tabs-runs",
+      FormatSet.empty,
+      Vector("Bold\t" -> MarkSet.of(StandardMarks.Strong), "plain\tend" -> MarkSet.empty)
+    ),
     Block(
       "runs",
       FormatSet.empty,
@@ -94,6 +124,23 @@ object DocumentSample:
         " plain"      -> MarkSet.empty
       )
     )
+  )
+
+  /** Where the text behind a tab lines up: at `position`, in CSS pixels from the start margin, by
+    * its start, its centre, its end or its decimal separator.
+    */
+  final case class TabCheck(position: Double, align: TabAlign)
+
+  /** For each paragraph with tabs, where the text behind each of its tabs lines up, in order. */
+  val tabChecks: Vector[(NodeId, Vector[TabCheck])] = Vector(
+    // The stop at 108 pt, then the first default stop behind it, at 144 pt.
+    NodeId("tabs-left")    -> Vector(TabCheck(144, TabAlign.Start), TabCheck(192, TabAlign.Start)),
+    NodeId("tabs-aligned") -> Vector(TabCheck(192, TabAlign.Center), TabCheck(480, TabAlign.End)),
+    NodeId("tabs-decimal") -> Vector(TabCheck(240, TabAlign.Decimal)),
+    // The hanging indent is a stop.
+    NodeId("tabs-hanging") -> Vector(TabCheck(48, TabAlign.Start)),
+    // Default stops, half an inch apart, the tabs in two runs.
+    NodeId("tabs-runs") -> Vector(TabCheck(48, TabAlign.Start), TabCheck(96, TabAlign.Start))
   )
 
   /** The text blocks in their order. */

@@ -202,6 +202,36 @@ object FxFormatting:
       .map(stop => math.max(stop, contentLeft + 0.01) - flowLeft)
       .distinct
 
+  /** The stops among a paragraph's own that JavaFX cannot show, in the coordinates of [[tabs]]:
+    * centred, end and decimal stops, and stops with a leader. A list tab is a start stop; bar stops
+    * are no stops.
+    */
+  def drawnTabs(stops: Vector[TabStop], flowLeft: Double, contentLeft: Double): Vector[FxTabStop] =
+    stops
+      .filter(stop =>
+        stop.align != TabAlign.Bar &&
+          (stop.leader != TabLeader.Blank || (stop.align != TabAlign.Start && stop.align != TabAlign.Number))
+      )
+      .filter(stop => px(stop.position) > contentLeft - 0.5)
+      .map { stop =>
+        FxTabStop(
+          math.max(px(stop.position), contentLeft + 0.01) - flowLeft,
+          stop.align match
+            case TabAlign.Center  => FxTabAlign.Center
+            case TabAlign.End     => FxTabAlign.End
+            case TabAlign.Decimal => FxTabAlign.Decimal
+            case _                => FxTabAlign.Start
+          ,
+          stop.leader match
+            case TabLeader.Blank      => FxTabLeader.Blank
+            case TabLeader.Dots       => FxTabLeader.Dots
+            case TabLeader.Hyphens    => FxTabLeader.Dashes
+            case TabLeader.Underscore => FxTabLeader.Line
+            case TabLeader.Heavy      => FxTabLeader.Thick
+            case TabLeader.MiddleDot  => FxTabLeader.MiddleDots
+        )
+      }
+
   /** The style of a text block with this formatting and box, whose runs start from `base`.
     *
     * A hanging indent goes into the padding where nothing shows it (no start border, no shading),
@@ -242,7 +272,12 @@ object FxFormatting:
       border = border(box),
       firstLine = px(box.firstLine),
       tabs = tabs(
-        format.tabStops.map(_.position),
+        format.tabStops.filterNot(_.align == TabAlign.Bar).map(_.position),
+        start + startLine,
+        start + startLine + px(box.paddingStart) + inPadding
+      ),
+      drawnTabs = drawnTabs(
+        format.tabStops,
         start + startLine,
         start + startLine + px(box.paddingStart) + inPadding
       ),

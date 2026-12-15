@@ -39,6 +39,10 @@ import scala.jdk.CollectionConverters.*
   *   margin and not from the indent
   * @param tabInterval
   *   the stops after the last of [[tabs]], 0 for JavaFX's default
+  * @param drawnTabs
+  *   the stops among [[tabs]] that JavaFX cannot show: centred, end and decimal stops, and stops
+  *   with a leader. With one, a decorated block lays out all of its tabs itself, as spacers sized
+  *   after a first layout (section 8 of docs/WORD-LEVEL-PLAN.md)
   * @param corner
   *   the radius of the background's corners
   */
@@ -53,7 +57,8 @@ final case class FxBlockStyle(
     firstLine: Double = 0.0,
     tabs: Vector[Double] = Vector.empty,
     tabInterval: Double = 0.0,
-    corner: Double = 4.0
+    corner: Double = 4.0,
+    drawnTabs: Vector[FxTabStop] = Vector.empty
 )
 
 /** A running input-method composition, shown inline and underlined: `text` is shown at the model
@@ -119,7 +124,7 @@ final class FxTextBlock(
   }
 
   private val decorations: Option[FxDecoratedFrame] =
-    Option.when(decorated)(new FxDecoratedFrame(flow, () => redecorate()))
+    Option.when(decorated)(new FxDecoratedFrame(flow, () => redecorate(), () => settleTabs()))
 
   private val frame: Node = caption match
     case Some(label) =>
@@ -260,6 +265,11 @@ final class FxTextBlock(
   private var lastDocument: DocumentRead           = null
   private var running: Option[FxComposition]       = None
   private val runTexts                             = mutable.HashMap.empty[NodeId, Text]
+  private val tabSpacers                           = mutable.HashMap.empty[NodeId, FxTabSpacer]
+  // The tabs a decorated block lays out itself: spacer, model index, the run's style; and the
+  // leader each one got at the last layout.
+  private var tabUnits: Vector[(FxTabSpacer, Int, FxTextStyle)] = Vector.empty
+  private var tabLeaders: Vector[FxTabLeader]                   = Vector.empty
   private val atoms   = mutable.HashMap.empty[NodeId, (EditorNode, Node)]
   private var renders = 0
 
@@ -327,6 +337,9 @@ final class FxTextBlock(
     val usedAtoms = mutable.HashSet.empty[NodeId]
     val decorated = Vector.newBuilder[(Int, Int, FxTextStyle)]
     val styles    = Map.newBuilder[NodeId, FxTextStyle]
+    val tabs      = Vector.newBuilder[(FxTabSpacer, Int, FxTextStyle)]
+    val spacers   = mutable.HashSet.empty[NodeId]
+    val drawsTabs = decorations.isDefined && blockStyle.drawnTabs.nonEmpty
     var position  = 0
     var inserted  = running.forall(_.text.isEmpty)
     var lastChar  = '\u0000'
@@ -379,12 +392,32 @@ final class FxTextBlock(
               runStyle.applyTo(rest, theme)
               pieces += rest
             else if value.nonEmpty then
-              if runStyle.caps == FxCaps.Small then
-                smallCaps(run.id, value, runStyle).foreach { (key, text) =>
-                  pieces += text
-                  usedRuns += key
-                }
-              else pieces += runText(run.id, value, runStyle)
+              // A run in a block that lays out its tabs itself: a spacer for each tab, the text
+              // between them in `Text`s of their own, the first under the run's id.
+              val parts =
+                if drawsTabs && value.contains('\t') then FxTextBlock.cut(value) else Vector(value)
+              var offset = 0
+              var texts  = 0
+              parts.foreach { part =>
+                if parts.length > 1 && part == "\t" then
+                  val key    = NodeId(s"${run.id.value}~tab~$offset")
+                  val spacer = tabSpacers.getOrElseUpdate(key, new FxTabSpacer())
+                  pieces += spacer
+                  spacers += key
+                  tabs += ((spacer, position + offset, runStyle))
+                else
+                  val key = if texts == 0 then run.id else NodeId(s"${run.id.value}~part~$offset")
+                  texts += 1
+                  if runStyle.caps == FxCaps.Small then
+                    smallCaps(key, part, runStyle).foreach { (piece, text) =>
+                      pieces += text
+                      usedRuns += piece
+                    }
+                  else
+                    pieces += runText(key, part, runStyle)
+                    usedRuns += key
+                offset += part.length
+              }
             if decorations.isDefined && runStyle.isDecorated && value.nonEmpty then
               decorated += ((position, position + value.length, runStyle))
             usedRuns += run.id
@@ -414,6 +447,9 @@ final class FxTextBlock(
       usedRuns += FxTextBlock.placeholderKey
 
     runTexts.filterInPlace((id, _) => usedRuns(id))
+    tabSpacers.filterInPlace((id, _) => spacers(id))
+    tabUnits = tabs.result()
+    tabLeaders = tabUnits.map(_ => FxTabLeader.Blank)
     atoms.filterInPlace((id, _) => usedAtoms(id))
     decorationRuns = decorated.result()
     runStyles = styles.result()
@@ -509,8 +545,74 @@ final class FxTextBlock(
         }
       }
     }
+    tabUnits.zip(tabLeaders).foreach { case ((spacer, _, style), leader) =>
+      if leader != FxTabLeader.Blank && spacer.advance > 0 then
+        val bounds = spacer.getBoundsInParent
+        val size   = style.size.getOrElse(context.theme.fontSize) * style.scale
+        front ++= FxTextBlock.leader(
+          leader,
+          bounds.getMinX,
+          bounds.getMaxX,
+          bounds.getMaxY,
+          size,
+          style.color.in(context.theme)
+        )
+    }
     frame.draw(back.result(), front.result())
   }
+
+  /** Sizes the tabs the block lays out itself, after a layout of the flow; `true` if a width
+    * changed and the flow has to lay out again.
+    *
+    * Tab by tab, in order: a tab starts where the layout put it, moved by the tabs before it on its
+    * line that this pass changed; it goes to its stop ([[FxTabStop.target]]) and advances so that
+    * the text behind it, up to the next tab, lines up there. That text is measured on its first
+    * line: where it wraps, its stop is missed (section 8 of docs/WORD-LEVEL-PLAN.md).
+    */
+  private def settleTabs(): Boolean =
+    if tabUnits.isEmpty then false
+    else
+      val drawn = blockStyle.drawnTabs
+      val stops = (blockStyle.tabs
+        .filterNot(at => drawn.exists(stop => math.abs(stop.position - at) < 0.001))
+        .map(FxTabStop(_)) ++ drawn).sortBy(_.position)
+      var changed = false
+      var line    = Double.NaN
+      var shift   = 0.0
+      tabLeaders = tabUnits.zipWithIndex.map { case ((spacer, index, _), k) =>
+        val bounds = spacer.getBoundsInParent
+        if bounds.getMaxY != line then
+          line = bounds.getMaxY
+          shift = 0.0
+        val from             = bounds.getMinX + shift
+        val stop             = FxTabStop.target(stops, from, blockStyle.tabInterval)
+        val (after, decimal) =
+          if stop.align == FxTabAlign.Start then (0.0, None)
+          else behind(index, tabUnits.lift(k + 1).map(_._2).getOrElse(modelLength))
+        val advance = FxTabStop.advance(stop, from, after, decimal)
+        if math.abs(advance - spacer.advance) > 0.25 then
+          shift += advance - spacer.advance
+          spacer.setAdvance(advance)
+          changed = true
+        stop.leader
+      }
+      changed
+
+  // The width of the text behind the tab at `index`, up to `end`, on its first line, and the width
+  // up to its decimal separator.
+  private def behind(index: Int, end: Int): (Double, Option[Double]) =
+    def width(from: Int, to: Int): Double =
+      if to <= from then 0.0
+      else
+        FxTextBlock
+          .rectangles(flow.getRangeShape(displayIndex(from), displayIndex(to), false).toVector)
+          .headOption
+          .map((left, _, right, _) => right - left)
+          .getOrElse(0.0)
+    val start   = index + 1
+    val text    = plain.substring(math.min(start, plain.length), math.min(end, plain.length))
+    val decimal = text.indexWhere(char => char == '.' || char == ',')
+    (width(start, end), Option.when(decimal >= 0)(width(start, start + decimal)))
 
   /** An inline atom's node, kept while the atom's value is the same instance. */
   private def atomNode(atom: EditorNode, style: FxTextStyle): (Node, Char) =
@@ -602,6 +704,48 @@ object FxTextBlock:
   /** Text as its case is shown; small capitals are split by the block ([[FxCaps]]). */
   private[fx] def cased(value: String, caps: FxCaps): String =
     if caps == FxCaps.All then FxTextStyle.upper(value) else value
+
+  /** A text cut at its tabs: each tab alone, the text between them, no empty piece. */
+  private[fx] def cut(value: String): Vector[String] =
+    val out  = Vector.newBuilder[String]
+    val text = new StringBuilder
+    value.foreach { char =>
+      if char == '\t' then
+        if text.nonEmpty then out += text.result()
+        text.clear()
+        out += "\t"
+      else text += char
+    }
+    if text.nonEmpty then out += text.result()
+    out.result()
+
+  /** A leader from `left` to `right` on the line whose baseline is at `baseline`, for text of
+    * `size` pixels: dots and dashes just above the baseline, a line where an underline goes, middle
+    * dots at half the height of a small letter.
+    */
+  private[fx] def leader(
+      kind: FxTabLeader,
+      left: Double,
+      right: Double,
+      baseline: Double,
+      size: Double,
+      color: Color
+  ): Vector[Node] =
+    def line(y: Double, width: Double, dashes: Double*): Path =
+      val path = new Path(new MoveTo(left, y), new LineTo(right, y))
+      path.setStroke(color)
+      path.setStrokeWidth(width)
+      path.setStrokeLineCap(if dashes.nonEmpty && dashes.head < 1.5 then StrokeLineCap.ROUND
+      else StrokeLineCap.BUTT)
+      path.getStrokeDashArray.setAll(dashes.map(dash => java.lang.Double.valueOf(dash))*)
+      path
+    kind match
+      case FxTabLeader.Blank      => Vector.empty
+      case FxTabLeader.Dots       => Vector(line(baseline - 1.2, 1.2, 0.1, 3.9))
+      case FxTabLeader.MiddleDots => Vector(line(baseline - size * 0.25, 1.2, 0.1, 3.9))
+      case FxTabLeader.Dashes     => Vector(line(baseline - 1.5, 1.0, 3.0, 3.0))
+      case FxTabLeader.Line       => Vector(line(baseline + 1.5, 1.0))
+      case FxTabLeader.Thick      => Vector(line(baseline + 1.5, 2.0))
 
   /** The tab stops of a flow; `null` for JavaFX's default. */
   private[fx] def tabPolicy(stops: Vector[Double], interval: Double): TabStopPolicy =
@@ -898,7 +1042,8 @@ final case class FxLine(
   * layer of run backgrounds between them and the text, and a layer of decorations over the text.
   * Both layers are in the flow's coordinates and are drawn again after every layout.
   */
-private[fx] final class FxDecoratedFrame(flow: TextFlow, redraw: () => Unit) extends Region:
+private[fx] final class FxDecoratedFrame(flow: TextFlow, redraw: () => Unit, settle: () => Boolean)
+    extends Region:
 
   private val back  = new Group()
   private val front = new Group()
@@ -927,6 +1072,13 @@ private[fx] final class FxDecoratedFrame(flow: TextFlow, redraw: () => Unit) ext
     val y = snappedTopInset
     flow.resizeRelocate(x, y, getWidth - across, getHeight - y - snappedBottomInset)
     flow.layout()
+    // Tabs the block lays out itself: sized after this layout, then laid out again, a few times at
+    // most, since a tab can move the line breaks behind it.
+    var passes = 0
+    while passes < 6 && settle() do
+      flow.requestLayout()
+      flow.layout()
+      passes += 1
     Vector(back, front).foreach { layer =>
       layer.setLayoutX(x)
       layer.setLayoutY(y)

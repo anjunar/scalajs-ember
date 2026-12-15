@@ -22,6 +22,7 @@ object DocumentFixtures:
   private val profile                = new DocumentProfile()
   private var session: EditorSession = null
   private var view: DocumentView     = null
+  private var tabs: DocumentTabs     = null
   private var lastError: String      = ""
 
   @JSExport
@@ -43,11 +44,14 @@ object DocumentFixtures:
       DocumentViews.of(profile),
       RenderProfile.Editor
     )
+    tabs = DocumentTabs.attach(view, session, profile)
 
   @JSExport
   def dispose(): Unit =
+    if tabs != null then tabs.dispose()
     if view != null then view.dispose()
     if session != null then session.dispose()
+    tabs = null
     view = null
     session = null
 
@@ -115,6 +119,32 @@ object DocumentFixtures:
       }
     }
     js.JSON.stringify(js.Dynamic.literal(blocks = blocks, runs = runs))
+
+  /** Where the text behind each tab of the sample has to line up, as JSON. */
+  @JSExport
+  def tabChecks(): String =
+    val out = js.Array[js.Any]()
+    DocumentSample.tabChecks.foreach { (block, checks) =>
+      out.push(
+        js.Dynamic.literal(
+          block = block.value,
+          checks = js.Array(checks.map { check =>
+            js.Dynamic.literal(position = check.position, align = check.align.toString): js.Any
+          }*)
+        )
+      ): Unit
+    }
+    js.JSON.stringify(out)
+
+  /** Puts a text into a block's run at an offset, as typing would. */
+  @JSExport
+  def insertAt(block: String, run: Int, offset: Int, text: String): Boolean =
+    val runs = session.document.childrenOf(NodeId(block))
+    runs.lift(run).exists { id =>
+      session.update { transaction =>
+        transaction.spliceText(id, offset, 0, text): Unit
+      }.isRight
+    }
 
   /** Sets the Normal style's font size; `true` if the session took it. */
   @JSExport

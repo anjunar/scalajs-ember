@@ -164,6 +164,98 @@ test.describe('The Word profile in the browser', () => {
     }
   })
 
+  // The tab stops (5.6): each tab of a paragraph in an element of its own, sized after measuring.
+  // Where the text behind each tab lines up, from the column's edge.
+  async function tabs(page) {
+    return page.evaluate(() => {
+      const root = document.querySelector('[data-ember-node="root"]')
+      const rootStyle = getComputedStyle(root)
+      const column =
+        root.getBoundingClientRect().left + parseFloat(rootStyle.borderLeftWidth) + parseFloat(rootStyle.paddingLeft)
+      return JSON.parse(window.wordDocument.tabChecks()).map(({ block, checks }) => {
+        const element = document.querySelector(`[data-ember-node="${block}"]`)
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+        const texts = []
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) texts.push(node)
+        // The text nodes behind each tab, up to the next one.
+        const groups = []
+        let group = null
+        for (const text of texts) {
+          if (text.data === '\t') {
+            group = { tab: text.parentElement, texts: [] }
+            groups.push(group)
+          } else if (group) group.texts.push(text)
+        }
+        const shown = groups.map(({ tab, texts }) => {
+          const range = document.createRange()
+          range.setStart(texts[0], 0)
+          range.setEnd(texts[texts.length - 1], texts[texts.length - 1].length)
+          const box = range.getBoundingClientRect()
+          const whole = texts.map(text => text.data).join('')
+          const at = whole.search(/[.,]/)
+          let decimal = null
+          if (at >= 0) {
+            let left = at
+            let index = 0
+            while (index < texts.length - 1 && left >= texts[index].length) {
+              left -= texts[index].length
+              index++
+            }
+            const part = document.createRange()
+            part.setStart(texts[index], left)
+            part.setEnd(texts[index], left + 1)
+            decimal = part.getBoundingClientRect().left - column
+          }
+          const tabStyle = getComputedStyle(tab)
+          return {
+            start: box.left - column,
+            end: box.right - column,
+            centre: (box.left + box.right) / 2 - column,
+            decimal,
+            leader: tabStyle.backgroundImage,
+          }
+        })
+        return { block, checks, shown }
+      })
+    })
+  }
+
+  function lineUp(check, shown) {
+    switch (check.align) {
+      case 'Center': return shown.centre
+      case 'End': return shown.end
+      case 'Decimal': return shown.decimal
+      default: return shown.start
+    }
+  }
+
+  test('ends every tab at its stop: start, centre, end, decimal, default, hanging', async ({ page }) => {
+    await open(page)
+    for (const { block, checks, shown } of await tabs(page)) {
+      expect(shown.length, `${block}: tabs`).toBe(checks.length)
+      checks.forEach((check, index) =>
+        near(lineUp(check, shown[index]), check.position, `${block}, tab ${index + 1} (${check.align})`, 1)
+      )
+    }
+  })
+
+  test('fills a tab with its leader and keeps the stops while text is typed', async ({ page }) => {
+    await open(page)
+    const before = await tabs(page)
+    const aligned = before.find(entry => entry.block === 'tabs-aligned')
+    expect(aligned.shown[1].leader).toContain('gradient')
+    expect(aligned.shown[0].leader).toBe('none')
+    // Longer text before the first tab and behind the centred one: the stops hold.
+    expect(await page.evaluate(() => window.wordDocument.insertAt('tabs-left', 0, 0, 'Long '))).toBe(true)
+    expect(await page.evaluate(() => window.wordDocument.insertAt('tabs-aligned', 0, 6, 'and more '))).toBe(true)
+    expect(await page.evaluate(() => window.wordDocument.error())).toBe('')
+    for (const { block, checks, shown } of await tabs(page)) {
+      checks.forEach((check, index) =>
+        near(lineUp(check, shown[index]), check.position, `${block}, tab ${index + 1} after typing`, 1)
+      )
+    }
+  })
+
   test('redraws every paragraph a style reaches, and their neighbours', async ({ page }) => {
     await open(page)
     expect(await page.evaluate(() => window.wordDocument.restyle(20))).toBe(true)
