@@ -942,7 +942,14 @@ and its icons; the browser control's mode links (edit and read-only views by URL
 * **The docs site** (`scala-ee-docs`) has no page on the JavaFX editor and names Ember 2.0.0: another repository, so
   it is step 8 of the release checklist, not done here.
 
-**J.3 Gate.** See the end of this appendix.
+**J.3 Gate.** On `6a8fecc` in a fresh clone with `core.autocrlf=false`, on the E-cores:
+
+* `clean "Test/testOnly *" editorMetadata`: 2,843 tests in 47 test runs on both rows (FX5's 2,842 and
+  `FxDemoSpec`; sbt's summary `passed: total 175`, `cached 0`), none failed or cancelled, exit 0;
+  `tools/verify-editor-boundaries.mjs` exit 0, 60 projects; `scalafmtCheckAll` exit 0.
+* Browser suite on the same clone: 939 passed in 3.1 min, the count of 2.0.0.
+* `publishLocal` from the commit: 52 modules as `2.1.0-SNAPSHOT`; the five JavaFX POMs name no `win` classifier and
+  no test kit.
 
 **J.4 Hand test for the owner.** In `scala-ee\scalajs-ember`, with Java 23 or later:
 
