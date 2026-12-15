@@ -56,3 +56,7 @@ object StateFields:
     */
   def initial(fields: Seq[StateField[?]]): StateFields =
     new StateFields(fields.map(field => field -> (field.initial: Any)).toMap)
+
+  /** Every field with the value it starts with on `document`: [[StateField.initialFor]]. */
+  def initial(fields: Seq[StateField[?]], document: DocumentRead): StateFields =
+    new StateFields(fields.map(field => field -> (field.initialFor(document): Any)).toMap)

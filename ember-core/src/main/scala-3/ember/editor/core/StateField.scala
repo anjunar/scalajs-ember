@@ -34,6 +34,13 @@ trait StateField[A]:
 
   def initial: A
 
+  /** The value the field starts with in a session on `document`. [[initial]] by default.
+    *
+    * A field whose value is a function of the document, as a [[DerivedIndex]] is, starts with that
+    * function's value; [[initial]] has no document to compute it from.
+    */
+  def initialFor(document: DocumentRead): A = initial
+
   def onDocumentChange: DocumentChangePolicy = DocumentChangePolicy.Keep
 
   /** What undo and redo do with this field.

@@ -40,5 +40,5 @@ object EditorState:
       selection = None,
       revision = Revision.initial,
       documentRevision = Revision.initial,
-      fields = StateFields.initial(fields)
+      fields = StateFields.initial(fields, document)
     )
