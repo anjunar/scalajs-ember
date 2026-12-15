@@ -1,10 +1,6 @@
 package ember.editor.browser
 
 import ember.editor.core.*
-import ember.editor.ui.DocumentView
-import org.scalajs.dom
-
-import scala.scalajs.js
 
 /** When focus may be moved, as a rule rather than as a sequence of calls.
   *

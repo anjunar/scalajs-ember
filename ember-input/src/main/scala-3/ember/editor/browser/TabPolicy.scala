@@ -1,9 +1,6 @@
 package ember.editor.browser
 
 import ember.editor.core.*
-import org.scalajs.dom
-
-import scala.scalajs.js
 
 /** What `Tab` does in this editor.
   *

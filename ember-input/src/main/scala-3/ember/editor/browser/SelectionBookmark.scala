@@ -1,10 +1,6 @@
 package ember.editor.browser
 
 import ember.editor.core.*
-import ember.editor.ui.DocumentView
-import org.scalajs.dom
-
-import scala.scalajs.js
 
 /** A remembered selection with the state it belonged to, plus whether the editor had focus.
   *

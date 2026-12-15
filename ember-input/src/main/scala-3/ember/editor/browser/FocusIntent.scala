@@ -1,10 +1,6 @@
 package ember.editor.browser
 
 import ember.editor.core.*
-import ember.editor.ui.DocumentView
-import org.scalajs.dom
-
-import scala.scalajs.js
 
 /** Why focus is being restored. The caller knows; this type makes them say so.
   *

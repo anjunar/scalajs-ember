@@ -583,10 +583,14 @@ lazy val emberMarkdown = projectMatrix
 // §6 haelt ausdruecklich fest, dass es keine Rueckkante `browser → forms` gibt: das
 // Formularmodul konsumiert die Hydration, nicht umgekehrt. Deshalb kennt dieses Modul weder
 // `ember.editor.forms` noch `ember.editor.ui`, und der Lint haelt beides nach.
+//
+// FX2: since 2.1 the parts that need no browser are in `input`, in the same package; this module
+// keeps what touches the DOM, the browser scope or the view, and the types whose subject is the
+// DOM (the `inputType` table, selection reads and writes, mutations, hydration and repair).
 lazy val emberBrowser =
   Project(id = "scalajs-ember-browser", base = file("ember-browser"))
     .enablePlugins(ScalaJSPlugin)
-    .dependsOn(emberCoreJS, emberRichTextJS, emberHtmlJS, emberUi)
+    .dependsOn(emberCoreJS, emberRichTextJS, emberHtmlJS, emberInputJS, emberUi)
     .settings(
       name        := "scalajs-ember-browser",
       moduleName  := "scalajs-ember-browser",
@@ -602,6 +606,7 @@ lazy val emberBrowser =
           "scalajs-ember-core",
           "scalajs-ember-rich-text",
           "scalajs-ember-html",
+          "scalajs-ember-input",
           "scalajs-ember-ui"
         ),
         // Der Browser ist hier der Sinn der Sache, die Projektion ebenfalls. Verboten bleiben
@@ -805,6 +810,32 @@ lazy val emberHtml = projectMatrix
     )
   )
 
+// FX2: the half of `browser` that needs no browser -- input intents and their bindings, the
+// composition protocol with its protected regions and the deferred-intent queue, the operation
+// log, and the focus, Tab and editability rules of §22 -- on both platforms, so that a second
+// surface (JavaFX) shares them. Same package, `ember.editor.browser` (Q-FX4): `browser` depends on
+// it, so a Scala.js application sees the same names in the same place as in 2.0. It knows only the
+// core; its tests borrow the rich-text profile for a document to compose in.
+lazy val emberInput = projectMatrix
+  .in(file("ember-input"))
+  .withId("scalajs-ember-input")
+  .dependsOn(emberCore, emberRichText % "test->compile")
+  .settings(
+    name        := "scalajs-ember-input",
+    moduleName  := "scalajs-ember-input",
+    description := "Input intents, bindings, composition and editor rules for Ember, without a browser."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq("scalajs-ember-core", "scalajs-ember-rich-text"),
+      forbiddenImports = forbiddenJfxImports ++
+        forbiddenUpwardImports.filterNot(_ == "ember.editor.browser") ++
+        Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
+    )
+  )
+
 // FX0: the format half of `standard` -- the HTML import rules, the JSON codecs and the Markdown
 // rules of the built-in node types, and the mark-to-tag table -- on both platforms. Same package,
 // `ember.editor.standard`: `standard` depends on it, so a Scala.js application sees the same
@@ -867,6 +898,7 @@ lazy val emberHistoryJS         = emberHistory.js(scalaV)
 lazy val emberHtmlJS            = emberHtml.js(scalaV)
 lazy val emberMarkdownJS        = emberMarkdown.js(scalaV)
 lazy val emberJsonJS            = emberJson.js(scalaV)
+lazy val emberInputJS           = emberInput.js(scalaV)
 lazy val emberStandardFormatsJS = emberStandardFormats.js(scalaV)
 
 /** Every cross module; their rows are aggregated by the root and named by `jvmRows`. */
@@ -882,6 +914,7 @@ lazy val crossModules = Seq(
   emberHtml,
   emberMarkdown,
   emberJson,
+  emberInput,
   emberStandardFormats
 )
 

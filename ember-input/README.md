@@ -1,0 +1,63 @@
+# scalajs-ember-input
+
+The half of Ember's input layer that needs no browser: input intents and their bindings, the composition protocol
+with its protected regions and the deferred-intent queue, the operation log, and the focus, Tab and editability
+rules. Headless and cross-built: the same code runs on Scala.js and on the JVM, so a second editing surface (a
+JavaFX editor) shares it with the browser.
+
+| | |
+| --- | --- |
+| sbt ID / artifact | `scalajs-ember-input` (JVM row: sbt ID `scalajs-ember-inputJVM`) |
+| Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`) |
+| Scala package | `ember.editor.browser` |
+| Production dependencies | `scalajs-ember-core` |
+
+## Overview
+
+Until 2.0 these files were part of [`ember-browser`](../ember-browser/README.md). 2.1 moved the 29 files that
+compile without the DOM, the browser scope and the view, and whose subject is not the DOM itself, into this module.
+The package stays `ember.editor.browser`: `ember-browser` depends on this module, so code that uses
+`scalajs-ember-browser` compiles unchanged, and the name is kept until a 3.0.
+
+| Area | Types |
+| --- | --- |
+| Intents | `InputIntent` with `Direction`, `Granularity`, `HistoryDirection`, `NativeFormat`, `TransferKind`; `IntentOutcome` |
+| Bindings | `InputBinding` (intent to command), `InputBindings` (ordered, first answer wins) |
+| Composition | `CompositionSession`, `CompositionRegion`, `ProtectedRegion`, `CompositionGate` (the pre-commit rule), `CompositionBusy`, `BusyPolicy`, `CompositionEvent` |
+| Deferred intents | `DeferredIntent`, `DeferredIntentQueue`, `DeferralReason` |
+| Exactly once | `InputOperationLog`, `InputOperationToken` |
+| Rules of §22 | `EditorMode`, `TabPolicy`, `TabRule`, `FocusIntent`, `FocusPolicy`, `WriteIntent`, `SelectionBookmark`, `ControllerState` |
+
+What stays in `ember-browser`: everything that touches the DOM, the browser scope or the view
+(`BrowserInputController`, `SelectionPort`, `FocusController`, `DomPositionMap`, the hydration, the recovery), and
+the types whose subject is the DOM even where their code is pure: the `inputType` table (`BeforeInputAdapter`),
+selection reads and writes and their problems, mutation summaries, native-change import, hydration and repair
+results. The keyboard shortcut types (`Shortcut`, `KeyBinding`, `KeyboardBindings`, `KeyboardRule`) stay too:
+`Shortcut.of` reads a `dom.KeyboardEvent`, and splitting it off would change the 2.0 API.
+
+## Installation
+
+The module exists from 2.1.0, which is not released yet; until then `sbt publishLocal` in this repository provides
+`2.1.0-SNAPSHOT`.
+
+```scala
+libraryDependencies += "com.anjunar" %% "scalajs-ember-input" % "2.1.0"
+```
+
+In sbt 2, `%%` picks the row by the project's platform: `_sjs1_3` in a Scala.js project, `_3` on the JVM.
+
+## Tests
+
+```bash
+sbt --server "scalajs-ember-input/Test/testOnly *" "scalajs-ember-inputJVM/Test/testOnly *"
+```
+
+`CompositionSpec` moved here with the composition protocol; `InputRulesSpec` (intents, operation log, Tab, bindings)
+and `RestorePolicySpec` (focus, bookmarks) are the parts of `ember-browser`'s `InputPipelineSpec` and
+`SelectionPolicySpec` about these types. All three run on both platforms; the tests borrow the rich-text profile
+(`scalajs-ember-rich-text`, test scope only) for a document to compose in.
+
+## Related modules
+
+- [`ember-browser`](../ember-browser/README.md) — the browser surface built on these types.
+- [`ember-browser-support`](../ember-browser-support/README.md) — the bindings of the feature commands to the intents.

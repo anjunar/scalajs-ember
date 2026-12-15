@@ -180,8 +180,9 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-html`](ember-html/README.md) | JS + JVM | `html` | core | Semantic HTML contract, fragment import/export |
 | [`ember-markdown`](ember-markdown/README.md) | JS + JVM | `markdown` | core | CommonMark 0.31.2 parser, writer, source maps |
 | [`ember-standard-formats`](ember-standard-formats/README.md) | JS + JVM | `standard` | core, rich-text, list, link, code, image, table, markdown, json, html | Semantic HTML, HTML import, JSON codecs and Markdown rules of the standard node types and tables |
+| [`ember-input`](ember-input/README.md) | JS + JVM | `browser` | core | Input intents and bindings, composition, deferred intents, focus, Tab and editability rules |
 | [`ember-ui`](ember-ui/README.md) | JS | `ui` | core, html, `scala-ee-ui-browser`, `scala-ee-ui-ssr` | Keyed document projection onto the UI runtime |
-| [`ember-browser`](ember-browser/README.md) | JS | `browser` | core, rich-text, html, ui | Hydration, selection mapping, input pipeline |
+| [`ember-browser`](ember-browser/README.md) | JS | `browser` | core, rich-text, html, input, ui | Hydration, selection mapping, input pipeline |
 | [`ember-browser-support`](ember-browser-support/README.md) | JS | `browsersupport` | browser + feature modules | Concrete keyboard/input bindings per feature |
 | [`ember-clipboard`](ember-clipboard/README.md) | JS | `clipboard` | core, rich-text, json, html, browser | Copy/cut/paste and structured drag-and-drop |
 | [`ember-code-highlighting`](ember-code-highlighting/README.md) | JS | `codehighlighting` | core, code, ui | Syntax highlighting as a pure view decoration |
@@ -192,8 +193,8 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-demo`](ember-demo/README.md) | JS | `demo` | most modules + `scala-ee-ui-browser-viewport` | Runnable showcase application, not published |
 | [`ember-integration`](ember-integration/README.md) | JS | `integration` | every module | Real-browser test harness, not published |
 
-`ember-core`, `ember-rich-text`, `ember-history`, `ember-json`, `ember-html`, `ember-markdown` and
-`ember-standard-formats` are headless – no DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`,
+`ember-core`, `ember-rich-text`, `ember-history`, `ember-json`, `ember-html`, `ember-markdown`,
+`ember-standard-formats` and `ember-input` are headless – no DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`,
 `ember-code-highlighting`, `ember-browser`, `ember-browser-support`, `ember-toolbar`, `ember-control`,
 `ember-integration` and `ember-demo` depend on Scala EE UI (1.1: `scala-ee-ui-browser` and `scala-ee-ui-ssr`), the
 last three also on its forms or viewport modules. The boundary lint blocks `scala-ee-ui` (and the old `scalajs-ui`)

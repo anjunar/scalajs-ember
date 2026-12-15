@@ -20,6 +20,9 @@ import org.scalatest.matchers.should.Matchers
   * and a synthetic `compositionstart` is not an IME. The engine-level behaviour is in
   * `composition.spec.mjs` and `mutation-race.spec.mjs`, and the real acceptance is a person with a
   * keyboard: `manual-ime.md`.
+  *
+  * Since 2.1 this spec is part of `ember-input` and runs on Scala.js and the JVM; the two repair
+  * tests stayed in `ember-browser` (`RecoverySpec`), with the repair.
   */
 final class CompositionSpec extends AnyFlatSpec with Matchers {
 
@@ -340,23 +343,5 @@ final class CompositionSpec extends AnyFlatSpec with Matchers {
 
     open.alreadyCaptured(NodeId("t1"), "私") shouldBe true
     open.alreadyCaptured(NodeId("t1"), "わ") shouldBe false
-  }
-
-  // ---------------------------------------------------------------------------------------
-  // Recovery (§15.4)
-  // ---------------------------------------------------------------------------------------
-
-  "A repair" should "say what it did" in {
-    RecoveryOutcome.Clean.render should include("stimmt")
-    RecoveryOutcome.Repaired(Vector(NodeId("p1")), 1).render should include("p1")
-    RecoveryOutcome
-      .Exhausted(Vector(HydrationProblem.TextMismatch(NodeId("t1"), "a", "b")))
-      .render should include("t1")
-  }
-
-  it should "allow exactly one retry by default" in {
-    // §15.4: "Reparatur hat einen begrenzten Wiederholungsversuch" -- singular, because a rebuild
-    // is itself a mutation and a failing repair produces the same records again.
-    RecoveryController.DefaultLimit shouldBe 1
   }
 }

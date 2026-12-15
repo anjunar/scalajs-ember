@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.3 (2026-12-15). **FX0 and FX2a done** (section 5, evidence in appendices C and D); Q-FX1 to Q-FX5 decided as recommended (section 8). Next: FX2, then FX1 (spike S-FX1). |
+| Status | Draft 0.4 (2026-12-15). **FX0, FX2a and FX2 done** (section 5, evidence in appendices C, D and E); Q-FX1 to Q-FX5 decided as recommended (section 8). Next: FX1 (spike S-FX1). |
 | Subject | `scala-ee/scalajs-ember`, branch `master`, `2173893` (2.0.0 released as `26f5b26`) |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1 (`dccf218`): core on JVM/JS/Native; `scala-ee-ui-javafx`, `-javafx-controls`, `-javafx-richtext`, `-javafx-terminal` on OpenJFX 25.0.5.1 |
 | Toolchain | Scala 3.9.0, sbt 2.1.2, Scala.js 1.23 |
@@ -33,7 +33,7 @@ Counted on `master`: files under `src/main` that import `scala.scalajs` or `org.
 | json | `JsonText.scala` (parser/renderer), a dead `import` in `JsonValue.scala` | needs a JVM `JsonText`; the rest compiles |
 | standard | 0 files import Scala.js, but 7 of 21 files are HTML views on `ember-ui` | the 14 format files compile unchanged (S-FX0); the 7 view files are browser-only |
 | ui | 9 of 11 files use `scala-ee-ui-browser`/`-html` (`NodeView`, `TextRunElement`, `KeyedChildren`, …) | `DocumentProjection` uses only the UI core and `ember-html`'s `RenderProfile` |
-| browser | 39 of 65 files use the DOM | 26 files are platform-neutral: intents, bindings, composition session/region, deferred-intent queue, operation log, recovery, protected regions |
+| browser | 39 of 65 files use the DOM | 26 files are platform-neutral: intents, bindings, composition session/region, deferred-intent queue, operation log, recovery, protected regions (verified in FX2: 29 files moved, appendix E) |
 | browser-support, clipboard, code-highlighting, forms, toolbar, control | DOM | browser-only; each needs a JavaFX counterpart or a neutral core extracted |
 | demo, integration | DOM, Playwright | browser-only |
 
@@ -77,7 +77,7 @@ Scala.js and the JVM with sbt 2's `projectMatrix`, as `scala-ee-ui` already does
 | json | JS + JVM | `JsonText` split into `scala-js` (today's `js.JSON`) and `scala-jvm` (a small strict parser with the same limits and duplicate-key rule); dead import removed | small |
 | **standard-formats** (new) | JS + JVM | the 14 format files of `ember-standard` (JSON codecs, Markdown rules, HTML import), same package `ember.editor.standard` | files moved |
 | standard | JS | the 7 HTML view files; depends on standard-formats, so JS users see no change | smaller |
-| **input** (new) | JS + JVM | the 26 platform-neutral files of `ember-browser` (intents, bindings, composition, deferred queue, operation log, recovery), same package `ember.editor.browser` or a new `ember.editor.input` (Q-FX4) | files moved |
+| **input** (new, FX2 done) | JS + JVM | the 29 platform-neutral files of `ember-browser` (intents, bindings, composition, deferred queue, operation log, focus, Tab and editability rules; appendix E), same package `ember.editor.browser` (Q-FX4) | files moved |
 | browser | JS | the DOM half; depends on input | smaller |
 | ui | JS | unchanged; `DocumentProjection` is later generalized over a node-view factory so the FX view can reuse it (FX3) | small refactor |
 | **fx** (new) | JVM | `FxDocumentView`: projection onto `scala-ee-ui-javafx` (`TextFlow`/`Text`), `FxPositionMap` (Point to flow/char index and back), caret and selection overlay, scrolling, later virtualization | new |
@@ -97,7 +97,7 @@ the cross modules may import `org.scalajs.*` or `javafx.*`.
 | **FX0** Cross-build (**done** 2026-12-15, appendix C) | `projectMatrix` for the ten headless modules, json and standard-formats; JVM `JsonText`; the CommonMark fixtures' source generator for both rows; JVM test row in the gate | every headless suite green on JS and JVM; JS API unchanged against 2.0.0 (TASTy-MiMa); `publishLocal` of both rows |
 | **FX2a** Formats on the JVM (**done** 2026-12-15, appendix D) | the semantic HTML of the standard nodes and the table formats (JSON, Markdown, HTML import) from the JS-only `*Support` objects into `standard-formats`, which they forward to | a table round-trips through JSON, Markdown and HTML on the JVM; JS API unchanged against 2.0.0 (TASTy-MiMa); all suites green |
 | **FX1** Spike S-FX1 (surface) | throwaway prototype of F1: typing, delete, caret left/right/up/down/home/end by visual line, mouse and shift selection, German dead keys, a Windows IME (Japanese or Chinese), 1,000 and 10,000 paragraphs | the owner sees it run; keystroke latency and scrolling measured; decides Q-FX1 |
-| **FX2** input | move the neutral half of `ember-browser` into `ember-input` | browser suites and the Playwright suite unchanged and green |
+| **FX2** input (**done** 2026-12-15, appendix E) | move the neutral half of `ember-browser` into `ember-input` | browser suites and the Playwright suite unchanged and green |
 | **FX3** fx + fx-standard | the view, position map, caret/selection overlay, standard node views; `DocumentProjection` generalized | Ember's projection tests rerun against the FX view on the FX thread |
 | **FX4** fx-input | keyboard, IME, mouse, clipboard, drag and drop, history grouping for typing and composition | an FX acceptance suite mirroring the browser suite's intent cases |
 | **FX5** fx-toolbar + fx-control | toolbar, dialogs, form control with Markdown value | a form in `scala-ee-ui-forms` on JavaFX edits and submits Markdown |
@@ -276,6 +276,80 @@ session. `HtmlImportSpec` has one more test (the language on `<pre>`, both rows)
 3 tests) checks that every forwarded member is the same instance and that the views cover the same node types.
 
 **API.** TASTy-MiMa as in appendix C, the 20 Scala.js modules of 2.0.0 against the new `2.1.0-SNAPSHOT`: 0 problems.
+
+**Browser.** The full suite as in appendix C: server import without browser globals in order, **939 passed** in
+Chromium, Firefox and WebKit, 0 failed.
+
+## Appendix E. FX2: ember-input, evidence (2026-12-15)
+
+Done on `master` in one local commit after FX2a. A new cross module `ember-input` (sbt IDs `scalajs-ember-input` and
+`scalajs-ember-inputJVM`, artifacts `scalajs-ember-input_sjs1_3` and `_3`) holds the part of `ember-browser` that
+needs no browser, in the same package `ember.editor.browser` (Q-FX4). `ember-browser` depends on it, so its POM
+gains `scalajs-ember-input`; code written against 2.0 compiles unchanged. `ember-input` depends on `ember-core`
+alone (`ember-rich-text` in test scope, for a document to compose in, as `ember-table` borrows `ember-history`).
+
+**The list, verified.** Section 2.1 counted 26 neutral files from their imports. The check here was stricter: for
+each of the 65 files, the code without comments and imports was searched for `dom.`, `js.` and the view types, and
+then every file was dropped that refers to a file which is not neutral, until nothing changed. 45 files compile
+without the DOM, the browser scope and the view. Of those, 29 moved: the ones whose subject is input on any
+surface.
+
+| Moved (29) | |
+| --- | --- |
+| Intents | `InputIntent`, `Direction`, `Granularity`, `HistoryDirection`, `NativeFormat`, `TransferKind`, `IntentOutcome` |
+| Bindings | `InputBinding`, `InputBindings` |
+| Composition | `CompositionSession`, `CompositionRegion`, `ProtectedRegion`, `CompositionGate`, `CompositionBusy`, `BusyPolicy`, `CompositionEvent` |
+| Deferred intents | `DeferredIntent`, `DeferredIntentQueue`, `DeferralReason` |
+| Exactly once | `InputOperationLog`, `InputOperationToken` |
+| Rules of §22 | `EditorMode`, `TabPolicy`, `TabRule`, `FocusIntent`, `FocusPolicy`, `WriteIntent`, `SelectionBookmark`, `ControllerState` |
+
+Kept in `ember-browser` although their code is pure (16), because their subject is the DOM: the `inputType` table
+(`BeforeInputAdapter`), `TextSelectionDirection` (the DOM's `selectionDirection` strings), `MutationSummary`,
+`NativeImport`, the selection port's results and problems (`SelectionReading`, `SelectionWrite`, `SkipReason`,
+`SelectionCapability`, `SelectionWriteGate`, `PositionProblem`, `RestoreOutcome`), hydration and repair
+(`HydrationProblem`, `HydrationMismatch`, `RecoveryOutcome`, `ActivationState`) and `InputOutcome` (which carries
+`preventsDefault`). Kept because they refer to the DOM half: `CompositionHolder` (the controller),
+`EditorActivation` (`HydrationSnapshot`), and the shortcut types `KeyBinding`, `KeyboardBindings`, `KeyboardRule`,
+which use `Shortcut`.
+
+The only change inside the moved files: 28 unused imports removed (`org.scalajs.dom`, `scala.scalajs.js`,
+`ember.editor.ui.DocumentView`, `ember.editor.html.HtmlSupport`, in 9 files) and the 9 blank lines between them.
+
+**Found, for FX4.**
+
+* `Shortcut` is neutral except for `Shortcut.of(event: dom.KeyboardEvent)`. Moving it would take `of` out of the
+  companion, which changes the 2.0 API, so the four shortcut types stay. A JavaFX key table needs its own reader
+  anyway (`KeyEvent`), and can build `Shortcut` values once a neutral twin exists; that is an additive change for
+  FX4 if the FX surface wants to share the shortcut tables.
+* `ember-browser-support`'s per-feature bindings (`RichTextBindings`, `ListBindings`, ...) mix intent bindings, which
+  are neutral now, with shortcut tables and, in two files, `SelectionPort` and `DomNodes`. For the FX surface to
+  share the feature bindings, FX4 can split it as FX2a split `ember-standard`: the intent bindings into a cross
+  module, the `*Bindings` objects forwarding to them. Additive, no API change.
+
+**Tests** (`sbt --server "Test/testOnly *"`):
+
+| Row | Suites | Tests | Failed |
+| --- | --- | --- | --- |
+| Scala.js, after FX2a | 83 | 1454 | 0 |
+| Scala.js, after FX2 | 86 | 1455 | 0 |
+| JVM, after FX2a | 57 | 1084 | 0 |
+| JVM, after FX2 | 60 | 1128 | 0 |
+
+`ember-input` has three suites with 44 tests on each row: `CompositionSpec` (moved, 21 tests), `InputRulesSpec` (11,
+from `InputPipelineSpec`: intents, operation log, Tab, bindings) and `RestorePolicySpec` (12, from
+`SelectionPolicySpec`: focus and bookmarks). `ember-browser` keeps `HydrationBoundarySpec` (17), `InputPipelineSpec`
+(17), `SelectionPolicySpec` (11) and the new `RecoverySpec` (the two repair tests of `CompositionSpec`). The one test
+more on Scala.js is a split: "let an editor without a feature simply not answer" asked both the intent and the
+keyboard bindings; the keyboard half is its own test in `InputPipelineSpec` now.
+
+**API.** TASTy-MiMa as in appendix C: the 20 Scala.js modules of 2.0.0 against `2.1.0-SNAPSHOT`, 0 problems;
+`ember-browser` is compared against the new `browser` and `input` jars merged into one entry. Negative control
+(`browser` without `input`): 106 problems, the moved classes missing.
+
+**Boundary lint.** `editorMetadata` and `tools/verify-editor-boundaries.mjs`: 41 projects (39 + the two rows of
+`ember-input`), no cycles, no forbidden dependencies or imports, publish graph valid. `ember-input`'s own lint allows
+`ember-core` (and `ember-rich-text` for its tests) and bans the DOM, JavaFX, Scala EE UI, `ui`, `forms`, `toolbar`,
+`control`, `html`, `markdown` and `json`; the JVM row also bans `scala.scalajs`.
 
 **Browser.** The full suite as in appendix C: server import without browser globals in order, **939 passed** in
 Chromium, Firefox and WebKit, 0 failed.

@@ -8,7 +8,7 @@ running text composition unharmed, even if that means not writing to it for a wh
 | --- | --- |
 | sbt ID / artifact | `scalajs-ember-browser` |
 | Scala package | `ember.editor.browser` |
-| Production dependencies | `scalajs-ember-core`, `scalajs-ember-rich-text`, `scalajs-ember-html`, `scalajs-ember-ui`, `com.anjunar:scala-ee-ui-browser` |
+| Production dependencies | `scalajs-ember-core`, `scalajs-ember-rich-text`, `scalajs-ember-html`, `scalajs-ember-input`, `scalajs-ember-ui`, `com.anjunar:scala-ee-ui-browser` |
 
 ## Overview
 
@@ -18,6 +18,11 @@ intent turns into is deliberately **not** decided here — that lives in
 breaks on `insertUnorderedList`; it simply has no binding for that intent and the browser handles
 it natively. The reusable hydration boundary itself comes from `ui-core`; this module supplies
 what the editor additionally knows about it.
+
+Since 2.1 the input types that need no browser — intents, bindings, composition, the deferred-intent
+queue, the operation log, the focus, Tab and editability rules — are in
+[`ember-input`](../ember-input/README.md), which also runs on the JVM. Same package, and this module
+depends on it, so code written against 2.0 compiles unchanged. The table below names both halves.
 
 | Area | Key types |
 | --- | --- |
@@ -227,14 +232,17 @@ produces the same records and the same failure, only faster).
 sbt --server "scalajs-ember-browser/Test/testOnly *"
 ```
 
-`HydrationBoundarySpec`, `SelectionPolicySpec`, `InputPipelineSpec` and `CompositionSpec` check the
-rules as rules: when activation, writing and focus are allowed, what an expired bookmark is, what
-intent an `inputType` means, the smallest splice between two strings, which blocks a composition
-owns, and what is refused while it runs. What only a live page can answer is covered by the browser
+`HydrationBoundarySpec`, `SelectionPolicySpec`, `InputPipelineSpec` and `RecoverySpec` check the
+rules as rules: when activation and writing are allowed, what intent an `inputType` means, the
+smallest splice between two strings, how a shortcut is spelled, what a repair reports. The rules
+about the types in `ember-input` — focus, bookmarks, Tab, bindings, the operation log, which
+blocks a composition owns and what is refused while it runs — moved there in 2.1 and run on both
+platforms. What only a live page can answer is covered by the browser
 harness in [`ember-integration`](../ember-integration/README.md).
 
 ## Related modules
 
 - [`ember-ui`](../ember-ui/README.md) — the projection this module reads positions from and repairs.
+- [`ember-input`](../ember-input/README.md) — the input types this module shares with other surfaces.
 - [`ember-browser-support`](../ember-browser-support/README.md) — wires feature commands to the intents defined here.
 - [`ember-integration`](../ember-integration/README.md) — the browser harness this module is proven against.

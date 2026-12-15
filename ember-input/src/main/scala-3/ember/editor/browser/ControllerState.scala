@@ -1,11 +1,6 @@
 package ember.editor.browser
 
 import ember.editor.core.*
-import ember.editor.html.HtmlSupport
-import ember.editor.ui.DocumentView
-import org.scalajs.dom
-
-import scala.scalajs.js
 
 /** The controller's state machine (§15.2).
   *
