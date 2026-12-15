@@ -8,13 +8,17 @@ Tables with a dedicated rectangular cell-selection contract. Headless and option
 | Artifact | `com.anjunar:scala-ee-ui-ember-table` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.table` |
-| Production dependencies | `scala-ee-ui-ember-core`, `scala-ee-ui-ember-rich-text` (`scala-ee-ui-ember-history` for tests) |
+| Production dependencies | `scala-ee-ui-ember-core`, `scala-ee-ui-ember-rich-text`, `scala-ee-ui-ember-format` (`scala-ee-ui-ember-history` for tests) |
 
 ## Overview
 
 `ember-table` adds `TableNode`/`TableRowNode`/`TableCellNode`, a `TableSelection` with a
-registered selection mapper and validator, eight normalization rules, eleven commands and the
-`TableExtension`. Formats (HTML, JSON, GFM Markdown, HTML import) live in
+registered selection mapper and validator, nine normalization rules, thirteen commands and the
+`TableExtension`. Since 3.0 a merged area is a cell with `ColumnSpan` and `RowSpan` over covered cells
+(`MergeCells`, `SplitCell`), and `TableFormatExtension` brings the table, row and cell formatting of the Word
+profile: `TablePlaces` tells `ember-format`'s resolver where a block stands in a table's style, `SetTableStyle`
+and `SetColumnWidths` set them, `TableLooksIndex` redraws a table whose shape changed, and `TableResize` is what
+the platforms' column drags share. Formats (HTML, JSON, GFM Markdown, HTML import) live in
 [`ember-standard`](../ember-standard/README.md) (`TableSupport`); keyboard and browser cell
 selection live in [`ember-browser-support`](../ember-browser-support/README.md)
 (`TableBindings`, `TableSelectionView`). No standard bundle pulls tables in automatically — an

@@ -11,19 +11,20 @@ draw the same actions with the item kinds of [`ember-toolbar-core`](../ember-too
 | Artifact | `com.anjunar:scala-ee-ui-ember-actions` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`) |
 | Scala package | `ember.editor.actions` |
-| Production dependencies | `scala-ee-ui-ember-core`, `-rich-text`, `-format`, `-history`, `-input`, `-list`, `-toolbar-core` |
+| Production dependencies | `scala-ee-ui-ember-core`, `-rich-text`, `-format`, `-history`, `-input`, `-list`, `-table`, `-toolbar-core` |
 
 ## Overview
 
 `DocumentActions(session, resolver, text, history, available)` gives the groups of Word's Home tab, as far as the
-word-processor plan's WL2 has them:
+word-processor plan's WL3 has them:
 
 | Group | Items |
 | --- | --- |
 | History | Undo, redo (only with a `History`) |
 | Styles | A gallery of the styles the document marks for it (`StyleNode.gallery`), by priority and name, each drawn in its own font, size and colour |
 | Font | Font family and size (values the user may type), bold, italic, underline, strikethrough, superscript, subscript, font colour, highlight, clear formatting, the font dialog |
-| Paragraph | Alignment and line spacing (choices), decrease and increase indent (half an inch, as Word's buttons), the paragraph dialog |
+| Paragraph | Alignment and line spacing (choices), bullets, numbering, a multilevel list, numbered headings, restart and continue numbering, decrease and increase indent (half an inch, as Word's buttons), the paragraph dialog |
+| Table | A new table of three rows and three columns in Table Grid, insert rows above and below and columns left and right, delete rows, columns and the table, merge and split cells, the table style (a choice of the sheet's table styles) |
 
 A toggle is pressed `"true"`, `"false"` or `"mixed"` over the selection's runs; at a caret it shows what typing
 would get. A value or choice shows nothing where the selection holds more than one.

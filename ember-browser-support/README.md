@@ -104,4 +104,4 @@ themselves — first match wins, no binding means native — are covered headles
 ## Related modules
 
 - [`ember-browser`](../ember-browser/README.md) — the neutral input pipeline this module wires into feature commands.
-- [`ember-table`](../ember-table/README.md) — `TableBindings` and `TableSelectionView` (drag-to-select) live here too.
+- [`ember-table`](../ember-table/README.md) — `TableBindings`, `TableSelectionView` (drag-to-select) and `TableColumnResize` (a column edge dragged, which sets the table's column widths) live here too.

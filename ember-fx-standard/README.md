@@ -24,7 +24,8 @@ counterpart of the browser renderers in `ember-standard`.
 | Link | `FxLinkView`: its runs underlined in the link colour |
 | Image | `FxImageView`: the picture at its width and height, its alternative text while loading or on failure |
 | Code block | `FxCodeBlockView`: a monospace text block on the code background, the language as a caption |
-| Table, row, cell | `FxTableView`, `FxTableRowView`, `FxTableCellView`: columns of equal width, header cells shaded |
+| Table, row, cell | `FxTableView`, `FxTableRowView`, `FxTableCellView`: columns of equal width or as wide as stated (`FxTableGrid.setColumnWidths`), merged cells over the columns and rows they span (`FxCellSpan`), header cells shaded |
+| Column drag | `FxTableColumnResize`: a column edge dragged sets the table's column widths |
 | Cell selection | `FxTableSelectionView`: the selected rectangle highlighted |
 | Marks | `FxStandardMarks`: strong, emphasis, underline, strike, inline code |
 
