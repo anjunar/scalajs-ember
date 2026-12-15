@@ -242,3 +242,36 @@ final class FxDocumentEditorSpec extends AnyFunSuite:
       assert(f.fx(f.field[String]("font-size").isDisable))
       assert(f.fx(f.button("font-dialog").isDisable))
     }
+
+  test(
+    "The table group inserts a table the view draws, merges its cells and gives it a style (WL3)"
+  ):
+    withFixture() { f =>
+      f.select(0, 0, 0)
+      f.typeText("Before")
+      f.fx(f.button("insert-table").fire())
+      f.settle()
+      val table = f.fx(f.session.document.inDocumentOrder.collectFirst {
+        case found: ember.editor.table.TableNode => found
+      }.get)
+      assert(f.fx(f.editor.editor.view.viewFor(table.id)).isDefined)
+      assert(f.fx(f.button("insert-table").isDisable))
+      assert(!f.fx(f.button("insert-row-below").isDisable))
+      val grid  = f.fx(ember.editor.table.Tables.grid(f.session.document, table.id).get)
+      val cells = grid.cells.map(_.map(_.id))
+      f.fx(
+        f.session.update(
+          _.select(ember.editor.table.TableSelection(table.id, cells(0)(0), cells(0)(1))): Unit
+        )
+      )
+      f.settle()
+      f.fx(f.button("merge-cells").fire())
+      f.settle()
+      assert(
+        f.fx(ember.editor.table.Tables.grid(f.session.document, table.id).get.cells(0)(1).covered)
+      )
+      assert(f.fx(f.editor.history.undo()).exists(identity))
+      assert(
+        !f.fx(ember.editor.table.Tables.grid(f.session.document, table.id).get.cells(0)(1).covered)
+      )
+    }

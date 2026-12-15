@@ -1121,7 +1121,7 @@ lazy val emberToolbarCore = projectMatrix
 lazy val emberActions = projectMatrix
   .in(file("ember-actions"))
   .withId("ember-actions")
-  .dependsOn(emberCore, emberRichText, emberFormat, emberHistory, emberToolbarCore, emberInput, emberList)
+  .dependsOn(emberCore, emberRichText, emberFormat, emberHistory, emberToolbarCore, emberInput, emberList, emberTable)
   .settings(
     name        := "scala-ee-ui-ember-actions",
     moduleName  := "scala-ee-ui-ember-actions",
@@ -1138,6 +1138,7 @@ lazy val emberActions = projectMatrix
         "ember-history",
         "ember-toolbar-core",
         "ember-input",
+        "ember-table",
         "ember-list",
         "ember-link",
         "ember-image",

@@ -47,6 +47,12 @@ final class FxTableGrid extends Pane:
   /** The columns' widths in pixels; empty for columns of equal width. */
   def columnWidths: Vector[Double] = stated
 
+  /** The columns' widths in pixels as last laid out; empty before the first layout. */
+  def drawnWidths: Vector[Double] =
+    laid.fold(Vector.empty[Double])((at, _) =>
+      at.sliding(2).collect { case Vector(a, b) => b - a }.toVector
+    )
+
   /** States the columns' widths in pixels: empty for columns of equal width. */
   def setColumnWidths(widths: Vector[Double]): Unit =
     if widths != stated then
@@ -146,6 +152,12 @@ final class FxTableGrid extends Pane:
       val height = heights.lift(r).getOrElse(0.0)
       row.resizeRelocate(insets.getLeft + left, y, table, height)
       y += height
+    }
+    // A row whose size stays the same is not laid out again: its cells are placed here, for the
+    // columns may have moved inside it.
+    rows.foreach {
+      case row: FxTableRowPane => placeCells(row)
+      case _                   => ()
     }
 
   /** Lays a row's cells out, each over the columns and rows its area spans. */

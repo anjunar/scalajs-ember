@@ -5,6 +5,7 @@ import ember.editor.format.*
 import ember.editor.history.History
 import ember.editor.list.{ListExtension, ListNumberings, NumberingExtension}
 import ember.editor.richtext.*
+import ember.editor.table.*
 import ember.editor.toolbar.*
 import org.scalatest.funsuite.AnyFunSuite
 
@@ -12,13 +13,15 @@ final class DocumentActionsSpec extends AnyFunSuite:
 
   private final class Fixture(paragraphs: String*):
     val generator: NodeIdGenerator   = NodeIdGenerator.sequential("n")
-    val resolver: FormatMarkResolver = FormatMarkResolver(ListNumberings)
+    val resolver: FormatMarkResolver = FormatMarkResolver(ListNumberings, TablePlaces)
     val history: History             = new History()
     val resolved: ResolvedExtensions =
       ExtensionResolver.resolve(
         FormatExtension.richText(generator, UnicodeTextBoundaries, resolver) ++ Vector(
           ListExtension(generator),
           NumberingExtension(generator),
+          TableExtension(generator),
+          TableFormatExtension(),
           history
         )
       ) match
@@ -77,7 +80,7 @@ final class DocumentActionsSpec extends AnyFunSuite:
     val fixture = Fixture("Hello world")
     assert(
       fixture.actions.groups
-        .map(_.label) == Vector("Verlauf", "Formatvorlagen", "Schriftart", "Absatz")
+        .map(_.label) == Vector("Verlauf", "Formatvorlagen", "Schriftart", "Absatz", "Tabelle")
     )
     val ids = fixture.actions.groups.flatMap(_.items).map(_.id)
     assert(
@@ -340,3 +343,43 @@ final class DocumentActionsSpec extends AnyFunSuite:
     assert(fixture.item[ToolbarAction]("number-headings").state().pressed.contains("true"))
     assert(fixture.item[ToolbarAction]("number-headings").activate() == Right(()))
     assert(fixture.item[ToolbarAction]("number-headings").state().pressed.contains("false"))
+
+  test("The table group inserts a table in Table Grid, merges, splits and sets its style (WL3)"):
+    val fixture = Fixture("Before")
+    fixture.select(("t0", 6), ("t0", 6))
+    val insert = fixture.item[ToolbarAction]("insert-table")
+    assert(insert.state().enabled)
+    assert(!fixture.item[ToolbarAction]("insert-row-below").state().enabled)
+    assert(insert.activate() == Right(()))
+    val document = fixture.session.document
+    val table    = document.inDocumentOrder.collectFirst { case found: TableNode => found }.get
+    val grid     = Tables.grid(document, table.id).get
+    assert((grid.rowCount, grid.columns) == (3, 3))
+    assert(table.format.get(TableStyle).map(_.style).contains(DefaultTemplate.TableGrid))
+    assert(!fixture.item[ToolbarAction]("insert-table").state().enabled)
+    assert(fixture.item[ToolbarAction]("insert-row-below").state().enabled)
+    assert(!fixture.item[ToolbarAction]("merge-cells").state().enabled)
+    assert(!fixture.item[ToolbarAction]("split-cell").state().enabled)
+    val styles = fixture.item[ToolbarChoice[StyleId]]("table-style")
+    assert(styles.state().current.contains(DefaultTemplate.TableGrid))
+    assert(styles.options.map(_.value).contains(DefaultTemplate.GridTable4))
+    assert(styles.choose(DefaultTemplate.GridTable4) == Right(()))
+    assert(
+      fixture
+        .item[ToolbarChoice[StyleId]]("table-style")
+        .state()
+        .current
+        .contains(DefaultTemplate.GridTable4)
+    )
+    // A rectangle of cells merges into one, which splits again.
+    val cells = grid.cells.map(_.map(_.id))
+    fixture.session.update(_.select(TableSelection(table.id, cells(0)(0), cells(1)(1))): Unit)
+    assert(fixture.item[ToolbarAction]("merge-cells").activate() == Right(()))
+    assert(fixture.item[ToolbarAction]("split-cell").state().enabled)
+    assert(fixture.item[ToolbarAction]("split-cell").activate() == Right(()))
+    assert(!fixture.item[ToolbarAction]("split-cell").state().enabled)
+    assert(fixture.item[ToolbarAction]("insert-row-below").activate() == Right(()))
+    assert(Tables.grid(fixture.session.document, table.id).get.rowCount == 4)
+    assert(fixture.item[ToolbarAction]("delete-table").activate() == Right(()))
+    assert(fixture.session.document.inDocumentOrder.forall(!_.isInstanceOf[TableNode]))
+    assert(fixture.item[ToolbarAction]("merge-cells").label == "Zellen verbinden")

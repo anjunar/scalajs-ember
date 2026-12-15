@@ -349,6 +349,56 @@ final class FxDocumentViewsSpec extends AnyFlatSpec with Matchers:
     finally f.dispose()
   }
 
+  it should "take the widths a column edge is dragged to, in one step" in {
+    val f = merged(FormatSet.of(ColumnWidths(Vector(pt(100), pt(50), pt(80)))))
+    try
+      val resize = f.fx(ember.editor.fxstandard.FxTableColumnResize.attach(f.view))
+      val d      = sceneBounds(f, "d")
+      val y      = d.getCenterY
+      def mouse(kind: javafx.event.EventType[javafx.scene.input.MouseEvent], x: Double) =
+        f.fx {
+          javafx.event.Event.fireEvent(
+            f.view.content,
+            new javafx.scene.input.MouseEvent(
+              kind,
+              x,
+              y,
+              x,
+              y,
+              javafx.scene.input.MouseButton.PRIMARY,
+              1,
+              false,
+              false,
+              false,
+              false,
+              kind != javafx.scene.input.MouseEvent.MOUSE_RELEASED,
+              false,
+              false,
+              false,
+              false,
+              kind != javafx.scene.input.MouseEvent.MOUSE_DRAGGED,
+              null
+            )
+          )
+        }
+      mouse(javafx.scene.input.MouseEvent.MOUSE_PRESSED, d.getMaxX - 1)
+      mouse(javafx.scene.input.MouseEvent.MOUSE_DRAGGED, d.getMaxX - 11)
+      f.settle()
+      // The grid shows the widths while the edge moves; the document has them at the end.
+      near(f.fx(box(f, "d").getWidth), px(100) - 10)
+      mouse(javafx.scene.input.MouseEvent.MOUSE_DRAGGED, d.getMaxX - 21)
+      mouse(javafx.scene.input.MouseEvent.MOUSE_RELEASED, d.getMaxX - 21)
+      f.settle()
+      f.fx(
+        f.session.document.node(NodeId("t")).get.asInstanceOf[TableNode].format.get(ColumnWidths)
+      ).map(_.widths) shouldBe Some(Vector(pt(85), pt(65), pt(80)))
+      near(sceneBounds(f, "d").getWidth, px(85))
+      // Text selection did not start: the caret is where it was.
+      f.fx(f.session.selection.collect { case _: TableSelection => true }) shouldBe None
+      f.fx(resize.dispose())
+    finally f.dispose()
+  }
+
   it should "draw its cells again when a row goes in above them" in {
     val f = merged(FormatSet.of(TableStyle(DefaultTemplate.GridTable4)))
     try

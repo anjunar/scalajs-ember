@@ -5,6 +5,7 @@ import ember.editor.format.*
 import ember.editor.history.{History, HistoryCommands}
 import ember.editor.list.{ListNumberings, NumberingCommands}
 import ember.editor.richtext.{RangeFormatting, RichText, StandardMarks, TypingMarks}
+import ember.editor.table.*
 import ember.editor.toolbar.*
 
 /** The actions of the Word profile's toolbar (docs/WORD-LEVEL-PLAN.md, 5.12): described once, with
@@ -14,7 +15,8 @@ import ember.editor.toolbar.*
   * The groups are Word's Home tab, as far as WL3 has it: history, styles (a gallery of the styles
   * the document marks for it), font (family, size, the toggles, script, colour, highlight, clear
   * formatting, the font dialog) and paragraph (alignment, line spacing, bullets, numbering, a
-  * multilevel list, numbered headings, restart and continue, indent, the paragraph dialog).
+  * multilevel list, numbered headings, restart and continue, indent, the paragraph dialog) and
+  * table (a new table, rows and columns, merge and split, the table style).
   *
   * @param resolver
   *   the profile's resolver (`DocumentProfile.resolver`), shared with its views
@@ -142,7 +144,7 @@ final class DocumentActions(
 
   /** The groups of the toolbar, in order. */
   def groups: Vector[ToolbarGroup] =
-    history.map(historyGroup).toVector ++ Vector(stylesGroup, fontGroup, paragraphGroup)
+    history.map(historyGroup).toVector ++ Vector(stylesGroup, fontGroup, paragraphGroup, tableGroup)
 
   private def enabled: Boolean = available() && session.selection.isDefined
 
@@ -460,6 +462,117 @@ final class DocumentActions(
           () => CommandState(enabled),
           () => Right(DocumentForms.paragraph(this, text)),
           icon = Some("format_line_spacing")
+        )
+      )
+    )
+
+  // The cell the selection is in, and its table.
+  private def cellAt: Option[CellContext] =
+    Tables.contextAt(session.document, session.selection)
+
+  private def inTable: Boolean = enabled && cellAt.isDefined
+
+  /** The table styles of the document's sheet a table may take, by priority, then by name. */
+  def tableStyles: Vector[StyleNode] =
+    StyleSheet
+      .of(session.document)
+      .styles
+      .filter(style => style.kind == StyleKind.Table && style.gallery && !style.hidden)
+      .sortBy(style => (style.priority.getOrElse(Int.MaxValue), style.displayName))
+
+  private def tableAction[A](
+      id: String,
+      command: EditorCommand[A],
+      payload: A,
+      when: => Boolean,
+      icon: Option[String]
+  ) =
+    ToolbarAction(
+      id,
+      text(id),
+      () => CommandState(when),
+      () => this.command(id, command, payload),
+      icon = icon
+    )
+
+  /** Word's table tools, as far as WL3 has them: a new table of three rows and three columns in the
+    * Table Grid style, rows and columns in and out, merge and split, and the table's style.
+    */
+  private def tableGroup: ToolbarGroup =
+    ToolbarGroup(
+      text("table"),
+      Vector(
+        ToolbarAction(
+          "insert-table",
+          text("insert-table"),
+          () => CommandState(enabled && cellAt.isEmpty),
+          () =>
+            steps("insert-table") { tx =>
+              tx.dispatch(TableCommands.InsertTable, TableSize(3, 3, header = false)): Unit
+              tx.dispatch(TableFormatCommands.SetTableStyle, Some(DefaultTemplate.TableGrid)): Unit
+            },
+          icon = Some("table")
+        ),
+        tableAction(
+          "insert-row-above",
+          TableCommands.InsertRow,
+          RowPosition.Above,
+          inTable,
+          Some("add_row_above")
+        ),
+        tableAction(
+          "insert-row-below",
+          TableCommands.InsertRow,
+          RowPosition.Below,
+          inTable,
+          Some("add_row_below")
+        ),
+        tableAction(
+          "insert-column-left",
+          TableCommands.InsertColumn,
+          ColumnPosition.Before,
+          inTable,
+          Some("add_column_left")
+        ),
+        tableAction(
+          "insert-column-right",
+          TableCommands.InsertColumn,
+          ColumnPosition.After,
+          inTable,
+          Some("add_column_right")
+        ),
+        tableAction("delete-row", TableCommands.DeleteRow, (), inTable, None),
+        tableAction("delete-column", TableCommands.DeleteColumn, (), inTable, None),
+        tableAction("delete-table", TableCommands.DeleteTable, (), inTable, None),
+        tableAction(
+          "merge-cells",
+          TableCommands.MergeCells,
+          (),
+          enabled && (session.selection match
+            case Some(cells: TableSelection) => cells.cells(session.document).size > 1
+            case _                           => false),
+          Some("cell_merge")
+        ),
+        tableAction(
+          "split-cell",
+          TableCommands.SplitCell,
+          (),
+          inTable && cellAt.exists { at =>
+            val (rows, columns) = at.grid.extentOf(at.row, at.column)
+            rows.size > 1 || columns.size > 1
+          },
+          None
+        ),
+        ToolbarChoice[StyleId](
+          "table-style",
+          text("table-style"),
+          tableStyles.map(style => ToolbarOption(style.styleId, style.displayName)),
+          () =>
+            ValueState(
+              inTable,
+              cellAt.flatMap(at => at.grid.table.format.get(TableStyle).map(_.style))
+            ),
+          style => command("table-style", TableFormatCommands.SetTableStyle, Some(style))
         )
       )
     )

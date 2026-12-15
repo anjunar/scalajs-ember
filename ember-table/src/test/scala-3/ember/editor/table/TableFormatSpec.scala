@@ -248,3 +248,28 @@ final class TableFormatSpec extends AnyFlatSpec with Matchers:
     fixture.session.state.fields(TableLooksIndex) shouldBe
       TableLooksIndex.compute(fixture.session.document)
   }
+
+  "A dragged column edge" should "give one column what the next loses, and widen the table last" in {
+    TableResize.moved(Vector(100.0, 60.0, 40.0), 0, 20) shouldBe Vector(120.0, 40.0, 40.0)
+    TableResize.moved(Vector(100.0, 60.0, 40.0), 0, 80) shouldBe Vector(148.0, 12.0, 40.0)
+    TableResize.moved(Vector(100.0, 60.0, 40.0), 1, -70) shouldBe Vector(100.0, 12.0, 88.0)
+    TableResize.moved(Vector(100.0, 60.0, 40.0), 2, 30) shouldBe Vector(100.0, 60.0, 70.0)
+    TableResize.moved(Vector(100.0, 60.0, 40.0), 3, 30) shouldBe Vector(100.0, 60.0, 40.0)
+  }
+
+  it should "be the end of a merged cell's area, or the column before its start" in {
+    val fixture = Fixture(2, 3, None)
+    fixture.exec(TableCommands.SelectCells, (NodeId("c00"), NodeId("c01")))
+    fixture.exec(TableCommands.MergeCells, ())
+    val grid = Tables.grid(fixture.session.document, NodeId("t")).get
+    TableResize.edgeOf(grid, NodeId("c00"), atEnd = true) shouldBe Some(1)
+    TableResize.edgeOf(grid, NodeId("c00"), atEnd = false) shouldBe None
+    TableResize.edgeOf(grid, NodeId("c11"), atEnd = false) shouldBe Some(0)
+    TableResize.stated(grid) shouldBe None
+    fixture.exec(
+      TableFormatCommands.SetColumnWidths,
+      (NodeId("t"), TableResize.lengths(Vector(96.0, 48.0, 24.0)))
+    )
+    TableResize.stated(Tables.grid(fixture.session.document, NodeId("t")).get) shouldBe
+      Some(Vector(96.0, 48.0, 24.0))
+  }

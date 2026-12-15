@@ -4,7 +4,7 @@ import com.anjunar.scalaee.ui.browser.{DomRoot, UiBrowser}
 import com.anjunar.scalaee.ui.component.Runtime
 import ember.editor.actions.*
 import ember.editor.browser.*
-import ember.editor.browsersupport.{EditorBindings, HistoryBindings, TableBindings}
+import ember.editor.browsersupport.{EditorBindings, HistoryBindings, TableBindings, TableColumnResize, TableSelectionView}
 import ember.editor.clipboard.*
 import ember.editor.core.*
 import ember.editor.document.*
@@ -39,9 +39,10 @@ final case class DocumentEditorOptions(
   * resolves, with tab stops, the style gallery and the font and paragraph dialogs. Its value is
   * Ember JSON. The Markdown control (`ember-control`) stays beside it.
   *
-  * The shell grows with each phase of the plan; in WL2 it is the toolbar and the continuous
-  * surface. Tab types a tab character, or moves a list item; Escape, then Tab, leaves the editor.
-  * Pasted HTML keeps Word's styles, as the profile's import reads them.
+  * The shell grows with each phase of the plan; in WL3 it is the toolbar and the continuous
+  * surface, whose tables take a cell selection dragged across them and column edges dragged. Tab
+  * types a tab character, or moves a list item; Escape, then Tab, leaves the editor. Pasted HTML
+  * keeps Word's styles, as the profile's import reads them.
   *
   * `mount` puts it into a container, which it owns until `dispose`.
   */
@@ -91,6 +92,13 @@ final class DocumentEditor private (
 
   /** The selection between the session and the browser. */
   val selection: SelectionPort = SelectionPort.attachTo(session, view, surface)
+
+  // A cell rectangle dragged across a table, painted through a stylesheet in the head, and the
+  // columns' edges, dragged wider and narrower (WL3).
+  private val cells = TableSelectionView.attach(session, view, selection)
+
+  private val columns =
+    TableColumnResize.attach(session, surface.asInstanceOf[dom.HTMLElement])
 
   /** The input: typing, the keys of the profile and the standard ones, Tab as in Word. */
   val input: BrowserInputController = BrowserInputController.attachTo(
@@ -175,6 +183,8 @@ final class DocumentEditor private (
     compositions.dispose()
     Runtime.unmount(toolbar)
     input.dispose()
+    columns.dispose()
+    cells.dispose()
     selection.dispose()
     tabs.dispose()
     labels.dispose()

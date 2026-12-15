@@ -283,3 +283,48 @@ object TableLooksIndex extends DerivedIndex[Map[NodeId, TableShape]]:
           case (was, now)                                   =>
             was.fold(Set.empty[NodeId])(_.members) ++ now.fold(Set.empty)(_.members)
       }
+
+/** A column's edge dragged (docs/WORD-LEVEL-PLAN.md, 5.5): what both platforms' drags share. */
+object TableResize:
+
+  /** The narrowest a column gets by a drag, in pixels. */
+  val Minimum: Double = 12.0
+
+  /** The edge a pointer grabs at a cell: the end of the cell's area, or the end of the column
+    * before it at its start; none at the table's start.
+    */
+  def edgeOf(grid: TableGrid, cell: NodeId, atEnd: Boolean): Option[Int] =
+    grid.positionOf(cell).flatMap { (row, column) =>
+      val (_, columns) = grid.extentOf(row, column)
+      if atEnd then Some(columns.last) else Option.when(columns.start > 0)(columns.start - 1)
+    }
+
+  /** The widths after the end of column `edge` moved by `delta`: the column grows by what the one
+    * after it loses, neither narrower than `minimum`; the last column alone makes the table wider
+    * or narrower.
+    */
+  def moved(
+      widths: Vector[Double],
+      edge: Int,
+      delta: Double,
+      minimum: Double = Minimum
+  ): Vector[Double] =
+    if edge < 0 || edge >= widths.length then widths
+    else if edge == widths.length - 1 then
+      widths.updated(edge, math.max(minimum, widths(edge) + delta))
+    else
+      val pair = widths(edge) + widths(edge + 1)
+      val left = math.max(minimum, math.min(widths(edge) + delta, pair - minimum))
+      widths.updated(edge, left).updated(edge + 1, pair - left)
+
+  /** The widths a table states, in pixels, where it states one for every column. */
+  def stated(grid: TableGrid): Option[Vector[Double]] =
+    grid.table.format
+      .get(ColumnWidths)
+      .map(_.widths)
+      .filter(_.length >= grid.columns)
+      .map(_.take(grid.columns).map(length => length.toEmu.toDouble / Length.PerPixel))
+
+  /** Pixel widths as lengths, to the nearest unit. */
+  def lengths(pixels: Vector[Double]): Vector[Length] =
+    pixels.map(px => Length.ofUnits(px, Length.PerPixel).getOrElse(Length.zero))

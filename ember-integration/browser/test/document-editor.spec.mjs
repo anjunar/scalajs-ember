@@ -31,7 +31,7 @@ async function caretInto(page, block, offset) {
 test('shows the groups of the Home tab in German and the state of an empty document', async ({ page }) => {
   await open(page)
   const groups = await page.locator('.ember-ribbon-group').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label')))
-  expect(groups).toEqual(['Verlauf', 'Formatvorlagen', 'Schriftart', 'Absatz'])
+  expect(groups).toEqual(['Verlauf', 'Formatvorlagen', 'Schriftart', 'Absatz', 'Tabelle'])
   await caretInto(page, 0, 0)
   await expect(page.locator('[data-command="font-size"]')).toHaveValue('11')
   await expect(page.locator('select[data-command="style"] option:checked')).toHaveText('Normal')
@@ -198,4 +198,34 @@ test('read-only, the toolbar is disabled and nothing changes', async ({ page }) 
   await expect(page.locator('[data-command="font-size"]')).toBeDisabled()
   await expect(page.locator('select[data-command="style"]')).toBeDisabled()
   await expect(page.locator('[data-command="font-dialog"]')).toBeDisabled()
+})
+
+test('inserts a table from the toolbar and drags a column edge (WL3)', async ({ page }) => {
+  await open(page)
+  await caretInto(page, 0, 0)
+  await page.locator('[data-command="insert-table"]').click()
+  const table = page.locator(`${surface} table`)
+  await expect(table).toHaveCount(1)
+  // Table Grid: collapsed borders and a line on every cell.
+  expect(await table.evaluate(t => getComputedStyle(t).borderCollapse)).toBe('collapse')
+  const firstCell = page.locator(`${surface} td`).first()
+  expect(await firstCell.evaluate(c => getComputedStyle(c).borderTopStyle)).toBe('solid')
+  // Drag the end of the first column 40 pixels to the right.
+  const box = await firstCell.boundingBox()
+  const y = box.y + box.height / 2
+  await page.mouse.move(box.x + box.width - 1, y)
+  await expect(page.locator(surface)).toHaveCSS('cursor', 'col-resize')
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width + 19, y, { steps: 4 })
+  await expect(page.locator('[data-ember-column-guide]')).toHaveCount(1)
+  await page.mouse.move(box.x + box.width + 39, y, { steps: 4 })
+  await page.mouse.up()
+  await expect(page.locator('[data-ember-column-guide]')).toHaveCount(0)
+  expect(await page.evaluate(() => window.documentEditor.json())).toContain('"widths"')
+  const after = await firstCell.boundingBox()
+  expect(Math.abs(after.width - (box.width + 40))).toBeLessThan(3)
+  // Undo takes the drag back in one step.
+  expect(await page.evaluate(() => window.documentEditor.undo())).toBe(true)
+  const back = await firstCell.boundingBox()
+  expect(Math.abs(back.width - box.width)).toBeLessThan(3)
 })

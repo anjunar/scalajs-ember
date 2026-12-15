@@ -10,6 +10,7 @@ import ember.editor.core.*
 import ember.editor.document.DocumentProfile
 import ember.editor.fx.FxViewOptions
 import ember.editor.fxdocument.FxDocumentViews
+import ember.editor.fxstandard.FxTableColumnResize
 import ember.editor.fxinput.{FxCompositionGate, FxEditableComponent, FxInputOptions}
 import ember.editor.fxtoolbar.FxEditorToolbar
 import ember.editor.history.History
@@ -66,6 +67,7 @@ final class FxDocumentEditor private (
   private var statusLabel: jfxc.Label              = null
   private var changes                              = Vector.empty[String => Unit]
   private var commits: Subscription                = null
+  private var columns: FxTableColumnResize         = null
 
   /** The actions of the toolbar, and of an application's own menus. */
   val actions: DocumentActions =
@@ -120,6 +122,7 @@ final class FxDocumentEditor private (
       statusLabel.setWrapText(true)
     }
     javafx.scene.layout.VBox.setVgrow(editorComponent.view.node, Priority.ALWAYS)
+    columns = FxTableColumnResize.attach(editorComponent.view)
     report("")
     commits = session.onCommit { commit =>
       if !commit.changes.isEmpty then
@@ -166,6 +169,7 @@ final class FxDocumentEditor private (
 
   override protected def onDispose(): Unit =
     if commits != null then commits.dispose()
+    if columns != null then columns.dispose()
     profile.labels.unfollow(session)
     super.onDispose()
 
