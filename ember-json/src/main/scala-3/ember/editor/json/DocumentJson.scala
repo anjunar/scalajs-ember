@@ -47,6 +47,15 @@ object DocumentJson:
   /** Die Version des Envelopes selbst. Steigt nur, wenn sich diese Struktur aendert. */
   val formatVersion: Int = 1
 
+  /** The envelope version of a document with a head (docs/WORD-LEVEL-PLAN.md, section 6.2).
+    *
+    * A document without a head is written exactly as before, with [[formatVersion]]. One with a
+    * head names it under the key `head`, lists the head's nodes after the body's, and says version
+    * 2, so that a 2.x reader stops with "newer format" instead of finding nodes it cannot reach
+    * from the root.
+    */
+  val headFormatVersion: Int = 2
+
   private[json] val schemaVersionField = "schemaVersion"
 
   // -----------------------------------------------------------------------------------------
@@ -64,21 +73,26 @@ object DocumentJson:
       support: JsonSupport,
       schemaVersion: Int = 1
   ): Either[Vector[EncodeError], JsonValue.Obj] =
-    val at      = DiagnosticPath.field("nodes")
-    val written = document.inDocumentOrder.zipWithIndex.map { (node, index) =>
-      encodeNode(node, support, at.index(index).node(node.id.value))
+    val at = DiagnosticPath.field("nodes")
+    // The body in document order, then the head and what hangs under it. Without a head the
+    // second iterator is empty and the output is byte for byte what 2.x wrote.
+    val written = (document.inDocumentOrder ++ document.inHeadOrder).zipWithIndex.map {
+      (node, index) => encodeNode(node, support, at.index(index).node(node.id.value))
     }.toVector
 
     val failures = written.collect { case Left(error) => error }
     if failures.nonEmpty then Left(failures)
     else
+      val version = if document.headId.isDefined then headFormatVersion else formatVersion
       Right(
-        JsonValue.obj(
-          "format"           -> JsonValue.Str(formatName),
-          "formatVersion"    -> JsonValue.num(formatVersion),
-          schemaVersionField -> JsonValue.num(schemaVersion),
-          "root"             -> JsonValue.Str(document.rootId.value),
-          "nodes"            -> JsonValue.Arr(written.collect { case Right(value) => value })
+        JsonValue.Obj(
+          Vector(
+            "format"           -> JsonValue.Str(formatName),
+            "formatVersion"    -> JsonValue.num(version),
+            schemaVersionField -> JsonValue.num(schemaVersion),
+            "root"             -> JsonValue.Str(document.rootId.value)
+          ) ++ document.headId.map(head => "head" -> JsonValue.Str(head.value)) :+
+            ("nodes" -> JsonValue.Arr(written.collect { case Right(value) => value }))
         )
       )
 
@@ -141,27 +155,40 @@ object DocumentJson:
     val outcome =
       for
         envelope <- value.asObject(DiagnosticPath.Root)
-        _        <- checkFormat(envelope)
+        version  <- checkFormat(envelope)
         migrated <- migrate(envelope, config)
         rootId   <- readRootId(migrated)
+        headId   <- readHeadId(migrated, version)
         entries  <- readEntries(migrated, config)
-      yield (rootId, entries)
+      yield (rootId, headId, entries)
 
     outcome match
-      case Left(error)              => Left(Vector(error))
-      case Right((rootId, entries)) => build(rootId, entries, schema, support, config)
+      case Left(error)                      => Left(Vector(error))
+      case Right((rootId, headId, entries)) =>
+        build(rootId, headId, entries, schema, support, config)
 
-  private def checkFormat(envelope: JsonValue.Obj): Either[DecodeError, Unit] =
+  /** The envelope's version: 1, or 2 for an envelope that names a head.
+    *
+    * Version 2 and a head come together or not at all. An envelope that says 2 and names no head is
+    * as foreign as it was in 2.x -- `DocumentJsonSpec` pins that ("rejected by version", found 2,
+    * supported 1). The other half, a version 1 envelope that names a head, is refused in
+    * [[readHeadId]].
+    */
+  private def checkFormat(envelope: JsonValue.Obj): Either[DecodeError, Int] =
     for
       name    <- envelope.string("format", DiagnosticPath.Root)
       _       <- Either.cond(name == formatName, (), DecodeError.UnknownFormat(name))
       version <- envelope.int("formatVersion", DiagnosticPath.Root)
-      _       <- Either.cond(
-        version == formatVersion,
+      namesHead = envelope.get("head").exists(_ != JsonValue.Null)
+      _ <- Either.cond(
+        version == formatVersion || (version == headFormatVersion && namesHead),
         (),
-        DecodeError.UnsupportedFormatVersion(version, formatVersion)
+        DecodeError.UnsupportedFormatVersion(
+          version,
+          if namesHead then headFormatVersion else formatVersion
+        )
       )
-    yield ()
+    yield version
 
   private def migrate(
       envelope: JsonValue.Obj,
@@ -182,6 +209,36 @@ object DocumentJson:
               .InvalidValue(s"Keine gueltige NodeId: `$value`", DiagnosticPath.field("root"))
           )
       )
+
+  /** The head's id, if the envelope names one.
+    *
+    * Only a version 2 envelope may. A version 1 envelope with a `head` is not a document this
+    * format has ever written; reading it as if the key were not there would end in nodes that are
+    * unreachable from the root, which says nothing about what is wrong.
+    */
+  private def readHeadId(
+      envelope: JsonValue.Obj,
+      version: Int
+  ): Either[DecodeError, Option[NodeId]] =
+    val at = DiagnosticPath.field("head")
+    envelope.get("head") match
+      case None | Some(JsonValue.Null)            => Right(None)
+      case Some(_) if version < headFormatVersion =>
+        Left(
+          DecodeError.InvalidValue(
+            s"The key `head` needs formatVersion $headFormatVersion, the envelope says $version.",
+            at
+          )
+        )
+      case Some(value) =>
+        value
+          .asString(at)
+          .flatMap(text =>
+            NodeId
+              .parse(text)
+              .toRight(DecodeError.InvalidValue(s"Keine gueltige NodeId: `$text`", at))
+          )
+          .map(Some(_))
 
   /** Ein roher Knoteneintrag: gepruefte Huelle, ungepruefte Nutzlast. */
   private final case class Entry(
@@ -275,6 +332,7 @@ object DocumentJson:
 
   private def build(
       rootId: NodeId,
+      headId: Option[NodeId],
       entries: Vector[Entry],
       schema: Schema,
       support: JsonSupport,
@@ -302,7 +360,7 @@ object DocumentJson:
           schema.extendedWith(UnsupportedNode).getOrElse(schema)
         else schema
 
-      Document.build(effective, rootId, nodes) match
+      Document.build(effective, rootId, nodes, headId) match
         case Left(violations) => Left(Vector(DecodeError.InvalidDocument(violations)))
         case Right(document)  =>
           checkDepth(document, config.limits)
@@ -429,7 +487,8 @@ object DocumentJson:
           depth + 1
         )
 
-    walk(Vector(document.rootId), 1)
+    // Both trees: the head is as deep as what hangs under it.
+    walk(document.rootId +: document.headId.toVector, 1)
 
   /** Der erste Fehler bricht ab. */
   private def first[A, B](items: Vector[A])(

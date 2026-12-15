@@ -96,5 +96,22 @@ object CoreJsonSupport:
               }
             }
 
+  /** The head has no fields of its own either: its children are written by the envelope. Not part
+    * of [[all]], as [[HeadNode]] is not part of `Schema.core`: a profile that has a head adds both.
+    */
+  val head: NodeJsonCodec[HeadNode] = new NodeJsonCodec[HeadNode]:
+    val nodeType: NodeType[HeadNode] = HeadNode
+
+    def encode(
+        node: HeadNode,
+        context: EncodeContext
+    ): Either[EncodeError, Vector[(String, JsonValue)]] = Right(Vector.empty)
+
+    def decode(
+        id: NodeId,
+        payload: JsonValue.Obj,
+        context: DecodeContext
+    ): Either[DecodeError, HeadNode] = Right(HeadNode.empty(id))
+
   /** Beide Codecs des Kerns. */
   val all: JsonSupport = JsonSupport.of(root, text)
