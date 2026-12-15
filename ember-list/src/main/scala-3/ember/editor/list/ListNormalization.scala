@@ -97,9 +97,11 @@ private[list] object ListNormalization:
     * a document whose HTML has three `<ul>` where the author sees one list -- and whose Markdown
     * export renumbers, because each list starts again.
     *
-    * Only the same kind, and only direct neighbours. A numbered list next to a bulleted one is two
-    * lists in every format, and this rule is deliberately blind to anything further away: the left
-    * list's `start` and `tight` win, because it is the one that was there first.
+    * Only the same kind and the same formatting, and only direct neighbours. A numbered list next
+    * to a bulleted one is two lists in every format, and so are two lists of different numbering
+    * definitions (docs/WORD-LEVEL-PLAN.md, 5.4), and this rule is deliberately blind to anything
+    * further away: the left list's `start` and `tight` win, because it is the one that was there
+    * first.
     *
     * ==Why it looks backwards==
     *
@@ -123,7 +125,7 @@ private[list] object ListNormalization:
         if index > 0
         before <- document.childrenOf(parent).lift(index - 1)
         list   <- document.node(before).collect {
-          case value: ListNode if value.kind == node.kind => value
+          case value: ListNode if value.kind == node.kind && value.format == node.format => value
         }
       yield list
 

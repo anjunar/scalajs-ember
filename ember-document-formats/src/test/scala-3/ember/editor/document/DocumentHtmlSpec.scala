@@ -34,7 +34,7 @@ final class DocumentHtmlSpec extends AnyFlatSpec with Matchers:
     Document.build(
       schema,
       root,
-      body ++ (HeadNode(head, Vector(StyleSheetNode.fixedId)) +: DefaultTemplate.nodes),
+      body ++ (DefaultTemplate.headOf(head) +: DefaultTemplate.nodes),
       Some(head)
     ) match
       case Right(value)     => value

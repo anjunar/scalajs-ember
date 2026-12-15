@@ -167,7 +167,11 @@ final class FormatResolver(
     val styles = named(StyleKind.Paragraph, input.format.get(ParagraphStyle).map(_.style), notes)
       .map(chain(_, notes))
       .getOrElse(Vector.empty)
-    val direct = input.format.get(Numbering)
+    // A list numbers its items: their blocks carry no numbering of their own (5.4), and the list's
+    // stands where theirs would, as direct formatting.
+    val direct = input.list
+      .map(place => Numbering.Numbered(place.definition, place.level))
+      .orElse(input.format.get(Numbering))
     // The numbering a style brings is that of the nearest style of the chain that says anything.
     val ofStyle = styles.reverseIterator
       .flatMap(style => style.format.block.get(Numbering).map(style.styleId -> _))
@@ -227,6 +231,9 @@ final class FormatResolver(
     // 17.7.2: numbering that is direct formatting comes with the direct formatting, its level's
     // properties first and the paragraph's own over them.
     all.levelOfParagraph.foreach(level => lay(level.block))
+    // A later block of a list item stands where the item's text begins, with no label to hang.
+    if input.list.exists(!_.labelled) && format.contains(FirstLineIndent.propertyId) then
+      format = format + FirstLineIndent(Length.zero)
     lay(input.format)
 
     val custom = format.get(TabStops).fold(Vector.empty[TabStop])(_.stops)
@@ -239,12 +246,18 @@ final class FormatResolver(
       yield TabStop(at)
 
     ResolvedBlockFormat(
-      format = format - ParagraphStyle.propertyId - Numbering.propertyId - TabStops.propertyId,
+      format = format - ParagraphStyle.propertyId - Numbering.propertyId - TabStops.propertyId -
+        NumberingRestart.propertyId,
       style = all.styles.lastOption.map(_.styleId),
-      numbering = all.numbering.collect { case numbered: Numbering.Numbered => numbered },
+      numbering =
+        if input.list.exists(!_.labelled) then None
+        else all.numbering.collect { case numbered: Numbering.Numbered => numbered },
       tabStops = (custom ++ hanging).sortBy(_.position),
       labelMarks =
-        all.levelOfParagraph.orElse(all.levelOfStyle.map(_._2)).fold(MarkSet.empty)(_.labelMarks),
+        if input.list.exists(!_.labelled) then MarkSet.empty
+        else
+          all.levelOfParagraph.orElse(all.levelOfStyle.map(_._2)).fold(MarkSet.empty)(_.labelMarks)
+      ,
       diagnostics = notes.result
     )
 

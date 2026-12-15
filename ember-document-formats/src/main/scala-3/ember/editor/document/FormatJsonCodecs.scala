@@ -304,6 +304,13 @@ object FormatJsonCodecs:
     }
   }
 
+  /** `"start":1`. */
+  val numberingRestart: PropertyJsonCodec[NumberingRestart] =
+    property(NumberingRestart)(value => Vector("start" -> JsonValue.num(value.start)))(
+      (payload, at) =>
+        payload.int("start", at).flatMap(start => guarded(at)(NumberingRestart(start)))
+    )
+
   /** `"color":"#e7e6e6"`. */
   val cellShading: PropertyJsonCodec[CellShading] =
     colorProperty(CellShading)(_.fill)(CellShading(_))
@@ -341,6 +348,7 @@ object FormatJsonCodecs:
     paragraphStyle,
     outlineLevel,
     numbering,
+    numberingRestart,
     suppressHyphenation,
     cellShading,
     cellVerticalAlignment

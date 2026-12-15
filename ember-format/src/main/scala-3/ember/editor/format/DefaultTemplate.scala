@@ -256,5 +256,99 @@ object DefaultTemplate:
   /** The head part that holds them. */
   val sheetNode: StyleSheetNode = StyleSheetNode.of(defaults, styles)
 
-  /** The nodes of the template's head part: the sheet first, then its styles. */
-  val nodes: Vector[EditorNode] = sheetNode +: styles
+  // -------------------------------------------------------------------------------------------
+  // Numbering (docs/WORD-LEVEL-PLAN.md, 5.4)
+  // -------------------------------------------------------------------------------------------
+
+  /** The bullets of the toolbar: a dot, a circle, a square, and again. */
+  val Bullets: NumberingId = NumberingId("bullets")
+
+  /** The numbers of the toolbar: 1., a., i., and again. */
+  val Numbers: NumberingId = NumberingId("numbers")
+
+  /** A multilevel list: 1., 1.1., 1.1.1. */
+  val Outline: NumberingId = NumberingId("outline")
+
+  /** Numbered headings: 1, 1.1, 1.1.1, each level linked to its heading style. */
+  val Headings: NumberingId = NumberingId("headings")
+
+  private def indents(start: Int, hanging: Int): FormatSet =
+    block(IndentStart(tw(start)), FirstLineIndent(tw(-hanging)))
+
+  private val bulletCharacters = Vector("\u2022", "\u25e6", "\u25aa")
+
+  private val listFormats =
+    Vector(NumberFormat.Decimal, NumberFormat.LowerLetter, NumberFormat.LowerRoman)
+
+  // Word's multilevel list "1. 1.1. 1.1.1." indents its levels by these, in twips.
+  private val outlineStarts   = Vector(360, 792, 1224, 1728, 2232, 2736, 3240, 3744, 4320)
+  private val outlineHangings = Vector(360, 432, 504, 648, 792, 936, 1080, 1224, 1440)
+
+  private def outlinePattern(level: Int, end: String): String =
+    (1 to level + 1).map(n => s"%$n").mkString(".") + end
+
+  /** The definitions of a new document. */
+  val definitions: Vector[NumberingDefinitionNode] = Vector(
+    NumberingDefinitionNode.of(
+      Bullets,
+      Vector.tabulate(9)(level =>
+        NumberingLevel(
+          NumberFormat.Bullet,
+          bulletCharacters(level % 3),
+          block = indents(720 * (level + 1), 360)
+        )
+      ),
+      "Bullets"
+    ),
+    NumberingDefinitionNode.of(
+      Numbers,
+      Vector.tabulate(9)(level =>
+        NumberingLevel(
+          listFormats(level % 3),
+          s"%${level + 1}.",
+          block = indents(720 * (level + 1), 360)
+        )
+      ),
+      "Numbers"
+    ),
+    NumberingDefinitionNode.of(
+      Outline,
+      Vector.tabulate(9)(level =>
+        NumberingLevel(
+          NumberFormat.Decimal,
+          outlinePattern(level, "."),
+          block = indents(outlineStarts(level), outlineHangings(level))
+        )
+      ),
+      "Outline"
+    ),
+    NumberingDefinitionNode.of(
+      Headings,
+      Vector.tabulate(9)(level =>
+        NumberingLevel(
+          NumberFormat.Decimal,
+          outlinePattern(level, ""),
+          block = indents(432 + 144 * level, 432 + 144 * level),
+          // The template has six heading styles, as the rich-text profile has six levels.
+          linkedStyle = Option.when(level < 6)(heading(level + 1))
+        )
+      ),
+      "Numbered headings"
+    )
+  )
+
+  /** The head part that holds the definitions. */
+  val numberingNode: NumberingSheetNode = NumberingSheetNode.of(definitions)
+
+  /** The nodes of the template's head parts: the style sheet and its styles, then the numbering
+    * sheet and its definitions.
+    */
+  val nodes: Vector[EditorNode] = (sheetNode +: styles) ++ (numberingNode +: definitions)
+
+  /** The template's head parts, in the order of [[nodes]]. */
+  val parts: Vector[NodeId] = Vector(sheetNode.id, numberingNode.id)
+
+  /** A head with this id that holds the template's parts: with [[nodes]], the head of a new
+    * document.
+    */
+  def headOf(id: NodeId): HeadNode = HeadNode(id, parts)

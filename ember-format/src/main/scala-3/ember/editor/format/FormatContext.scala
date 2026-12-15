@@ -126,9 +126,9 @@ object FollowingStyle extends BlockSplit:
 /** The formatting of a document: its style sheet, a resolver over it, and the way from a node to
   * what the resolver reads (docs/WORD-LEVEL-PLAN.md, 5.3.5).
   *
-  * A context holds one style sheet. [[updated]] keeps the context, and with it the resolver's
-  * cache, while a document's sheet is unchanged, which is every keystroke that does not edit a
-  * style.
+  * A context holds one style sheet and one set of numbering definitions. [[updated]] keeps the
+  * context, and with it the resolver's cache, while both are unchanged in a document, which is
+  * every keystroke that does not edit a style or a definition.
   *
   * A heading names the style of its level without saying so: `HeadingNode(level)` implies
   * `Heading<level>` when the sheet has it and the heading names no style of its own (D-WL8).
@@ -136,18 +136,23 @@ object FollowingStyle extends BlockSplit:
 final class FormatContext private (
     val sheet: StyleSheet,
     val resolver: FormatResolver,
-    numbering: NumberingSource,
+    val definitions: NumberingSource,
+    numbering: NumberingReader,
     tables: TablePlaceLocator
 ):
 
-  /** The same context for a later document: itself while the style sheet is unchanged. */
+  /** The same context for a later document: itself while the style sheet and the numbering
+    * definitions are unchanged.
+    */
   def updated(document: DocumentRead): FormatContext =
-    val next = StyleSheet.of(document)
-    if next == sheet then this
+    val next    = StyleSheet.of(document)
+    val defined = numbering.definitions(document)
+    if next == sheet && defined == definitions then this
     else
       new FormatContext(
         next,
-        FormatResolver(next, numbering, typesOf(document), resolver.readings),
+        FormatResolver(next, defined, typesOf(document), resolver.readings),
+        defined,
         numbering,
         tables
       )
@@ -165,7 +170,8 @@ final class FormatContext private (
   def paragraphInput(document: DocumentRead, block: NodeId): ParagraphInput =
     ParagraphInput(
       document.node(block).fold(FormatSet.empty)(ownFormat),
-      tables.placeOf(document, block)
+      tables.placeOf(document, block),
+      numbering.listOf(document, block)
     )
 
   /** The resolved formatting of a text block. */
@@ -206,19 +212,21 @@ object FormatContext:
   /** The context of a document. */
   def of(
       document: DocumentRead,
-      numbering: NumberingSource = NumberingSource.none,
+      numbering: NumberingReader = NumberingReader.head,
       tables: TablePlaceLocator = TablePlaceLocator.none,
       readings: Readings = Readings.recommended
   ): FormatContext =
-    val sheet = StyleSheet.of(document)
+    val sheet   = StyleSheet.of(document)
+    val defined = numbering.definitions(document)
     new FormatContext(
       sheet,
       FormatResolver(
         sheet,
-        numbering,
+        defined,
         document.schema.markTypes.orElse(FormatMarks.types),
         readings
       ),
+      defined,
       numbering,
       tables
     )
@@ -227,10 +235,13 @@ object FormatContext:
   * (docs/WORD-LEVEL-PLAN.md, 5.3.1): the [[MarkResolver]] of the Word profile, injected into
   * `RichText`.
   *
-  * It keeps the last [[FormatContext]] and reuses it while the style sheet is unchanged.
+  * It keeps the last [[FormatContext]] and reuses it while the style sheet and the numbering
+  * definitions are unchanged. The list and table modules give it what they know of their nodes: the
+  * lists a block is an item of ([[NumberingReader]]) and the place of a block in a table
+  * ([[TablePlaceLocator]]).
   */
 final class FormatMarkResolver(
-    numbering: NumberingSource = NumberingSource.none,
+    numbering: NumberingReader = NumberingReader.head,
     tables: TablePlaceLocator = TablePlaceLocator.none,
     readings: Readings = Readings.recommended
 ) extends MarkResolver:

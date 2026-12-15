@@ -5,11 +5,11 @@ import ember.editor.richtext.*
 
 /** The Word profile's formatting as an extension (docs/WORD-LEVEL-PLAN.md, 5.3).
   *
-  * It contributes the head ([[HeadNode]]), the style sheet and its styles, the marks and block
-  * properties of this module, the style index [[StyleUsage]], the neighbour index
-  * [[BlockNeighbours]], the format painter and the commands of [[FormatCommands]]. Every later part
-  * of the head (numbering, notes, headers) depends on it, so that one extension contributes the
-  * head (D-WL30).
+  * It contributes the head ([[HeadNode]]), the style sheet and its styles, the numbering sheet and
+  * its definitions, the marks and block properties of this module, the style index [[StyleUsage]],
+  * the neighbour index [[BlockNeighbours]], the format painter and the commands of
+  * [[FormatCommands]]. Every later part of the head (numbering, notes, headers) depends on it, so
+  * that one extension contributes the head (D-WL30).
   *
   * The rich-text profile beside it takes the styles' say through two seams:
   * {{{
@@ -26,7 +26,8 @@ final class FormatExtension private (generator: NodeIdGenerator) extends Extensi
 
   override def contribute: ExtensionContributions =
     ExtensionContributions(
-      nodeTypes = Vector(HeadNode, StyleSheetNode, StyleNode),
+      nodeTypes =
+        Vector(HeadNode, StyleSheetNode, StyleNode, NumberingSheetNode, NumberingDefinitionNode),
       fields = Vector(StyleUsage, BlockNeighbours, FormatPainter),
       commands = FormatCommands.registrations(generator),
       marks = FormatMarks.descriptors,

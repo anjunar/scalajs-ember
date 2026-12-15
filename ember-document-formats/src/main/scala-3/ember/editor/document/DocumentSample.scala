@@ -161,7 +161,7 @@ object DocumentSample:
 
   /** The head: the default template's style sheet. */
   val headNodes: Vector[EditorNode] =
-    HeadNode(head, Vector(StyleSheetNode.fixedId)) +: DefaultTemplate.nodes
+    DefaultTemplate.headOf(head) +: DefaultTemplate.nodes
 
   /** The document, for a schema of the Word profile ([[DocumentProfile.extensions]]). */
   def document(schema: Schema): Document =

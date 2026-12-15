@@ -7,7 +7,7 @@ import ember.editor.html.*
 import ember.editor.image.{ImageExtension, MediaUrlPolicy}
 import ember.editor.json.JsonSupport
 import ember.editor.link.{LinkExtension, LinkUrlPolicy}
-import ember.editor.list.ListExtension
+import ember.editor.list.{ListExtension, ListNumberings, NumberingExtension, NumberingLabels}
 import ember.editor.richtext.UnicodeTextBoundaries
 import ember.editor.table.TableExtension
 
@@ -28,15 +28,22 @@ final class DocumentProfile(
     val media: MediaUrlPolicy = MediaUrlPolicy.default
 ):
 
-  /** The resolver the profile's toggles and shapes share. */
-  val resolver: FormatMarkResolver = FormatMarkResolver()
+  /** The resolver the profile's toggles and shapes share: it knows the lists a block is an item of.
+    */
+  val resolver: FormatMarkResolver = FormatMarkResolver(ListNumberings)
 
-  /** The extensions of a session: the rich text with styles, lists, code, links, images and tables.
-    * History, the clipboard and the input are the editor's to add.
+  /** Where the views find the labels of numbered blocks: the [[NumberingIndex]] of the sessions an
+    * editor makes it follow, or the labels computed from the document.
+    */
+  val labels: NumberingLabels = NumberingLabels()
+
+  /** The extensions of a session: the rich text with styles, lists with their numbering, code,
+    * links, images and tables. History, the clipboard and the input are the editor's to add.
     */
   def extensions(generator: NodeIdGenerator): Vector[Extension] =
     FormatExtension.richText(generator, UnicodeTextBoundaries, resolver) ++ Vector(
       ListExtension(generator),
+      NumberingExtension(generator),
       CodeExtension(generator),
       LinkExtension(generator, links),
       ImageExtension(generator, media),

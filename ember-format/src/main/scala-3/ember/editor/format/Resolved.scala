@@ -19,11 +19,12 @@ enum FormatDiagnostic:
   case MissingNumbering(definition: NumberingId, level: Int)
 
 /** A paragraph as the resolver sees it: its own formatting, with the style and the numbering it
-  * names in it, and its place in a table if it has one.
+  * names in it, its place in a table if it has one, and the numbered list it is an item of.
   */
 final case class ParagraphInput(
     format: FormatSet = FormatSet.empty,
-    place: Option[TablePlace] = None
+    place: Option[TablePlace] = None,
+    list: Option[ListPlace] = None
 )
 
 /** A run as the resolver sees it: its own marks, the character style it names and its "offs" among

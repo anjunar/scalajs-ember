@@ -33,7 +33,7 @@ final class DocumentActionsSpec extends AnyFunSuite:
                 TextNode(NodeId(s"t$index"), content)
               )
             }) ++
-            (HeadNode(head, Vector(StyleSheetNode.fixedId)) +: DefaultTemplate.nodes),
+            (DefaultTemplate.headOf(head) +: DefaultTemplate.nodes),
           Some(head)
         ),
         resolved,

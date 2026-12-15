@@ -38,7 +38,10 @@ final class FormatCommandsSpec extends AnyFlatSpec with Matchers:
     val resolved  = ExtensionResolver.resolve(FormatExtension.richText(generator)).toOption.get
     val document  = FormatExtension.emptyDocument(resolved.schema, generator).toOption.get
     StyleSheet.of(document) shouldBe DefaultTemplate.sheet
-    document.headId.map(document.childrenOf) shouldBe Some(Vector(StyleSheetNode.fixedId))
+    document.headId.map(document.childrenOf) shouldBe Some(DefaultTemplate.parts)
+    NumberingCatalog.of(document).definitions.keySet shouldBe DefaultTemplate.definitions
+      .map(_.definition)
+      .toSet
     val resolver = FormatResolver(StyleSheet.of(document))
     val normal   = resolver.run(ParagraphInput(), RunInput())
     normal.font shouldBe Some(FontName("Calibri"))

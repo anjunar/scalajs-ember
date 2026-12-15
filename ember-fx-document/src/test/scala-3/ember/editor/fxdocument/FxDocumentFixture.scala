@@ -26,7 +26,7 @@ final class FxDocumentFixture(body: Vector[EditorNode], width: Double = 700):
       Document.unsafe(
         resolved.schema,
         root,
-        body ++ (HeadNode(head, Vector(StyleSheetNode.fixedId)) +: DefaultTemplate.nodes),
+        body ++ (DefaultTemplate.headOf(head) +: DefaultTemplate.nodes),
         Some(head)
       ),
       resolved,

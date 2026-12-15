@@ -40,7 +40,7 @@ object DocumentFixture:
       schema,
       root,
       (RootNode(root, blocks.map(id)) +: nodes) ++
-        (HeadNode(head, Vector(StyleSheetNode.fixedId)) +: styles),
+        (HeadNode(head, styles.collect { case part: HeadPartNode => part.id }) +: styles),
       Some(head)
     ) match
       case Right(value)     => value

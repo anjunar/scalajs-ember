@@ -383,20 +383,22 @@ lazy val emberRichText = projectMatrix
 
 // §6: List/ListItem, Ein-/Ausruecken, Listennormalisierung. Haengt am Rich-Text-Profil, weil
 // ein ListItem Blockinhalte enthaelt (§8.2) und der haeufigste davon ein Absatz ist.
+// WL3 (docs/WORD-LEVEL-PLAN.md, 5.4 and section 7): on ember-format for the numbering definitions,
+// which only the Word profile's NumberingExtension reads; the content profile links none of it.
 lazy val emberList = projectMatrix
   .in(file("ember-list"))
   .withId("ember-list")
-  .dependsOn(emberCore, emberRichText)
+  .dependsOn(emberCore, emberRichText, emberFormat)
   .settings(
     name        := "scala-ee-ui-ember-list",
     moduleName  := "scala-ee-ui-ember-list",
-    description := "Ordered and unordered lists with indent, outdent and normalisation."
+    description := "Ordered and unordered lists with indent, outdent and normalisation, and their numbering definitions."
   )
   .settings(testSettings)
   .settings(publishSettings)
   .pipe(
     crossRows(
-      allowedProjects = Seq("ember-core", "ember-rich-text"),
+      allowedProjects = Seq("ember-core", "ember-rich-text", "ember-format"),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
         Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
     )

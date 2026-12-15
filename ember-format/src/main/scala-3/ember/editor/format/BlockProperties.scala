@@ -316,12 +316,29 @@ object Numbering extends FormatPropertyType[Numbering]("ember.format.numbering/1
   /** Numbered by this definition at this level, 0 to 8. The level is held here wherever the
     * property stands, in a style too (F-WL5-14).
     */
-  final case class Numbered(definition: NumberingId, level: Int) extends Numbering:
+  final case class Numbered(definition: NumberingId, level: Int)
+      extends Numbering
+      with HeadReference:
     if level < 0 || level > 8 then
       throw EditorContractViolation(s"A numbering level is 0 to 8: $level")
 
+    /** The definition, which a copy carries along. */
+    def headNodes: Set[NodeId] = Set(NumberingDefinitionNode.nodeIdOf(definition))
+
   /** Not numbered, against a style that numbers. */
   case object Unnumbered extends Numbering
+
+/** Where a numbered paragraph starts its level's counter again, and at which value
+  * (docs/WORD-LEVEL-PLAN.md, 5.4): Word's "restart at 1", which it writes as a new instance with a
+  * level override. A paragraph in a list does not carry it; its list has a start of its own.
+  */
+final case class NumberingRestart(start: Int) extends FormatProperty:
+  if start < 0 then throw EditorContractViolation(s"A counter restarts at 0 or later: $start")
+
+  def propertyId: PropertyId = NumberingRestart.propertyId
+
+object NumberingRestart
+    extends FormatPropertyType[NumberingRestart]("ember.format.numbering-restart/1")
 
 // -------------------------------------------------------------------------------------------
 // Table cells
@@ -372,6 +389,7 @@ object BlockProperties:
     ParagraphStyle,
     OutlineLevel,
     Numbering,
+    NumberingRestart,
     SuppressHyphenation
   )
 
