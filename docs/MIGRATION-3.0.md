@@ -1,16 +1,18 @@
-# Migrating from scalajs-ember 2.x to 3.0
+# Migrating from scalajs-ember 2.x to scala-ee-ui-ember 3.0
 
 3.0 is the foundation of the Word-level editor (phase WL1 of [WORD-LEVEL-PLAN.md](WORD-LEVEL-PLAN.md)). It adds the
 model that later 3.x releases build on: a document head beside the body, stories, block formatting, mark
 descriptors, derived indexes and typed presentation. All of its breaks land in this one release (Q-WL2), and 3.x
 after it is additive.
 
-Most applications need three things:
+Most applications need four things:
 
-1. Change the version, and the artifact names if Q-WL12 renames them (section 1).
+1. Change the version and the artifact names (section 1).
 2. Add one wildcard to every pattern that takes a node, an HTML shape or a JSON context apart by position (section 2.1).
 3. Add the new cases to exhaustive matches over `BreakKind` and the sealed error types, or give those matches a
    default (section 2.2).
+4. Import `ember.editor.input` where the input types of `ember-input` are used: intents, bindings, key chords,
+   composition, `EditorMode`, `TabPolicy` (section 1).
 
 Everything else compiles unchanged. Libraries built against 2.x have to be compiled again, because several
 signatures gained a parameter (section 3).
@@ -20,10 +22,80 @@ breaks and no others (section 7).
 
 ## 1. Coordinates and packages
 
-**Pending Q-WL12.** The renames that Q-FX2 and Q-FX4 deferred to 3.0 (C-WL15) are proposed in Q-WL12 of the plan:
-the artifact prefix, and the package of `ember-input`. This section will list the old and new names once they are
-decided. Until then 3.0.0-SNAPSHOT keeps the 2.x names: `com.anjunar:scalajs-ember-<module>_sjs1_3` for Scala.js
-and `com.anjunar:scalajs-ember-<module>_3` for the JVM.
+**Artifacts.** Every artifact has a new name (C-WL15; the owner decided Q-WL12 on 2026-12-15):
+`com.anjunar:scalajs-ember-<module>` is now `com.anjunar:scala-ee-ui-ember-<module>`. The module names, the group
+`com.anjunar` and the platform suffixes stay: `_sjs1_3` for Scala.js, `_3` for the JVM. In sbt:
+
+```scala
+// 2.x
+libraryDependencies += "com.anjunar" %% "scalajs-ember-control" % "2.1.0"
+// 3.0
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-control" % "3.0.0"
+```
+
+Move every Ember artifact at once. Because the names differ, sbt sees a 2.x artifact and its 3.0 successor as two
+libraries. It does not evict one for the other, and both copies of the same classes end up on the class path. The
+2.x artifacts stay on Maven Central under their old names; 3.0 is published only under the new ones.
+
+| 2.x | 3.0 | Platforms |
+| --- | --- | --- |
+| `scalajs-ember-browser` | `scala-ee-ui-ember-browser` | Scala.js |
+| `scalajs-ember-browser-support` | `scala-ee-ui-ember-browser-support` | Scala.js |
+| `scalajs-ember-clipboard` | `scala-ee-ui-ember-clipboard` | Scala.js |
+| `scalajs-ember-clipboard-core` | `scala-ee-ui-ember-clipboard-core` | Scala.js, JVM |
+| `scalajs-ember-code` | `scala-ee-ui-ember-code` | Scala.js, JVM |
+| `scalajs-ember-code-highlighting` | `scala-ee-ui-ember-code-highlighting` | Scala.js |
+| `scalajs-ember-control` | `scala-ee-ui-ember-control` | Scala.js |
+| `scalajs-ember-control-core` | `scala-ee-ui-ember-control-core` | Scala.js, JVM |
+| `scalajs-ember-core` | `scala-ee-ui-ember-core` | Scala.js, JVM |
+| `scalajs-ember-forms` | `scala-ee-ui-ember-forms` | Scala.js |
+| `scalajs-ember-forms-core` | `scala-ee-ui-ember-forms-core` | Scala.js, JVM |
+| `scalajs-ember-fx` | `scala-ee-ui-ember-fx` | JVM |
+| `scalajs-ember-fx-control` | `scala-ee-ui-ember-fx-control` | JVM |
+| `scalajs-ember-fx-input` | `scala-ee-ui-ember-fx-input` | JVM |
+| `scalajs-ember-fx-standard` | `scala-ee-ui-ember-fx-standard` | JVM |
+| `scalajs-ember-fx-toolbar` | `scala-ee-ui-ember-fx-toolbar` | JVM |
+| `scalajs-ember-history` | `scala-ee-ui-ember-history` | Scala.js, JVM |
+| `scalajs-ember-html` | `scala-ee-ui-ember-html` | Scala.js, JVM |
+| `scalajs-ember-image` | `scala-ee-ui-ember-image` | Scala.js, JVM |
+| `scalajs-ember-input` | `scala-ee-ui-ember-input` | Scala.js, JVM |
+| `scalajs-ember-input-support` | `scala-ee-ui-ember-input-support` | Scala.js, JVM |
+| `scalajs-ember-json` | `scala-ee-ui-ember-json` | Scala.js, JVM |
+| `scalajs-ember-link` | `scala-ee-ui-ember-link` | Scala.js, JVM |
+| `scalajs-ember-list` | `scala-ee-ui-ember-list` | Scala.js, JVM |
+| `scalajs-ember-markdown` | `scala-ee-ui-ember-markdown` | Scala.js, JVM |
+| `scalajs-ember-rich-text` | `scala-ee-ui-ember-rich-text` | Scala.js, JVM |
+| `scalajs-ember-standard` | `scala-ee-ui-ember-standard` | Scala.js |
+| `scalajs-ember-standard-formats` | `scala-ee-ui-ember-standard-formats` | Scala.js, JVM |
+| `scalajs-ember-table` | `scala-ee-ui-ember-table` | Scala.js, JVM |
+| `scalajs-ember-toolbar` | `scala-ee-ui-ember-toolbar` | Scala.js |
+| `scalajs-ember-toolbar-core` | `scala-ee-ui-ember-toolbar-core` | Scala.js, JVM |
+| `scalajs-ember-ui` | `scala-ee-ui-ember-ui` | Scala.js |
+| `scalajs-ember-view` | `scala-ee-ui-ember-view` | Scala.js, JVM |
+
+Inside this repository the sbt IDs follow Scala EE UI's convention: the artifact without the family prefix, which is
+also the folder. So `ember-core` and `ember-coreJVM` replace `scalajs-ember-core` and `scalajs-ember-coreJVM`, and
+the root is `ember-root`.
+
+**The package of `ember-input`.** Its types move from `ember.editor.browser` to `ember.editor.input`. In 2.1 they
+kept the browser's package so that 2.0 code compiled unchanged (Q-FX4). On the JVM, though, that meant importing a
+package named after the browser (F-FX4-1). `ember-browser` keeps `ember.editor.browser` for its own types:
+`Shortcut`, `KeyBinding`, `KeyboardBindings`, `BrowserInputController`, the selection and DOM types and the rest.
+
+The types that moved: `BusyPolicy`, `ChordBinding`, `ChordBindings`, `CompositionBusy`, `CompositionEvent`,
+`CompositionGate`, `CompositionRegion`, `CompositionSession`, `ControllerState`, `DeferralReason`, `DeferredIntent`,
+`DeferredIntentQueue`, `Direction`, `EditorMode`, `FocusIntent`, `FocusPolicy`, `Granularity`, `HistoryDirection`,
+`InputBinding`, `InputBindings`, `InputIntent`, `InputOperationLog`, `InputOperationToken`, `IntentOutcome`,
+`KeyChord`, `NativeFormat`, `ProtectedRegion`, `SelectionBookmark`, `TabPolicy`, `TabRule`, `TransferKind` and
+`WriteIntent`.
+
+To update your code:
+
+- Code that names one of these types adds `import ember.editor.input.*`.
+- A file that imports `ember.editor.browser.*` keeps that import for the browser's own types and adds the new one.
+- A selective import or a fully qualified name changes its package.
+
+There are no forwarders in the old package: on the JVM there is no `ember-browser` to hold them.
 
 `ember-input` now depends on `ember-rich-text` (C-WL16). An application that has `ember-input` gets
 `ember-rich-text` transitively, and every editor already has it.
