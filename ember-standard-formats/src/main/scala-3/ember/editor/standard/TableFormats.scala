@@ -85,21 +85,28 @@ object TableFormats:
       case Some(other)                 =>
         Left(DecodeError.TypeMismatch("boolean", other.getClass.getSimpleName, at.field(name)))
 
+  /** The version a formatted node is written as: 1 without formatting, as in 2.x, otherwise 2. */
+  private def formattedVersion(format: FormatSet): Int = if format.isEmpty then 1 else 2
+
   val tableCodec: NodeJsonCodec[TableNode] = new NodeJsonCodec[TableNode]:
     val nodeType: NodeType[TableNode] = TableNode
+
+    override def codecVersion: Int = 2
+
+    override def writtenVersion(node: TableNode): Int = formattedVersion(node.format)
 
     def encode(
         node: TableNode,
         context: EncodeContext
     ): Either[EncodeError, Vector[(String, JsonValue)]] =
-      Right(
+      FormatJson.format(node.format, context).map { format =>
         Vector(
           "header"     -> JsonValue.Bool(node.header),
           "alignments" -> JsonValue.Arr(
             node.alignments.map(value => JsonValue.Str(alignmentName(value)))
           )
-        )
-      )
+        ) ++ format
+      }
 
     def decode(
         id: NodeId,
@@ -122,37 +129,47 @@ object TableFormats:
                 Left(DecodeError.TypeMismatch("string", other.getClass.getSimpleName, at))
           }
         }
-      yield TableNode(id, Vector.empty, header, alignments)
+        format <- FormatJson.readFormat(payload, context)
+      yield TableNode(id, Vector.empty, header, alignments, format)
 
   val rowCodec: NodeJsonCodec[TableRowNode] = new NodeJsonCodec[TableRowNode]:
     val nodeType: NodeType[TableRowNode] = TableRowNode
 
+    override def codecVersion: Int = 2
+
+    override def writtenVersion(node: TableRowNode): Int = formattedVersion(node.format)
+
     def encode(
         node: TableRowNode,
         context: EncodeContext
-    ): Either[EncodeError, Vector[(String, JsonValue)]] = Right(Vector.empty)
+    ): Either[EncodeError, Vector[(String, JsonValue)]] = FormatJson.format(node.format, context)
 
     def decode(
         id: NodeId,
         payload: JsonValue.Obj,
         context: DecodeContext
-    ): Either[DecodeError, TableRowNode] = Right(TableRowNode(id, Vector.empty))
+    ): Either[DecodeError, TableRowNode] =
+      FormatJson.readFormat(payload, context).map(TableRowNode(id, Vector.empty, _))
 
   val cellCodec: NodeJsonCodec[TableCellNode] = new NodeJsonCodec[TableCellNode]:
     val nodeType: NodeType[TableCellNode] = TableCellNode
+
+    override def codecVersion: Int = 2
+
+    override def writtenVersion(node: TableCellNode): Int = formattedVersion(node.format)
 
     def encode(
         node: TableCellNode,
         context: EncodeContext
     ): Either[EncodeError, Vector[(String, JsonValue)]] =
-      Right(
+      FormatJson.format(node.format, context).map { format =>
         Option.when(node.header)("header" -> JsonValue.Bool(true)).toVector ++
           Option
             .when(node.alignment != ColumnAlignment.Default)(
               "alignment" -> JsonValue.Str(alignmentName(node.alignment))
             )
-            .toVector
-      )
+            .toVector ++ format
+      }
 
     def decode(
         id: NodeId,
@@ -165,7 +182,8 @@ object TableFormats:
         alignment <- raw.fold(Right(ColumnAlignment.Default))(
           alignmentOf(_, context.path.field("alignment"))
         )
-      yield TableCellNode(id, Vector.empty, header, alignment)
+        format <- FormatJson.readFormat(payload, context)
+      yield TableCellNode(id, Vector.empty, header, alignment, format)
 
   val json: JsonSupport = JsonSupport.of(tableCodec, rowCodec, cellCodec)
 

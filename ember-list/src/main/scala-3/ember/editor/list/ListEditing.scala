@@ -148,7 +148,9 @@ object ListEditing:
                 list.kind,
                 if list.kind == ListKind.Ordered then list.start + context.indexInList + 1
                 else list.start,
-                list.tight
+                list.tight,
+                // The rest of the list goes on in the list's own formatting.
+                list.format
               )
             )
             _ <- moveAll(scope, followers, listId, 0)
@@ -271,7 +273,7 @@ object ListEditing:
             _ <- scope.insert(
               context.item,
               scope.document.childrenOf(context.item).length,
-              ListNode(listId, Vector.empty, list.kind, start, list.tight)
+              ListNode(listId, Vector.empty, list.kind, start, list.tight, list.format)
             )
             _ <- moveAll(scope, followers, listId, 0)
           yield ()

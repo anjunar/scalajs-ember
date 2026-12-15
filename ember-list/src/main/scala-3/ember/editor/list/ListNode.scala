@@ -22,15 +22,22 @@ import ember.editor.core.*
   *   survives into HTML: a tight item renders its single paragraph as bare inline content, a loose
   *   one keeps the `<p>`. Carried here rather than derived, because deriving it from the current
   *   children would change the document every time someone adds a second paragraph.
+  * @param format
+  *   the list's own block formatting (docs/WORD-LEVEL-PLAN.md, 5.3.2 and C-WL7); empty by default
   */
 final case class ListNode(
     id: NodeId,
     children: Vector[NodeId],
     kind: ListKind,
     start: Int = 1,
-    tight: Boolean = true
+    tight: Boolean = true,
+    format: FormatSet = FormatSet.empty
 ) extends ElementNode
+    with FormattedNode:
 
+  def withFormat(format: FormatSet): ListNode = copy(format = format)
+
+/** The descriptor of a list. */
 object ListNode extends ElementNodeType[ListNode]:
 
   val typeId: NodeTypeId = NodeTypeId("ember.list.list/1")

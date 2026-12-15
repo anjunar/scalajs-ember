@@ -142,16 +142,21 @@ object StandardJsonCodecs:
   // Listen
   // -----------------------------------------------------------------------------------------
 
-  val listItem: NodeJsonCodec[ListItemNode] = childrenOnly(ListItemNode)(ListItemNode(_, _))
+  val listItem: NodeJsonCodec[ListItemNode] =
+    formattedChildrenOnly(ListItemNode)(ListItemNode(_, Vector.empty, _))
 
   val list: NodeJsonCodec[ListNode] = new NodeJsonCodec[ListNode]:
     val nodeType: NodeType[ListNode] = ListNode
+
+    override def codecVersion: Int = 2
+
+    override def writtenVersion(node: ListNode): Int = formattedVersion(node.format)
 
     def encode(
         node: ListNode,
         context: EncodeContext
     ): Either[EncodeError, Vector[(String, JsonValue)]] =
-      Right(
+      FormatJson.format(node.format, context).map { format =>
         Vector(
           "kind"  -> JsonValue.Str(node.kind.toString.toLowerCase),
           "tight" -> JsonValue.Bool(node.tight)
@@ -160,8 +165,8 @@ object StandardJsonCodecs:
           // und eine `"start":1` in jeder Liste waere Rauschen ohne Aussage.
           Option.when(node.kind == ListKind.Ordered && node.start != 1)(
             "start" -> JsonValue.num(node.start)
-          )
-      )
+          ) ++ format
+      }
 
     def decode(
         id: NodeId,
@@ -175,9 +180,10 @@ object StandardJsonCodecs:
           .toRight(
             DecodeError.InvalidValue(s"`$rawKind` ist keine Listenart.", context.path.field("kind"))
           )
-        tight <- boolean(payload, "tight", context.path)
-        start <- startNumber(payload, context.path)
-      yield ListNode(id, Vector.empty, kind, start, tight)
+        tight  <- boolean(payload, "tight", context.path)
+        start  <- startNumber(payload, context.path)
+        format <- FormatJson.readFormat(payload, context)
+      yield ListNode(id, Vector.empty, kind, start, tight, format)
 
   private def startNumber(
       payload: JsonValue.Obj,
@@ -238,14 +244,18 @@ object StandardJsonCodecs:
   val code: NodeJsonCodec[CodeBlockNode] = new NodeJsonCodec[CodeBlockNode]:
     val nodeType: NodeType[CodeBlockNode] = CodeBlockNode
 
+    override def codecVersion: Int = 2
+
+    override def writtenVersion(node: CodeBlockNode): Int = formattedVersion(node.format)
+
     def encode(
         node: CodeBlockNode,
         context: EncodeContext
     ): Either[EncodeError, Vector[(String, JsonValue)]] =
-      Right(
+      FormatJson.format(node.format, context).map { format =>
         node.info.language.map(value => "language" -> JsonValue.Str(value.value)).toVector ++
-          node.info.meta.map(value => "meta" -> JsonValue.Str(value)).toVector
-      )
+          node.info.meta.map(value => "meta" -> JsonValue.Str(value)).toVector ++ format
+      }
 
     def decode(
         id: NodeId,
@@ -266,8 +276,9 @@ object StandardJsonCodecs:
                   context.path.field("language")
                 )
               )
-        meta <- payload.optionalString("meta", context.path)
-      yield CodeBlockNode(id, Vector.empty, CodeInfo(language, meta.filter(_.nonEmpty)))
+        meta   <- payload.optionalString("meta", context.path)
+        format <- FormatJson.readFormat(payload, context)
+      yield CodeBlockNode(id, Vector.empty, CodeInfo(language, meta.filter(_.nonEmpty)), format)
 
   // -----------------------------------------------------------------------------------------
   // Marks
@@ -287,29 +298,6 @@ object StandardJsonCodecs:
   // -----------------------------------------------------------------------------------------
   // Werkzeug
   // -----------------------------------------------------------------------------------------
-
-  /** A codec for an element whose only content is its children.
-    *
-    * Three node types have no fields of their own, and writing the same empty codec three times
-    * would be three places for a typo to hide.
-    */
-  private def childrenOnly[N <: ElementNode](
-      kind: NodeType[N]
-  )(make: (NodeId, Vector[NodeId]) => N): NodeJsonCodec[N] =
-    new NodeJsonCodec[N]:
-      val nodeType: NodeType[N] = kind
-
-      def encode(
-          node: N,
-          context: EncodeContext
-      ): Either[EncodeError, Vector[(String, JsonValue)]] =
-        Right(Vector.empty)
-
-      def decode(
-          id: NodeId,
-          payload: JsonValue.Obj,
-          context: DecodeContext
-      ): Either[DecodeError, N] = Right(make(id, Vector.empty))
 
   /** A codec for a formatted element whose only content is its children and its formatting.
     *

@@ -29,17 +29,25 @@ object ImageJsonSupport:
     new NodeJsonCodec[ImageNode]:
       val nodeType: NodeType[ImageNode] = ImageNode
 
+      /** Version 2 since 3.0, for a picture with formatting or marks; 1 for one without. */
+      override def codecVersion: Int = 2
+
+      override def writtenVersion(node: ImageNode): Int =
+        if node.format.isEmpty && node.marks.isEmpty then 1 else 2
+
       def encode(
           node: ImageNode,
           context: EncodeContext
       ): Either[EncodeError, Vector[(String, JsonValue)]] =
-        Right(
-          Vector("src" -> JsonValue.Str(node.src.value), "alt" -> JsonValue.Str(node.alt)) ++
-            node.source.mediaId.map(id => "mediaId" -> JsonValue.Str(id.value)).toVector ++
-            node.title.map(title => "title" -> JsonValue.Str(title)).toVector ++
-            node.width.map(pixels => "width" -> JsonValue.num(pixels.value)).toVector ++
-            node.height.map(pixels => "height" -> JsonValue.num(pixels.value)).toVector
-        )
+        for
+          format <- FormatJson.format(node.format, context)
+          marks  <- FormatJson.marks(node.marks, context)
+        yield Vector("src" -> JsonValue.Str(node.src.value), "alt" -> JsonValue.Str(node.alt)) ++
+          node.source.mediaId.map(id => "mediaId" -> JsonValue.Str(id.value)).toVector ++
+          node.title.map(title => "title" -> JsonValue.Str(title)).toVector ++
+          node.width.map(pixels => "width" -> JsonValue.num(pixels.value)).toVector ++
+          node.height.map(pixels => "height" -> JsonValue.num(pixels.value)).toVector ++
+          format ++ marks
 
       def decode(
           id: NodeId,
@@ -54,7 +62,9 @@ object ImageJsonSupport:
           title   <- payload.optionalString("title", context.path)
           width   <- pixels(payload, "width", context.path)
           height  <- pixels(payload, "height", context.path)
-        yield ImageNode(id, MediaReference(src, mediaId), alt, title, width, height)
+          format  <- FormatJson.readFormat(payload, context)
+          marks   <- FormatJson.readMarks(payload, context)
+        yield ImageNode(id, MediaReference(src, mediaId), alt, title, width, height, format, marks)
 
   private def source(
       policy: MediaUrlPolicy,

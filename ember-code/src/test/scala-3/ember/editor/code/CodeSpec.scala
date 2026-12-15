@@ -9,6 +9,10 @@ import org.scalatest.matchers.should.Matchers
 /** Code as a document feature, independent of highlighting (§8.2, §18.2). */
 final class CodeSpec extends AnyFlatSpec with Matchers {
 
+  /** A property of the test, standing for the alignment of WL2. */
+  private final case class Centred(on: Boolean) extends FormatProperty:
+    def propertyId: PropertyId = PropertyId("test.centred/1")
+
   private final class Fixture(paragraphs: String*):
     val generator: NodeIdGenerator = NodeIdGenerator.sequential("n")
 
@@ -176,6 +180,29 @@ final class CodeSpec extends AnyFlatSpec with Matchers {
     f.toCode(): Unit
 
     f.outline shouldBe Vector("p\"eins\"", "p\"zwei\"", "p\"drei\"")
+  }
+
+  "A formatted paragraph" should "keep its formatting as code, and every line it becomes again" in {
+    // C-WL7: the block's formatting belongs to the block, not to what kind of block it is.
+    val f       = new Fixture("eins")
+    val centred = FormatSet.of(Centred(true))
+    f.edit(
+      _.replace(NodeId("p0"), ParagraphNode(NodeId("p0"), Vector(NodeId("t0")), centred)): Unit
+    )
+    f.caretAt("t0", 4)
+
+    f.toCode(): Unit
+    f.codeBlock.map(_.format) shouldBe Some(centred)
+
+    f.edit(_.spliceText(NodeId("t0"), 4, 0, "\nzwei"): Unit)
+    f.caretInCode(0)
+    f.toCode(): Unit
+
+    f.outline shouldBe Vector("p\"eins\"", "p\"zwei\"")
+    f.document.childrenOf(f.root).flatMap(f.document.node).map {
+      case paragraph: ParagraphNode => paragraph.format
+      case _                        => FormatSet.empty
+    } shouldBe Vector(centred, centred)
   }
 
   "SetCodeInfo" should "change the language" in {

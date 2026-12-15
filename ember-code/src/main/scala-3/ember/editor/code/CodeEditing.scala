@@ -32,7 +32,10 @@ object CodeEditing:
             toParagraphs(scope, generator, code)
             CommandResult.Handled
           case Some(element: ElementNode) =>
-            scope.replace(block, CodeBlockNode(block, element.children, info)): Unit
+            val format = element match
+              case formatted: FormattedNode => formatted.format
+              case _                        => FormatSet.empty
+            scope.replace(block, CodeBlockNode(block, element.children, info, format)): Unit
             CommandResult.Handled
           case _ => CommandResult.Pass
 
@@ -68,7 +71,7 @@ object CodeEditing:
 
     // The block itself becomes the first paragraph -- keeping its id keeps every bookmark that
     // pointed at it, and `Replace` preserves the children (§10).
-    scope.replace(code.id, ParagraphNode(code.id, code.children)): Unit
+    scope.replace(code.id, ParagraphNode(code.id, code.children, code.format)): Unit
 
     code.children.headOption.foreach { run =>
       scope.document.node(run).collect { case value: TextNode => value }.foreach { existing =>
@@ -87,7 +90,7 @@ object CodeEditing:
         scope.insert(
           container,
           at + offset + 1,
-          ParagraphNode(paragraph, Vector(text)),
+          ParagraphNode(paragraph, Vector(text), code.format),
           Vector(TextNode(text, line))
         ): Unit
       }

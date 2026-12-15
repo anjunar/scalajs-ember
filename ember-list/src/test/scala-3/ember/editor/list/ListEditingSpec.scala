@@ -8,6 +8,10 @@ import org.scalatest.matchers.should.Matchers
 /** Wrapping, indenting and the keys that mean something else inside a list (§8.2, §12). */
 final class ListEditingSpec extends AnyFlatSpec with Matchers {
 
+  /** A property of the test, standing for the alignment of WL2. */
+  private final case class Centred(on: Boolean) extends FormatProperty:
+    def propertyId: PropertyId = PropertyId("test.centred/1")
+
   /** Three paragraphs, all made into one bulleted list. */
   private def threeItems: ListFixture =
     val f = new ListFixture("Eins", "Zwei", "Drei")
@@ -197,6 +201,21 @@ final class ListEditingSpec extends AnyFlatSpec with Matchers {
       "  li",
       "    \"Drei\""
     )
+  }
+
+  it should "give the rest of the list the list's formatting" in {
+    // C-WL7: a list split in two by an outdent is still one list to the reader -- both halves
+    // keep what the list was formatted with.
+    val f       = threeItems
+    val centred = FormatSet.of(Centred(true))
+    val list    = f.firstList.getOrElse(fail("no list"))
+    f.edit(_.replace(list.id, list.withFormat(centred)): Unit)
+    f.caretIn("Zwei")
+
+    f.outdent(): Unit
+
+    val lists = f.document.inDocumentOrder.collect { case value: ListNode => value }.toVector
+    lists.map(_.format) shouldBe Vector(centred, centred)
   }
 
   it should "do nothing outside a list" in {

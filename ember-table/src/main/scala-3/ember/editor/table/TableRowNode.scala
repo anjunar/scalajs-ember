@@ -3,11 +3,18 @@ package ember.editor.table
 import ember.editor.core.*
 import ember.editor.richtext.*
 
-/** One row. Structure only -- it has no properties of its own. */
-final case class TableRowNode(id: NodeId, children: Vector[NodeId])
-    extends ElementNode
+/** One row. Structure and, since 3.0, its own block formatting (docs/WORD-LEVEL-PLAN.md, C-WL7). */
+final case class TableRowNode(
+    id: NodeId,
+    children: Vector[NodeId],
+    format: FormatSet = FormatSet.empty
+) extends ElementNode
     with StructuralElementNode
+    with FormattedNode:
 
+  def withFormat(format: FormatSet): TableRowNode = copy(format = format)
+
+/** The descriptor of a row. */
 object TableRowNode extends ElementNodeType[TableRowNode]:
 
   val typeId: NodeTypeId = NodeTypeId("ember.table.row/1")

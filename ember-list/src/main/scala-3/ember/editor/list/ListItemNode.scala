@@ -14,9 +14,19 @@ import ember.editor.core.*
   * The price is one more level of nesting than a naive model, and it is paid in exactly one place:
   * [[ListNormalization]] gives an empty item a paragraph, so that there is always a caret position
   * inside it. Same reason as `BlockNeedsText` in the rich-text profile.
+  *
+  * `format` holds the item's own block formatting (docs/WORD-LEVEL-PLAN.md, C-WL7).
   */
-final case class ListItemNode(id: NodeId, children: Vector[NodeId]) extends ElementNode
+final case class ListItemNode(
+    id: NodeId,
+    children: Vector[NodeId],
+    format: FormatSet = FormatSet.empty
+) extends ElementNode
+    with FormattedNode:
 
+  def withFormat(format: FormatSet): ListItemNode = copy(format = format)
+
+/** The descriptor of a list item. */
 object ListItemNode extends ElementNodeType[ListItemNode]:
 
   val typeId: NodeTypeId = NodeTypeId("ember.list.item/1")

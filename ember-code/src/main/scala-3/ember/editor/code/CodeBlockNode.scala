@@ -25,13 +25,21 @@ import ember.editor.core.*
   * one: "Sichtbares Highlighting darf spaeter keine persistente Mark-Zerlegung jeder Codezeile
   * erzwingen." A document whose every token became a marked run would be unreadable as a document
   * and unwritable as a fence.
+  *
+  * `format` holds the block's own block formatting (docs/WORD-LEVEL-PLAN.md, C-WL7): a paragraph
+  * made a code block keeps it, and so do the paragraphs a code block becomes again.
   */
 final case class CodeBlockNode(
     id: NodeId,
     children: Vector[NodeId],
-    info: CodeInfo = CodeInfo.empty
+    info: CodeInfo = CodeInfo.empty,
+    format: FormatSet = FormatSet.empty
 ) extends ElementNode
+    with FormattedNode:
 
+  def withFormat(format: FormatSet): CodeBlockNode = copy(format = format)
+
+/** The descriptor of a code block. */
 object CodeBlockNode extends ElementNodeType[CodeBlockNode]:
 
   val typeId: NodeTypeId = NodeTypeId("ember.code.block/1")

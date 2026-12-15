@@ -33,18 +33,29 @@ import ember.editor.richtext.*
   * are not rectangular. Refusing those would refuse the paste; accepting them and letting the
   * normalisation square them up the moment they enter a session keeps the content. A loose row, a
   * ragged row and a missing header flag are all repaired, not rejected.
+  *
+  * ==Formatting==
+  *
+  * Table, row and cell each carry their own block formatting (docs/WORD-LEVEL-PLAN.md, C-WL7),
+  * empty by default. A row or a cell that an edit creates starts without any; what a new row takes
+  * from its neighbours is decided with the table formatting of WL3.
   */
 final case class TableNode(
     id: NodeId,
     children: Vector[NodeId],
     header: Boolean = true,
-    alignments: Vector[ColumnAlignment] = Vector.empty
+    alignments: Vector[ColumnAlignment] = Vector.empty,
+    format: FormatSet = FormatSet.empty
 ) extends ElementNode
-    with StructuralElementNode:
+    with StructuralElementNode
+    with FormattedNode:
+
+  def withFormat(format: FormatSet): TableNode = copy(format = format)
 
   def alignmentOf(column: Int): ColumnAlignment =
     alignments.lift(column).getOrElse(ColumnAlignment.Default)
 
+/** The descriptor of a table. */
 object TableNode extends ElementNodeType[TableNode]:
 
   val typeId: NodeTypeId = NodeTypeId("ember.table.table/1")

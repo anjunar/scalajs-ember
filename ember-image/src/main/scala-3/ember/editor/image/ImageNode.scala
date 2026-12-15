@@ -29,6 +29,12 @@ import ember.editor.core.*
   * comes next. P16's acceptance names the first two; §20 names the last: "generische Media-Typen
   * benoetigen kein `Map[String, Any]`". A different kind of media is a different node type using
   * the same atom and view SPI.
+  *
+  * ==Formatting and marks==
+  *
+  * Since 3.0 a picture carries block formatting of its own and marks (docs/WORD-LEVEL-PLAN.md,
+  * C-WL7): how it is placed and spaced, and what a run around it would carry -- a tracked
+  * insertion, a comment. Both are empty by default.
   */
 final case class ImageNode(
     id: NodeId,
@@ -36,11 +42,20 @@ final case class ImageNode(
     alt: String = "",
     title: Option[String] = None,
     width: Option[PositivePixels] = None,
-    height: Option[PositivePixels] = None
-) extends AtomNode:
+    height: Option[PositivePixels] = None,
+    format: FormatSet = FormatSet.empty,
+    marks: MarkSet = MarkSet.empty
+) extends AtomNode
+    with FormattedNode
+    with MarkedNode:
+
+  def withFormat(format: FormatSet): ImageNode = copy(format = format)
+
+  def withMarks(marks: MarkSet): ImageNode = copy(marks = marks)
 
   def src: MediaUrl = source.src
 
+/** The descriptor of a picture. */
 object ImageNode extends NodeType[ImageNode]:
 
   val typeId: NodeTypeId = NodeTypeId("ember.image.image/1")
