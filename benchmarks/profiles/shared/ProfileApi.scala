@@ -8,6 +8,7 @@ import org.scalajs.dom
 import scala.scalajs.js
 import scala.scalajs.js.annotation.JSExport
 import com.anjunar.scalaee.ui.browser.DomRoot
+import ember.editor.input.*
 
 /** Identical harness operations for three independently linked application entry points. */
 class ProfileApi(

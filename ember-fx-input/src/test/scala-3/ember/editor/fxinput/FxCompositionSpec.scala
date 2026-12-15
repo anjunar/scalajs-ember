@@ -1,6 +1,6 @@
 package ember.editor.fxinput
 
-import ember.editor.browser.EditorMode
+import ember.editor.input.EditorMode
 import ember.editor.core.*
 import ember.editor.richtext.RichText
 import javafx.scene.input.KeyCode

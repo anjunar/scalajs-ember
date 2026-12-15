@@ -3,6 +3,7 @@ package ember.editor.browsersupport
 import ember.editor.browser.*
 import ember.editor.inputsupport.*
 import ember.editor.core.*
+import ember.editor.input.*
 import ember.editor.richtext.*
 
 /** Which browser intent becomes which rich-text command.

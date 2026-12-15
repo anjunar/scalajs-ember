@@ -1,6 +1,6 @@
 package ember.editor.fxinput
 
-import ember.editor.browser.KeyChord
+import ember.editor.input.KeyChord
 import javafx.scene.input.{KeyCode, KeyEvent}
 import org.scalatest.funsuite.AnyFunSuite
 

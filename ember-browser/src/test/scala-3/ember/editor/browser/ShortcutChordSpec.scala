@@ -1,6 +1,7 @@
 package ember.editor.browser
 
 import ember.editor.core.*
+import ember.editor.input.*
 import org.scalatest.funsuite.AnyFunSuite
 
 final class ShortcutChordSpec extends AnyFunSuite:

@@ -16,6 +16,7 @@ import org.scalajs.dom
 import scala.scalajs.js
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
 import com.anjunar.scalaee.ui.browser.DomRoot
+import ember.editor.input.*
 
 /** Browser fixtures use the actual clipboard/drop event adapters. Exported model reads are
   * assertions; copy/cut/paste itself is driven through browser events.

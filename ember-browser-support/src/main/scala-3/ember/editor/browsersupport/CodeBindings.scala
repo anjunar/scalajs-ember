@@ -1,6 +1,7 @@
 package ember.editor.browsersupport
 
 import ember.editor.browser.*
+import ember.editor.input.*
 import ember.editor.inputsupport.*
 
 /** Code blocks on the keyboard.

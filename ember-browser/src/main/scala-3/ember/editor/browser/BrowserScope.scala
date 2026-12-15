@@ -1,5 +1,6 @@
 package ember.editor.browser
 
+import ember.editor.input.*
 import org.scalajs.dom
 
 import scala.scalajs.js

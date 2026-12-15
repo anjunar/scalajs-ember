@@ -113,9 +113,10 @@ cancelled where there is no display.
 
 ## Boundaries
 
-The lint keeps Scala.js, the browser modules and HTML out, as for `ember-fx`. `ember.editor.browser` is allowed as
-the package of `ember-input`'s neutral types, and `ember.editor.standard` for the tests, which read
-`ember-standard-formats`' codecs; the DOM modules of both packages stay out by the allowed projects.
+The lint keeps Scala.js, the browser modules and HTML out, as for `ember-fx`. `ember.editor.input`, the package of
+`ember-input`'s neutral types, is allowed, and `ember.editor.standard` for the tests, which read
+`ember-standard-formats`' codecs; the DOM module of that package stays out by the allowed projects.
+`ember.editor.browser` is forbidden.
 
 ## Related modules
 

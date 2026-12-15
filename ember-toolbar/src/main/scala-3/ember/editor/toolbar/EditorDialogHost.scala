@@ -9,6 +9,7 @@ import com.anjunar.scalaee.ui.browser.DomNodes
 import com.anjunar.scalaee.ui.html.{Button, TextComponent}
 import com.anjunar.scalaee.property.Property
 import com.anjunar.scalaee.ui.browser.UiBrowser
+import ember.editor.input.*
 
 /** Owns exactly one mounted dialog, including its return-focus context. */
 final class EditorDialogHost(

@@ -7,7 +7,7 @@ import com.anjunar.scalaee.ui.dsl.DslLayer
 import com.anjunar.scalaee.ui.forms.{Check, Editable, FieldControl}
 import com.anjunar.scalaee.ui.javafx.control.text.{Label, TextArea}
 import com.anjunar.scalaee.ui.javafx.layout.VBox
-import ember.editor.browser.{EditorMode, TabPolicy}
+import ember.editor.input.{EditorMode, TabPolicy}
 import ember.editor.clipboard.ClipboardCodec
 import ember.editor.control.*
 import ember.editor.core.*

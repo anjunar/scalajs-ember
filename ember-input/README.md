@@ -10,15 +10,18 @@ JavaFX editor) shares it with the browser.
 | sbt ID | `ember-input` (JVM row `ember-inputJVM`) |
 | Artifact | `com.anjunar:scala-ee-ui-ember-input` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`) |
-| Scala package | `ember.editor.browser` |
-| Production dependencies | `scala-ee-ui-ember-core` |
+| Scala package | `ember.editor.input` (up to 2.1 `ember.editor.browser`) |
+| Production dependencies | `scala-ee-ui-ember-core`, `scala-ee-ui-ember-rich-text` |
 
 ## Overview
 
 Until 2.0 these files were part of [`ember-browser`](../ember-browser/README.md). 2.1 moved the 29 files that
 compile without the DOM, the browser scope and the view, and whose subject is not the DOM itself, into this module.
-The package stays `ember.editor.browser`: `ember-browser` depends on this module, so code that uses
-`scalajs-ember-browser` compiles unchanged, and the name is kept until a 3.0.
+In 2.1 they kept the package `ember.editor.browser`, so that code using `scalajs-ember-browser` compiled unchanged.
+From 3.0 the package is `ember.editor.input` (C-WL15): nothing on the JVM imports a package named after the browser,
+and `ember-browser` keeps `ember.editor.browser` for what is its own. Code that uses these types adds
+`import ember.editor.input.*` ([migration guide](../docs/MIGRATION-3.0.md)). Also from 3.0 the module depends on
+`ember-rich-text`: a composition protects a block of its own story, which `Flow` finds.
 
 | Area | Types |
 | --- | --- |
@@ -60,8 +63,8 @@ sbt --server "ember-input/Test/testOnly *" "ember-inputJVM/Test/testOnly *"
 
 `CompositionSpec` moved here with the composition protocol; `InputRulesSpec` (intents, operation log, Tab, bindings)
 and `RestorePolicySpec` (focus, bookmarks) are the parts of `ember-browser`'s `InputPipelineSpec` and
-`SelectionPolicySpec` about these types. All three run on both platforms; the tests borrow the rich-text profile
-(`scalajs-ember-rich-text`, test scope only) for a document to compose in.
+`SelectionPolicySpec` about these types. All of them run on both platforms, over the rich-text profile for a document to compose in;
+`CompositionStoriesSpec` composes in a note's story.
 
 ## Related modules
 

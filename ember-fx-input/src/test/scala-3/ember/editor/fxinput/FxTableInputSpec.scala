@@ -1,6 +1,6 @@
 package ember.editor.fxinput
 
-import ember.editor.browser.TabPolicy
+import ember.editor.input.TabPolicy
 import ember.editor.core.*
 import ember.editor.inputsupport.*
 import ember.editor.table.*

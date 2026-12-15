@@ -14,6 +14,7 @@ import org.scalajs.dom
 
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
 import com.anjunar.scalaee.ui.browser.DomRoot
+import ember.editor.input.*
 
 /** Selection and focus in a real engine (P21).
   *

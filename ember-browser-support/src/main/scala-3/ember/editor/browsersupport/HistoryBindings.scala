@@ -4,6 +4,7 @@ import ember.editor.browser.*
 import ember.editor.inputsupport.*
 import ember.editor.core.Subscription
 import ember.editor.history.History
+import ember.editor.input.*
 
 /** The browser's undo stack, routed to the editor's own.
   *

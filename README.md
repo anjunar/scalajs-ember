@@ -186,7 +186,7 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-html`](ember-html/README.md) | JS + JVM | `html` | core | Semantic HTML contract, fragment import/export |
 | [`ember-markdown`](ember-markdown/README.md) | JS + JVM | `markdown` | core | CommonMark 0.31.2 parser, writer, source maps |
 | [`ember-standard-formats`](ember-standard-formats/README.md) | JS + JVM | `standard` | core, rich-text, list, link, code, image, table, markdown, json, html | Semantic HTML, HTML import, JSON codecs and Markdown rules of the standard node types and tables |
-| [`ember-input`](ember-input/README.md) | JS + JVM | `browser` | core | Input intents and bindings, key chords, composition, deferred intents, focus, Tab and editability rules |
+| [`ember-input`](ember-input/README.md) | JS + JVM | `input` | core, rich-text | Input intents and bindings, key chords, composition, deferred intents, focus, Tab and editability rules |
 | [`ember-input-support`](ember-input-support/README.md) | JS + JVM | `inputsupport` | input + feature modules | The feature bindings to intents and key chords for every surface; caret motion; selection shapes |
 | [`ember-clipboard-core`](ember-clipboard-core/README.md) | JS + JVM | `clipboard` | core, rich-text, json, html | Validated fragments, their codec, copy/cut/paste and moves as session operations |
 | [`ember-forms-core`](ember-forms-core/README.md) | JS + JVM | `forms` | core, markdown, json, image, clipboard-core | The editor as a form field's value: codecs, the commit rule, the source draft, the media coordinator |

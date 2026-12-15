@@ -2,7 +2,7 @@ package ember.editor.fxcontrol
 
 import com.anjunar.scalaee.ui.component.Runtime
 import com.anjunar.scalaee.ui.dsl.DslLayer
-import ember.editor.browser.EditorMode
+import ember.editor.input.EditorMode
 import org.scalatest.funsuite.AnyFunSuite
 
 /** The Ember editor as a form control of Scala EE UI on JavaFX, with Markdown as its value. */

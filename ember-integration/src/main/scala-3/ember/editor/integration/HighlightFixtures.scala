@@ -17,6 +17,7 @@ import scala.collection.mutable
 import scala.scalajs.js
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
 import com.anjunar.scalaee.ui.browser.DomRoot
+import ember.editor.input.*
 
 /** Syntax highlighting in a real browser (X02).
   *

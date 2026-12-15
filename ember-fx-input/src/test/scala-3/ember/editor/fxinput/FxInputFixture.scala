@@ -1,6 +1,6 @@
 package ember.editor.fxinput
 
-import ember.editor.browser.*
+import ember.editor.input.*
 import ember.editor.clipboard.*
 import ember.editor.code.*
 import ember.editor.core.*

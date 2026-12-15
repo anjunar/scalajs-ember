@@ -25,6 +25,7 @@ import com.anjunar.scalaee.ui.html.TextComponent
 import com.anjunar.scalaee.property.Subscription
 import com.anjunar.scalaee.ui.browser.Rendering
 import com.anjunar.scalaee.ui.html.ElementComponent
+import ember.editor.input.*
 
 final class DemoPage(editor: DemoSession) extends ElementComponent:
   val tagName                                       = "main"

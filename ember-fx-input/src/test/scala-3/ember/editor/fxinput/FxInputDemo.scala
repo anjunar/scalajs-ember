@@ -4,7 +4,7 @@ import com.anjunar.scalaee.ui.dsl.DslLayer
 import com.anjunar.scalaee.ui.javafx.component.FxRuntime
 import com.anjunar.scalaee.ui.javafx.layout.VBox
 import com.anjunar.scalaee.ui.javafx.stage.SceneComponent
-import ember.editor.browser.TabPolicy
+import ember.editor.input.TabPolicy
 import ember.editor.clipboard.*
 import ember.editor.code.*
 import ember.editor.core.*
@@ -31,9 +31,9 @@ import javax.imageio.ImageIO
 
 /** An editable document in a window, to try the JavaFX input by hand: keyboard, an input method,
   * the mouse, the system clipboard and drag and drop. Start it with
-  * `sbt "ember-fx-input/Test/runMain ember.editor.fxinput.FxInputDemo"`. Dropped files and
-  * errors are printed to the console. Given a PNG path, it writes a picture of the window once it
-  * is shown and closes: a check that it starts, without a person at the screen.
+  * `sbt "ember-fx-input/Test/runMain ember.editor.fxinput.FxInputDemo"`. Dropped files and errors
+  * are printed to the console. Given a PNG path, it writes a picture of the window once it is shown
+  * and closes: a check that it starts, without a person at the screen.
   */
 object FxInputDemo:
 

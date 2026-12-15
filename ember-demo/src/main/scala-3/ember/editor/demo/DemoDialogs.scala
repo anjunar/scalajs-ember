@@ -1,6 +1,7 @@
 package ember.editor.demo
 
-import ember.editor.browser.{SelectionPort, WriteIntent}
+import ember.editor.browser.SelectionPort
+import ember.editor.input.WriteIntent
 import ember.editor.core.*
 import ember.editor.clipboard.ClipboardCommands
 import ember.editor.code.{CodeBlockNode, CodeCommands, CodeInfo, CodeLanguage}

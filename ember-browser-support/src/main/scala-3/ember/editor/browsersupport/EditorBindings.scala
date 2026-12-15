@@ -2,6 +2,7 @@ package ember.editor.browsersupport
 
 import ember.editor.browser.*
 import ember.editor.code.{CodeCommands, CodeInfo}
+import ember.editor.input.*
 
 /** Everything this repository can wire, assembled.
   *

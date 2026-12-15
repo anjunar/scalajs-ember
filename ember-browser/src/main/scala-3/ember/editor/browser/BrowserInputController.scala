@@ -2,6 +2,7 @@ package ember.editor.browser
 
 import ember.editor.core.*
 import ember.editor.html.HtmlSupport
+import ember.editor.input.*
 import ember.editor.ui.DocumentView
 import org.scalajs.dom
 

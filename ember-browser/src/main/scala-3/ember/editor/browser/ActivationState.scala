@@ -1,6 +1,7 @@
 package ember.editor.browser
 
 import ember.editor.core.*
+import ember.editor.input.*
 
 /** What the editor may do after hydration, and why it may not do it yet.
   *

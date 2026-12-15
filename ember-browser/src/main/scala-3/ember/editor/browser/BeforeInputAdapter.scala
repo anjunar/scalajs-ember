@@ -1,5 +1,7 @@
 package ember.editor.browser
 
+import ember.editor.input.*
+
 /** Reads an `inputType` as an [[InputIntent]].
   *
   * ==Why a table and not a `when` in the controller==

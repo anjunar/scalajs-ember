@@ -1,6 +1,6 @@
 package ember.editor.inputsupport
 
-import ember.editor.browser.*
+import ember.editor.input.*
 import org.scalatest.funsuite.AnyFunSuite
 
 final class FeatureInputSpec extends AnyFunSuite:

@@ -1,6 +1,7 @@
 package ember.editor.control
 
-import ember.editor.browser.{SelectionPort, WriteIntent}
+import ember.editor.browser.SelectionPort
+import ember.editor.input.WriteIntent
 import ember.editor.core.EditorSession
 import ember.editor.table.Tables
 import ember.editor.toolbar.{CommandState, EditorToolbar, ToolbarAction, ToolbarGroup}

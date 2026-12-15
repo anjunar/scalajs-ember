@@ -1,7 +1,7 @@
 package ember.editor.fxinput
 
 import ember.editor.clipboard.*
-import ember.editor.browser.EditorMode
+import ember.editor.input.EditorMode
 import ember.editor.core.*
 import ember.editor.richtext.*
 import javafx.scene.input.{ClipboardContent, DataFormat, KeyCode, TransferMode}

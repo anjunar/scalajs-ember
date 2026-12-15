@@ -18,6 +18,7 @@ import ember.editor.forms.IntentOutcome
 import com.anjunar.scalaee.ui.ssr.UiServer
 import com.anjunar.scalaee.ui.browser.UiBrowser
 import com.anjunar.scalaee.ui.browser.HydratingRoot
+import ember.editor.input.*
 
 /** The form field, driven from a test (P19b).
   *

@@ -1,6 +1,6 @@
 package ember.fxspike
 
-import ember.editor.browser.*
+import ember.editor.input.*
 import ember.editor.core.*
 import ember.editor.richtext.StandardMarks
 import org.scalatest.funsuite.AnyFunSuite

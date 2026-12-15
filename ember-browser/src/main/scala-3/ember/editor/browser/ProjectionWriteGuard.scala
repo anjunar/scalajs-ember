@@ -5,6 +5,7 @@ import ember.editor.ui.DocumentView
 import com.anjunar.scalaee.ui.browser.{DomNodes, HostMutationGuard}
 import com.anjunar.scalaee.property.Subscription
 import com.anjunar.scalaee.ui.component.HostNode
+import ember.editor.input.*
 
 /** The write barrier around a running composition.
   *

@@ -1,6 +1,7 @@
 package ember.editor.browsersupport
 
 import ember.editor.browser.*
+import ember.editor.input.*
 import ember.editor.inputsupport.*
 
 /** Lists on the keyboard, and the one key that needs a rule of its own.

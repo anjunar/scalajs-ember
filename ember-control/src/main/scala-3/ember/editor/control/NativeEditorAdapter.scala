@@ -30,6 +30,7 @@ import scala.collection.mutable.ArrayBuffer
 import scala.scalajs.concurrent.JSExecutionContext
 import com.anjunar.scalaee.ui.browser.DomRoot
 import com.anjunar.scalaee.ui.browser.UiBrowser
+import ember.editor.input.*
 
 /** One native Ember session in the shared UI runtime. Markdown remains the form boundary. */
 private[control] final class NativeEditorAdapter(

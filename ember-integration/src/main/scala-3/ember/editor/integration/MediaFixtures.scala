@@ -24,6 +24,7 @@ import scala.concurrent.ExecutionContext.Implicits.global
 import scala.util.control.NonFatal
 import com.anjunar.scalaee.ui.ssr.UiServer
 import com.anjunar.scalaee.ui.browser.DomRoot
+import ember.editor.input.*
 
 @JSExportTopLevel("mediaFixtures")
 object MediaFixtures:

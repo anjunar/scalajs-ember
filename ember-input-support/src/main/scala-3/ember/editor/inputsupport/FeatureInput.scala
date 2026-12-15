@@ -1,6 +1,6 @@
 package ember.editor.inputsupport
 
-import ember.editor.browser.*
+import ember.editor.input.*
 import ember.editor.core.*
 import ember.editor.code.{CodeCommands, CodeInfo}
 import ember.editor.history.{History, HistoryCommands}

@@ -7,6 +7,7 @@ import ember.editor.table.*
 import ember.editor.ui.DocumentView
 import org.scalajs.dom
 import com.anjunar.scalaee.ui.browser.DomNodes
+import ember.editor.input.*
 
 import scala.scalajs.js
 

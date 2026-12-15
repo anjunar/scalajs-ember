@@ -2,6 +2,7 @@ package ember.editor.clipboard
 
 import ember.editor.browser.*
 import ember.editor.core.*
+import ember.editor.input.*
 import org.scalajs.dom
 import scala.scalajs.js
 import scala.util.control.NonFatal

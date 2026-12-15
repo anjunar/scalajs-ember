@@ -54,8 +54,8 @@ sbt --server "ember-input-support/Test/testOnly *" "ember-input-supportJVM/Test/
 
 ## Boundaries
 
-The lint keeps `javafx`, the DOM modules, HTML, Markdown and JSON out. `ember.editor.browser` is allowed: it is also
-the package of `ember-input`'s neutral types.
+The lint keeps `javafx`, the DOM modules, HTML, Markdown and JSON out. `ember.editor.input`, the package of
+`ember-input`'s neutral types, is allowed; `ember.editor.browser` is not.
 
 ## Related modules
 

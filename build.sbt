@@ -20,10 +20,11 @@ exportJars := false
 // Deshalb steht unten *keine* Abhaengigkeit blank -- jede haengt an einem
 // benannten Settings-Block, den ein Projekt bewusst waehlt.
 //
-// Naming (3.0, C-WL15 and Q-WL12 of docs/WORD-LEVEL-PLAN.md), as Scala EE UI names its modules: folder and sbt
-// ID `ember-<module>`, artifact `scala-ee-ui-ember-<module>` (the ID behind the family prefix), Scala package
-// `ember.editor.<module>`. Up to 2.1 ID and artifact were `scalajs-ember-<module>`. The module table is in
-// UI_EDITOR_ARCHITECTURE.md §6; a module is created in the phase that needs it -- no empty placeholders.
+// Naming (3.0, C-WL15 and Q-WL12 of docs/WORD-LEVEL-PLAN.md), as Scala EE UI names its modules:
+// folder and sbt ID `ember-<module>`, artifact `scala-ee-ui-ember-<module>` (the ID behind the
+// family prefix), Scala package `ember.editor.<module>`. Up to 2.1 ID and artifact were
+// `scalajs-ember-<module>`. The module table is in UI_EDITOR_ARCHITECTURE.md §6; a module is
+// created in the phase that needs it -- no empty placeholders.
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
@@ -34,11 +35,11 @@ exportJars := false
 // matrix, as Scala EE UI builds its core. Every other module needs the browser and stays a
 // plain Scala.js project that depends on the Scala.js rows (`emberCoreJS` and so on, below).
 //
-// The Scala.js row is the matrix's default row, its sbt ID the plain one (`ember-core`); it publishes
-// `scala-ee-ui-ember-core_sjs1_3`. The JVM row is `ember-coreJVM` and publishes `scala-ee-ui-ember-core_3`:
-// one artifact name, the platform in the suffix (Q-FX2). Shared sources stay in `src/main/scala-3`; what one
-// platform needs alone lives in `src/main/scala-js` or `src/main/scala-jvm`, and the same under
-// `src/test`.
+// The Scala.js row is the matrix's default row, its sbt ID the plain one (`ember-core`); it
+// publishes `scala-ee-ui-ember-core_sjs1_3`. The JVM row is `ember-coreJVM` and publishes
+// `scala-ee-ui-ember-core_3`: one artifact name, the platform in the suffix (Q-FX2). Shared
+// sources stay in `src/main/scala-3`; what one platform needs alone lives in `src/main/scala-js`
+// or `src/main/scala-jvm`, and the same under `src/test`.
 //
 // A matrix row's base directory is sbt's `.sbt/matrix/<id>`, not the module directory: a path
 // into the module is `projectMatrixBaseDirectory`, as the Markdown NOTICE mapping below shows.
@@ -255,8 +256,8 @@ editorMetadata         := Def.uncached {
 // abzuloesenden Prototyp im Nachbar-Repo (Architektur §25).
 lazy val forbiddenArtifacts = Seq("scalajs-ui", "scalajs-lexical", "scala-ee-ui")
 
-// This build's own artifacts. Since 3.0 they carry the family prefix (Q-WL12), so `scala-ee-ui` above would catch
-// every one of them; they are judged by the allowed projects instead, which name them by sbt ID.
+// This build's own artifacts. Since 3.0 they carry the family prefix (Q-WL12), so `scala-ee-ui`
+// above would catch every one of them; the allowed projects judge them instead, by sbt ID.
 lazy val ownArtifactPrefix = "scala-ee-ui-ember-"
 
 // Pakete, die kein Modul unterhalb der UI-Schicht importieren darf.
@@ -305,7 +306,9 @@ def boundarySettings(
       projectDependencies = thisProject.value.dependencies.map(_.project.project),
       allowedProjects = allowedProjects,
       resolvedModules = update.value.allModules
-        .filterNot(module => module.organization == "com.anjunar" && module.name.startsWith(ownArtifactPrefix))
+        .filterNot(module =>
+          module.organization == "com.anjunar" && module.name.startsWith(ownArtifactPrefix)
+        )
         .map(module => s"${module.organization}:${module.name}"),
       forbiddenModules = forbiddenModules,
       importViolations = EditorBoundary.scanImports(
@@ -327,6 +330,7 @@ lazy val forbiddenUpwardImports =
   Seq(
     "ember.editor.ui",
     "ember.editor.browser",
+    "ember.editor.input",
     "ember.editor.forms",
     "ember.editor.toolbar",
     "ember.editor.control"
@@ -618,7 +622,9 @@ lazy val emberBrowser =
         // Der Browser ist hier der Sinn der Sache, die Projektion ebenfalls. Verboten bleiben
         // `forms` und `ui` -- die liegen darueber (§6).
         forbiddenImports = forbiddenUpwardImports
-          .filterNot(name => name == "ember.editor.ui" || name == "ember.editor.browser"),
+          .filterNot(name =>
+            Set("ember.editor.ui", "ember.editor.browser", "ember.editor.input")(name)
+          ),
         allowedModules = uiModules
       )
     )
@@ -670,7 +676,9 @@ lazy val emberBrowserSupport =
           "ember-browser"
         ),
         forbiddenImports = forbiddenUpwardImports
-          .filterNot(name => name == "ember.editor.ui" || name == "ember.editor.browser"),
+          .filterNot(name =>
+            Set("ember.editor.ui", "ember.editor.browser", "ember.editor.input")(name)
+          ),
         allowedModules = uiModules
       )
     )
@@ -848,9 +856,10 @@ lazy val emberHtml = projectMatrix
 // FX2: the half of `browser` that needs no browser -- input intents and their bindings, the
 // composition protocol with its protected regions and the deferred-intent queue, the operation
 // log, and the focus, Tab and editability rules of §22 -- on both platforms, so that a second
-// surface (JavaFX) shares them. Same package, `ember.editor.browser` (Q-FX4): `browser` depends on
-// it, so a Scala.js application sees the same names in the same place as in 2.0. It knows only the
-// core; its tests borrow the rich-text profile for a document to compose in.
+// surface (JavaFX) shares them. Package `ember.editor.input` from 3.0 (C-WL15, Q-WL12; in 2.1
+// `ember.editor.browser`, Q-FX4), so that nothing on the JVM imports a package named after the
+// browser (F-FX4-1). It knows only the core; its tests borrow the rich-text profile for a document
+// to compose in.
 lazy val emberInput = projectMatrix
   .in(file("ember-input"))
   .withId("ember-input")
@@ -866,8 +875,7 @@ lazy val emberInput = projectMatrix
   .pipe(
     crossRows(
       allowedProjects = Seq("ember-core", "ember-rich-text"),
-      forbiddenImports = forbiddenJfxImports ++
-        forbiddenUpwardImports.filterNot(_ == "ember.editor.browser") ++
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
         Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
     )
   )
@@ -952,7 +960,7 @@ lazy val emberInputSupport = projectMatrix
         "ember-history"
       ),
       forbiddenImports = forbiddenJfxImports ++
-        forbiddenUpwardImports.filterNot(_ == "ember.editor.browser") ++
+        forbiddenUpwardImports.filterNot(_ == "ember.editor.input") ++
         Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
     )
   )
@@ -1098,6 +1106,7 @@ lazy val emberControlCore = projectMatrix
         "com.anjunar.scalaee.ui.viewport",
         "ember.editor.ui",
         "ember.editor.browser",
+        "ember.editor.input",
         "ember.editor.html"
       ),
       allowedModules = Seq("scala-ee-ui-core_")
@@ -1410,8 +1419,8 @@ lazy val emberIntegration =
         // Formularfeld -- der Harness liegt ueber allen Modulen, nicht unter ihnen.
         forbiddenImports = forbiddenUpwardImports.filterNot(name =>
           name == "ember.editor.ui" || name == "ember.editor.forms" ||
-            name == "ember.editor.browser" || name == "ember.editor.toolbar" ||
-            name == "ember.editor.control"
+            name == "ember.editor.browser" || name == "ember.editor.input" ||
+            name == "ember.editor.toolbar" || name == "ember.editor.control"
         ),
         // The editor control's fixture (UI8) brings the framework's forms and viewport.
         allowedModules = uiModules ++ Seq(
@@ -1493,7 +1502,8 @@ lazy val emberDemo =
         ),
         forbiddenImports = forbiddenUpwardImports
           .filterNot(name =>
-            name == "ember.editor.ui" || name == "ember.editor.browser" || name == "ember.editor.toolbar"
+            name == "ember.editor.ui" || name == "ember.editor.browser" || name == "ember.editor.input" ||
+              name == "ember.editor.toolbar"
           ),
         allowedModules = uiModules :+ "scala-ee-ui-browser-viewport_"
       )
@@ -1761,11 +1771,11 @@ lazy val emberFxInput =
           "ember-htmlJVM",
           "ember-fx-testkit"
         ),
-        // `ember.editor.browser` is also the package of `ember-input`'s platform-neutral intents and chords, which
-        // this module reads, and `ember.editor.standard` that of `ember-standard-formats`, whose codecs the tests
-        // use; the DOM modules of those packages are kept out by the allowed projects above.
+        // `ember.editor.input` holds `ember-input`'s intents and chords, which this module reads, and
+        // `ember.editor.standard` is also the package of `ember-standard-formats`, whose codecs the tests use; the DOM
+        // module of that package is kept out by the allowed projects above. `ember.editor.browser` is forbidden.
         forbiddenImports =
-          fxForbiddenImports.filterNot(name => name == "ember.editor.browser" || name == "ember.editor.standard"),
+          fxForbiddenImports.filterNot(name => name == "ember.editor.input" || name == "ember.editor.standard"),
         forbiddenModules = fxForbiddenModules
       )
     )
@@ -1847,12 +1857,12 @@ lazy val emberFxControl =
           "ember-standard-formatsJVM",
           "ember-fx-testkit"
         ),
-        // The packages that are also those of cross modules: `ember-input` (`browser`), `ember-forms-core`,
+        // `ember-input`'s package, and the packages that are also those of cross modules: `ember-forms-core`,
         // `ember-toolbar-core`, `ember-control-core` and `ember-standard-formats`. The DOM modules of those packages
-        // are kept out by the allowed projects above.
+        // are kept out by the allowed projects above; `ember.editor.browser` is forbidden.
         forbiddenImports = fxForbiddenImports.filterNot(name =>
           Set(
-            "ember.editor.browser",
+            "ember.editor.input",
             "ember.editor.forms",
             "ember.editor.toolbar",
             "ember.editor.control",

@@ -1,6 +1,7 @@
 package ember.editor.browser
 
 import ember.editor.core.*
+import ember.editor.input.*
 
 /** The activation decision of §17, as a value rather than as a sequence of calls.
   *

@@ -20,6 +20,7 @@ import scala.concurrent.ExecutionContext.Implicits.global
 import com.anjunar.scalaee.ui.component.Runtime
 import com.anjunar.scalaee.ui.browser.DomRoot
 import com.anjunar.scalaee.ui.browser.UiBrowser
+import ember.editor.input.*
 
 /** A separate, usable P27 page, also driven by the browser accessibility tests. */
 @JSExportTopLevel("toolbarFixtures")

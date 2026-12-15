@@ -1,6 +1,7 @@
 package ember.editor.browser
 
 import ember.editor.core.*
+import ember.editor.input.*
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
