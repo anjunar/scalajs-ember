@@ -85,4 +85,3 @@ publishing it — a pre-rendered HTML page in Node, hydrated in the browser.
 
 - [`ember-standard`](../ember-standard/README.md), [`ember-toolbar`](../ember-toolbar/README.md), [`ember-code-highlighting`](../ember-code-highlighting/README.md) — the feature set this demo assembles.
 - [`ember-integration`](../ember-integration/README.md) — the separate, unpublished browser test harness (not a demo).
-</content>

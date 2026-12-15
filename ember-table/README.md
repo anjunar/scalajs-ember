@@ -4,7 +4,8 @@ Tables with a dedicated rectangular cell-selection contract. Headless and option
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-table` |
+| sbt ID / artifact | `scalajs-ember-table` (JVM row: sbt ID `scalajs-ember-tableJVM`) |
+| Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.table` |
 | Production dependencies | `scalajs-ember-core`, `scalajs-ember-rich-text` (`scalajs-ember-history` for tests) |
 
@@ -145,4 +146,3 @@ Chromium, Firefox and WebKit).
 - [`ember-rich-text`](../ember-rich-text/README.md) — the profile this module extends.
 - [`ember-standard`](../ember-standard/README.md) — HTML/JSON/Markdown adapters for tables.
 - [`ember-browser-support`](../ember-browser-support/README.md) — Tab navigation and drag-to-select.
-</content>

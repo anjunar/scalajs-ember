@@ -5,7 +5,8 @@ and full validation of untrusted payloads. Headless — no DOM, no UI runtime, n
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-json` |
+| sbt ID / artifact | `scalajs-ember-json` (JVM row: sbt ID `scalajs-ember-jsonJVM`) |
+| Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.json` |
 | Production dependencies | `scalajs-ember-core` |
 
@@ -86,7 +87,13 @@ write them, because it is never asked to. Marks are open, and the kernel knows n
 
 ## Where `js.JSON` is used
 
-At exactly one place, `JsonText`. Everything above operates on the closed `JsonValue` ADT — a
+At exactly one place, `JsonText`, and only for reading: `JsonTextPlatform` in `src/main/scala-js`.
+On the JVM, `src/main/scala-jvm` has a strict parser of its own with the same semantics: the same
+value for the same text (the last of duplicate keys wins, keys that are array indices come first
+in ascending order, as `js.JSON.parse` orders them), the same limits checked in the same order,
+and numbers written in JavaScript's form (`1e+21`, `5e-324`). Only the message of a
+`MalformedJson` is the platform's own. It reads iteratively, so a deeply nested text cannot
+overflow the stack. Everything above operates on the closed `JsonValue` ADT — a
 codec working on `js.Dynamic` only checks what it explicitly checks, and what it forgets only
 surfaces once a foreign payload exploits it. A `JsonValue` in hand is a value whose depth and size
 have already been checked against the limits.
@@ -131,8 +138,14 @@ per source version, forward only; a missing path is an error, never a silent pas
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-json/Test/testOnly *"
+sbt --server "scalajs-ember-json/Test/testOnly *" "scalajs-ember-jsonJVM/Test/testOnly *"
 ```
+
+`JsonTextSpec` runs on both platforms and pins the parser's semantics: top-level values,
+escapes, numbers, invalid texts, duplicate keys, key order, limits and their order, deep nesting
+and the written form of numbers. `JsonTextJvmSpec` adds what only the JVM's parser needs: a
+million levels of nesting without a stack overflow, exact error messages, and 200,000 random
+doubles that must read back to the same value from the shortest written form.
 
 `DocumentJsonSpec` runs round-trips, both policies, every limit and invalid input against local
 typed test nodes — deliberately not `ParagraphNode`, since this module sits beside the node
@@ -142,4 +155,3 @@ modules, not above them. `SchemaMigrationSpec` checks the chain and that it runs
 
 - [`ember-core`](../ember-core/README.md) — the document model this format serializes.
 - [`ember-standard`](../ember-standard/README.md) — codecs for the built-in feature node types.
-</content>

@@ -5,7 +5,8 @@ fragment representation for import and export. Headless — no DOM, no UI runtim
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-html` |
+| sbt ID / artifact | `scalajs-ember-html` (JVM row: sbt ID `scalajs-ember-htmlJVM`) |
+| Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.html` |
 | Production dependencies | `scalajs-ember-core` |
 
@@ -104,4 +105,3 @@ sbt --server "scalajs-ember-html/Test/testOnly *" "scalajs-ember-standard/Test/t
 - [`ember-core`](../ember-core/README.md) — the document model this contract describes.
 - [`ember-ui`](../ember-ui/README.md) — derives its view adapters from these semantics.
 - [`ember-standard`](../ember-standard/README.md) — registers HTML semantics and import rules for concrete feature node types.
-</content>

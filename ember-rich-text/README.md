@@ -5,7 +5,8 @@ boundaries. Headless, like the kernel — no DOM, no UI runtime.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-rich-text` |
+| sbt ID / artifact | `scalajs-ember-rich-text` (JVM row: sbt ID `scalajs-ember-rich-textJVM`) |
+| Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.richtext` |
 | Production dependencies | `scalajs-ember-core` |
 
@@ -142,4 +143,3 @@ this module cannot link it.
 
 - [`ember-core`](../ember-core/README.md) — the document model this profile builds on.
 - [`ember-list`](../ember-list/README.md), [`ember-link`](../ember-link/README.md), [`ember-code`](../ember-code/README.md), [`ember-table`](../ember-table/README.md) — feature modules built on this profile.
-</content>

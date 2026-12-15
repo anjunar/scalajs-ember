@@ -238,4 +238,3 @@ harness in [`ember-integration`](../ember-integration/README.md).
 - [`ember-ui`](../ember-ui/README.md) — the projection this module reads positions from and repairs.
 - [`ember-browser-support`](../ember-browser-support/README.md) — wires feature commands to the intents defined here.
 - [`ember-integration`](../ember-integration/README.md) — the browser harness this module is proven against.
-</content>

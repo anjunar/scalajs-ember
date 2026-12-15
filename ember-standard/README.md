@@ -7,7 +7,8 @@ other. Individually selectable, never registered as one bundle.
 | --- | --- |
 | sbt ID / artifact | `scalajs-ember-standard` |
 | Scala package | `ember.editor.standard` |
-| Production dependencies | `scalajs-ember-core`, `scalajs-ember-rich-text`, `scalajs-ember-list`, `scalajs-ember-link`, `scalajs-ember-code`, `scalajs-ember-image`, `scalajs-ember-table`, `scalajs-ember-markdown`, `scalajs-ember-json`, `scalajs-ember-html`, `scalajs-ember-ui` |
+| Platforms | Scala.js only (the views need `ember-ui`) |
+| Production dependencies | `scalajs-ember-standard-formats`, `scalajs-ember-core`, `scalajs-ember-rich-text`, `scalajs-ember-list`, `scalajs-ember-link`, `scalajs-ember-code`, `scalajs-ember-image`, `scalajs-ember-table`, `scalajs-ember-markdown`, `scalajs-ember-json`, `scalajs-ember-html`, `scalajs-ember-ui` |
 
 ## Overview
 
@@ -22,8 +23,10 @@ row's `th`, `caption` dropped with a diagnostic). No `everything` bundle include
 application opts tables in explicitly (see [`ember-table`](../ember-table/README.md)); the linker
 only pulls in table code when `TableSupport` is actually reachable.
 
-Two more adapter families deliberately do **not** produce HTML, and live here for the same reason
-the others do — this is the one place both sides sit on the classpath together:
+Two more adapter families deliberately do **not** produce HTML. Since 2.1 they live, with the HTML
+import rules and `StandardMarkTags`, in
+[`ember-standard-formats`](../ember-standard-formats/README.md): the same package, a dependency of
+this module, and built for the JVM too. Code that uses `scalajs-ember-standard` compiles unchanged.
 
 | | |
 | --- | --- |
@@ -125,10 +128,10 @@ DocumentView.renderToHtml(document, ParagraphSupport.views)
 sbt --server "scalajs-ember-standard/Test/testOnly *"
 ```
 
-`MarkdownDocumentSpec` runs source → syntax → nodes and back in one pass, with no HTML and no DOM
-in between. `StandardJsonRoundTripSpec` checks the built-in codecs via round-trips rather than
-expected payloads — a round trip proves encoder and decoder agree, which is the property a stored
-document actually depends on.
+`MarkdownDocumentSpec` (source → syntax → nodes and back in one pass, with no HTML and no DOM in
+between) and `StandardJsonRoundTripSpec` (the built-in codecs via round-trips rather than expected
+payloads) moved with the format adapters to `ember-standard-formats`, together with
+`HtmlImportSpec`, `HtmlSecuritySpec` and `ReviewFormatProbeSpec`.
 
 `ProjectionSpec` runs headless against an `SsrCursor` — the same path `DocumentView` takes with any
 cursor, so SSR and browser producing the same output is not a coordination between two
@@ -142,4 +145,3 @@ lives in the browser harness's `projection.spec.mjs`.
 
 - [`ember-list`](../ember-list/README.md), [`ember-link`](../ember-link/README.md), [`ember-code`](../ember-code/README.md), [`ember-image`](../ember-image/README.md), [`ember-table`](../ember-table/README.md) — the feature node types wired here.
 - [`ember-markdown`](../ember-markdown/README.md), [`ember-json`](../ember-json/README.md), [`ember-html`](../ember-html/README.md), [`ember-ui`](../ember-ui/README.md) — the format/renderer sides wired here.
-</content>

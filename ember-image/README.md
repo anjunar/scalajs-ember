@@ -5,7 +5,8 @@ object URL.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-image` |
+| sbt ID / artifact | `scalajs-ember-image` (JVM row: sbt ID `scalajs-ember-imageJVM`) |
+| Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.image` |
 | Production dependencies | `scalajs-ember-core` |
 
@@ -136,4 +137,3 @@ live in [`ember-standard`](../ember-standard/README.md)'s `ImageAdapterSpec`.
 - [`ember-core`](../ember-core/README.md) — the only module this depends on.
 - [`ember-link`](../ember-link/README.md) — the same "typed URL" pattern with a more permissive policy.
 - [`ember-forms`](../ember-forms/README.md) — the upload lifecycle that produces a `MediaReference`.
-</content>

@@ -5,9 +5,10 @@ commands and extensions — no DOM, no UI runtime, no forms, no browser.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-core` |
+| sbt ID / artifact | `scalajs-ember-core` (JVM row: sbt ID `scalajs-ember-coreJVM`) |
+| Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.core` |
-| Production dependencies | none beyond the Scala / Scala.js standard library |
+| Production dependencies | none beyond the Scala standard library (and Scala.js's on Scala.js) |
 
 ## Overview
 
@@ -206,11 +207,12 @@ DiagnosticPath.field("children").index(2).node("p-17").field("text").render
 ## Tests
 
 ```bash
-sbt --server "scalajs-ember-core/Test/testOnly *"
+sbt --server "scalajs-ember-core/Test/testOnly *" "scalajs-ember-coreJVM/Test/testOnly *"
 ```
 
-`CoreEnvironmentSpec` checks that the kernel loads in an environment without `window` or
-`document`, and exercises the error convention. The dependency boundary is not tested here — a
+`CoreConventionSpec` exercises the error convention on both platforms. `CoreEnvironmentSpec`
+(`src/test/scala-js`, Scala.js only) checks that the kernel loads in a Node.js environment without
+`window` or `document`. The dependency boundary is not tested here — a
 linked Scala.js module has neither a classpath nor a filesystem; `boundaryCheck`, hanging off
 `Compile / sources`, runs ahead of every test regardless.
 
@@ -218,4 +220,3 @@ linked Scala.js module has neither a classpath nor a filesystem; `boundaryCheck`
 
 - [`ember-rich-text`](../ember-rich-text/README.md) is the first profile built on top: paragraphs, marks and text editing.
 - [`ember-history`](../ember-history/README.md), [`ember-json`](../ember-json/README.md) and [`ember-html`](../ember-html/README.md) each depend only on the kernel.
-</content>

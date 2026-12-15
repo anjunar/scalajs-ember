@@ -4,7 +4,8 @@ A CommonMark parser and writer in Scala. No DOM, no HTML intermediate, no JavaSc
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-markdown` |
+| sbt ID / artifact | `scalajs-ember-markdown` (JVM row: sbt ID `scalajs-ember-markdownJVM`) |
+| Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.markdown` |
 | Production dependencies | `scalajs-ember-core` |
 
@@ -303,4 +304,3 @@ comment.
 - [`ember-core`](../ember-core/README.md) — the only module this depends on.
 - [`ember-standard`](../ember-standard/README.md) — the concrete `MarkdownRule`s that map syntax to node types.
 - [`ember-forms`](../ember-forms/README.md) — a Markdown-backed form field built on `MarkdownCodec`.
-</content>

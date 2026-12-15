@@ -130,4 +130,3 @@ menus and real IME are outside that scope.
 - [`ember-browser`](../ember-browser/README.md) — event ownership and dedup this module reuses.
 - [`ember-json`](../ember-json/README.md) — the wire format for the internal fragment envelope.
 - [`ember-forms`](../ember-forms/README.md) — the upload pipeline behind the `files` callback.
-</content>

@@ -86,4 +86,3 @@ sbt --server "scalajs-ember-code-highlighting/Test/testOnly *"
 
 - [`ember-code`](../ember-code/README.md) — the node type this module decorates.
 - [`ember-ui`](../ember-ui/README.md) — the projection this module attaches to.
-</content>

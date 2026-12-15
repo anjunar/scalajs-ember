@@ -5,7 +5,8 @@ retention limits. Headless and optional — an application without undo never li
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-history` |
+| sbt ID / artifact | `scalajs-ember-history` (JVM row: sbt ID `scalajs-ember-historyJVM`) |
+| Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.history` |
 | Production dependencies | `scalajs-ember-core` |
 
@@ -134,4 +135,3 @@ node map even at 100,001 nodes.
 
 - [`ember-core`](../ember-core/README.md) — the kernel this module depends on exclusively.
 - [`ember-browser-support`](../ember-browser-support/README.md) — binds undo/redo to keyboard shortcuts and groups IME compositions.
-</content>

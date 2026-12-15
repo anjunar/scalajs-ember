@@ -4,7 +4,8 @@ Typed inline links with a validated URL policy. Headless and optional — no dia
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-link` |
+| sbt ID / artifact | `scalajs-ember-link` (JVM row: sbt ID `scalajs-ember-linkJVM`) |
+| Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.link` |
 | Production dependencies | `scalajs-ember-core`, `scalajs-ember-rich-text` |
 
@@ -130,4 +131,3 @@ removing, cross-block ranges and normalization. The semantic anchor rendering (i
 - [`ember-rich-text`](../ember-rich-text/README.md) — the profile this module extends.
 - [`ember-image`](../ember-image/README.md) — a stricter, separate URL policy for media.
 - [`ember-toolbar`](../ember-toolbar/README.md) — an optional link dialog built on this module.
-</content>

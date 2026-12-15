@@ -5,7 +5,8 @@ normalization. Headless and optional.
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-list` |
+| sbt ID / artifact | `scalajs-ember-list` (JVM row: sbt ID `scalajs-ember-listJVM`) |
+| Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.list` |
 | Production dependencies | `scalajs-ember-core`, `scalajs-ember-rich-text` |
 
@@ -115,4 +116,3 @@ live in [`ember-standard`](../ember-standard/README.md)'s `ListProjectionSpec`.
 - [`ember-rich-text`](../ember-rich-text/README.md) — the profile this module extends.
 - [`ember-browser-support`](../ember-browser-support/README.md) — keyboard bindings for list commands.
 - [`ember-standard`](../ember-standard/README.md) — HTML/JSON/Markdown adapters for lists.
-</content>

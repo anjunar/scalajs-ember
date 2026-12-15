@@ -6,6 +6,7 @@ hydrated editor in the browser; there is no `contenteditable` command layer unde
 | Version | Platform | Scala | License |
 | --- | --- | --- | --- |
 | 2.0.0 | Scala.js | 3.9 | MIT |
+| 2.1.0 (in development) | Scala.js; the headless modules also on the JVM | 3.9 | MIT |
 
 2.0 renders through [Scala EE UI](https://github.com/anjunar/scala-ee-ui) 1.1 instead of `scalajs-ui` 1.1, and takes
 in the editor as a form control (`scalajs-ember-control`, formerly `scalajs-ui-editor`). See
@@ -40,6 +41,22 @@ The whole editor as a field of a Scala EE UI form, with Markdown as its value, i
 ```scala
 libraryDependencies += "com.anjunar" %% "scalajs-ember-control" % "2.0.0"
 ```
+
+From 2.1.0 the headless modules (see [Modules](#modules)) are also built for the JVM, under the same names with
+`_3` instead of `_sjs1_3`. It is the first step towards an editor on JavaFX with Scala EE UI
+([plan](docs/JAVAFX-PLAN.md)). In sbt 2, `%%` picks the row by the project's platform, so a JVM project reads and
+writes Ember documents, Markdown, JSON and HTML with the same lines:
+
+```scala
+libraryDependencies ++= Seq(
+  "com.anjunar" %% "scalajs-ember-core"             % "2.1.0",
+  "com.anjunar" %% "scalajs-ember-rich-text"        % "2.1.0",
+  "com.anjunar" %% "scalajs-ember-standard-formats" % "2.1.0"
+)
+```
+
+2.1.0 is not released yet; `sbt --server publishLocal` in this repository provides `2.1.0-SNAPSHOT` for both
+platforms.
 
 ## First example
 
@@ -127,8 +144,9 @@ editable.
 
 ## Limits
 
-- Scala.js only. The headless modules run in a plain Node process on the server; the view needs the browser or
-  Scala EE UI's server render (`scala-ee-ui-ssr`).
+- The editor runs in the browser only. The headless modules run in a plain Node process on the server, and from
+  2.1.0 on the JVM too; the view needs the browser or Scala EE UI's server render (`scala-ee-ui-ssr`). A JavaFX
+  surface is planned ([docs/JAVAFX-PLAN.md](docs/JAVAFX-PLAN.md)), not built.
 - Ember has no renderer, VDOM or scheduler of its own. The view layer is built on
   [Scala EE UI](https://github.com/anjunar/scala-ee-ui) (`scala-ee-ui-browser`).
 - Underline, strikethrough, image dimensions and media IDs have no CommonMark form. Under `LossPolicy.Strict` the
@@ -143,37 +161,44 @@ Directory `ember-<module>`, sbt ID and artifact `scalajs-ember-<module>`, Scala 
 dependency-boundary lint (`boundaryCheck` in [`build.sbt`](build.sbt)) enforces the allowed edges between modules as a
 build gate.
 
-| Module | Package | Depends on | Responsibility |
-| --- | --- | --- | --- |
-| [`ember-core`](ember-core/README.md) | `core` | — | Immutable document model, transactions, commands, extensions |
-| [`ember-rich-text`](ember-rich-text/README.md) | `richtext` | core | Paragraphs, headings, marks, text editing, Unicode boundaries |
-| [`ember-list`](ember-list/README.md) | `list` | core, rich-text | Ordered/unordered lists, indent/outdent |
-| [`ember-link`](ember-link/README.md) | `link` | core, rich-text | Typed inline links with a validated URL policy |
-| [`ember-image`](ember-image/README.md) | `image` | core | Reference-based media as inline atoms |
-| [`ember-code`](ember-code/README.md) | `code` | core, rich-text | Code blocks with typed language metadata |
-| [`ember-table`](ember-table/README.md) | `table` | core, rich-text | Tables with rectangular cell selection |
-| [`ember-history`](ember-history/README.md) | `history` | core | Undo/redo with explicit grouping rules |
-| [`ember-json`](ember-json/README.md) | `json` | core | Versioned JSON wire format, schema migration |
-| [`ember-html`](ember-html/README.md) | `html` | core | Semantic HTML contract, fragment import/export |
-| [`ember-markdown`](ember-markdown/README.md) | `markdown` | core | CommonMark 0.31.2 parser, writer, source maps |
-| [`ember-ui`](ember-ui/README.md) | `ui` | core, html, `scala-ee-ui-browser`, `scala-ee-ui-ssr` | Keyed document projection onto the UI runtime |
-| [`ember-browser`](ember-browser/README.md) | `browser` | core, rich-text, html, ui | Hydration, selection mapping, input pipeline |
-| [`ember-browser-support`](ember-browser-support/README.md) | `browsersupport` | browser + feature modules | Concrete keyboard/input bindings per feature |
-| [`ember-clipboard`](ember-clipboard/README.md) | `clipboard` | core, rich-text, json, html, browser | Copy/cut/paste and structured drag-and-drop |
-| [`ember-code-highlighting`](ember-code-highlighting/README.md) | `codehighlighting` | core, code, ui | Syntax highlighting as a pure view decoration |
-| [`ember-forms`](ember-forms/README.md) | `forms` | core, markdown, json, html, ui, browser, image, clipboard | The editor as a form field, with a no-JS fallback |
-| [`ember-toolbar`](ember-toolbar/README.md) | `toolbar` | core, rich-text, history, link, image, clipboard, ui, browser | Optional accessible command toolbar and dialogs |
-| [`ember-standard`](ember-standard/README.md) | `standard` | nearly everything | The one place node types and renderers meet |
-| [`ember-control`](ember-control/README.md) | `control` | browser-support, standard, toolbar, forms, table, code-highlighting, `scala-ee-ui-browser-forms`, `scala-ee-ui-browser-viewport` | The editor as a form control of Scala EE UI, Markdown as its value |
-| [`ember-demo`](ember-demo/README.md) | `demo` | most modules + `scala-ee-ui-browser-viewport` | Runnable showcase application, not published |
-| [`ember-integration`](ember-integration/README.md) | `integration` | every module | Real-browser test harness, not published |
+The modules marked JS + JVM are cross-built (from 2.1.0): one source tree, a Scala.js row (sbt ID
+`scalajs-ember-<module>`, artifact `_sjs1_3`) and a JVM row (sbt ID `scalajs-ember-<module>JVM`, artifact `_3`). Code
+that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`; the boundary lint keeps
+`org.scalajs` and `javafx` out of the shared sources, and `scala.scalajs` out of the JVM row.
 
-`ember-core`, `ember-rich-text`, `ember-history`, `ember-json`, `ember-html` and `ember-markdown` are headless – no
-DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`, `ember-code-highlighting`, `ember-browser`,
-`ember-browser-support`, `ember-toolbar`, `ember-control`, `ember-integration` and `ember-demo` depend on Scala EE UI
-(1.1: `scala-ee-ui-browser` and `scala-ee-ui-ssr`), the last three also on its forms or viewport modules. The boundary
-lint blocks `scala-ee-ui` (and the old `scalajs-ui`) as a whole and reopens exactly the core, browser and server
-modules, so an accidental forms or viewport import below `ember-control` fails the build.
+| Module | Platforms | Package | Depends on | Responsibility |
+| --- | --- | --- | --- | --- |
+| [`ember-core`](ember-core/README.md) | JS + JVM | `core` | — | Immutable document model, transactions, commands, extensions |
+| [`ember-rich-text`](ember-rich-text/README.md) | JS + JVM | `richtext` | core | Paragraphs, headings, marks, text editing, Unicode boundaries |
+| [`ember-list`](ember-list/README.md) | JS + JVM | `list` | core, rich-text | Ordered/unordered lists, indent/outdent |
+| [`ember-link`](ember-link/README.md) | JS + JVM | `link` | core, rich-text | Typed inline links with a validated URL policy |
+| [`ember-image`](ember-image/README.md) | JS + JVM | `image` | core | Reference-based media as inline atoms |
+| [`ember-code`](ember-code/README.md) | JS + JVM | `code` | core, rich-text | Code blocks with typed language metadata |
+| [`ember-table`](ember-table/README.md) | JS + JVM | `table` | core, rich-text | Tables with rectangular cell selection |
+| [`ember-history`](ember-history/README.md) | JS + JVM | `history` | core | Undo/redo with explicit grouping rules |
+| [`ember-json`](ember-json/README.md) | JS + JVM | `json` | core | Versioned JSON wire format, schema migration |
+| [`ember-html`](ember-html/README.md) | JS + JVM | `html` | core | Semantic HTML contract, fragment import/export |
+| [`ember-markdown`](ember-markdown/README.md) | JS + JVM | `markdown` | core | CommonMark 0.31.2 parser, writer, source maps |
+| [`ember-standard-formats`](ember-standard-formats/README.md) | JS + JVM | `standard` | core, rich-text, list, link, code, image, markdown, json, html | HTML import, JSON codecs and Markdown rules of the standard node types |
+| [`ember-ui`](ember-ui/README.md) | JS | `ui` | core, html, `scala-ee-ui-browser`, `scala-ee-ui-ssr` | Keyed document projection onto the UI runtime |
+| [`ember-browser`](ember-browser/README.md) | JS | `browser` | core, rich-text, html, ui | Hydration, selection mapping, input pipeline |
+| [`ember-browser-support`](ember-browser-support/README.md) | JS | `browsersupport` | browser + feature modules | Concrete keyboard/input bindings per feature |
+| [`ember-clipboard`](ember-clipboard/README.md) | JS | `clipboard` | core, rich-text, json, html, browser | Copy/cut/paste and structured drag-and-drop |
+| [`ember-code-highlighting`](ember-code-highlighting/README.md) | JS | `codehighlighting` | core, code, ui | Syntax highlighting as a pure view decoration |
+| [`ember-forms`](ember-forms/README.md) | JS | `forms` | core, markdown, json, html, ui, browser, image, clipboard | The editor as a form field, with a no-JS fallback |
+| [`ember-toolbar`](ember-toolbar/README.md) | JS | `toolbar` | core, rich-text, history, link, image, clipboard, ui, browser | Optional accessible command toolbar and dialogs |
+| [`ember-standard`](ember-standard/README.md) | JS | `standard` | standard-formats and nearly everything | The one place node types and renderers meet |
+| [`ember-control`](ember-control/README.md) | JS | `control` | browser-support, standard, toolbar, forms, table, code-highlighting, `scala-ee-ui-browser-forms`, `scala-ee-ui-browser-viewport` | The editor as a form control of Scala EE UI, Markdown as its value |
+| [`ember-demo`](ember-demo/README.md) | JS | `demo` | most modules + `scala-ee-ui-browser-viewport` | Runnable showcase application, not published |
+| [`ember-integration`](ember-integration/README.md) | JS | `integration` | every module | Real-browser test harness, not published |
+
+`ember-core`, `ember-rich-text`, `ember-history`, `ember-json`, `ember-html`, `ember-markdown` and
+`ember-standard-formats` are headless – no DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`,
+`ember-code-highlighting`, `ember-browser`, `ember-browser-support`, `ember-toolbar`, `ember-control`,
+`ember-integration` and `ember-demo` depend on Scala EE UI (1.1: `scala-ee-ui-browser` and `scala-ee-ui-ssr`), the
+last three also on its forms or viewport modules. The boundary lint blocks `scala-ee-ui` (and the old `scalajs-ui`)
+as a whole and reopens exactly the core, browser and server modules, so an accidental forms or viewport import below
+`ember-control` fails the build.
 
 ## Moving from 1.x
 
@@ -199,8 +224,10 @@ Requires a JDK and sbt 2; the browser harness also needs Node/npm.
 sbt --server "Test/testOnly *"
 ```
 
-runs the complete headless Scala test suite. Use `sbt --server`: the `sbtn` thin client does not start reliably on
-every machine, and plain `sbt test` is incremental in sbt 2, which is no acceptance gate.
+runs the complete headless Scala test suite, on Scala.js and, for the cross-built modules, on the JVM. Use
+`sbt --server`: the `sbtn` thin client does not start reliably on every machine, and plain `sbt test` is incremental
+in sbt 2, which is no acceptance gate. `sbt --server testJVM` runs the JVM rows alone, `publishLocalJVM` publishes
+them alone.
 
 The demo builds the local sources, no prior release needed; it serves on
 [http://127.0.0.1:4200](http://127.0.0.1:4200):
@@ -221,9 +248,9 @@ See [`ember-integration`](ember-integration/README.md) for the suite list and a 
 
 ### Releasing
 
-Library modules publish as `com.anjunar:scalajs-ember-*`; the demo, harness and benchmark profiles are
-`publish / skip`. The script signs with `sbt-pgp`, stages under `target/sona-staging` and uploads to the Central
-Portal:
+Library modules publish as `com.anjunar:scalajs-ember-*`, the cross-built ones in both rows (`_sjs1_3` and `_3`);
+the demo, harness and benchmark profiles are `publish / skip`. The script signs with `sbt-pgp`, stages under
+`target/sona-staging` and uploads to the Central Portal:
 
 ```powershell
 .\scripts\publish-central.ps1

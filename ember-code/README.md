@@ -4,7 +4,8 @@ Code blocks with typed language metadata — independent of highlighting. Headle
 
 | | |
 | --- | --- |
-| sbt ID / artifact | `scalajs-ember-code` |
+| sbt ID / artifact | `scalajs-ember-code` (JVM row: sbt ID `scalajs-ember-codeJVM`) |
+| Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`, from 2.1.0) |
 | Scala package | `ember.editor.code` |
 | Production dependencies | `scalajs-ember-core`, `scalajs-ember-rich-text` |
 
@@ -115,4 +116,3 @@ while a bare attribute change is not, live in
 
 - [`ember-rich-text`](../ember-rich-text/README.md) — the profile this module extends.
 - [`ember-code-highlighting`](../ember-code-highlighting/README.md) — optional syntax coloring as a pure view decoration.
-</content>

@@ -33,4 +33,3 @@ IME/screen-reader/touch acceptance stays a manual, documented pass.
 
 - [`../README.md`](../README.md) — the sbt module, suite list, and Firefox-on-Windows workaround.
 - [`../../ember-toolbar/README.md`](../../ember-toolbar/README.md) — the toolbar this package's demo server mounts.
-</content>

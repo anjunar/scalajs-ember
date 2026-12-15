@@ -155,4 +155,3 @@ cd ember-integration/browser && npm run verify           # DOM identity, write s
 - [`ember-html`](../ember-html/README.md) — the semantic descriptions this module's adapters derive from.
 - [`ember-browser`](../ember-browser/README.md) — reads positions from this projection and repairs it.
 - [`ember-standard`](../ember-standard/README.md) — registers the view adapters for concrete node types.
-</content>

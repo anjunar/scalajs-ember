@@ -91,4 +91,3 @@ can certify.
 - [`ember-browser`](../ember-browser/README.md), [`ember-browser-support`](../ember-browser-support/README.md) — the input pipeline exercised here.
 - [`ember-standard`](../ember-standard/README.md), [`ember-toolbar`](../ember-toolbar/README.md), [`ember-forms`](../ember-forms/README.md) — the feature set assembled into this harness.
 - [`ember-demo`](../ember-demo/README.md) — the separate, user-facing showcase application (not a test harness).
-</content>

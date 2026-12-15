@@ -136,4 +136,3 @@ path, and hydration of a field whose textarea already has typed content.
 - [`ember-markdown`](../ember-markdown/README.md) / [`ember-json`](../ember-json/README.md) — the two field codecs.
 - [`ember-clipboard`](../ember-clipboard/README.md) — file intents routed to the media pipeline.
 - [`ember-browser`](../ember-browser/README.md) — the hydration boundary this module's field sits on.
-</content>

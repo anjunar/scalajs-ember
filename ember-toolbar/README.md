@@ -115,4 +115,3 @@ and starting its server.
 - [`ember-link`](../ember-link/README.md) / [`ember-image`](../ember-image/README.md) — the node types the dialogs edit.
 - [`ember-history`](../ember-history/README.md) — undo/redo state shown by the toolbar.
 - [`ember-ui`](../ember-ui/README.md) — the runtime the toolbar and dialogs render through.
-</content>
