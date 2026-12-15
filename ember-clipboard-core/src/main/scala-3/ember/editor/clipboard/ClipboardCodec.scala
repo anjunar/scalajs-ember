@@ -175,7 +175,7 @@ final class ClipboardCodec(
     val values   = MutableMap.empty[NodeId, HtmlFragment]
     var complete = true
     document.inDocumentOrder.toVector.reverse.filterNot(_.id == document.rootId).foreach { node =>
-      html.shapeOf(node, RenderProfile.Content) match
+      html.shapeIn(node, document, RenderProfile.Content) match
         case Some(HtmlShape.TextRun(_, value, _, marks, presentation)) =>
           val marked = marks.foldRight[HtmlFragment](HtmlFragment.Text(value))((tag, inner) =>
             HtmlFragment.Element(tag, children = Vector(inner))

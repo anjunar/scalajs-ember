@@ -47,7 +47,7 @@ object CssReader:
         case at =>
           val name  = raw.substring(0, at).trim.toLowerCase
           val value = withoutImportant(raw.substring(at + 1).trim)
-          CssProperty.named(name) match
+          CssProperty.named(aliases.getOrElse(name, name)) match
             case None           => dropped += s"$name: not a property Ember reads"
             case Some(property) =>
               valueOf(property, value) match
@@ -101,9 +101,25 @@ object CssReader:
       value.substring(0, at).trim
     else value
 
+  /** Older names of a property Ember reads: Word writes `page-break-before`. */
+  private val aliases: Map[String, String] = Map("page-break-before" -> "break-before")
+
   private def valueOf(property: CssProperty, raw: String): Option[CssDeclaration] =
     val value = raw.toLowerCase
     property match
+      case CssProperty.BorderTop     => border(value).map(Css.borderTop)
+      case CssProperty.BorderBottom  => border(value).map(Css.borderBottom)
+      case CssProperty.BorderLeft    => border(value).map(Css.borderStart)
+      case CssProperty.BorderRight   => border(value).map(Css.borderEnd)
+      case CssProperty.PaddingTop    => length(value).filterNot(_.isNegative).map(Css.paddingTop)
+      case CssProperty.PaddingBottom => length(value).filterNot(_.isNegative).map(Css.paddingBottom)
+      case CssProperty.PaddingLeft   => length(value).filterNot(_.isNegative).map(Css.paddingStart)
+      case CssProperty.PaddingRight  => length(value).filterNot(_.isNegative).map(Css.paddingEnd)
+      case CssProperty.BreakBefore   =>
+        value match
+          case "page" | "always" | "left" | "right" => Some(Css.pageBreakBefore(true))
+          case "auto"                               => Some(Css.pageBreakBefore(false))
+          case _                                    => None
       case CssProperty.TextAlign =>
         value match
           case "left" | "start" => Some(Css.textAlign(CssTextAlign.Start))
@@ -226,6 +242,58 @@ object CssReader:
           yield colour
         case _ => None
     else named.get(text).map(CssColor.rgb)
+
+  /** A border shorthand: `none`, or a width, a style and a colour in any order. A missing width is
+    * CSS's `medium`, taken as 3 pixels; a missing colour is black. A style Ember does not draw
+    * (`groove`, `ridge`, `inset`, `outset`) is read as solid.
+    */
+  private def border(text: String): Option[CssBorder] =
+    val words = text.split("\\s+(?![^(]*\\))").toVector.filter(_.nonEmpty)
+    if words == Vector("none") || words == Vector("hidden") then Some(CssBorder.None)
+    else
+      val styles = Map(
+        "solid"  -> CssBorderStyle.Solid,
+        "dotted" -> CssBorderStyle.Dotted,
+        "dashed" -> CssBorderStyle.Dashed,
+        "double" -> CssBorderStyle.Double,
+        "groove" -> CssBorderStyle.Solid,
+        "ridge"  -> CssBorderStyle.Solid,
+        "inset"  -> CssBorderStyle.Solid,
+        "outset" -> CssBorderStyle.Solid
+      )
+      val widths = Map("thin" -> 1, "medium" -> 3, "thick" -> 5)
+      var style  = Option.empty[CssBorderStyle]
+      var width  = Option.empty[Length]
+      var colour = Option.empty[CssColor]
+      var none   = false
+      val known  = words.forall { word =>
+        if word == "none" || word == "hidden" then
+          none = true
+          true
+        else
+          styles.get(word) match
+            case Some(found) => style = Some(found); true
+            case None        =>
+              widths
+                .get(word)
+                .flatMap(px => Length.ofUnits(px, Length.PerPixel))
+                .orElse(length(word)) match
+                case Some(found) if !found.isNegative => width = Some(found); true
+                case _                                =>
+                  color(word) match
+                    case Some(found) => colour = Some(found); true
+                    case None        => false
+      }
+      if !known then None
+      else if none then Some(CssBorder.None)
+      else
+        style.map(drawn =>
+          CssBorder.Line(
+            drawn,
+            width.getOrElse(Length.ofUnits(3, Length.PerPixel).get),
+            colour.getOrElse(CssColor.rgb(0))
+          )
+        )
 
   /** A family list of quoted or plain names; a generic family may close it. */
   private def fontFamily(raw: String): Option[CssDeclaration] =

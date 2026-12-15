@@ -13,6 +13,18 @@ final class HtmlSupport private (val entries: Vector[HtmlSemantics[?]]):
   def shapeOf(node: EditorNode, profile: RenderProfile): Option[HtmlShape] =
     entries.iterator.map(describe(_, node, profile)).collectFirst { case Some(shape) => shape }
 
+  /** The shape of a node in its document ([[HtmlSemantics.shapeIn]]), or `None` without a
+    * description.
+    */
+  def shapeIn(
+      node: EditorNode,
+      document: DocumentRead,
+      profile: RenderProfile
+  ): Option[HtmlShape] =
+    entries.iterator.map(describeIn(_, node, document, profile)).collectFirst { case Some(shape) =>
+      shape
+    }
+
   def knows(node: EditorNode): Boolean = shapeOf(node, RenderProfile.Content).isDefined
 
   def ++(other: HtmlSupport): HtmlSupport = new HtmlSupport(entries ++ other.entries)
@@ -23,6 +35,14 @@ final class HtmlSupport private (val entries: Vector[HtmlSemantics[?]]):
       profile: RenderProfile
   ): Option[HtmlShape] =
     semantics.nodeType.project(node).map(semantics.shapeOf(_, profile))
+
+  private def describeIn[N <: EditorNode](
+      semantics: HtmlSemantics[N],
+      node: EditorNode,
+      document: DocumentRead,
+      profile: RenderProfile
+  ): Option[HtmlShape] =
+    semantics.nodeType.project(node).map(semantics.shapeIn(_, document, profile))
 
 object HtmlSupport:
 

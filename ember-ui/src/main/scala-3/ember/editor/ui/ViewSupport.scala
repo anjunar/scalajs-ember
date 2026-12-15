@@ -15,9 +15,13 @@ final class ViewSupport private (val views: Vector[NodeView[?]]):
 
   def ++(other: ViewSupport): ViewSupport = new ViewSupport(views ++ other.views)
 
-  private[ui] def create(node: EditorNode, profile: RenderProfile): AbstractComponent =
+  private[ui] def create(
+      node: EditorNode,
+      document: DocumentRead,
+      profile: RenderProfile
+  ): AbstractComponent =
     viewFor(node) match
-      case Some(view) => build(view, node, profile)
+      case Some(view) => build(view, node, document, profile)
       case None       =>
         throw EditorContractViolation(
           s"Keine NodeView fuer `${node.id.value}` (${node.getClass.getSimpleName}) registriert."
@@ -27,18 +31,20 @@ final class ViewSupport private (val views: Vector[NodeView[?]]):
   private[ui] def update(
       component: AbstractComponent,
       node: EditorNode,
+      document: DocumentRead,
       profile: RenderProfile
   ): Boolean =
-    viewFor(node).exists(refresh(_, component, node, profile))
+    viewFor(node).exists(refresh(_, component, node, document, profile))
 
   private def build[N <: EditorNode](
       view: NodeView[N],
       node: EditorNode,
+      document: DocumentRead,
       profile: RenderProfile
   ): AbstractComponent =
     view.nodeType
       .project(node)
-      .map(view.create(_, profile))
+      .map(view.create(_, document, profile))
       .getOrElse(
         throw EditorContractViolation(s"Der Adapter weist `${node.id.value}` zurueck.")
       )
@@ -47,11 +53,12 @@ final class ViewSupport private (val views: Vector[NodeView[?]]):
       view: NodeView[N],
       component: AbstractComponent,
       node: EditorNode,
+      document: DocumentRead,
       profile: RenderProfile
   ): Boolean =
     view.nodeType.project(node).exists { typed =>
-      if view.accepts(component, typed, profile) then
-        view.update(component, typed, profile)
+      if view.accepts(component, typed, document, profile) then
+        view.update(component, typed, document, profile)
         true
       else false
     }

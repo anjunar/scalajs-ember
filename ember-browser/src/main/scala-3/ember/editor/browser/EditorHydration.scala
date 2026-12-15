@@ -86,7 +86,7 @@ object EditorHydration:
     def walk(node: EditorNode, element: dom.Element): Unit =
       if found.length >= MaxProblems then ()
       else
-        support.shapeOf(node, profile) match
+        support.shapeIn(node, document, profile) match
           case None        => fail(HydrationProblem.NoSemantics(node.id))
           case Some(shape) => compare(node, shape, element)
 

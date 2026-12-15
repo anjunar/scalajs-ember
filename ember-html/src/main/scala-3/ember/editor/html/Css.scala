@@ -36,6 +36,15 @@ object CssProperty:
   val LetterSpacing   = new CssProperty("letter-spacing")
   val Color           = new CssProperty("color")
   val BackgroundColor = new CssProperty("background-color")
+  val BorderTop       = new CssProperty("border-top")
+  val BorderBottom    = new CssProperty("border-bottom")
+  val BorderLeft      = new CssProperty("border-left")
+  val BorderRight     = new CssProperty("border-right")
+  val PaddingTop      = new CssProperty("padding-top")
+  val PaddingBottom   = new CssProperty("padding-bottom")
+  val PaddingLeft     = new CssProperty("padding-left")
+  val PaddingRight    = new CssProperty("padding-right")
+  val BreakBefore     = new CssProperty("break-before")
 
   /** Every property, in the order a declaration list is written. */
   val all: Vector[CssProperty] = Vector(
@@ -56,7 +65,16 @@ object CssProperty:
     VerticalAlign,
     LetterSpacing,
     Color,
-    BackgroundColor
+    BackgroundColor,
+    BorderTop,
+    BorderBottom,
+    BorderLeft,
+    BorderRight,
+    PaddingTop,
+    PaddingBottom,
+    PaddingLeft,
+    PaddingRight,
+    BreakBefore
   )
 
   private val byName: Map[String, CssProperty] =
@@ -69,9 +87,13 @@ object CssProperty:
   *
   * The constructor is private and every builder in [[Css]] takes typed values, so no string from a
   * document, a paste or a caller reaches a `style` attribute unchecked. Two declarations are equal
-  * when property and value are.
+  * when property and value are. [[typed]] is the value the builder took.
   */
-final class CssDeclaration private[html] (val property: CssProperty, val value: String):
+final class CssDeclaration private[html] (
+    val property: CssProperty,
+    val value: String,
+    val typed: CssValue
+):
 
   /** `name: value`, as in a `style` attribute. */
   def render: String = s"${property.name}: $value"
@@ -151,39 +173,92 @@ object CssColor:
   def rgb(value: Int): CssColor =
     new CssColor((value >> 16) & 0xff, (value >> 8) & 0xff, value & 0xff)
 
+/** How a border line is drawn: the styles mail clients and word processors share. */
+enum CssBorderStyle(val keyword: String):
+  case Solid  extends CssBorderStyle("solid")
+  case Dotted extends CssBorderStyle("dotted")
+  case Dashed extends CssBorderStyle("dashed")
+  case Double extends CssBorderStyle("double")
+
+/** A border on one side: drawn in a style, a width and a colour, or none. */
+enum CssBorder:
+  case None
+  case Line(style: CssBorderStyle, width: Length, color: CssColor)
+
 /** A generic font family, the last resort of a family list. */
 enum CssGenericFamily(val keyword: String):
   case Serif     extends CssGenericFamily("serif")
   case SansSerif extends CssGenericFamily("sans-serif")
   case Monospace extends CssGenericFamily("monospace")
 
+/** The typed value of a [[CssDeclaration]], the one its builder took: what an import reads back
+  * without parsing the text again. Which case a property has is fixed by its builder in [[Css]].
+  */
+enum CssValue:
+  /** `text-align`. */
+  case Align(value: CssTextAlign)
+
+  /** A length: the margins, `text-indent`, `font-size`, `letter-spacing`. */
+  case Size(value: Length)
+
+  /** `line-height`. */
+  case Height(value: CssLineHeight)
+
+  /** `font-family`: the names in order and the generic family. */
+  case Families(names: Vector[String], generic: Option[CssGenericFamily])
+
+  /** `font-weight`. */
+  case Weight(value: CssFontWeight)
+
+  /** On or off: `font-style`, `font-variant`, `text-transform`. */
+  case Switch(on: Boolean)
+
+  /** `text-decoration`; empty is `none`. */
+  case Lines(value: Set[CssTextLine])
+
+  /** `vertical-align`. */
+  case Vertical(value: CssVerticalAlign)
+
+  /** `color`, `background-color`. */
+  case Colour(value: CssColor)
+
+  /** A border side. */
+  case Edge(value: CssBorder)
+
 /** The typed builders of [[CssDeclaration]]: the only way to make one. */
 object Css:
 
-  private def declare(property: CssProperty, value: String) = new CssDeclaration(property, value)
+  private def declare(property: CssProperty, value: String, typed: CssValue) =
+    new CssDeclaration(property, value, typed)
 
   private def length(value: Length): String =
     if value == Length.zero then "0" else value.pointsText + "pt"
 
   /** `text-align`: how the lines of a block sit between its margins. */
-  def textAlign(align: CssTextAlign): CssDeclaration = declare(CssProperty.TextAlign, align.keyword)
+  def textAlign(align: CssTextAlign): CssDeclaration =
+    declare(CssProperty.TextAlign, align.keyword, CssValue.Align(align))
 
   /** `margin-top`, in points: the space before a block. */
-  def marginTop(value: Length): CssDeclaration = declare(CssProperty.MarginTop, length(value))
+  def marginTop(value: Length): CssDeclaration =
+    declare(CssProperty.MarginTop, length(value), CssValue.Size(value))
 
   /** `margin-bottom`, in points: the space after a block. */
-  def marginBottom(value: Length): CssDeclaration = declare(CssProperty.MarginBottom, length(value))
+  def marginBottom(value: Length): CssDeclaration =
+    declare(CssProperty.MarginBottom, length(value), CssValue.Size(value))
 
   /** The margin where a line starts; `margin-left` while Ember lays out left-to-right scripts only
     * (D-WL19), which is also what every mail client reads.
     */
-  def marginStart(value: Length): CssDeclaration = declare(CssProperty.MarginLeft, length(value))
+  def marginStart(value: Length): CssDeclaration =
+    declare(CssProperty.MarginLeft, length(value), CssValue.Size(value))
 
   /** The margin where a line ends; `margin-right`, see [[marginStart]]. */
-  def marginEnd(value: Length): CssDeclaration = declare(CssProperty.MarginRight, length(value))
+  def marginEnd(value: Length): CssDeclaration =
+    declare(CssProperty.MarginRight, length(value), CssValue.Size(value))
 
   /** The indent of a block's first line; negative for a hanging indent. */
-  def textIndent(value: Length): CssDeclaration = declare(CssProperty.TextIndent, length(value))
+  def textIndent(value: Length): CssDeclaration =
+    declare(CssProperty.TextIndent, length(value), CssValue.Size(value))
 
   /** `line-height`: a multiple of the font's line as a bare number (`1.15`), an exact height in
     * points.
@@ -196,8 +271,9 @@ object Css:
         if fraction == 0 then whole.toString
         else if fraction % 10 == 0 then s"$whole.${fraction / 10}"
         else s"$whole.${if fraction < 10 then "0" else ""}$fraction"
-      declare(CssProperty.LineHeight, text)
-    case CssLineHeight.Exactly(height) => declare(CssProperty.LineHeight, length(height))
+      declare(CssProperty.LineHeight, text, CssValue.Height(value))
+    case CssLineHeight.Exactly(height) =>
+      declare(CssProperty.LineHeight, length(height), CssValue.Height(value))
 
   /** A family list: the names in order, quoted, then the generic family if there is one.
     *
@@ -212,28 +288,33 @@ object Css:
     }
     if quoted.isEmpty && generic.isEmpty then
       throw EditorContractViolation("A font family list names at least one family.")
-    declare(CssProperty.FontFamily, (quoted ++ generic.map(_.keyword)).mkString(", "))
+    declare(
+      CssProperty.FontFamily,
+      (quoted ++ generic.map(_.keyword)).mkString(", "),
+      CssValue.Families(names, generic)
+    )
 
   /** `font-size`, in points. */
-  def fontSize(value: Length): CssDeclaration = declare(CssProperty.FontSize, length(value))
+  def fontSize(value: Length): CssDeclaration =
+    declare(CssProperty.FontSize, length(value), CssValue.Size(value))
 
   /** `font-weight`, as a number. */
   def fontWeight(weight: CssFontWeight): CssDeclaration =
-    declare(CssProperty.FontWeight, weight.value.toString)
+    declare(CssProperty.FontWeight, weight.value.toString, CssValue.Weight(weight))
 
   /** `font-style`: `italic`, or `normal` to switch an inherited italic off. */
   def italic(on: Boolean): CssDeclaration =
-    declare(CssProperty.FontStyle, if on then "italic" else "normal")
+    declare(CssProperty.FontStyle, if on then "italic" else "normal", CssValue.Switch(on))
 
   /** `font-variant`: `small-caps`, or `normal` to switch inherited small capitals off. */
   def smallCaps(on: Boolean): CssDeclaration =
-    declare(CssProperty.FontVariant, if on then "small-caps" else "normal")
+    declare(CssProperty.FontVariant, if on then "small-caps" else "normal", CssValue.Switch(on))
 
   /** `text-transform`: `uppercase`, or `none` to switch inherited capitals off. The text itself
     * keeps its case.
     */
   def allCaps(on: Boolean): CssDeclaration =
-    declare(CssProperty.TextTransform, if on then "uppercase" else "none")
+    declare(CssProperty.TextTransform, if on then "uppercase" else "none", CssValue.Switch(on))
 
   /** The lines through the text; an empty set is `none`. Written as the `text-decoration`
     * shorthand, which mail clients read where `text-decoration-line` is not.
@@ -242,23 +323,62 @@ object Css:
     val ordered = CssTextLine.values.filter(lines.contains)
     declare(
       CssProperty.TextDecoration,
-      if ordered.isEmpty then "none" else ordered.map(_.keyword).mkString(" ")
+      if ordered.isEmpty then "none" else ordered.map(_.keyword).mkString(" "),
+      CssValue.Lines(lines)
     )
 
   /** `vertical-align`: raised, lowered or on the baseline. */
   def verticalAlign(align: CssVerticalAlign): CssDeclaration =
-    declare(CssProperty.VerticalAlign, align.keyword)
+    declare(CssProperty.VerticalAlign, align.keyword, CssValue.Vertical(align))
 
   /** `letter-spacing`, in points; negative to set letters closer. */
   def letterSpacing(value: Length): CssDeclaration =
-    declare(CssProperty.LetterSpacing, length(value))
+    declare(CssProperty.LetterSpacing, length(value), CssValue.Size(value))
 
   /** `color`: the colour of the text, as `#rrggbb`. */
-  def color(value: CssColor): CssDeclaration = declare(CssProperty.Color, value.hex)
+  def color(value: CssColor): CssDeclaration =
+    declare(CssProperty.Color, value.hex, CssValue.Colour(value))
 
   /** `background-color`: the colour behind the text, as `#rrggbb`. */
   def backgroundColor(value: CssColor): CssDeclaration =
-    declare(CssProperty.BackgroundColor, value.hex)
+    declare(CssProperty.BackgroundColor, value.hex, CssValue.Colour(value))
+
+  private def border(property: CssProperty, value: CssBorder): CssDeclaration = value match
+    case CssBorder.None                      => declare(property, "none", CssValue.Edge(value))
+    case CssBorder.Line(style, width, color) =>
+      declare(property, s"${length(width)} ${style.keyword} ${color.hex}", CssValue.Edge(value))
+
+  /** `border-top`: the line above a block, as width, style and colour, or `none`. */
+  def borderTop(value: CssBorder): CssDeclaration = border(CssProperty.BorderTop, value)
+
+  /** `border-bottom`: the line below a block. */
+  def borderBottom(value: CssBorder): CssDeclaration = border(CssProperty.BorderBottom, value)
+
+  /** The line where a block's lines start; `border-left`, see [[marginStart]]. */
+  def borderStart(value: CssBorder): CssDeclaration = border(CssProperty.BorderLeft, value)
+
+  /** The line where a block's lines end; `border-right`, see [[marginStart]]. */
+  def borderEnd(value: CssBorder): CssDeclaration = border(CssProperty.BorderRight, value)
+
+  /** `padding-top`, in points: the space between the top border and the text. */
+  def paddingTop(value: Length): CssDeclaration =
+    declare(CssProperty.PaddingTop, length(value), CssValue.Size(value))
+
+  /** `padding-bottom`, in points. */
+  def paddingBottom(value: Length): CssDeclaration =
+    declare(CssProperty.PaddingBottom, length(value), CssValue.Size(value))
+
+  /** The padding where lines start; `padding-left`, see [[marginStart]]. */
+  def paddingStart(value: Length): CssDeclaration =
+    declare(CssProperty.PaddingLeft, length(value), CssValue.Size(value))
+
+  /** The padding where lines end; `padding-right`. */
+  def paddingEnd(value: Length): CssDeclaration =
+    declare(CssProperty.PaddingRight, length(value), CssValue.Size(value))
+
+  /** `break-before`: `page` to start a block on a new page, `auto` for no break. */
+  def pageBreakBefore(on: Boolean): CssDeclaration =
+    declare(CssProperty.BreakBefore, if on then "page" else "auto", CssValue.Switch(on))
 
   /** The declarations as one `style` attribute value, in the order given: `a: 1; b: 2`. */
   def styleText(declarations: Vector[CssDeclaration]): String =

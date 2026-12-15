@@ -190,3 +190,40 @@ final class CssSpec extends AnyFlatSpec with Matchers:
       "Attribut verworfen: <p style> mso-margin-top-alt: not a property Ember reads"
     )
   }
+
+  // ---------------------------------------------------------------------------------------
+  // Borders, padding, page breaks and typed values
+  // ---------------------------------------------------------------------------------------
+
+  "Borders, padding and page breaks" should "be written and read back" in {
+    val line = CssBorder.Line(CssBorderStyle.Double, pt(1.5), CssColor.rgb(0x112233))
+    Vector(
+      Css.borderTop(line),
+      Css.borderStart(CssBorder.None),
+      Css.paddingBottom(pt(4)),
+      Css.pageBreakBefore(true)
+    ).map(_.render) shouldBe Vector(
+      "border-top: 1.5pt double #112233",
+      "border-left: none",
+      "padding-bottom: 4pt",
+      "break-before: page"
+    )
+    read("border-bottom: 1px solid red; padding-left: 2pt; page-break-before: always") shouldBe
+      Vector("border-bottom: 0.75pt solid #ff0000", "padding-left: 2pt", "break-before: page")
+    read("border-top: solid; border-right: thin dotted rgb(0, 0, 255)") shouldBe
+      Vector("border-top: 2.25pt solid #000000", "border-right: 0.75pt dotted #0000ff")
+    dropped("border-top: 1pt wavy red") shouldBe
+      Vector("border-top: 1pt wavy red: not a value Ember reads")
+  }
+
+  "A declaration" should "carry the typed value its builder took" in {
+    CssReader
+      .read("font-size: 12px; color: #abc; font-family: 'Calibri Light', serif")
+      .declarations
+      .map(_.typed) shouldBe Vector(
+      CssValue.Size(Length.points(9)),
+      CssValue.Colour(CssColor.rgb(0xaabbcc)),
+      CssValue.Families(Vector("Calibri Light"), Some(CssGenericFamily.Serif))
+    )
+    Css.borderTop(CssBorder.None).typed shouldBe CssValue.Edge(CssBorder.None)
+  }

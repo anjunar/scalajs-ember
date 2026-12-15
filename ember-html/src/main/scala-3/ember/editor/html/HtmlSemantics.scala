@@ -22,3 +22,13 @@ trait HtmlSemantics[N <: EditorNode]:
   def nodeType: NodeType[N]
 
   def shapeOf(node: N, profile: RenderProfile): HtmlShape
+
+  /** The shape of a node in its document (docs/WORD-LEVEL-PLAN.md, 5.3.6).
+    *
+    * A node of the content profile looks the same wherever it stands, and [[shapeOf]] says how. A
+    * formatted node does not: its look is resolved from the styles in the document's head and from
+    * the block it stands in, so its semantics override this to read them. Whoever has the document
+    * -- the editor's projection, the HTML export, the clipboard -- asks this one.
+    */
+  def shapeIn(node: N, document: DocumentRead, profile: RenderProfile): HtmlShape =
+    shapeOf(node, profile)

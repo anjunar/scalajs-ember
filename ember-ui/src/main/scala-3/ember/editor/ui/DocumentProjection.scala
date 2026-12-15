@@ -99,10 +99,16 @@ final class DocumentProjection private[ui] (
   /** The browser half of the projection: components, [[KeyedChildren]] groups, DOM splices. */
   private object Backend extends ProjectionBackend[AbstractComponent, Group]:
 
-    def create(node: EditorNode): AbstractComponent = support.create(node, profile)
+    // The document the engine is bringing the views to: set before it builds or updates a view.
+    private def current: DocumentRead =
+      engine.document.getOrElse(
+        throw EditorContractViolation("The projection builds a view before it has a document.")
+      )
+
+    def create(node: EditorNode): AbstractComponent = support.create(node, current, profile)
 
     def update(view: AbstractComponent, node: EditorNode): Boolean =
-      support.update(view, node, profile)
+      support.update(view, node, current, profile)
 
     /** `create` und `update` greifen auf denselben Index zu wie die Projektion -- darueber findet
       * ein spaeteres `transferTo` seine Komponenten wieder.

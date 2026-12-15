@@ -50,6 +50,29 @@ trait NodeView[N <: EditorNode]:
     */
   def accepts(component: AbstractComponent, node: N, profile: RenderProfile): Boolean
 
+  /** [[create]] for a node in its document: for a view whose look is resolved from the document, as
+    * a formatted paragraph's is from the styles in the head (docs/WORD-LEVEL-PLAN.md, 5.3.6). The
+    * projection calls these three; by default they forget the document.
+    */
+  def create(node: N, document: DocumentRead, profile: RenderProfile): AbstractComponent =
+    create(node, profile)
+
+  /** [[update]] for a node in its document. */
+  def update(
+      component: AbstractComponent,
+      node: N,
+      document: DocumentRead,
+      profile: RenderProfile
+  ): Unit = update(component, node, profile)
+
+  /** [[accepts]] for a node in its document. */
+  def accepts(
+      component: AbstractComponent,
+      node: N,
+      document: DocumentRead,
+      profile: RenderProfile
+  ): Boolean = accepts(component, node, profile)
+
 object NodeView:
 
   /** Leitet einen Adapter aus der semantischen Beschreibung ab.
@@ -63,7 +86,17 @@ object NodeView:
       val nodeType: NodeType[N] = semantics.nodeType
 
       def create(node: N, profile: RenderProfile): AbstractComponent =
-        semantics.shapeOf(node, profile) match
+        build(semantics.shapeOf(node, profile), profile)
+
+      override def create(
+          node: N,
+          document: DocumentRead,
+          profile: RenderProfile
+      ): AbstractComponent =
+        build(semantics.shapeIn(node, document, profile), profile)
+
+      private def build(shape: HtmlShape, profile: RenderProfile): AbstractComponent =
+        shape match
           case HtmlShape.Element(tag, attributes, inner, textBlock, presentation) =>
             val element = new ContainerElement(tag, profile == RenderProfile.Editor && textBlock)
             element.setAttributes(attributes)
@@ -79,7 +112,17 @@ object NodeView:
             element
 
       def accepts(component: AbstractComponent, node: N, profile: RenderProfile): Boolean =
-        (semantics.shapeOf(node, profile), component) match
+        fits(semantics.shapeOf(node, profile), component, profile)
+
+      override def accepts(
+          component: AbstractComponent,
+          node: N,
+          document: DocumentRead,
+          profile: RenderProfile
+      ): Boolean = fits(semantics.shapeIn(node, document, profile), component, profile)
+
+      private def fits(shape: HtmlShape, component: AbstractComponent, profile: RenderProfile) =
+        (shape, component) match
           case (HtmlShape.Element(tag, _, inner, textBlock, _), element: ContainerElement) =>
             tag == element.tagName && inner == element.innerTags &&
             element.editingTextBlock == (profile == RenderProfile.Editor && textBlock)
@@ -88,7 +131,17 @@ object NodeView:
           case _ => false
 
       def update(component: AbstractComponent, node: N, profile: RenderProfile): Unit =
-        (semantics.shapeOf(node, profile), component) match
+        bring(semantics.shapeOf(node, profile), component, node)
+
+      override def update(
+          component: AbstractComponent,
+          node: N,
+          document: DocumentRead,
+          profile: RenderProfile
+      ): Unit = bring(semantics.shapeIn(node, document, profile), component, node)
+
+      private def bring(shape: HtmlShape, component: AbstractComponent, node: N): Unit =
+        (shape, component) match
           case (HtmlShape.Element(_, attributes, _, _, presentation), element: ContainerElement) =>
             element.setAttributes(attributes)
             element.setPresentation(presentation)
