@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.11 (2026-12-15). **FX0 to FX5 done, FX6 done up to the release itself** (section 5, evidence in appendices C to J). FX3 built the view (`ember-view`, `ember-fx`, `ember-fx-standard`), FX4 the input (`ember-fx-input` on `ember-input-support` and `ember-clipboard-core`; the owner's hand test passed, H.6), FX5 the toolbar and the form control (`ember-fx-toolbar`, `ember-fx-control` on `ember-forms-core`, `ember-toolbar-core` and `ember-control-core`; appendix I), FX6 the demo (`sbt ember-fx-demo/run`), the READMEs and the release checklist ([RELEASE-2.1.0.md](RELEASE-2.1.0.md); appendix J). JS API unchanged against 2.0.0 (TASTy-MiMa). Q-FX1 to Q-FX5 decided (section 8). XT-WL items: section 4.1. Open: the owner's hand test of the demo (J.4), XR-FX4, and the release, which is the owner's. |
+| Status | Draft 0.12 (2026-12-15). **FX0 to FX5 done, FX6 done up to the release itself** (section 5, evidence in appendices C to J). FX3 built the view (`ember-view`, `ember-fx`, `ember-fx-standard`), FX4 the input (`ember-fx-input` on `ember-input-support` and `ember-clipboard-core`; the owner's hand test passed, H.6), FX5 the toolbar and the form control (`ember-fx-toolbar`, `ember-fx-control` on `ember-forms-core`, `ember-toolbar-core` and `ember-control-core`; appendix I), FX6 the demo (`sbt ember-fx-demo/run`), the READMEs and the release checklist ([RELEASE-2.1.0.md](RELEASE-2.1.0.md); appendix J). JS API unchanged against 2.0.0 (TASTy-MiMa). Q-FX1 to Q-FX6 decided (section 8; Q-FX6: `FxForm` ships as public API in 2.1.0). XT-WL items: section 4.1. Open: the owner's hand test of the demo (J.4), and the release, which is the owner's; XR-FX4 stays open for after 2.1.0. |
 | Subject | `scala-ee/scalajs-ember`, branch `master`, `2173893` (2.0.0 released as `26f5b26`) |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1 (`dccf218`): core on JVM/JS/Native; `scala-ee-ui-javafx`, `-javafx-controls`, `-javafx-richtext`, `-javafx-terminal` on OpenJFX 25.0.5.1 |
 | Toolchain | Scala 3.9.0, sbt 2.1.2, Scala.js 1.23 |
@@ -159,12 +159,12 @@ None is needed for FX0 to FX2.
 | XR-FX1 | scala-ee-ui | publish the JavaFX test runtime (`FxTestRuntime`, today in `javafx`'s test sources) as a test kit, so Ember can run suites on the FX thread | open; FX3 keeps a copy of 1.1.0's in `ember-fx-testkit` (not published), which goes when the test kit exists |
 | XR-FX2 | scala-ee-ui | optional: an input-method hook in the JavaFX DSL | not needed; Ember sets it on its own node |
 | XR-FX3 | scala-ee-ui | optional: keyed children in the core (Ember keeps its own `KeyedChildren`, which imports browser types) | not needed: FX3 wrote `FxKeyedChildren` in `ember-fx` |
-| XR-FX4 | scala-ee-ui | a form component of `scala-ee-ui-forms` on JavaFX: a `Formular` in a JavaFX layout and the context its controls register with (the browser has `Form` and `Form.FormContext` in `scala-ee-ui-browser-forms`; 1.1 has the forms' model on the JVM, but no JavaFX form) | open; FX5 wrote the smallest one in `ember-fx-control` (`FxForm`, `FxForm.FormContext`), which goes, or forwards, when Scala EE UI has its own |
+| XR-FX4 | scala-ee-ui | a form component of `scala-ee-ui-forms` on JavaFX: a `Formular` in a JavaFX layout and the context its controls register with (the browser has `Form` and `Form.FormContext` in `scala-ee-ui-browser-forms`; 1.1 has the forms' model on the JVM, but no JavaFX form) | open, after 2.1.0 (Q-FX6); FX5 wrote the smallest one in `ember-fx-control` (`FxForm`, `FxForm.FormContext`), which ships in 2.1.0 and later forwards to Scala EE UI's own or is deprecated |
 
 ## 8. Questions and decisions
 
-[D] = decided. Patrick decided all five on 2026-12-15 as recommended ("wie empfohlen"); Q-FX1 was confirmed by his
-hand test of spike S-FX1 the same day.
+[D] = decided. Patrick decided Q-FX1 to Q-FX5 on 2026-12-15 as recommended ("wie empfohlen"); Q-FX1 was confirmed by
+his hand test of spike S-FX1 the same day. Q-FX6 he decided the same day on a card, as recommended.
 
 | ID | Question | Decision |
 | --- | --- | --- |
@@ -173,6 +173,7 @@ hand test of spike S-FX1 the same day.
 | Q-FX3 [D] | Minimum JavaFX | 25, as Scala EE UI (`TextFlow` layout info API) |
 | Q-FX4 [D] | Package of the neutral input module | keep `ember.editor.browser` for the moved files in 2.1 (source-compatible), rename in 3.0 |
 | Q-FX5 [D] | Spell checking on JavaFX | not in 2.1 |
+| Q-FX6 [D] | Release 2.1.0 with `FxForm`, the stopgap JavaFX form of `ember-fx-control` (XR-FX4), or wait for a JavaFX form in Scala EE UI | **with `FxForm`**, decided 2026-12-15 ("Ja, mit 2.1.0 veröffentlichen"): `FxForm` and `FxForm.FormContext` are public API of `ember-fx-control` in 2.1.0; the move to a JavaFX form of Scala EE UI (XR-FX4) is a follow-up, with `FxForm` forwarding to it or deprecated |
 
 ## Appendix A. Spike S-FX0: the headless modules on the JVM
 

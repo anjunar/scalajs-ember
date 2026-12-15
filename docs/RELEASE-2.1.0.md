@@ -37,12 +37,16 @@ The evidence is in the plan's appendices C to J.
 * The demo starts (`sbt ember-fx-demo/run`) and the owner's hand test of FX4 passed (Word interop untested, no Word
   on the machine).
 
+## Decided
+
+* **`FxForm` ships in 2.1.0** (Q-FX6 of the plan, decided 2026-12-15: "Ja, mit 2.1.0 veröffentlichen"). Scala EE UI
+  has no JavaFX form (XR-FX4, section 7 of the plan), so `ember-fx-control` brings the smallest one, `FxForm` and
+  `FxForm.FormContext`, as public API. When Scala EE UI gets its own, `FxForm` forwards to it or is deprecated: a
+  follow-up after 2.1.0, not a reason to wait.
+
 ## Open before the release
 
 * **The owner's hand test of the JavaFX demo** (appendix J.4 of the plan).
-* **XR-FX4** (section 7 of the plan): Scala EE UI has no JavaFX form. 2.1.0 ships the stopgap `FxForm` in
-  `ember-fx-control` as public API. When Scala EE UI gets its own, `FxForm` forwards to it or is deprecated; releasing
-  2.1.0 with it is my recommendation, waiting for Scala EE UI 1.2 the alternative.
 * **CI on Java 25.** `.github/workflows/verify.yml` now sets Java 25 in the three jobs that build (it had
   21, on which the JavaFX modules do not compile against OpenJFX 25). It has not run on GitHub yet: the commits since
   `v2.0.0` are local. On a runner without a display, the JavaFX suites are cancelled, not failed.
