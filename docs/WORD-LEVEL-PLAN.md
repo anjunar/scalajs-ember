@@ -2,8 +2,8 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.9 (2026-12-15). **WL1 has started** (section 9): on 2026-12-15 at 14:54 local time the owner wrote "Bitte WL1 starten, wir warten nicht auf den maven release". It is built on the local branch `wl1` in the git worktree `scala-ee/scalajs-ember-wl1`, cut from `master` at `7114c2a` (the release commit of 2.1.0), as 3.0.0-SNAPSHOT, and reaches `master` only after the release of 2.1.0 is complete. From draft 0.9 on, this file on `wl1` is the authoritative copy of the plan; appendix K collects WL1's evidence. WL0 is complete: the five spikes have run, and the owner did both hand tests, of S-WL2 and of S-WL3, and reported no fault (appendices F and I). What WL0 leaves open are the nine resolution questions that need Word (appendix H.2), which wait for WL2 and DX1. The results of the spikes, as draft 0.8 summed them up: **Spike S-WL1 is done (appendix E): the head as a second root and stories read through `Flow` hold in the code, D-WL4 and D-WL5 are confirmed, and the break list of the foundation is exact (6.1.1). Spike S-WL2 is done (appendix F): the page view of fragments, option P3, holds in Chromium, Firefox and WebKit; D-WL12 is confirmed for the browser, the fallback P2 is needed in no engine, and 5.7.3 and 5.7.4 carry the rules the spike found.** The owner's hand test of it (dead keys, a Japanese input method and the spell check at a paragraph on two pages) found no fault (appendix F). **Spike S-WL4 is done (appendix G): the container, package and XML readers of `ember-docx` work from one source on the JVM and on Scala.js and refuse every hostile file they were given, and a census over the owner's two documents and 1,648 public test documents of Apache POI and LibreOffice has set the order inside DX1 to DX4. The public sets show which constructs exist, not how often people use them (Q-WL11, decided).** **Spike S-WL5 is done as far as it can be without Word (appendix H): a prototype of `FormatResolver` over prototypes of `FormatSet` and `MarkOff` resolves 83 cases derived from ECMA-376 on Scala.js and on the JVM. D-WL1 and D-WL2 are confirmed with additions, the place of numbering in 5.3.5 is corrected, and nine points of resolution stay open with both readings written down, because the standard is silent or Word differs from it and neither Word nor LibreOffice is here to check.** **Spike S-WL3 is done, the owner's hand test included (appendix I): on JavaFX 25 a paragraph on two pages is two `TextFlow`s with the same content, clipped and shifted, and caret, hit, selection, typing, Enter, undo, the mouse, copy and a composition hold across the edge through FX4's input unchanged; after every edit the pages equal a fresh layout. D-WL12 is confirmed for JavaFX. Of the twelve features of section 8 it checked, two are native, five emulations hold, four hold with limits, and character spacing waits, as expected. One page and three pages were printed through `PrinterJob` to the PDF printer without a dialog, and a 300-page document types within a frame.** Patrick added a requirement on 2026-12-15: a mode without visible pages, one continuous surface, for a mail composer (5.7.1, 5.12, 5.3.6); S-WL3 shows that the flow view and the page view swap over one session on JavaFX without losing the selection or the history. No code of the main working tree was changed for the spikes: they live in a git worktree on the branch `wl-spikes`, which is never merged. Patrick decided all questions of section 14 on 2026-12-15 as recommended, ruled out co-editing, and doubled the bundle budget of the foundation to 6 % (6.2). All five spikes have run. The JavaFX track has made the release commit of 2.1.0 ([JAVAFX-PLAN.md](JAVAFX-PLAN.md)). Section 13 lists the design decisions this plan takes by recommendation. |
-| Subject | `scala-ee/scalajs-ember`. WL1: branch `wl1` from `master` at `7114c2a` (2.1.0), version 3.0.0-SNAPSHOT. Before WL1: branch `master`, 2.1.0-SNAPSHOT. Code read at `ad2848d`; `30567b2` (a fix in the spike) followed the same day. FX0, FX1, FX2a and FX2 are done, FX3 is in progress in the working tree. S-WL3 read and merged `master` at `a32f549`, with FX0 to FX6 done (section 12 states the cross-track requests against that code) |
+| Status | Draft 0.10 (2026-12-15). **WL1 is in progress on `master`** (section 9): on 2026-12-15 at 14:54 local time the owner wrote "Bitte WL1 starten, wir warten nicht auf den maven release". It was begun on the local branch `wl1` in a worktree, cut from `master` at `7114c2a` (the release commit of 2.1.0), as 3.0.0-SNAPSHOT; after the release the owner allowed the merge at 16:08 ("Ja, nach master übernehmen"), and `master` was fast-forwarded to it. Nothing is pushed. This file on `master` is the authoritative copy of the plan. C-WL1 to C-WL9, C-WL12, C-WL13, C-WL16 and XT-WL1 are built, with [MIGRATION-3.0.md](MIGRATION-3.0.md) and a TASTy-MiMa run against 2.1.0 that shows exactly its breaks (appendix K). Open in WL1: the names of 3.0 (Q-WL12, 6.3), then the gate. WL0 is complete: the five spikes have run, and the owner did both hand tests, of S-WL2 and of S-WL3, and reported no fault (appendices F and I). What WL0 leaves open are the nine resolution questions that need Word (appendix H.2), which wait for WL2 and DX1. The results of the spikes, as draft 0.8 summed them up: **Spike S-WL1 is done (appendix E): the head as a second root and stories read through `Flow` hold in the code, D-WL4 and D-WL5 are confirmed, and the break list of the foundation is exact (6.1.1). Spike S-WL2 is done (appendix F): the page view of fragments, option P3, holds in Chromium, Firefox and WebKit; D-WL12 is confirmed for the browser, the fallback P2 is needed in no engine, and 5.7.3 and 5.7.4 carry the rules the spike found.** The owner's hand test of it (dead keys, a Japanese input method and the spell check at a paragraph on two pages) found no fault (appendix F). **Spike S-WL4 is done (appendix G): the container, package and XML readers of `ember-docx` work from one source on the JVM and on Scala.js and refuse every hostile file they were given, and a census over the owner's two documents and 1,648 public test documents of Apache POI and LibreOffice has set the order inside DX1 to DX4. The public sets show which constructs exist, not how often people use them (Q-WL11, decided).** **Spike S-WL5 is done as far as it can be without Word (appendix H): a prototype of `FormatResolver` over prototypes of `FormatSet` and `MarkOff` resolves 83 cases derived from ECMA-376 on Scala.js and on the JVM. D-WL1 and D-WL2 are confirmed with additions, the place of numbering in 5.3.5 is corrected, and nine points of resolution stay open with both readings written down, because the standard is silent or Word differs from it and neither Word nor LibreOffice is here to check.** **Spike S-WL3 is done, the owner's hand test included (appendix I): on JavaFX 25 a paragraph on two pages is two `TextFlow`s with the same content, clipped and shifted, and caret, hit, selection, typing, Enter, undo, the mouse, copy and a composition hold across the edge through FX4's input unchanged; after every edit the pages equal a fresh layout. D-WL12 is confirmed for JavaFX. Of the twelve features of section 8 it checked, two are native, five emulations hold, four hold with limits, and character spacing waits, as expected. One page and three pages were printed through `PrinterJob` to the PDF printer without a dialog, and a 300-page document types within a frame.** Patrick added a requirement on 2026-12-15: a mode without visible pages, one continuous surface, for a mail composer (5.7.1, 5.12, 5.3.6); S-WL3 shows that the flow view and the page view swap over one session on JavaFX without losing the selection or the history. No code of the main working tree was changed for the spikes: they live in a git worktree on the branch `wl-spikes`, which is never merged. Patrick decided all questions of section 14 on 2026-12-15 as recommended, ruled out co-editing, and doubled the bundle budget of the foundation to 6 % (6.2). All five spikes have run. The JavaFX track has made the release commit of 2.1.0 ([JAVAFX-PLAN.md](JAVAFX-PLAN.md)). Section 13 lists the design decisions this plan takes by recommendation. |
+| Subject | `scala-ee/scalajs-ember`. WL1: on `master` since the fast-forward to `ee37a1d`, begun on the branch `wl1` from `7114c2a` (2.1.0), version 3.0.0-SNAPSHOT. Before WL1: branch `master`, 2.1.0-SNAPSHOT. Code read at `ad2848d`; `30567b2` (a fix in the spike) followed the same day. FX0, FX1, FX2a and FX2 are done, FX3 is in progress in the working tree. S-WL3 read and merged `master` at `a32f549`, with FX0 to FX6 done (section 12 states the cross-track requests against that code) |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1: browser, server-side rendering and JavaFX (OpenJFX 25) |
 | Toolchain | Scala 3.9.0, sbt 2.1.2, Scala.js 1.23 |
 | Requested by | Patrick, 2026-12-15: "ember erweitern, damit wir auf Word niveau kommen, wenn Java FX fertig ist" |
@@ -1070,11 +1070,11 @@ may need an edit; the wire format is covered in 6.2.
 | C-WL13 | history, core | a restore compares the nodes its history entry names and not the whole document. An entry has kept them since 2.0; what is new is `Transaction.restore` taking them. Spike S-WL1 measured the need and built it (5.11, F-WL1-11) | additive (one overload each on `Transaction` and `TransformScope`), internal otherwise |
 | C-WL14 | code-highlighting, browser-support | move onto `ember-decoration` | internal |
 | C-WL15 | all | the renames deferred by Q-FX2 and Q-FX4 (Q-WL3: yes) | break |
-| C-WL16 | table, input, code-highlighting, clipboard | their own walks over a document's text go through `Flow`, as those of rich-text do since C-WL6: `Tables.firstRun` and `lastRun`, the empty-block test of `TableEditing.placement`, `CompositionRegion`, the highlight scheduler, the fragment copy. Found by spike S-WL1 (F-WL1-13); none is wrong for a document without stories | internal |
+| C-WL16 | table, input, code-highlighting, clipboard, fx, fx-input | their own walks over a document's text go through `Flow`, as those of rich-text do since C-WL6: `Tables.firstRun` and `lastRun` (now through `Flow.firstRunIn` and `lastRunIn`), the empty-block test of `TableEditing.placement`, `CompositionRegion`, the highlight scheduler, the fragment copy. The JavaFX walks (`FxDocumentView.textBlocks`, the accessible text, the caret's neighbours, select-all, `FxPositionMap.ownerOf`) stop at an opaque element. Found by spike S-WL1 (F-WL1-13); none is wrong for a document without stories. Built in WL1 (`8d805eb`, `485a79b`) | internal; `ember-input` gains a dependency on `ember-rich-text` (D-WL25) |
 
 C-WL10 and C-WL11 are additive and arrive with the phase that needs them: presentation and derived invalidation
-in WL2, fragments in WL5, story mounts in WL6. C-WL14 belongs to WL4. C-WL16 arrives with the first story a user
-can reach: the walks of the table module with WL1, since they are headless, the rest with WL6.
+in WL2, fragments in WL5, story mounts in WL6. C-WL14 belongs to WL4. C-WL16 came with WL1 as a whole,
+the JavaFX walks included (appendix K), so that no walk is left for WL6 to find.
 
 The JavaFX modules of FX3 to FX6 get the twins of C-WL10 and C-WL11. They do not exist yet, so they are not
 listed as changes; section 12 asks the JavaFX track to leave room for them.
@@ -1131,6 +1131,42 @@ head. `DocumentJsonSpec` pins that an envelope of version 2 is refused with "fou
 - **Bundle size.** The content-profile bundles are measured before and after WL1 with
   `tools/measure-editor-bundles.mjs`. The budget for the foundation is 6 % (doubled from 3 % by the owner on
   2026-12-15, 10:05, after F-WL1-15: "verdopple das budget"); Word-level modules are separate artifacts.
+
+### 6.3 The renames (C-WL15, Q-WL12)
+
+Q-WL3 decided that the renames deferred by Q-FX2 and Q-FX4 come with 3.0, and that WL1 proposes the names. They
+are applied last in WL1, after the owner's answer to Q-WL12, so that the break list of
+[MIGRATION-3.0.md](MIGRATION-3.0.md) and TASTy-MiMa are checked once, with the final names.
+
+**(a) The artifact prefix.** All 52 artifacts of 2.1.0 are called `scalajs-ember-<module>`: the 28 Scala.js rows
+(`_sjs1_3`) and the 24 JVM rows (`_3`), among them the five JavaFX modules, which have no Scala.js row at all
+(`scalajs-ember-fx_3`). The module folders are called `ember-<module>` already, the sbt IDs `scalajs-ember-<module>`.
+
+| Option | Artifacts | For | Against |
+| --- | --- | --- | --- |
+| **A1 (recommended)** | `com.anjunar:ember-<module>_sjs1_3` and `_3`, sbt IDs alike | folder, sbt ID and artifact agree; the suffix already names the platform; the group has no `ember-` artifact yet | every user changes the coordinates once, in the release that breaks anyway |
+| A2 | `com.anjunar:scala-ee-ember-<module>` | ember appears as a member of the Scala EE family | ember keeps a version line of its own (3.0 while the family is at 1.1), and the family name promises the family's releases |
+| A3 | unchanged | no change of coordinates | a JavaFX artifact stays named after Scala.js, which is what Q-FX2 deferred |
+
+Not part of it: the repository's name `scalajs-ember` and the URLs of the docs site, which are another repository's.
+A rename of the GitHub repository is the owner's and independent of the artifacts.
+
+**(b) The package of `ember-input`.** Its 30 platform-neutral files (intents, bindings, `KeyChord`, composition, the
+deferred queue, the operation log, focus, Tab and editability rules) kept the package `ember.editor.browser` in 2.1
+(Q-FX4), which `ember-browser` (Scala.js only) has too; on the JVM the JavaFX input imports a package named after
+the browser (F-FX4-1). Recommended: **`ember.editor.input`**, as `ember-input-support` has `ember.editor.inputsupport`;
+`ember-browser` keeps `ember.editor.browser`. No forwarders in the old package: on the JVM there is no
+`ember-browser` to hold them, and 3.0 is the break. Code that uses those types adds `import ember.editor.input.*`; in
+the repository that is `ember-browser`, `-browser-support`, `-clipboard`, `-control`, `-forms`, `-toolbar`,
+`-input-support`, `-fx-input`, `-fx-control`, the demo and the integration suite. The alternative is to keep the
+package, which leaves F-FX4-1 open.
+
+**(c) Anything else.** Nothing else is proposed. The five other platform-neutral modules that share a package with
+their Scala.js twin (`standard-formats`, `clipboard-core`, `forms-core`, `toolbar-core`, `control-core`) have neutral
+package names, and on the JVM the twin does not exist, so no package is split there. Java module names
+(`Automatic-Module-Name`) are left out on purpose: without them the JVM jars cannot be automatic modules on the module
+path (their file names end in `_3`), but the Scala EE UI jars that the JavaFX modules need have none either, so it is
+a question for the whole family and not one ember can settle alone.
 
 ## 7. Module structure
 
@@ -1368,7 +1404,7 @@ something Word level has to tear down. This plan itself touches none of those fi
 
 | ID | Phase | Request | Why | Status in `master` at `a32f549` (S-WL3) |
 | --- | --- | --- | --- | --- |
-| XT-WL1 | FX3 | keep "one block is one `TextFlow`" out of the position map's API: key geometry by node and fragment | 5.7.5: a paragraph on two pages has two flows | **partly.** The API has the shape: `FxTextBlock.fragments` and `FxTextFragment` exist, and the position map's `FxLocation` names a block and an index, not a flow (`ember-fx/src/main/scala-3/ember/editor/fx/FxTextBlock.scala`, `FxPositionMap.scala`). But there is always exactly one fragment (`FxTextBlock.scala:89`), `fragmentAt` returns `fragments.head` (`:332`), and three callers take `head` (`FxPositionMap.scala:82`, `ember-fx-input/src/main/scala-3/ember/editor/fxinput/FxCaretGeometry.scala:26` and `:39`). S-WL3 filled it in on the branch: mirror flows, fragments with line ranges, `fragmentAt(index, atLineEnd)`, `FxPositionMap.fragmentOf`, a root that finds the nearest fragment; 251 lines in four files (F-WL3-3). WL5 takes that over |
+| XT-WL1 | FX3 | keep "one block is one `TextFlow`" out of the position map's API: key geometry by node and fragment | 5.7.5: a paragraph on two pages has two flows | **built in WL1** (`485a79b`). 2.1.0 had the shape of the API (`FxTextBlock.fragments`, `FxTextFragment`, an `FxLocation` of block and index) with always one fragment, and S-WL3 filled it in on its branch (251 lines in four files, F-WL3-3). WL1 took that over with tests: `FxTextBlock.split` into mirror flows with line ranges, `fragmentAt(index, atLineEnd)`, `FxPositionMap.fragmentOf` and `nearestFragment`, `FxFragmentRoot`, the selection drawn over every fragment, and the caret geometry over the lines of all fragments. What is left is WL5's page view itself |
 | XT-WL2 | FX3 | let `KeyedProjection.mount` take the node to mount at (the root by default), and add a call that brings the views of given nodes up to date without a change set | 5.2.1 story mounts; 5.3.5 derived invalidation. No context parameter is needed: a `ProjectionBackend` is an instance and can hold the resolver itself | **built.** `KeyedProjection.mount(document, at: Option[NodeId] = None)` and `KeyedProjection.refresh(nodes)` (`ember-view/src/main/scala-3/ember/editor/view/KeyedProjection.scala:69` and `:86`), `ProjectionBackend.refreshSubtree` (`ProjectionBackend.scala:76`), and `FxDocumentView.refresh(nodes)` on JavaFX (`ember-fx/src/main/scala-3/ember/editor/fx/FxDocumentView.scala:179`). S-WL3 used `refresh` to restyle paragraphs |
 | XT-WL3 | FX4 | put the neutral `Shortcut` twin and the binding tables into a cross module | 5.12: Word-level bindings are written once | **built.** `KeyChord` in the cross module `ember-input` (`ember-input/src/main/scala-3/ember/editor/browser/KeyChord.scala`; the package keeps its old name until the renames of Q-WL3), the binding tables of every feature in the cross module `ember-input-support` (`ember-input-support/src/main/scala-3/ember/editor/inputsupport/FeatureInput.scala`), read by the browser and by `FxEditorInput` (`ember-fx-input/src/main/scala-3/ember/editor/fxinput/FxEditorInput.scala`). S-WL3's undo and redo keys went through them |
 | XT-WL4 | FX5 | extract the neutral part of `ToolbarAction`, `ToolbarGroup`, `ToolbarState` and `CommandState` instead of writing a second toolbar model | 5.12: one action model | **built.** The cross module `ember-toolbar-core` holds `ToolbarAction`, `ToolbarGroup`, `ToolbarState`, `CommandState` (`ember-toolbar-core/src/main/scala-3/ember/editor/toolbar/`), and `FxEditorToolbar` renders the same model (`ember-fx-toolbar/src/main/scala-3/ember/editor/fxtoolbar/FxEditorToolbar.scala`). `ember-actions` (5.12) grows from it. S-WL3 did not use a toolbar |
@@ -1406,6 +1442,12 @@ S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12.
 | D-WL18 | one action model for both toolbars | a toolbar model per platform | 5.12 |
 | D-WL19 | left-to-right scripts first; the model carries direction and language from the start; no vertical text | | 5.3 |
 | D-WL20 | a tab is the character U+0009 | a tab node | 5.6 |
+| D-WL21 | `Length` lives in the core, as an opaque `Int` in EMU with exact conversions from every unit (WL1, C-WL9) | a type in `ember-html` or in a format module, which the core's properties could not use | 5.3.3 |
+| D-WL22 | presentation is a vector of typed `CssDeclaration`s of a closed property list, built only through `Css`; the editor sets it with `setStyle`, the HTML output and the clipboard write it inline as `style`, which a mail body needs; the parser reads `style` into declarations and reports each part it drops, and WL2's import rules turn them into formatting (WL1, C-WL9) | CSS strings; classes and a style sheet | 5.3.6 |
+| D-WL23 | the span properties are checked per cell: a span below two, a span on a covered cell and either on anything but a cell are refused; whether a table's spans and covered cells agree is left to WL3, which brings merge and split (WL1, C-WL7) | a grid validator in WL1 | 5.5 |
+| D-WL24 | a value names a head node by `NodeId` (`HeadReference`). A copy carries the named head nodes with what they need, narrowed, else their whole parts, else no head; a paste merges the head by id before the body, the receiving document wins, unknown, refused or colliding nodes are left behind, a document without a head takes none, and nothing in the head makes a paste fail. On the wire the head is the envelope's optional key, so a 2.x reader falls back to HTML (WL1, C-WL12) | names as strings; the whole head in every copy; a paste that fails on a head conflict | 5.2.2 |
+| D-WL25 | `ember-input` depends on `ember-rich-text`, so that `CompositionRegion` walks through `Flow` (WL1, C-WL16) | `Flow` in the core; a walk interface in the core | 7 |
+| D-WL26 | the JavaFX walks stop at the core's `OpaqueElementNode`; `ember-fx` keeps depending on the core and `ember-view` only (WL1, C-WL16) | `ember-fx` on `ember-rich-text` for `Flow` | 5.7.5 |
 
 ## 14. Questions and decisions
 
@@ -1426,6 +1468,7 @@ on a card of its own.
 | Q-WL9 [D] | The scope of section 2 | as listed; nothing under "later" is pulled forward |
 | Q-WL10 [D] | May spikes start before 2.1.0 is released? | yes, in a git worktree and branch of their own, never in the working tree of the JavaFX track: S-WL1, S-WL2, S-WL4 and S-WL5. S-WL3 waits for FX3 |
 | Q-WL11 [D] | A corpus for the census of S-WL4. The folder named on 2026-12-15 holds two documents, both plain text. May public test files be fetched? | yes: "Ja, laden", on the card that asked whether 1,673 public Word test files (44 MiB) may be loaded onto his machine, with the warning that some of POI's are malicious on purpose. Recorded as: **public corpus for coverage, owner's documents for frequency.** The files of Apache POI and LibreOffice lie in a folder of the worktree that git ignores, are in no commit and no fixture, and were counted apart from the owner's (appendix G). The owner's folder is counted again, under the same rules, whenever it holds more documents |
+| Q-WL12 | The names of 3.0 (C-WL15, carrying out Q-WL3): the artifact prefix, the package of `ember-input`, anything else? | recommended (6.3): artifacts `com.anjunar:ember-<module>_sjs1_3` and `_3` instead of `scalajs-ember-<module>`, sbt IDs alike (A1); `ember-input` in the package `ember.editor.input` (b); nothing else (c). Asked on 2026-12-15 |
 
 ## Appendix A. The gaps by file
 
@@ -2141,7 +2184,8 @@ page 2 ("Genau Satz geteiltem …"); the second ends page 3.
 8. `?pages=300`: type in the middle; the bar shows the handler's and the frame's time.
 
 **Result of the hand test.** The owner did this hand test on 2026-12-15 and reported at about 14:26 local time
-(in the project chat, relayed by the coordinator) that he found no fault. Which engines and which of the
+(in the project chat, relayed by the coordinator) that he found no fault: "Handtests durchgeführt. Nun fehlt aber
+noch etwas oder?". Which engines and which of the
 eight steps he ran is not recorded here; a fault found later is a finding of WL5.
 
 **Not done, not verified.**
@@ -3213,7 +3257,8 @@ What to report: any step where a character landed elsewhere, where the compositi
 where a selection or a caret was drawn wrongly, or where the check turned red, with the step's number.
 
 **Result.** The owner did this hand test on 2026-12-15 and reported at about 14:26 local time (in the project
-chat, relayed by the coordinator) that he found no fault. Which steps he ran with which input method is not
+chat, relayed by the coordinator) that he found no fault: "Handtests durchgeführt. Nun fehlt aber noch etwas
+oder?". Which steps he ran with which input method is not
 recorded here.
 
 ### I.8 The flow view and the page view over one session
@@ -3324,6 +3369,83 @@ the whole document.
 
 ## Appendix K. WL1: evidence
 
-WL1 is in progress on the local branch `wl1` (worktree `scala-ee/scalajs-ember-wl1`, cut from `master` at
-`7114c2a`, the release commit of 2.1.0, with LF line endings). This appendix collects the evidence of its gate
-(section 9) as the phase proceeds.
+WL1 began on 2026-12-15 at 14:54 local time, when the owner wrote "Bitte WL1 starten, wir warten nicht auf den
+maven release". It was built on the local branch `wl1` in the worktree `scala-ee/scalajs-ember-wl1`, cut from
+`master` at `7114c2a` (the release commit of 2.1.0), with LF line endings. After the release the owner allowed the
+merge at 16:08 ("Ja, nach master übernehmen"). `master` was fast-forwarded from `7114c2a` to `ee37a1d`, the worktree
+removed and `wl1` deleted; `wl-spikes` was left as it was. Since then WL1 continues on `master`. Nothing is pushed.
+This appendix collects the evidence of the phase and of its gate (section 9).
+
+### K.1 The commits
+
+| Commit | Items | What |
+| --- | --- | --- |
+| `b52d7c6` | | the plan, draft 0.9; version 3.0.0-SNAPSHOT |
+| `872be91` | C-WL1, C-WL4 | the head as a second root (`Document.headId`, `HeadNode`, `HeadPartNode`, six violations, `OperationError.HeadRule`), `OpaqueElementNode`; `restore` overloads (C-WL13's core half). Ported from S-WL1 with `HeadOperationModelSpec` |
+| `07380ba` | C-WL13 | `History` hands the entry's nodes to `Transaction.restore` |
+| `df5308d` | C-WL8 | the envelope key `head` with `formatVersion` 2; `CoreJsonSupport.head` |
+| `377f8ae` | C-WL6 | `StoryNode`, `Flow` and the seven text walks of the profile; F-WL1-6, F-WL1-7, F-WL1-10, F-WL1-14 (`SelectionInOneStory`) |
+| `34bcf73` | | the suites of S-WL1 in `ember-standard-formats` and the 17 fixtures of the 2.x wire format |
+| `96ec1a4` | C-WL2, C-WL3 | `FormatSet` and the property types, `MarkType`, `MarkTypes`, `MarkOff`; `TextNode` is a `MarkedNode` |
+| `529374f` | C-WL6 | `format` on paragraph, heading, quote and thematic break, `marks` on a break; `BreakKind.Page` and `.Column`; the profile's mark descriptors; `MarkResolver` |
+| `8ad3bd7` | C-WL8 | property codecs, `FormatJson`, the wire form of `MarkOff`, `writtenVersion`; unknown marks, properties and head parts under the preserve policy (F-WL1-9) |
+| `f9ca5e7` | C-WL7 | `format` on list, list item, table, row, cell and code block, `format` and `marks` on a picture |
+| `67aacf6` | C-WL7 | merged cells: `ColumnSpan`, `RowSpan`, `Covered` (D-WL10) with JSON, HTML and Markdown |
+| `4858bd8` | C-WL5 | `DerivedIndex`, `StateField.initialFor`, `Commit.invalidated` |
+| `ee37a1d` | C-WL9 | `Length` (D-WL3, D-WL21), `Css`, `CssReader`, the presentation of `HtmlShape` and `HtmlFragment`, `setStyle` in the editor |
+| `e313b97` | C-WL12 | `HeadReference`; a copy carries the head its content names, a paste merges it by id (D-WL24) |
+| `8d805eb` | C-WL16 | the walks of table, input, code highlighting and the clipboard follow `Flow` |
+| `485a79b` | XT-WL1, C-WL16 | S-WL3's fragments in `ember-fx`; the five JavaFX walks stay in the body story; F-WL1-5's cell case |
+
+Every commit has its tests, and each full run after a commit passed. The last full run, `sbt test` on `485a79b` (all
+projects, both rows, the JavaFX suites on the FX thread), passed 225 test tasks.
+
+### K.2 New suites
+
+The suites of S-WL1 (`HeadDocumentSpec`, `HeadOperationModelSpec`, `FlowSpec`, `StoryEditingSpec`,
+`StoryCommandModelSpec`, `HeadJsonSpec`, `Json2xFixtureSpec`, `UndoCostSpec`), and: `FormatSpec` (core),
+`BlockFormatSpec` (rich-text), `FormatJsonSpec` (json), `BlockFormatJsonSpec`, `FeatureFormatJsonSpec` and
+`JoinBehindUnitSpec` (standard-formats), `CellSpanSpec` (table), `DerivedIndexSpec` with a property test over 2,400 random
+edits, `LengthSpec`, `CssSpec`, `PresentationProjectionSpec`, `HeadReferenceSpec`, `FragmentHeadSpec` (ten cases of
+the head's merge), `TableStoriesSpec`, `CompositionStoriesSpec`, `FragmentStoriesSpec`, `HighlightStoriesSpec`,
+`FxStoriesSpec`, `FxFragmentSpec` and `FxFragmentGeometrySpec`.
+
+### K.3 F-WL1-5: the three places that need "opaque"
+
+All three were ported with S-WL1 and each has a test: Backspace and Delete next to a note take the note as a whole
+(`StoryEditingSpec`); a paragraph that holds only a note is not empty (`TableStoriesSpec`, inserting a table); a
+range that leaves a table takes a note in a cell with the text (`TableStoriesSpec`, new in `485a79b`). The last one
+was checked against the rule: with the opaque branch of `discardAcross` disabled, the test fails ("true was not
+equal to false": the note stays), and with it, it passes.
+
+### K.4 The 2.x fixtures written by 2.1.0
+
+The 17 fixture documents were written in S-WL1 by the code before the spike (`30567b2`, 2.1.0-SNAPSHOT). For the gate
+they were written again by release 2.1.0 itself: `FixtureWriter` and `FixtureDocuments`, copied into a scratch clone
+at `v2.1.0` (`7114c2a`) and run on its JVM row. The output is identical to `Fixtures2x.scala`, byte for byte below the
+header, whose origin line now names 2.1.0.
+
+### K.5 API: TASTy-MiMa against 2.1.0
+
+TASTy-MiMa 1.4.1 with tasty-query 1.10.0, from a scratch harness outside the repository, as appendix C of the JavaFX
+plan describes. Both sides were published from scratch clones into a private Ivy home inside the session's scratch
+folder, never into `~/.ivy2`: `v2.1.0` (52 artifacts) and `master` at `485a79b` (3.0.0-SNAPSHOT, the same 52). Each
+2.1.0 artifact was compared with its counterpart.
+
+| Row | Artifacts | Without problems | With problems |
+| --- | --- | --- | --- |
+| Scala.js (`_sjs1_3`) | 28 | 20 | 8: core 7, rich-text 15, list 6, image 3, code 3, table 9, html 9, json 8 (60) |
+| JVM (`_3`) | 24 | 15 | 9: the same eight with the same counts, and fx 4 (64) |
+
+Every problem is in section 3 of [MIGRATION-3.0.md](MIGRATION-3.0.md): the constructors, `apply` and `copy` of the
+nodes, shapes and contexts that gained a field; the fourth parameter of `Document.build`, `Document.unsafe` and
+`DocumentValidator.validate`; `fragmentAt`, `fragmentOf` and `fragments` of `ember-fx`; and four package-private
+members. This run is before the renames of C-WL15; the gate runs it again with the final names.
+
+### K.6 Left in WL1
+
+* C-WL15, the renames, after the owner's answer to Q-WL12 (6.3).
+* The gate of section 9, from a clean clone: every suite on both rows and the JavaFX suites; the browser suite in
+  Chromium, Firefox and WebKit; the fixtures; the model-based test with a head and stories; `previousRun` and range
+  formatting at 10,000 paragraphs, with the qualifier of F-WL1-12; the bundles within 6 %; TASTy-MiMa with the final
+  names; `scalafmtCheckAll` and the boundary checks.

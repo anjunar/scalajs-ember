@@ -1,0 +1,192 @@
+# Migrating from scalajs-ember 2.x to 3.0
+
+3.0 is the foundation of the Word-level editor (phase WL1 of [WORD-LEVEL-PLAN.md](WORD-LEVEL-PLAN.md)). It adds the
+model that later 3.x releases build on: a document head beside the body, stories, block formatting, mark
+descriptors, derived indexes and typed presentation. All of its breaks land in this one release (Q-WL2), and 3.x
+after it is additive.
+
+Most applications need three things:
+
+1. Change the version, and the artifact names if Q-WL12 renames them (section 1).
+2. Add one wildcard to every pattern that takes a node, an HTML shape or a JSON context apart by position (section 2.1).
+3. Add the new cases to exhaustive matches over `BreakKind` and the sealed error types, or give those matches a
+   default (section 2.2).
+
+Everything else compiles unchanged. Libraries built against 2.x have to be compiled again, because several
+signatures gained a parameter (section 3).
+
+This list was checked with TASTy-MiMa: 2.1.0 against 3.0.0, every Scala.js row and every JVM row. It reports these
+breaks and no others (section 7).
+
+## 1. Coordinates and packages
+
+**Pending Q-WL12.** The renames that Q-FX2 and Q-FX4 deferred to 3.0 (C-WL15) are proposed in Q-WL12 of the plan:
+the artifact prefix, and the package of `ember-input`. This section will list the old and new names once they are
+decided. Until then 3.0.0-SNAPSHOT keeps the 2.x names: `com.anjunar:scalajs-ember-<module>_sjs1_3` for Scala.js
+and `com.anjunar:scalajs-ember-<module>_3` for the JVM.
+
+`ember-input` now depends on `ember-rich-text` (C-WL16). An application that has `ember-input` gets
+`ember-rich-text` transitively, and every editor already has it.
+
+## 2. Source breaks
+
+### 2.1 Patterns that take a case class apart by position
+
+These case classes gained a field as their last parameter. The new field has a default, so code that constructs
+them or calls `copy` compiles unchanged. A pattern that lists the fields by position needs one more wildcard, or two
+for `ImageNode`.
+
+| Module | Type | 2.x fields | Added in 3.0 |
+| --- | --- | --- | --- |
+| rich-text | `ParagraphNode` | `id, children` | `format: FormatSet` |
+| rich-text | `HeadingNode` | `id, children, level` | `format: FormatSet` |
+| rich-text | `QuoteNode` | `id, children` | `format: FormatSet` |
+| rich-text | `ThematicBreakNode` | `id` | `format: FormatSet` |
+| rich-text | `BreakNode` | `id, kind` | `marks: MarkSet` |
+| list | `ListNode` | `id, children, kind, start, tight` | `format: FormatSet` |
+| list | `ListItemNode` | `id, children` | `format: FormatSet` |
+| code | `CodeBlockNode` | `id, children, info` | `format: FormatSet` |
+| image | `ImageNode` | `id, source, alt, title, width, height` | `format: FormatSet`, `marks: MarkSet` |
+| table | `TableNode` | `id, children, header, alignments` | `format: FormatSet` |
+| table | `TableRowNode` | `id, children` | `format: FormatSet` |
+| table | `TableCellNode` | `id, children, header, alignment` | `format: FormatSet` |
+| html | `HtmlShape.Element` | `tag, attributes, inner, textBlock` | `presentation: Vector[CssDeclaration]` |
+| html | `HtmlShape.TextRun` | `tag, value, attributes, marks` | `presentation: Vector[CssDeclaration]` |
+| html | `HtmlFragment.Element` | `tag, attributes, children` | `presentation: Vector[CssDeclaration]` |
+| core | `ExtensionContributions` | `nodeTypes` … `commands` (7 fields) | `marks: Vector[MarkType[?]]`, `properties: Vector[PropertyType[?]]` |
+| json | `DecodeContext` | `codecVersion, path, limits, marks` | `properties: PropertySupport`, `unknown: UnknownNodePolicy` |
+| json | `EncodeContext` | `nodeId, path, marks` | `properties: PropertySupport` |
+
+```scala
+// 2.x
+case ParagraphNode(id, children) => …
+case HtmlShape.Element(tag, attributes, inner, textBlock) => …
+
+// 3.0
+case ParagraphNode(id, children, _) => …
+case HtmlShape.Element(tag, attributes, inner, textBlock, _) => …
+
+// or, independent of the arity:
+case paragraph: ParagraphNode => … paragraph.children …
+```
+
+A node codec that writes its own nodes should write the new field too: `FormatJson` reads and writes a node's
+`format` and `marks` and leaves both out when they are empty, so an unformatted node is written as 2.x wrote it.
+The standard codecs do this already.
+
+### 2.2 New cases of enums and sealed types
+
+A match over all cases without a default gets an "exhaustive" warning, which is an error under `-Werror`.
+
+| Module | Type | New cases |
+| --- | --- | --- |
+| rich-text | `BreakKind` | `Page`, `Column` |
+| core | `Violation` | `MissingHead`, `NotAHead`, `HeadIsChild`, `StrayHead`, `HeadPartOutsideHead`, `NotAHeadPart`, `MarkWithItsOff`, `OffOfValuedMark` |
+| core | `OperationError` | `HeadRule` |
+| core | `SchemaError` | `DuplicateMarkId`, `DuplicatePropertyId` |
+| core | `ExtensionError` | `DuplicateMarkType`, `DuplicatePropertyType` |
+| json | `DecodeError` | `UnknownProperty` |
+| json | `EncodeError` | `NoPropertyCodec`, `FormatNotWritten`, `MarksNotWritten` |
+
+None of the new cases can occur in a document without a head, formats or `MarkOff`, but the compiler cannot know
+that. Where an application shows a break to the user, a page break and a column break are new: Ember's HTML writes
+both as `<br>`, Markdown as a hard line break with a reported loss.
+
+### 2.3 Members that are new on open types
+
+These members are concrete, so an implementation compiles unchanged unless it already has a member of the same
+name.
+
+| Module | Type | New member |
+| --- | --- | --- |
+| core | `DocumentRead` | `headId: Option[NodeId]` (`None`), `topOf(id)` |
+| core | `StateField` | `initialFor(document)` (the field's `initial`) |
+| json | `NodeJsonCodec` | `writtenVersion(node)` (the codec's `codecVersion`) |
+
+## 3. Binary breaks: compile again
+
+These keep source compatibility through a defaulted parameter or a kept name, but the compiled signature changed. A
+library built against 2.x stops linking against 3.0 until it is compiled again; its source needs no edit.
+
+| Module | Member | Change |
+| --- | --- | --- |
+| core | `Document.build`, `Document.unsafe`, `DocumentValidator.validate` | a fourth parameter `headId: Option[NodeId] = None` |
+| core | `ExtensionContributions.apply`, `copy`, constructor | two more fields (2.1) |
+| rich-text, list, code, image, table | the `apply`, `copy` and constructor of the nodes in 2.1 | one more field, two for `ImageNode` |
+| html | `HtmlShape.Element`, `HtmlShape.TextRun`, `HtmlFragment.Element` | one more field |
+| json | `DecodeContext`, `EncodeContext` | more fields |
+| fx | `FxTextBlock.fragments` | a `def` instead of a `val` (a block can be split into fragments now) |
+| fx | `FxTextBlock.fragmentAt(index)` | `fragmentAt(index, atLineEnd = false)` |
+| fx | `FxPositionMap.fragmentOf(location)` | `fragmentOf(location, atLineEnd = false)` |
+
+TASTy-MiMa also reports four package-private members: `Document.trusted` (`private[core]`), `JsonSupport.decode`
+and `MarkSupport.decode` (`private[json]`) and the constructor of `FxTextFragment` (`private[fx]`). They are not API.
+
+## 4. Behaviour that changed for 2.x documents
+
+Each of these was a fault in 2.x or follows from a fault that was fixed.
+
+* **A caret between two blocks means the neighbouring block** (F-WL1-6). A collapsed selection on a boundary
+  between blocks (`Point.Children` of the root, a quote or a cell) now acts on the block next to it: typing, Enter,
+  Backspace, Delete and the block commands. In 2.x typing there put a run directly under the root, and Enter and
+  the delete keys did nothing. An application that relied on a bare run under the root has to change; no test of
+  2.x did.
+* **A join behind a picture or a line break leaves the caret where the joined text begins** (F-WL1-7). 2.x put
+  the caret at the end of the last run before the atom, in front of it.
+* **The HTML parser reads `style`** (C-WL9). 2.x dropped a `style` attribute as a whole and reported it as a
+  loss. 3.0 reads a closed list of CSS properties through `CssReader` into typed declarations on the fragment
+  (`HtmlFragment.Element.presentation`) and reports only what it drops. The HTML import of the standard profile
+  does not turn them into formatting yet; that comes with WL2. An application that counts the parser's diagnostics
+  sees fewer of them.
+* **The HTML attribute list accepts `colspan`, `rowspan` and `hidden`.** Ember writes them for merged table cells
+  (C-WL7); a 2.x document has none.
+* **Undo and redo compare the nodes of their history entry** (C-WL13), not the whole document. The result is the
+  same; the time no longer grows with the document.
+
+Unchanged for 2.x documents: `StandardMarks.add` and the toggle give the same results as in 2.x (inline code still
+displaces the other standard marks), the HTML and Markdown output of an unformatted document, and the JSON (section
+5).
+
+## 5. JSON and the clipboard
+
+* 3.0 reads every 2.x document, and writes a document that uses no 3.0 feature byte for byte as 2.x wrote it. 17
+  documents written by 2.x, covering every standard node type and mark, are kept as fixtures and checked in both
+  directions.
+* A document with a head says `formatVersion` 2 and names the head under `head`. A 2.x reader refuses it with
+  "newer format" instead of reading it wrong. Version 2 and a head come together or not at all.
+* A node that carries a format or marks, or a page or column break, is written with `codecVersion` 2; a 2.x reader
+  refuses that node. Do not send documents that use 3.0 features to a 2.x application.
+* A property or mark without a codec follows `UnknownNodePolicy`: `Strict` refuses it, `Preserve` keeps it as
+  `UnsupportedProperty` or `UnsupportedMark` with a diagnostic. Under `Preserve` an unknown node directly under the
+  head is kept as `UnsupportedHeadPart`.
+* The clipboard's internal JSON carries the head nodes that the copied content names (C-WL12). Such a fragment says
+  `formatVersion` 2, so a 2.x editor that receives it falls back to the HTML of the same copy. A paste merges the
+  incoming head by node id: the receiving document's nodes win, and nothing in the head makes a paste fail.
+
+## 6. New, and therefore additive
+
+For reference, the main new API; none of it needs a change in existing code.
+
+* core: `HeadNode`, `HeadPartNode`, `HeadReference`, `Document.inHeadOrder`, `OpaqueElementNode`, `FormatSet`,
+  `FormatProperty`, `PropertyId`, `PropertyKey`, `PropertyType`, `FormattedNode`, `MarkedNode`, `MarkType`,
+  `MarkTypes`, `MarkKind`, `MarkResolution`, `MarkOff`, `DerivedIndex`, `Commit.invalidated`, `Length`, and a
+  `restore` overload on `Transaction` and `TransformScope` that compares only the named nodes.
+* rich-text: `StoryNode`, `Flow`, `MarkResolver`, `RangeAcrossStories`, `RichText.StoryNeedsBlock`.
+* table: `ColumnSpan`, `RowSpan`, `Covered`.
+* html: `Css`, `CssDeclaration`, `CssReader`, `CssColor`.
+* json: `PropertyJsonCodec`, `PropertySupport`, `FormatJson`, `UnsupportedProperty`, `UnsupportedMark`,
+  `UnsupportedHeadPart`, `CoreJsonSupport.head`.
+* fx: `FxTextBlock.split`, `FxTextFragment.fromLine`, `toLine`, `range`, `lines`, `allLines`, and
+  `FxFragmentRoot` for a page view.
+
+## 7. How this list was checked
+
+TASTy-MiMa 1.4.1 (with tasty-query 1.10.0), run from a scratch harness outside the repository: each 2.1.0 artifact
+against its 3.0.0-SNAPSHOT counterpart, both published from scratch clones into a private Ivy home. Of the 28
+Scala.js artifacts, 20 report no problem and 8 report 60; of the 24 JVM artifacts, 15 report none and 9 report 64.
+Every problem is a missing member of section 3, one of the four package-private members, or the `val` that became a
+`def`; the JVM rows report what the Scala.js rows report, plus the four problems of `ember-fx`. TASTy-MiMa does not
+report new enum cases, new cases of sealed types or new concrete members, which is why sections 2.2 and 2.3 come
+from reading the diff.
+
+The evidence is in appendix K of the plan.
