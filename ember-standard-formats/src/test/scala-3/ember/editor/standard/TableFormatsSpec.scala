@@ -277,6 +277,53 @@ final class TableFormatsSpec extends AnyFlatSpec with Matchers {
   // HTML import
   // ---------------------------------------------------------------------------------------
 
+  // ---------------------------------------------------------------------------------------
+  // Merged cells (C-WL7)
+  // ---------------------------------------------------------------------------------------
+
+  /** The test table with `A` spanning both header columns and `B`'s cell covered and empty. */
+  private val merged: Document =
+    def update(id: String, change: EditorNode => EditorNode)(nodes: Vector[EditorNode]) =
+      nodes.map(node => if node.id == NodeId(id) then change(node) else node)
+    val nodes = document.inDocumentOrder.toVector
+    Document.unsafe(
+      resolved.schema,
+      root,
+      update("a", { case cell: TableCellNode => cell.withFormat(FormatSet.of(ColumnSpan(2))) })(
+        update("b", { case cell: TableCellNode => cell.withFormat(FormatSet.of(Covered)) })(
+          update("b-t", { case run: TextNode => run.copy(text = "") })(nodes)
+        )
+      )
+    )
+
+  "A merged area" should "write colspan and rowspan on its first cell and hide the covered ones" in {
+    SemanticHtml.write(merged, TableFormats.everything) should startWith(
+      "<article><table><tbody><tr><th colspan=\"2\"><p><span>A</span></p></th>" +
+        "<th align=\"center\" hidden=\"\"><p><span></span></p></th></tr>"
+    )
+  }
+
+  it should "round-trip through JSON with its spans" in {
+    val text =
+      DocumentJson.encodeToString(merged, json).fold(errors => fail(errors.toString), identity)
+    text should include(""""format":[{"property":"ember.table.column-span/1","columns":2}]""")
+    text should include(""""format":[{"property":"ember.table.covered/1"}]""")
+    DocumentJson
+      .decodeString(text, resolved.schema, json)
+      .fold(errors => fail(errors.toString), _.document)
+      .inDocumentOrder
+      .toVector shouldBe merged.inDocumentOrder.toVector
+  }
+
+  it should "be a loss in Markdown, which writes the covered cell as the empty cell it is" in {
+    MarkdownCodec.encode(merged, markdown) shouldBe a[Left[?, ?]]
+    val lossy = MarkdownCodec
+      .encode(merged, markdown, LossPolicy.AllowLossy)
+      .fold(error => fail(error.toString), identity)
+    lossy.losses.length shouldBe 1
+    lossy.source should startWith("| A |  |\n")
+  }
+
   "Pasted HTML" should "become a table with its header and alignment" in {
     val result = importHtml(
       "<table><thead><tr><th>A</th><th align=\"right\">B</th></tr></thead>" +

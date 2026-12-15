@@ -28,6 +28,7 @@ final class TableExtension private (generator: NodeIdGenerator) extends Extensio
   override def contribute: ExtensionContributions =
     ExtensionContributions(
       nodeTypes = Vector(TableNode, TableRowNode, TableCellNode),
+      properties = CellSpans.types,
       selectionMappers = Vector(TableSelectionMapper),
       transforms = TableNormalization.all(generator),
       commands = Vector(

@@ -48,7 +48,13 @@ object TableFormats:
     def shapeOf(node: TableRowNode, profile: RenderProfile): HtmlShape =
       HtmlShape.Element("tr", Identity.of(node.id, profile))
 
-  /** `th` or `td`, with `align` when the column has one. */
+  /** `th` or `td`, with `align` when the column has one.
+    *
+    * A merged area (C-WL7) writes `colspan` and `rowspan` on its first cell, and each cell it
+    * covers as `hidden`: a shape describes one node and has no way to write none, and a hidden cell
+    * takes no place in the table's grid, so a browser shows the area as `colspan` and `rowspan`
+    * alone would.
+    */
   val cell: HtmlSemantics[TableCellNode] = new HtmlSemantics[TableCellNode]:
     val nodeType: NodeType[TableCellNode] = TableCellNode
 
@@ -56,7 +62,14 @@ object TableFormats:
       val align = node.alignment match
         case ColumnAlignment.Default => Vector.empty
         case other                   => Vector(HtmlAttribute("align", other.toString.toLowerCase))
-      HtmlShape.Element(if node.header then "th" else "td", Identity.of(node.id, profile) ++ align)
+      val spans =
+        Option.when(node.columnSpan > 1)(HtmlAttribute("colspan", node.columnSpan.toString)) ++
+          Option.when(node.rowSpan > 1)(HtmlAttribute("rowspan", node.rowSpan.toString)) ++
+          Option.when(node.covered)(HtmlAttribute("hidden", ""))
+      HtmlShape.Element(
+        if node.header then "th" else "td",
+        Identity.of(node.id, profile) ++ align ++ spans
+      )
 
   val semantics: HtmlSupport = HtmlSupport.of(table, row, cell)
 
@@ -185,7 +198,46 @@ object TableFormats:
         format <- FormatJson.readFormat(payload, context)
       yield TableCellNode(id, Vector.empty, header, alignment, format)
 
-  val json: JsonSupport = JsonSupport.of(tableCodec, rowCodec, cellCodec)
+  /** `{"property":"ember.table.column-span/1","columns":2}`. */
+  val columnSpanCodec: PropertyJsonCodec[ColumnSpan] = new PropertyJsonCodec[ColumnSpan]:
+    val propertyId: PropertyId = ColumnSpan.propertyId
+
+    def project(property: FormatProperty): Option[ColumnSpan] = ColumnSpan.project(property)
+
+    def encode(property: ColumnSpan): Vector[(String, JsonValue)] =
+      Vector("columns" -> JsonValue.num(property.columns))
+
+    def decode(payload: JsonValue.Obj, at: DiagnosticPath): Either[DecodeError, ColumnSpan] =
+      payload.int("columns", at).map(ColumnSpan(_))
+
+  /** `{"property":"ember.table.row-span/1","rows":2}`. */
+  val rowSpanCodec: PropertyJsonCodec[RowSpan] = new PropertyJsonCodec[RowSpan]:
+    val propertyId: PropertyId = RowSpan.propertyId
+
+    def project(property: FormatProperty): Option[RowSpan] = RowSpan.project(property)
+
+    def encode(property: RowSpan): Vector[(String, JsonValue)] =
+      Vector("rows" -> JsonValue.num(property.rows))
+
+    def decode(payload: JsonValue.Obj, at: DiagnosticPath): Either[DecodeError, RowSpan] =
+      payload.int("rows", at).map(RowSpan(_))
+
+  /** `{"property":"ember.table.covered/1"}`. */
+  val coveredCodec: PropertyJsonCodec[Covered.type] = new PropertyJsonCodec[Covered.type]:
+    val propertyId: PropertyId = CoveredType.propertyId
+
+    def project(property: FormatProperty): Option[Covered.type] = CoveredType.project(property)
+
+    def encode(property: Covered.type): Vector[(String, JsonValue)] = Vector.empty
+
+    def decode(payload: JsonValue.Obj, at: DiagnosticPath): Either[DecodeError, Covered.type] =
+      Right(Covered)
+
+  /** The codecs of the cell spans. */
+  val properties: PropertySupport = PropertySupport.of(columnSpanCodec, rowSpanCodec, coveredCodec)
+
+  /** The node codecs with the span codecs. */
+  val json: JsonSupport = JsonSupport.of(tableCodec, rowCodec, cellCodec).withProperties(properties)
 
   // -----------------------------------------------------------------------------------------
   // Markdown
@@ -255,6 +307,13 @@ object TableFormats:
         Some(MarkdownBlock.TableRow(sink.fresh(), sink.nowhere, false, children.blocks))
 
       case value: TableCellNode =>
+        // GFM has no merged cells. The covered cells are written as the empty cells they are, so
+        // the grid keeps its shape and only the merge itself is lost.
+        if value.columnSpan > 1 || value.rowSpan > 1 then
+          sink.lost(
+            s"Cell `${value.id.value}` spans ${value.columnSpan} columns and ${value.rowSpan} rows; " +
+              "GFM has no merged cells."
+          )
         val inlines = children.blocks match
           case Vector()                                       => Vector.empty
           case Vector(MarkdownBlock.Paragraph(_, _, content)) => content

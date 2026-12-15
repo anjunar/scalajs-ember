@@ -27,6 +27,11 @@ object HtmlAttribute:
     // A table column's alignment on `th`/`td` (X01). The attribute and not `style="text-align"`:
     // §19.1 rules out CSS strings, and `align` is what GFM renderers and a paste from them carry.
     "align",
+    // A merged area of a table (C-WL7): its first cell spans, the cells it covers are hidden. All
+    // three are structure, not style: a cell's place in the grid, and none of them takes CSS.
+    "colspan",
+    "rowspan",
+    "hidden",
     // `rel` und `target` gehoeren zusammen und kommen nur an externen Links vor -- siehe
     // `LinkSupport`. Sie stehen hier, weil §19.1 eine geschlossene Liste verlangt und nicht,
     // weil ein Adapter sie beliebig setzen duerfte.

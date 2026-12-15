@@ -8,7 +8,8 @@ import ember.editor.richtext.*
   * [[IsolatingElementNode]] is what keeps Backspace at its start from pulling the text into the
   * cell before it, and a range from one cell into another from joining them.
   *
-  * `format` holds the cell's own block formatting (docs/WORD-LEVEL-PLAN.md, C-WL7).
+  * `format` holds the cell's own block formatting (docs/WORD-LEVEL-PLAN.md, C-WL7), among it the
+  * spans of a merged area: [[ColumnSpan]], [[RowSpan]] and [[Covered]].
   */
 final case class TableCellNode(
     id: NodeId,
@@ -21,6 +22,15 @@ final case class TableCellNode(
     with FormattedNode:
 
   def withFormat(format: FormatSet): TableCellNode = copy(format = format)
+
+  /** How many columns the cell spans: one without a [[ColumnSpan]]. */
+  def columnSpan: Int = format.get(ColumnSpan).fold(1)(_.columns)
+
+  /** How many rows the cell spans: one without a [[RowSpan]]. */
+  def rowSpan: Int = format.get(RowSpan).fold(1)(_.rows)
+
+  /** Whether a span of an earlier cell covers this one. */
+  def covered: Boolean = format.get(CoveredType).isDefined
 
 /** The descriptor of a cell. */
 object TableCellNode extends ElementNodeType[TableCellNode]:
