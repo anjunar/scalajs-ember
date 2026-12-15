@@ -41,7 +41,7 @@ object FontSettings:
       bold = common(_.bold),
       italic = common(_.italic),
       underline = common(_.underlineStyle.map(_.kind)),
-      underlineColor = common(_.underlineStyle.map(_.color)).flatten,
+      underlineColor = common(_.underlineStyle.fold[Color](Color.Auto)(_.color)),
       color = common(_.color),
       strike = common(_.strike),
       script = common(_.script),

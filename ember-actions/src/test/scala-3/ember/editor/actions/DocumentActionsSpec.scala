@@ -227,3 +227,82 @@ final class DocumentActionsSpec extends AnyFunSuite:
     assert(DocumentActions.parsePoints("12 pt").contains(12.0))
     assert(DocumentActions.showPoints(10.5) == "10.5")
     assert(DocumentActions.showSpacing(276) == "1.15")
+
+  test("The font dialog is a form of the selection; Apply sets what the user changed"):
+    val fixture = Fixture("Hello world")
+    fixture.select(("t0", 0), ("t0", 5))
+    val dialog = fixture.item[ToolbarDialog]("font-dialog")
+    val form   = dialog.form().toOption.get
+    assert(form.title == "Schriftart")
+    assert(form.initial("style") == "regular")
+    assert(form.initial("size") == "11")
+    assert(form.initial("color") == "auto")
+    assert(form.initial("strike") == "false")
+    val values = form.initial ++ Map(
+      "style"      -> "bold-italic",
+      "size"       -> "13,5",
+      "underline"  -> "Double",
+      "small-caps" -> "true"
+    )
+    assert(form.submit(values).isRight)
+    val now = fixture.actions.font
+    assert(now.bold.contains(true) && now.italic.contains(true))
+    assert(now.size.contains(13.5))
+    assert(now.underline.contains(Some(UnderlineKind.Double)))
+    assert(now.smallCaps.contains(true))
+    assert(now.strike.contains(false))
+    assert(
+      form.submit(form.initial ++ Map("size" -> "huge")).left.map(_.message) == Left(
+        "Kein Schriftgrad: huge"
+      )
+    )
+
+  test("A mixed selection leaves its mixed fields alone"):
+    val fixture = Fixture("Hello world")
+    fixture.select(("t0", 0), ("t0", 5))
+    assert(fixture.item[ToolbarAction]("bold").activate().isRight)
+    fixture.selectBlock("p0")
+    val form = fixture.item[ToolbarDialog]("font-dialog").form().toOption.get
+    assert(form.initial("style") == "")
+    assert(form.submit(form.initial ++ Map("color" -> "#c00000")).isRight)
+    assert(fixture.item[ToolbarAction]("bold").state().pressed.contains("mixed"))
+    assert(fixture.actions.font.color.contains(Color.rgb(0xc00000)))
+
+  test("The paragraph dialog reads and writes indents in centimetres and spacing in points"):
+    val fixture = Fixture("One")
+    fixture.select(("t0", 0), ("t0", 0))
+    val form = fixture.item[ToolbarDialog]("paragraph-dialog").form().toOption.get
+    assert(form.initial("indent-start") == "0 cm")
+    assert(form.initial("special") == "none")
+    val values = form.initial ++ Map(
+      "indent-start" -> "1,27",
+      "special"      -> "hanging",
+      "by"           -> "0,635 cm",
+      "space-after"  -> "6 pt",
+      "line-rule"    -> "multiple",
+      "line-at"      -> "1,15",
+      "alignment"    -> "Justify"
+    )
+    assert(form.submit(values).isRight)
+    val now = fixture.actions.paragraph
+    assert(now.indentStart.contains(Length.emu(Length.PerInch / 2)))
+    assert(now.firstLine.contains(Length.emu(-Length.PerInch / 4)))
+    assert(now.spaceAfter.contains(Length.points(6)))
+    assert(now.lineSpacing.contains(Some(LineRule.Multiple(276))))
+    assert(now.alignment.contains(Align.Justify))
+    val again = fixture.item[ToolbarDialog]("paragraph-dialog").form().toOption.get
+    assert(again.initial("indent-start") == "1,27 cm")
+    assert(again.initial("special") == "hanging")
+    assert(again.initial("by") == "0,64 cm")
+    assert(again.initial("line-at") == "1,15")
+    assert(form.submit(form.initial ++ Map("indent-start" -> "wide")).isLeft)
+
+  test("Measures read every unit and either separator"):
+    val measures = Measures(ActionText.English)
+    assert(measures.unit == "in")
+    assert(measures.parse("0.5", "in").contains(Length.emu(Length.PerInch / 2)))
+    assert(measures.parse("12,7 mm", "in").contains(Length.emu(Length.PerInch / 2)))
+    assert(measures.parse("36pt", "in").contains(Length.points(36)))
+    assert(measures.parse("1\"", "cm").contains(Length.emu(Length.PerInch)))
+    assert(measures.show(Length.points(36), "in") == "0.5 in")
+    assert(measures.parse("abc", "in").isEmpty)

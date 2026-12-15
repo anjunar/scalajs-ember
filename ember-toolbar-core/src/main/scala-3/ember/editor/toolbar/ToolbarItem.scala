@@ -82,16 +82,14 @@ final case class ToolbarGallery[A](
     choose: A => Either[EditorError, Unit]
 ) extends ToolbarItem
 
-/** What a dialog is about; the platform knows how to show each kind it supports, and an item of a
-  * kind it does not know is left out.
+/** An item that opens a dialog: the font dialog, the paragraph dialog. `form` describes the dialog
+  * for the selection as it is when the item is used; the platform's toolbar shows it and gives the
+  * focus back to the editor when it closes.
   */
-trait DialogKind
-
-/** An item that opens a dialog: the font dialog, the paragraph dialog. */
 final case class ToolbarDialog(
     id: String,
     label: String,
-    kind: DialogKind,
     state: () => CommandState,
+    form: () => Either[EditorError, DialogForm],
     icon: Option[String] = None
 ) extends ToolbarItem

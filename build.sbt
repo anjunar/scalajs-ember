@@ -1119,7 +1119,7 @@ lazy val emberToolbarCore = projectMatrix
 lazy val emberActions = projectMatrix
   .in(file("ember-actions"))
   .withId("ember-actions")
-  .dependsOn(emberCore, emberRichText, emberFormat, emberHistory, emberToolbarCore)
+  .dependsOn(emberCore, emberRichText, emberFormat, emberHistory, emberToolbarCore, emberInput, emberList)
   .settings(
     name        := "scala-ee-ui-ember-actions",
     moduleName  := "scala-ee-ui-ember-actions",
@@ -1135,11 +1135,14 @@ lazy val emberActions = projectMatrix
         "ember-format",
         "ember-history",
         "ember-toolbar-core",
+        "ember-input",
+        "ember-list",
         "ember-link",
         "ember-image",
         "ember-clipboard-core"
       ),
-      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports.filterNot(_ == "ember.editor.toolbar") ++
+      forbiddenImports = forbiddenJfxImports ++
+        forbiddenUpwardImports.filterNot(Set("ember.editor.toolbar", "ember.editor.input")) ++
         Seq("ember.editor.standard", "ember.editor.markdown", "ember.editor.html")
     )
   )
@@ -1391,6 +1394,61 @@ lazy val emberDocument =
       )
     )
 
+// WL2: the editor of the Word profile in the browser (docs/WORD-LEVEL-PLAN.md, 5.12): the toolbar of `ember-actions`
+// over the views of `ember-document`, with input, clipboard and history. Its value is Ember JSON. It does not depend
+// on a page module: pages are an addition an application hands it (FlowOnly costs nothing).
+lazy val emberDocumentControl =
+  Project(id = "ember-document-control", base = file("ember-document-control"))
+    .enablePlugins(ScalaJSPlugin)
+    .dependsOn(
+      emberDocument,
+      emberActionsJS,
+      emberToolbar,
+      emberBrowserSupport,
+      emberClipboard,
+      emberHistoryJS
+    )
+    .settings(
+      name        := "scala-ee-ui-ember-document-control",
+      moduleName  := "scala-ee-ui-ember-document-control",
+      description := "The editor of Ember's Word profile in the browser, with Ember JSON as its value."
+    )
+    .settings(testSettings)
+    .settings(domSettings)
+    .settings(commonJsSettings)
+    .settings(publishSettings)
+    .settings(uiCoreSettings)
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "ember-core",
+          "ember-rich-text",
+          "ember-format",
+          "ember-list",
+          "ember-link",
+          "ember-code",
+          "ember-image",
+          "ember-table",
+          "ember-history",
+          "ember-html",
+          "ember-json",
+          "ember-input",
+          "ember-clipboard",
+          "ember-clipboard-core",
+          "ember-ui",
+          "ember-browser",
+          "ember-browser-support",
+          "ember-toolbar",
+          "ember-toolbar-core",
+          "ember-actions",
+          "ember-document-formats",
+          "ember-document"
+        ),
+        forbiddenImports = Seq("ember.editor.forms", "ember.editor.control", "ui.forms", "ui.viewport"),
+        allowedModules = uiModules
+      )
+    )
+
 // Optional command UI. Native dialogs use ui-core; no forms service or viewport runtime.
 lazy val emberToolbar =
   Project(id = "ember-toolbar", base = file("ember-toolbar"))
@@ -1499,6 +1557,7 @@ lazy val emberIntegration =
     .enablePlugins(ScalaJSPlugin)
     .dependsOn(
       emberDocument,
+      emberDocumentControl,
       emberClipboard,
       emberCoreJS,
       emberRichTextJS,
@@ -1560,7 +1619,10 @@ lazy val emberIntegration =
           "ember-format",
           "ember-standard-formats",
           "ember-document-formats",
-          "ember-document"
+          "ember-document",
+          "ember-document-control",
+          "ember-actions",
+          "ember-toolbar-core"
         ),
         // Wie bei `standard` fehlt `ember.editor.ui` mit Absicht: der Harness haengt an der
         // Projektion, das ist seit P09 sein Zweck. Seit P19b faehrt er ausserdem das
@@ -1905,6 +1967,49 @@ lazy val emberFxDocument =
       )
     )
 
+// WL2: the editor of the Word profile on JavaFX, the twin of `ember-document-control`: the toolbar of `ember-actions`
+// over the editable view of `ember-fx-document`. Its value is Ember JSON; it does not depend on a page module.
+lazy val emberFxDocumentControl =
+  Project(id = "ember-fx-document-control", base = file("ember-fx-document-control"))
+    .dependsOn(
+      emberFx,
+      emberFxDocument,
+      emberFxInput,
+      emberFxToolbar,
+      emberActions.jvm(scalaV),
+      emberInputSupport.jvm(scalaV),
+      emberDocumentFormats.jvm(scalaV),
+      emberFxTestkit % "test->compile"
+    )
+    .settings(
+      name        := "scala-ee-ui-ember-fx-document-control",
+      moduleName  := "scala-ee-ui-ember-fx-document-control",
+      description := "The editor of Ember's Word profile on JavaFX, with Ember JSON as its value.",
+      libraryDependencies += "com.anjunar" %% "scala-ee-ui-javafx-controls" % scalaEeUiV
+    )
+    .settings(testSettings)
+    .settings(publishSettings)
+    .settings(fxSettings)
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "ember-fx",
+          "ember-fx-standard",
+          "ember-fx-document",
+          "ember-fx-input",
+          "ember-fx-toolbar",
+          "ember-actionsJVM",
+          "ember-input-supportJVM",
+          "ember-document-formatsJVM",
+          "ember-fx-testkit"
+        ),
+        forbiddenImports = fxForbiddenImports.filterNot(name =>
+          Set("ember.editor.input", "ember.editor.toolbar")(name)
+        ),
+        forbiddenModules = fxForbiddenModules
+      )
+    )
+
 /** The JavaFX modules, aggregated by the root and named by the JVM aliases. */
 // FX4 of docs/JAVAFX-PLAN.md: keyboard, mouse, input methods, clipboard and drag and drop for the JavaFX view, over
 // the same binding tables as the browser (`ember-input-support`) and the platform-neutral clipboard.
@@ -2090,6 +2195,7 @@ lazy val fxModules =
     emberFxInput,
     emberFxToolbar,
     emberFxControl,
+    emberFxDocumentControl,
     emberFxDemo
   )
 
@@ -2111,6 +2217,7 @@ lazy val root = Project(id = "ember-root", base = file("."))
       editorStandardProfile,
       emberStandard,
       emberDocument,
+      emberDocumentControl,
       emberIntegration,
       emberDemo
     ) ++ fxModules.map(m => m: ProjectReference))*
@@ -2131,7 +2238,8 @@ lazy val root = Project(id = "ember-root", base = file("."))
         emberFxDocument.id,
         emberFxInput.id,
         emberFxToolbar.id,
-        emberFxControl.id
+        emberFxControl.id,
+        emberFxDocumentControl.id
       ))
         .map(_ + "/publishLocal")
         .mkString(";", ";", "")

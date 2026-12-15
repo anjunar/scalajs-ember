@@ -129,7 +129,7 @@ final class DocumentActions(
     }
 
   private def steps(label: String)(body: Transaction => Unit): Either[EditorError, Unit] =
-    if !available() then Left(ToolbarFailure(text("mixed")))
+    if !available() then Left(ToolbarFailure(text("not-available")))
     else
       session
         .update(TransactionMeta.labelled(label).withHistory(HistoryPolicy.Push))(body)
@@ -150,7 +150,7 @@ final class DocumentActions(
       command: EditorCommand[A],
       payload: A
   ): Either[EditorError, Unit] =
-    if !available() then Left(ToolbarFailure(text(id)))
+    if !available() then Left(ToolbarFailure(text("not-available")))
     else
       session
         .dispatch(TransactionMeta.labelled(id).withHistory(HistoryPolicy.Push))(command, payload)
@@ -250,6 +250,7 @@ final class DocumentActions(
         CommandState(enabled && values.nonEmpty, Some(pressed))
       ,
       () => command(id, RichText.ToggleMark, mark),
+      shortLabel = Some(text(s"short-$id")),
       icon = Some(icon)
     )
 
@@ -268,6 +269,7 @@ final class DocumentActions(
         if runs.nonEmpty && runs.forall(_.script.contains(script)) then
           command(id, FormatCommands.ClearMark, VerticalPosition.markId)
         else command(id, FormatCommands.SetMark, VerticalPosition(script)),
+      shortLabel = Some(text(s"short-$id")),
       icon = Some(icon)
     )
 
@@ -355,8 +357,8 @@ final class DocumentActions(
         ToolbarDialog(
           "font-dialog",
           text("font-dialog"),
-          DocumentDialogs.Font,
           () => CommandState(enabled),
+          () => Right(DocumentForms.font(this, text)),
           icon = Some("text_format")
         )
       )
@@ -425,8 +427,8 @@ final class DocumentActions(
         ToolbarDialog(
           "paragraph-dialog",
           text("paragraph-dialog"),
-          DocumentDialogs.Paragraph,
           () => CommandState(enabled),
+          () => Right(DocumentForms.paragraph(this, text)),
           icon = Some("format_line_spacing")
         )
       )

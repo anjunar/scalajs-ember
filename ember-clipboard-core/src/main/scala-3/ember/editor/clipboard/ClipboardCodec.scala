@@ -8,6 +8,9 @@ import scala.collection.mutable.{Map as MutableMap}
 
 /** Profile identity and every format's validators belong to the receiving app. No browser API is
   * used by extraction, encoding or decoding.
+  *
+  * `htmlPolicy` is how pasted HTML is parsed: the Word profile keeps Word's style classes
+  * (`DocumentHtmlImport.policy`). Its limits are this codec's.
   */
 final class ClipboardCodec(
     val profile: String,
@@ -16,7 +19,8 @@ final class ClipboardCodec(
     html: HtmlSupport,
     htmlImport: HtmlImportSupport,
     val maxSourceChars: Int = 1024 * 1024,
-    atomText: EditorNode => String = _ => "\uFFFC"
+    atomText: EditorNode => String = _ => "\uFFFC",
+    htmlPolicy: HtmlImportPolicy = HtmlImportPolicy.default
 ):
   require(profile.nonEmpty && maxSourceChars > 0)
   private val limits = DecodeLimits.default.copy(
@@ -86,7 +90,7 @@ final class ClipboardCodec(
                     htmlImport,
                     NodeIdGenerator.sequential("html"),
                     NodeId("root"),
-                    HtmlImportPolicy.default
+                    htmlPolicy
                       .copy(limits = HtmlLimits(maxSourceChars = maxSourceChars, maxDepth = 64))
                   )
                   .left

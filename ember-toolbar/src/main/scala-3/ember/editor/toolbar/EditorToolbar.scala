@@ -2,6 +2,7 @@ package ember.editor.toolbar
 
 import ember.editor.core.*
 import ember.editor.browser.*
+import ember.editor.input.WriteIntent
 import org.scalajs.dom
 import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
 import com.anjunar.scalaee.ui.browser.DomNodes
@@ -38,6 +39,129 @@ final class EditorToolbar(
   private var ribbonSections  = Vector.empty[(ElementComponent, ElementComponent)]
   private var ribbonMobile    = false
   private var ribbonOpenGroup = 0
+  private var fields          = Vector.empty[ToolbarField]
+  private var dialog          = Option.empty[FormDialog]
+
+  /** The open dialog of a [[ToolbarDialog]] item, if one is open. */
+  def openDialog: Option[FormDialog] = dialog
+
+  // Back to the editor, at the selection the session holds: after a value was set or a list entry
+  // picked, as Word goes back to the document.
+  private def backToEditor(): Unit =
+    if !session.isDisposed then
+      selection.scope.focus()
+      selection.write(session.selection, WriteIntent.Explicit): Unit
+
+  // A choice whose options all have icons: one button per option, pressed where it is the current
+  // value.
+  private def choiceButtons[A](choice: ToolbarChoice[A]): Vector[ToolbarAction] =
+    choice.options.map { option =>
+      ToolbarAction(
+        s"${choice.id}:${option.label}",
+        option.label,
+        () =>
+          val state = choice.state()
+          CommandState(state.enabled, Some(state.current.contains(option.value).toString))
+        ,
+        () => choice.choose(option.value),
+        icon = option.icon
+      )
+    }
+
+  // A dialog item: a button that opens its form.
+  private def opener(item: ToolbarDialog): ToolbarAction =
+    ToolbarAction(item.id, item.label, item.state, () => item.form().map(open), icon = item.icon)
+
+  private def open(form: DialogForm): Unit =
+    dialog.foreach(_.close())
+    val wasEditor = selection.scope.focusWithin
+    val previous  = DomNodes
+      .option(host)
+      .flatMap(node => Option(node.ownerDocument.asInstanceOf[dom.HTMLDocument].activeElement))
+      .map(_.asInstanceOf[dom.HTMLElement])
+    lazy val opened: FormDialog = new FormDialog(
+      form,
+      () =>
+        dialog = None
+        DomNodes.option(opened.host).foreach(_.asInstanceOf[js.Dynamic].close())
+        Runtime.unmount(opened)
+        refresh()
+        if wasEditor then backToEditor() else previous.filter(_.isConnected).foreach(_.focus())
+    )
+    Runtime.mount(opened, this)
+    dialog = Some(opened)
+    opened.show()
+
+  private def fieldOf(item: ToolbarItem): Option[ToolbarField] = item match
+    case value: ToolbarValue[?] if value.kind == ValueKind.Color => Some(colorList(value))
+    case value: ToolbarValue[?]                                  =>
+      Some(new ValueBox(value, announce, () => backToEditor()))
+    case choice: ToolbarChoice[?]   => Some(choiceList(choice))
+    case gallery: ToolbarGallery[?] => Some(galleryList(gallery))
+    case _                          => None
+
+  private def colorList[A](value: ToolbarValue[A]): ToolbarField =
+    new ListBox(
+      value.id,
+      value.label,
+      "color",
+      () =>
+        value.suggestions().map { color =>
+          val shown = value.show(color)
+          ListBox.Entry(
+            shown,
+            ToolbarField.hex(shown).map(ToolbarField.swatchStyle)
+          )
+        },
+      () =>
+        val state = value.state()
+        (state.enabled, state.current.map(value.suggestions().indexOf).filter(_ >= 0))
+      ,
+      index => value.set(value.suggestions()(index)),
+      announce,
+      () => backToEditor()
+    )
+
+  private def choiceList[A](choice: ToolbarChoice[A]): ToolbarField =
+    new ListBox(
+      choice.id,
+      choice.label,
+      "choice",
+      () => choice.options.map(option => ListBox.Entry(option.label)),
+      () =>
+        val state = choice.state()
+        (
+          state.enabled,
+          state.current.map(current => choice.options.indexWhere(_.value == current)).filter(_ >= 0)
+        )
+      ,
+      index => choice.choose(choice.options(index).value),
+      announce,
+      () => backToEditor()
+    )
+
+  private def galleryList[A](gallery: ToolbarGallery[A]): ToolbarField =
+    new ListBox(
+      gallery.id,
+      gallery.label,
+      "gallery",
+      () =>
+        gallery
+          .entries()
+          .map(entry => ListBox.Entry(entry.label, Some(ToolbarField.previewStyle(entry.preview)))),
+      () =>
+        val state = gallery.state()
+        (
+          state.enabled,
+          state.current
+            .map(current => gallery.entries().indexWhere(_.value == current))
+            .filter(_ >= 0)
+        )
+      ,
+      index => gallery.choose(gallery.entries()(index).value),
+      announce,
+      () => backToEditor()
+    )
 
   def announce(text: String): Unit = message.set(text)
 
@@ -58,71 +182,85 @@ final class EditorToolbar(
     setAttribute("aria-label", name)
     addClass("ember-toolbar")
     extraClasses.foreach(addClass)
-    def mountButtons(
-        items: Vector[ToolbarAction],
+    def mountButton(
+        action: ToolbarAction,
         owner: AbstractComponent,
-        groupIndex: Int = -1
+        groupIndex: Int = -1,
+        command: Option[String] = None,
+        value: Option[String] = None
     ): Unit =
-      items.foreach { action =>
-        val button = new CommandButton(action)
-        Runtime.mount(button, owner)
-        button.buttonType("button")
-        action.icon match
-          case Some(iconName) =>
-            button.label(iconName)
-            button.addClass("material-icons")
-            button.addClass("ember-toolbar__icon")
-          case None =>
-            button.label(action.shortLabel.getOrElse(action.label))
-        button.setAttribute("aria-label", action.label)
-        button.setAttribute("title", action.label)
-        button.setAttribute("data-command", action.id)
-        button.onHandler("mousedown") { event =>
-          val mouse = event.raw.asInstanceOf[dom.MouseEvent]
-          // Only a primary mouse press from the editor preserves its focus. Keyboard and
-          // touch activation keep their native focus semantics.
-          if mouse.button == 0 && selection.scope.focusWithin then
-            selection.importNative(): Unit
-            event.preventDefault()
-        }
-        button.onClickHandler { _ =>
-          if selection.scope.focusWithin then selection.importNative(): Unit
-          if action.state().enabled && !session.isDisposed then
-            action.activate().fold(error => announce(error.message), _ => announce(""))
-          refresh()
-        }
-        button.onHandler("focus") { _ =>
-          current = buttons.indexOf(button)
-          updateTabStops()
-        }
-        button.onHandler("keydown") { event =>
-          val key = event.raw.asInstanceOf[dom.KeyboardEvent]
-          if !key.altKey && !key.ctrlKey && !key.metaKey then
-            val enabled = buttons.indices.filter(i => !buttons(i).disabled && isVisible(i)).toVector
-            if enabled.nonEmpty then
-              val position    = enabled.indexOf(buttons.indexOf(button))
-              val destination = key.key match
-                case "ArrowRight" => Some(enabled((position + 1) % enabled.size))
-                case "ArrowLeft"  => Some(enabled((position - 1 + enabled.size) % enabled.size))
-                case "Home"       => Some(enabled.head)
-                case "End"        => Some(enabled.last)
-                case _            => None
-              destination.foreach { index =>
-                event.preventDefault()
-                current = index
-                updateTabStops()
-                DomNodes
-                  .option(buttons(index).host)
-                  .foreach(_.asInstanceOf[dom.HTMLElement].focus())
-              }
-        }
-        buttons :+= button
-        buttonGroup :+= groupIndex
+      val button = new CommandButton(action)
+      Runtime.mount(button, owner)
+      button.buttonType("button")
+      action.icon match
+        case Some(iconName) =>
+          button.label(iconName)
+          button.addClass("material-icons")
+          button.addClass("ember-toolbar__icon")
+        case None =>
+          button.label(action.shortLabel.getOrElse(action.label))
+      button.setAttribute("aria-label", action.label)
+      button.setAttribute("title", action.label)
+      button.setAttribute("data-command", command.getOrElse(action.id))
+      value.foreach(button.setAttribute("data-value", _))
+      button.onHandler("mousedown") { event =>
+        val mouse = event.raw.asInstanceOf[dom.MouseEvent]
+        // Only a primary mouse press from the editor preserves its focus. Keyboard and
+        // touch activation keep their native focus semantics.
+        if mouse.button == 0 && selection.scope.focusWithin then
+          selection.importNative(): Unit
+          event.preventDefault()
       }
-    if groups.isEmpty then mountButtons(actions, this)
+      button.onClickHandler { _ =>
+        if selection.scope.focusWithin then selection.importNative(): Unit
+        if action.state().enabled && !session.isDisposed then
+          action.activate().fold(error => announce(error.message), _ => announce(""))
+        refresh()
+      }
+      button.onHandler("focus") { _ =>
+        current = buttons.indexOf(button)
+        updateTabStops()
+      }
+      button.onHandler("keydown") { event =>
+        val key = event.raw.asInstanceOf[dom.KeyboardEvent]
+        if !key.altKey && !key.ctrlKey && !key.metaKey then
+          val enabled = buttons.indices.filter(i => !buttons(i).disabled && isVisible(i)).toVector
+          if enabled.nonEmpty then
+            val position    = enabled.indexOf(buttons.indexOf(button))
+            val destination = key.key match
+              case "ArrowRight" => Some(enabled((position + 1) % enabled.size))
+              case "ArrowLeft"  => Some(enabled((position - 1 + enabled.size) % enabled.size))
+              case "Home"       => Some(enabled.head)
+              case "End"        => Some(enabled.last)
+              case _            => None
+            destination.foreach { index =>
+              event.preventDefault()
+              current = index
+              updateTabStops()
+              DomNodes
+                .option(buttons(index).host)
+                .foreach(_.asInstanceOf[dom.HTMLElement].focus())
+            }
+      }
+      buttons :+= button
+      buttonGroup :+= groupIndex
+    def mountItem(item: ToolbarItem, owner: AbstractComponent, groupIndex: Int): Unit =
+      item match
+        case action: ToolbarAction => mountButton(action, owner, groupIndex)
+        case choice: ToolbarChoice[?] if choice.options.forall(_.icon.nonEmpty) =>
+          choiceButtons(choice).zipWithIndex.foreach { (action, index) =>
+            mountButton(action, owner, groupIndex, Some(choice.id), Some(index.toString))
+          }
+        case dialog: ToolbarDialog => mountButton(opener(dialog), owner, groupIndex)
+        case other                 =>
+          fieldOf(other).foreach { field =>
+            Runtime.mount(field.component, owner)
+            fields :+= field
+          }
+    if groups.isEmpty then actions.foreach(mountButton(_, this))
     else
       addClass("ember-toolbar--ribbon")
-      val visibleGroups = groups.filter(_.actions.nonEmpty)
+      val visibleGroups = groups.filter(_.items.nonEmpty)
       visibleGroups.zipWithIndex.foreach { (group, groupIndex) =>
         val section = new ElementComponent:
           val tagName                  = "div"
@@ -157,7 +295,7 @@ final class EditorToolbar(
               val tagName                  = "div"
               override def compose(): Unit =
                 addClass("ember-ribbon-group__controls")
-                mountButtons(group.actions, this, groupIndex)
+                group.items.foreach(mountItem(_, this, groupIndex))
             Runtime.mount(controls, this)
             ribbonSections :+= (caption -> controls)
         Runtime.mount(section, this)
@@ -189,6 +327,7 @@ final class EditorToolbar(
   /** Call after application-owned mode/availability changes as well as session commits. */
   def refresh(): Unit =
     buttons.foreach(_.refresh())
+    fields.foreach(_.refresh())
     if !buttons.indices.contains(current) || buttons(current).disabled || !isVisible(current) then
       current = buttons.indices.find(i => !buttons(i).disabled && isVisible(i)).getOrElse(-1)
     updateTabStops()

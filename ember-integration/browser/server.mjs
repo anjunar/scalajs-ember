@@ -20,7 +20,7 @@ await readFile(new URL('main.js', output)).catch(() => {
 const html = `<!doctype html><html><body>
 <div id="root"></div>
 <script type="module">
-import { emberFixtures, runtimeFixtures, projectionFixtures, formFixtures, selectionFixtures, editingFixtures, clipboardFixtures, mediaFixtures, highlightFixtures, tableFixtures, documentFixtures, editorBench } from '/main.js'
+import { emberFixtures, runtimeFixtures, projectionFixtures, formFixtures, selectionFixtures, editingFixtures, clipboardFixtures, mediaFixtures, highlightFixtures, tableFixtures, documentFixtures, documentEditorFixtures, editorBench } from '/main.js'
 window.fixtures = emberFixtures
 window.runtime = runtimeFixtures
 window.projection = projectionFixtures
@@ -32,10 +32,18 @@ window.media = mediaFixtures
 window.highlight = highlightFixtures
 window.table = tableFixtures
 window.wordDocument = documentFixtures
+window.documentEditor = documentEditorFixtures
 window.bench = editorBench
 window.ready = true
 </script>
 </body></html>`
+
+// WL2: the Word profile's editor, with the toolbar's stylesheet and its icon font.
+const documentEditorHtml = `<!doctype html><html lang="de"><head><meta charset="utf-8"><link rel="stylesheet" href="/toolbar.css"><style>@font-face {font-family: 'Material Icons'; src: url('/material.ttf')} .ember-toolbar .material-icons {font-family: 'Material Icons'; font-size: 20px; padding: .3rem .4rem; line-height: 1; letter-spacing: normal; text-transform: none; white-space: nowrap; font-feature-settings: 'liga'} body {font-family: system-ui, sans-serif; margin: 1rem}</style></head><body><div id="root"></div><script type="module">
+import { documentEditorFixtures } from '/main.js'
+window.documentEditor = documentEditorFixtures
+window.ready = true
+</script></body></html>`
 
 // UI8: the editor control of ember-control on the page scalajs-ui 1.1.7's editor fixture had. Its stylesheets are in ui/:
 // the component CSS of that version, whose markup the control keeps; the icons are the application's font, as there.
@@ -183,6 +191,11 @@ const server = createServer(async (request, response) => {
     return
   }
 
+  if (path === '/document-editor') {
+    response.setHeader('Content-Type', 'text/html; charset=utf-8')
+    response.end(documentEditorHtml)
+    return
+  }
   if (path === '/editor') {
     response.setHeader('Content-Type', 'text/html; charset=utf-8')
     response.end(editorHtml)

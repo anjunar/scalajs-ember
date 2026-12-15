@@ -1,0 +1,244 @@
+package ember.editor.fxdocumentcontrol
+
+import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
+import com.anjunar.scalaee.ui.javafx.component.FxRuntime
+import com.anjunar.scalaee.ui.javafx.layout.VBox
+import com.anjunar.scalaee.ui.javafx.stage.SceneComponent
+import ember.editor.actions.*
+import ember.editor.core.*
+import ember.editor.format.*
+import ember.editor.fxtestkit.FxTestRuntime
+import ember.editor.fxtoolbar.FxEditorToolbar
+import ember.editor.richtext.{Flow, RichText}
+import ember.editor.toolbar.FormOption
+import javafx.event.Event
+import javafx.scene.control as jfxc
+import javafx.scene.input.{KeyCode, KeyEvent}
+import javafx.stage.Stage
+import org.scalatest.funsuite.AnyFunSuite
+
+/** The editor of the Word profile on JavaFX: the same actions as the browser's
+  * (`document-editor.spec.mjs`), drawn by the JavaFX toolbar over the editable view.
+  */
+final class FxDocumentEditorSpec extends AnyFunSuite:
+
+  private final class Fixture(json: Option[String] = None):
+    var stage: Stage             = null
+    var root: AbstractComponent  = null
+    var editor: FxDocumentEditor = null
+
+    fx {
+      stage = new Stage()
+      root = FxRuntime.mountRootStage(stage, "Document", 1100, 600, show = true)(new VBox)
+      val box = root.children.head.asInstanceOf[SceneComponent].children.head.asInstanceOf[VBox]
+      editor = FxDocumentEditor
+        .create(json, FxDocumentEditorOptions(text = ActionText.German))
+        .fold(error => throw new AssertionError(error), identity)
+      Runtime.mount(editor, box)
+    }
+    settle()
+
+    def fx[A](body: => A): A = FxTestRuntime.runOnFxAndWait()(body)
+
+    def settle(): Unit = fx(FxTestRuntime.forceCssAndLayout(stage.getScene.getRoot))
+
+    def session: EditorSession = editor.session
+
+    def blocks: Vector[NodeId] = fx(session.document.childrenOf(session.document.rootId))
+
+    def textOf(block: Int): String = fx {
+      val document = session.document
+      Flow
+        .runs(document, blocks(block))
+        .flatMap(document.node)
+        .collect { case run: TextNode => run.text }
+        .mkString
+    }
+
+    /** Selects characters `from` to `to` of a block, over its runs. */
+    def select(block: Int, from: Int, to: Int): Unit = fx {
+      val document = session.document
+      val runs     = Flow
+        .runs(document, blocks(block))
+        .flatMap(document.node)
+        .collect { case run: TextNode => run }
+        .toVector
+      def point(offset: Int): Point =
+        var left = offset
+        val run  = runs.find { run =>
+          if left <= run.text.length then true
+          else
+            left -= run.text.length
+            false
+        }
+        run.fold(Point.textBefore(runs.last.id, runs.last.text.length))(found =>
+          Point.textBefore(found.id, left)
+        )
+      session.update(_.select(RangeSelection(point(from), point(to))): Unit): Unit
+    }
+
+    def typeText(text: String): Unit = fx(session.dispatch(RichText.InsertText, text)): Unit
+
+    def key(code: KeyCode, shift: Boolean = false): Unit = fx {
+      editor.focus()
+      Event.fireEvent(
+        editor.editor.view.content,
+        new KeyEvent(KeyEvent.KEY_PRESSED, "", "", code, shift, false, false, false)
+      )
+    }
+
+    def button(id: String, value: Option[String] = None): jfxc.ButtonBase = fx {
+      editor.toolbar.buttons
+        .collect { case (`id`, button) => button }
+        .find(button => value.forall(_ == button.getProperties.get(FxEditorToolbar.ValueKey)))
+        .getOrElse(throw new AssertionError(s"no button $id $value"))
+    }
+
+    def field[A](id: String): jfxc.ComboBox[A] =
+      fx(editor.toolbar.field(id).get.asInstanceOf[jfxc.ComboBox[A]])
+
+    def dispose(): Unit = fx {
+      if root != null && !root.isDisposed then Runtime.unmount(root)
+      stage.close()
+    }
+
+  private def withFixture(json: Option[String] = None)(body: Fixture => Unit): Unit =
+    val fixture = Fixture(json)
+    try body(fixture)
+    finally fixture.dispose()
+
+  test("The toolbar shows the groups of the Home tab with values, lists, buttons and dialogs"):
+    withFixture() { f =>
+      val ids = f.fx(f.editor.toolbar.buttons.map(_._1))
+      assert(
+        Seq("undo", "redo", "bold", "italic", "underline", "font-dialog", "paragraph-dialog")
+          .forall(ids.contains)
+      )
+      assert(ids.count(_ == "alignment") == 4)
+      Seq("font-family", "font-size", "style", "text-color", "highlight", "line-spacing").foreach(
+        id => assert(f.fx(f.editor.toolbar.field(id)).nonEmpty, id)
+      )
+      f.select(0, 0, 0)
+      f.settle()
+      assert(f.fx(f.field[String]("font-size").getValue) == "11")
+      assert(
+        f.fx(Option(f.field[Any]("style").getValue).map(_.toString)).exists(_.contains("Normal"))
+      )
+      assert(f.fx(f.button("bold").getText) == "F")
+    }
+
+  test("Tab types a tab character, and bold comes from the toolbar"):
+    withFixture() { f =>
+      f.select(0, 0, 0)
+      f.typeText("Name")
+      f.key(KeyCode.TAB)
+      f.typeText("Wert")
+      assert(f.textOf(0) == "Name\tWert")
+      f.select(0, 0, 9)
+      f.fx(f.button("bold").fire())
+      assert(f.fx(f.editor.actions.font.bold).contains(true))
+      assert(f.fx(f.button("bold").asInstanceOf[jfxc.ToggleButton].isSelected))
+    }
+
+  test("The size box and the style gallery set what they show"):
+    withFixture() { f =>
+      f.select(0, 0, 0)
+      f.typeText("Hello world")
+      f.select(0, 0, 11)
+      f.fx(f.field[String]("font-size").setValue("16"))
+      assert(f.fx(f.editor.actions.font.size).contains(16.0))
+      val gallery = f.field[Any]("style")
+      val heading = f.fx(gallery.getItems.toArray.indexWhere(_.toString.contains("Heading 1")))
+      assert(heading >= 0)
+      f.fx(gallery.getSelectionModel.select(heading))
+      assert(f.fx(f.editor.actions.blocks.map(_.style)) == Vector(Some(DefaultTemplate.heading(1))))
+      f.fx(f.button("alignment", Some("1")).fire())
+      assert(f.fx(f.editor.actions.paragraph.alignment).contains(Align.Center))
+      assert(f.fx(f.button("alignment", Some("1")).asInstanceOf[jfxc.ToggleButton].isSelected))
+    }
+
+  test("The font dialog shows the selection and applies what was changed"):
+    withFixture() { f =>
+      f.select(0, 0, 0)
+      f.typeText("Hello world")
+      f.select(0, 0, 5)
+      f.fx(f.button("font-dialog").fire())
+      val dialog = f.fx(f.editor.toolbar.openDialog.get)
+      assert(dialog.title == "Schriftart")
+      assert(f.fx(dialog.values("style")) == "regular")
+      assert(f.fx(dialog.values("size")) == "11")
+      f.fx {
+        val style = dialog.control("style").get.asInstanceOf[jfxc.ComboBox[FormOption]]
+        style.setValue(style.getItems.toArray.collectFirst {
+          case option: FormOption if option.value == "bold-italic" => option
+        }.get)
+        dialog.control("size").get.asInstanceOf[jfxc.ComboBox[String]].getEditor.setText("14")
+        dialog.control("small-caps").get.asInstanceOf[jfxc.CheckBox].setSelected(true)
+        dialog.applyNow()
+      }
+      assert(f.fx(f.editor.toolbar.openDialog).isEmpty)
+      val font = f.fx(f.editor.actions.font)
+      assert(font.bold.contains(true) && font.italic.contains(true))
+      assert(font.size.contains(14.0))
+      assert(font.smallCaps.contains(true))
+      // A refused value keeps it open with the reason.
+      f.fx(f.button("font-dialog").fire())
+      val again = f.fx(f.editor.toolbar.openDialog.get)
+      f.fx {
+        again.control("size").get.asInstanceOf[jfxc.ComboBox[String]].getEditor.setText("riesig")
+        again.applyNow()
+      }
+      assert(f.fx(again.error) == "Kein Schriftgrad: riesig")
+      f.fx(again.cancelNow())
+      assert(f.fx(f.editor.toolbar.openDialog).isEmpty)
+    }
+
+  test("The paragraph dialog sets a hanging indent and the line rule"):
+    withFixture() { f =>
+      f.select(0, 0, 0)
+      f.typeText("1.\tA hanging paragraph")
+      f.fx(f.button("paragraph-dialog").fire())
+      val dialog = f.fx(f.editor.toolbar.openDialog.get)
+      assert(f.fx(dialog.values("indent-start")) == "0 cm")
+      def choose(key: String, value: String): Unit =
+        val combo = dialog.control(key).get.asInstanceOf[jfxc.ComboBox[FormOption]]
+        combo.setValue(combo.getItems.toArray.collectFirst {
+          case option: FormOption if option.value == value => option
+        }.get)
+      f.fx {
+        dialog.control("indent-start").get.asInstanceOf[jfxc.TextField].setText("1,27")
+        choose("special", "hanging")
+        dialog.control("by").get.asInstanceOf[jfxc.TextField].setText("1,27 cm")
+        choose("line-rule", "multiple")
+        dialog.control("line-at").get.asInstanceOf[jfxc.TextField].setText("1,15")
+        dialog.applyNow()
+      }
+      val paragraph = f.fx(f.editor.actions.paragraph)
+      assert(paragraph.indentStart.contains(Length.emu(Length.PerInch / 2)))
+      assert(paragraph.firstLine.contains(Length.emu(-Length.PerInch / 2)))
+      assert(paragraph.lineSpacing.contains(Some(LineRule.Multiple(276))))
+    }
+
+  test("Word's keys, undo, the value as Ember JSON, and read-only"):
+    withFixture() { f =>
+      f.select(0, 0, 0)
+      f.typeText("Title")
+      var changes = 0
+      f.fx(f.editor.onChange(_ => changes += 1))
+      f.fx {
+        f.editor.focus()
+        Event.fireEvent(
+          f.editor.editor.view.content,
+          new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.E, false, true, false, false)
+        )
+      }
+      assert(f.fx(f.editor.actions.paragraph.alignment).contains(Align.Center))
+      assert(changes > 0)
+      assert(f.fx(f.editor.json).contains("\"head\""))
+      assert(f.fx(f.editor.history.undo()).exists(identity))
+      assert(f.fx(f.editor.actions.paragraph.alignment).contains(Align.Start))
+      f.fx(f.editor.editable = false)
+      assert(f.fx(f.button("bold").isDisable))
+      assert(f.fx(f.field[String]("font-size").isDisable))
+      assert(f.fx(f.button("font-dialog").isDisable))
+    }

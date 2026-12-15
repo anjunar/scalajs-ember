@@ -29,8 +29,21 @@
 .ember-dialog input { display: block; box-sizing: border-box; width: 100%; font: inherit; padding: .5rem; }
 .ember-dialog button { margin-inline-end: .5rem; }
 .ember-dialog [role="alert"]:empty { display: none; }
+.ember-toolbar-field { font: inherit; padding: .4rem; border: 1px solid currentColor; border-radius: .25rem; color: inherit; background: Canvas; }
+.ember-toolbar-field:disabled, .ember-toolbar-field input:disabled { opacity: .6; }
+.ember-toolbar-field input { font: inherit; padding: .4rem; border: 1px solid currentColor; border-radius: .25rem; }
+span.ember-toolbar-field { padding: 0; border: 0; }
+.ember-ribbon-group__controls { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
+.ember-form-dialog { max-width: min(36rem, calc(100vw - 4rem)); }
+.ember-form-dialog fieldset { margin: 0 0 1rem; border: 1px solid currentColor; }
+.ember-form-dialog .ember-form-row { display: grid; grid-template-columns: minmax(8rem, auto) 1fr; align-items: center; gap: .5rem; margin-block: .5rem; }
+.ember-form-dialog .ember-form-row:has(input[type="checkbox"]) { grid-template-columns: auto 1fr; }
+.ember-form-dialog input[type="checkbox"] { width: auto; }
+.ember-form-dialog select { font: inherit; padding: .4rem; }
+.ember-document-editor { display: flex; flex-direction: column; gap: .5rem; }
+.ember-document-editor__surface { min-height: 10rem; padding: 1rem 1.5rem; border: 1px solid currentColor; }
 @media (forced-colors: active) {
-  .ember-toolbar, .ember-dialog, .ember-toolbar button, .ember-dialog button { border-color: ButtonText; }
+  .ember-toolbar, .ember-dialog, .ember-toolbar button, .ember-dialog button, .ember-toolbar-field { border-color: ButtonText; }
   .ember-toolbar button[aria-pressed="true"] { border-color: Highlight; }
   .ember-toolbar button:disabled { color: GrayText; opacity: 1; }
 }

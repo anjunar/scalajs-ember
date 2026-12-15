@@ -8,6 +8,9 @@ final class ActionText(entries: Map[String, String]):
 
   def apply(key: String): String = entries.getOrElse(key, key)
 
+  /** The label of `key` with `%s` replaced by `value`. */
+  def apply(key: String, value: String): String = apply(key).replace("%s", value)
+
   /** This text with other entries over it: an application's own words for some keys. */
   def ++(other: Map[String, String]): ActionText = new ActionText(entries ++ other)
 
@@ -15,6 +18,7 @@ object ActionText:
 
   /** The keys, each with its English and German label. */
   private val table: Vector[(String, String, String)] = Vector(
+    ("toolbar", "Formatting", "Formatierung"),
     ("history", "History", "Verlauf"),
     ("undo", "Undo", "Rückgängig"),
     ("redo", "Redo", "Wiederholen"),
@@ -85,7 +89,30 @@ object ActionText:
       "Don't add space between paragraphs of the same style",
       "Keinen Abstand zwischen Absätzen gleicher Formatierung einfügen"
     ),
-    ("mixed", "(mixed)", "(gemischt)")
+    ("mixed", "(mixed)", "(gemischt)"),
+    ("font-style-regular", "Regular", "Standard"),
+    ("font-style-italic", "Italic", "Kursiv"),
+    ("font-style-bold", "Bold", "Fett"),
+    ("font-style-bold-italic", "Bold italic", "Fett kursiv"),
+    ("general", "General", "Allgemein"),
+    ("unchanged", "(unchanged)", "(unverändert)"),
+    ("length-unit", "in", "cm"),
+    ("decimal", ".", ","),
+    ("not-a-size", "Not a font size: %s", "Kein Schriftgrad: %s"),
+    ("not-a-font", "Not a font name: %s", "Kein Schriftname: %s"),
+    ("not-a-length", "%s: not a length", "%s: keine gültige Maßangabe"),
+    ("not-a-number", "%s: not a number", "%s: keine gültige Zahl"),
+    ("short-bold", "B", "F"),
+    ("short-italic", "I", "K"),
+    ("short-underline", "U", "U"),
+    ("short-strike", "abc", "abc"),
+    ("short-superscript", "x²", "x²"),
+    ("short-subscript", "x₂", "x₂"),
+    (
+      "not-available",
+      "The editor takes no changes now.",
+      "Der Editor nimmt gerade keine Änderungen an."
+    )
   )
 
   val English: ActionText = new ActionText(table.map((key, en, _) => key -> en).toMap)
