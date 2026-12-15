@@ -45,6 +45,9 @@ object CssProperty:
   val PaddingLeft     = new CssProperty("padding-left")
   val PaddingRight    = new CssProperty("padding-right")
   val BreakBefore     = new CssProperty("break-before")
+  val DecorationStyle = new CssProperty("text-decoration-style")
+  val DecorationColor = new CssProperty("text-decoration-color")
+  val Display         = new CssProperty("display")
 
   /** Every property, in the order a declaration list is written. */
   val all: Vector[CssProperty] = Vector(
@@ -62,6 +65,8 @@ object CssProperty:
     FontVariant,
     TextTransform,
     TextDecoration,
+    DecorationStyle,
+    DecorationColor,
     VerticalAlign,
     LetterSpacing,
     Color,
@@ -74,7 +79,8 @@ object CssProperty:
     PaddingBottom,
     PaddingLeft,
     PaddingRight,
-    BreakBefore
+    BreakBefore,
+    Display
   )
 
   private val byName: Map[String, CssProperty] =
@@ -139,6 +145,14 @@ enum CssTextLine(val keyword: String):
   case Underline   extends CssTextLine("underline")
   case LineThrough extends CssTextLine("line-through")
 
+/** How the lines through the text are drawn: `text-decoration-style`. */
+enum CssDecorationStyle(val keyword: String):
+  case Solid  extends CssDecorationStyle("solid")
+  case Double extends CssDecorationStyle("double")
+  case Dotted extends CssDecorationStyle("dotted")
+  case Dashed extends CssDecorationStyle("dashed")
+  case Wavy   extends CssDecorationStyle("wavy")
+
 /** Where a run stands against the line. */
 enum CssVerticalAlign(val keyword: String):
   case Baseline extends CssVerticalAlign("baseline")
@@ -147,8 +161,10 @@ enum CssVerticalAlign(val keyword: String):
 
 /** The height of a line: a multiple of the font's, or a length. */
 enum CssLineHeight:
-  /** A multiple in hundredths: 115 is 1.15. */
-  case Multiple(hundredths: Int)
+  /** A multiple in thousandths: 1150 is 1.15. Thousandths, so that a word processor's line spacing,
+    * which counts in 240ths of a line, comes back from its CSS exactly.
+    */
+  case Multiple(thousandths: Int)
   case Exactly(length: Length)
 
 /** A colour as red, green and blue, each 0 to 255. */
@@ -225,6 +241,9 @@ enum CssValue:
   /** A border side. */
   case Edge(value: CssBorder)
 
+  /** `text-decoration-style`. */
+  case Decoration(value: CssDecorationStyle)
+
 /** The typed builders of [[CssDeclaration]]: the only way to make one. */
 object Css:
 
@@ -264,13 +283,11 @@ object Css:
     * points.
     */
   def lineHeight(value: CssLineHeight): CssDeclaration = value match
-    case CssLineHeight.Multiple(hundredths) =>
-      val whole    = hundredths / 100
-      val fraction = hundredths % 100
-      val text     =
-        if fraction == 0 then whole.toString
-        else if fraction % 10 == 0 then s"$whole.${fraction / 10}"
-        else s"$whole.${if fraction < 10 then "0" else ""}$fraction"
+    case CssLineHeight.Multiple(thousandths) =>
+      val whole    = thousandths / 1000
+      val fraction = thousandths % 1000
+      val digits   = ("00" + fraction.toString).takeRight(3).reverse.dropWhile(_ == '0').reverse
+      val text     = if fraction == 0 then whole.toString else s"$whole.$digits"
       declare(CssProperty.LineHeight, text, CssValue.Height(value))
     case CssLineHeight.Exactly(height) =>
       declare(CssProperty.LineHeight, length(height), CssValue.Height(value))
@@ -326,6 +343,20 @@ object Css:
       if ordered.isEmpty then "none" else ordered.map(_.keyword).mkString(" "),
       CssValue.Lines(lines)
     )
+
+  /** `text-decoration-style`: how the lines of [[textLines]] are drawn. */
+  def decorationStyle(value: CssDecorationStyle): CssDeclaration =
+    declare(CssProperty.DecorationStyle, value.keyword, CssValue.Decoration(value))
+
+  /** `text-decoration-color`: the colour of the lines of [[textLines]]. */
+  def decorationColor(value: CssColor): CssDeclaration =
+    declare(CssProperty.DecorationColor, value.hex, CssValue.Colour(value))
+
+  /** `display: none`: hidden text, in the document and not shown. `on = false` writes nothing a
+    * reader could mistake for a layout: there is no `display` that shows text as it was.
+    */
+  def hidden: CssDeclaration =
+    declare(CssProperty.Display, "none", CssValue.Switch(true))
 
   /** `vertical-align`: raised, lowered or on the baseline. */
   def verticalAlign(align: CssVerticalAlign): CssDeclaration =

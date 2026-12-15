@@ -98,11 +98,11 @@ object HtmlImport:
             // An inline container between blocks -- a link on a line of its own. It is content,
             // not a boundary, so it joins the paragraph being collected.
             case HtmlImportDecision.Container(create, NodeLevel.Inline, mode, inner) =>
-              pending += emit(create(importChildren(element, mode, inner, marks)))
+              pending += emit(create(importChildren(element, mode, inner, styled(element, marks))))
 
             case HtmlImportDecision.Container(create, _, mode, inner) =>
               flush()
-              blocks += emit(create(importChildren(element, mode, inner, marks)))
+              blocks += emit(create(importChildren(element, mode, inner, styled(element, marks))))
 
             case HtmlImportDecision.Leaf(node, NodeLevel.Inline) => pending += emit(node)
             case HtmlImportDecision.Leaf(node, NodeLevel.Block)  =>
@@ -112,12 +112,12 @@ object HtmlImport:
             // A mark with nothing around it -- `<em>x</em>` at the top level. Its content is
             // inline, so it joins the paragraph being collected.
             case HtmlImportDecision.Marked(mark) =>
-              within(element, visit(element.children, marks + mark))
+              within(element, visit(element.children, styled(element, marks + mark)))
 
             case HtmlImportDecision.Unwrap =>
               // Keep the current stream: a harmless inline wrapper is not a paragraph
               // boundary. Any actual blocks inside it still flush that stream themselves.
-              within(element, visit(element.children, marks))
+              within(element, visit(element.children, styled(element, marks)))
 
             case HtmlImportDecision.Discard(reason) =>
               diagnostics += HtmlDiagnostic(HtmlLoss.DroppedElement, s"<${element.tag}>: $reason")
@@ -168,7 +168,11 @@ object HtmlImport:
             case HtmlImportDecision.Marked(mark) =>
               within(
                 element,
-                importInline(element.children, marks.union(MarkSet.of(mark)), whitespace)
+                importInline(
+                  element.children,
+                  styled(element, marks.union(MarkSet.of(mark))),
+                  whitespace
+                )
               )
 
             case HtmlImportDecision.Leaf(node, NodeLevel.Inline) => Vector(emit(node))
@@ -180,10 +184,10 @@ object HtmlImport:
               Vector.empty
 
             case HtmlImportDecision.Unwrap =>
-              within(element, importInline(element.children, marks, whitespace))
+              within(element, importInline(element.children, styled(element, marks), whitespace))
 
             case HtmlImportDecision.Container(create, NodeLevel.Inline, mode, inner) =>
-              Vector(emit(create(importChildren(element, mode, inner, marks))))
+              Vector(emit(create(importChildren(element, mode, inner, styled(element, marks)))))
 
             // A block inside inline content. Real shape, and its meaning is its text.
             case HtmlImportDecision.Container(_, _, _, inner) =>
@@ -191,7 +195,7 @@ object HtmlImport:
                 HtmlLoss.UnwrappedElement,
                 s"<${element.tag}> stand in Inline-Inhalt"
               )
-              within(element, importInline(element.children, marks, inner))
+              within(element, importInline(element.children, styled(element, marks), inner))
 
             case HtmlImportDecision.Discard(reason) =>
               diagnostics += HtmlDiagnostic(HtmlLoss.DroppedElement, s"<${element.tag}>: $reason")
@@ -205,7 +209,7 @@ object HtmlImport:
     /** The rule's answer, or the default for anything nobody claimed. */
     private def decide(element: HtmlFragment.Element): HtmlImportDecision =
       support.ruleFor(element) match
-        case Some(rule) => rule.decide(element, scope)
+        case Some(rule) => presented(element, rule.decide(element, scope))
         case None       =>
           // An attribute-free span is a transparent text wrapper. Other unclaimed tags
           // (notably tables and cells) lose structure and must report that loss.
@@ -215,6 +219,27 @@ object HtmlImport:
               s"<${element.tag}> hat keine Importregel"
             )
           HtmlImportDecision.Unwrap
+
+    /** The marks an element's content carries: those open at it, as its presentation changes them.
+      */
+    private def styled(element: HtmlFragment.Element, marks: MarkSet): MarkSet =
+      support.presentation.marks(element, marks, scope)
+
+    /** A rule's decision with the element's presentation given to the node it creates. */
+    private def presented(
+        element: HtmlFragment.Element,
+        decision: HtmlImportDecision
+    ): HtmlImportDecision = decision match
+      case HtmlImportDecision.Container(create, level, mode, whitespace) =>
+        HtmlImportDecision.Container(
+          children => support.presentation.node(element, create(children), scope),
+          level,
+          mode,
+          whitespace
+        )
+      case HtmlImportDecision.Leaf(node, level) =>
+        HtmlImportDecision.Leaf(support.presentation.node(element, node, scope), level)
+      case other => other
 
     private def emit(node: EditorNode): NodeId =
       nodes.update(node.id, node)

@@ -27,7 +27,10 @@ package ember.editor.html
 final case class HtmlImportPolicy(
     droppedTags: Set[String] = HtmlImportPolicy.unsafeTags,
     entities: HtmlEntities = HtmlEntities.common,
-    limits: HtmlLimits = HtmlLimits.default
+    limits: HtmlLimits = HtmlLimits.default,
+    // The classes kept, by prefix: a code block's language, and in the Word profile Word's `Mso`
+    // style classes (docs/WORD-LEVEL-PLAN.md, 5.10).
+    classPrefixes: Set[String] = Set("language-")
 ):
 
   /** Whether an element and everything in it goes. */
@@ -47,9 +50,10 @@ final case class HtmlImportPolicy(
       // that carried node ids would import somebody else's identity into this document.
       Left("Editor-Attribut")
     else if name == "class" then
-      // The one class §19.1 allows through, because a code block's language lives in it. Word's
-      // `MsoNormal` and a framework's utility classes are not document content.
-      if value.split(' ').exists(_.startsWith("language-")) then
+      // The class §19.1 allows through, because a code block's language lives in it. Word's
+      // `MsoNormal` and a framework's utility classes are not document content -- except to the
+      // Word profile, which names its styles by them and adds the prefix.
+      if value.split(' ').exists(token => classPrefixes.exists(token.startsWith)) then
         HtmlAttribute.parse(name, value).toRight(HtmlImportPolicy.Silent)
       else Left(HtmlImportPolicy.Silent)
     else HtmlAttribute.parse(name, value).toRight(HtmlImportPolicy.Silent)

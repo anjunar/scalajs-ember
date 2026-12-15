@@ -191,6 +191,7 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-html`](ember-html/README.md) | JS + JVM | `html` | core | Semantic HTML contract, fragment import/export |
 | [`ember-markdown`](ember-markdown/README.md) | JS + JVM | `markdown` | core | CommonMark 0.31.2 parser, writer, source maps |
 | [`ember-standard-formats`](ember-standard-formats/README.md) | JS + JVM | `standard` | core, rich-text, list, link, code, image, table, markdown, json, html | Semantic HTML, HTML import, JSON codecs and Markdown rules of the standard node types and tables |
+| [`ember-document-formats`](ember-document-formats/README.md) | JS + JVM | `document` | format, standard-formats and what they depend on | The Word profile, headless: JSON of formats and styles, HTML with presentation, the import of `style` and of Word's HTML, the profile's extensions |
 | [`ember-input`](ember-input/README.md) | JS + JVM | `input` | core, rich-text | Input intents and bindings, key chords, composition, deferred intents, focus, Tab and editability rules |
 | [`ember-input-support`](ember-input-support/README.md) | JS + JVM | `inputsupport` | input + feature modules | The feature bindings to intents and key chords for every surface; caret motion; selection shapes |
 | [`ember-clipboard-core`](ember-clipboard-core/README.md) | JS + JVM | `clipboard` | core, rich-text, json, html | Validated fragments, their codec, copy/cut/paste and moves as session operations |
@@ -217,7 +218,7 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-integration`](ember-integration/README.md) | JS | `integration` | every module | Real-browser test harness, not published |
 
 `ember-core`, `ember-rich-text`, `ember-history`, `ember-json`, `ember-html`, `ember-markdown`,
-`ember-standard-formats`, `ember-input`, `ember-input-support`, `ember-clipboard-core`, `ember-forms-core`, `ember-toolbar-core` and `ember-view` are headless – no DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`,
+`ember-format`, `ember-standard-formats`, `ember-document-formats`, `ember-input`, `ember-input-support`, `ember-clipboard-core`, `ember-forms-core`, `ember-toolbar-core` and `ember-view` are headless – no DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`,
 `ember-code-highlighting`, `ember-browser`, `ember-browser-support`, `ember-toolbar`, `ember-control`,
 `ember-integration` and `ember-demo` depend on Scala EE UI (1.1: `scala-ee-ui-browser` and `scala-ee-ui-ssr`), the
 last three also on its forms or viewport modules. The boundary lint blocks `scala-ee-ui` (and the old `scalajs-ui`)

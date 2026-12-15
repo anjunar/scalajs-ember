@@ -48,7 +48,13 @@ object CssReader:
           val name  = raw.substring(0, at).trim.toLowerCase
           val value = withoutImportant(raw.substring(at + 1).trim)
           CssProperty.named(aliases.getOrElse(name, name)) match
-            case None           => dropped += s"$name: not a property Ember reads"
+            // Word's own hints: what it needs to read its HTML back, nothing a document holds.
+            case None if name.startsWith("mso-")  => ()
+            case None                             => dropped += s"$name: not a property Ember reads"
+            case Some(CssProperty.TextDecoration) =>
+              decoration(value.toLowerCase) match
+                case Some(read) => kept ++= read
+                case None       => dropped += s"$name: $value: not a value Ember reads"
             case Some(property) =>
               valueOf(property, value) match
                 case Some(declaration) => kept += declaration
@@ -102,7 +108,35 @@ object CssReader:
     else value
 
   /** Older names of a property Ember reads: Word writes `page-break-before`. */
-  private val aliases: Map[String, String] = Map("page-break-before" -> "break-before")
+  private val aliases: Map[String, String] = Map(
+    "page-break-before"    -> "break-before",
+    "text-decoration-line" -> "text-decoration",
+    // Word writes a highlight as the shorthand with a colour alone; anything more is dropped.
+    "background" -> "background-color"
+  )
+
+  /** The `text-decoration` shorthand: its lines, and the style and colour it may carry, as up to
+    * three declarations. `none` alone switches the lines off.
+    */
+  private def decoration(value: String): Option[Vector[CssDeclaration]] =
+    val words = value.split("\\s+(?![^(]*\\))").toVector.filter(_.nonEmpty)
+    if words == Vector("none") then Some(Vector(Css.textLines(Set.empty)))
+    else
+      val lines  = words.flatMap(word => CssTextLine.values.find(_.keyword == word))
+      val styles = words.flatMap(word => CssDecorationStyle.values.find(_.keyword == word))
+      val rest   = words.filterNot(word =>
+        CssTextLine.values.exists(_.keyword == word) ||
+          CssDecorationStyle.values.exists(_.keyword == word)
+      )
+      val colour = rest match
+        case Vector(only) => color(only).map(Some(_))
+        case Vector()     => Some(None)
+        case _            => None
+      for
+        found <- colour
+        if lines.nonEmpty && styles.length <= 1
+      yield Vector(Css.textLines(lines.toSet)) ++ styles.map(Css.decorationStyle) ++
+        found.map(Css.decorationColor)
 
   private def valueOf(property: CssProperty, raw: String): Option[CssDeclaration] =
     val value = raw.toLowerCase
@@ -137,9 +171,12 @@ object CssReader:
       case CssProperty.LineHeight    =>
         if value == "normal" then None
         else
-          number(value) match
-            case Some(multiple) if multiple > 0 =>
-              Some(Css.lineHeight(CssLineHeight.Multiple(math.round(multiple * 100).toInt)))
+          // A percentage is a multiple of the font size, as a bare number is: Word writes `107%`.
+          val multiple =
+            if value.endsWith("%") then number(value.dropRight(1)).map(_ / 100) else number(value)
+          multiple match
+            case Some(multiple) if multiple > 0 && multiple < 100 =>
+              Some(Css.lineHeight(CssLineHeight.Multiple(math.round(multiple * 1000).toInt)))
             case _ =>
               length(value)
                 .filterNot(_.isNegative)
@@ -164,15 +201,11 @@ object CssReader:
           case "uppercase" => Some(Css.allCaps(true))
           case "none"      => Some(Css.allCaps(false))
           case _           => None
-      case CssProperty.TextDecoration =>
-        val words = value.split("\\s+").toVector.filter(_.nonEmpty)
-        if words == Vector("none") then Some(Css.textLines(Set.empty))
-        else
-          val lines = words.flatMap(word => CssTextLine.values.find(_.keyword == word))
-          // Only the lines: a colour or style in the shorthand is dropped with the declaration
-          // rather than half-read.
-          Option.when(lines.nonEmpty && lines.length == words.length)(Css.textLines(lines.toSet))
-      case CssProperty.VerticalAlign =>
+      case CssProperty.DecorationStyle =>
+        CssDecorationStyle.values.find(_.keyword == value).map(Css.decorationStyle)
+      case CssProperty.DecorationColor => color(value).map(Css.decorationColor)
+      case CssProperty.Display         => Option.when(value == "none")(Css.hidden)
+      case CssProperty.VerticalAlign   =>
         CssVerticalAlign.values.find(_.keyword == value).map(Css.verticalAlign)
       case CssProperty.Color           => color(value).map(Css.color)
       case CssProperty.BackgroundColor => color(value).map(Css.backgroundColor)

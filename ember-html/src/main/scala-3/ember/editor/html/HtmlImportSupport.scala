@@ -7,7 +7,8 @@ import scala.collection.mutable
 /** The rules an import runs with, in order. */
 final class HtmlImportSupport private (
     val profile: HtmlImportProfile,
-    val rules: Vector[HtmlImportRule]
+    val rules: Vector[HtmlImportRule],
+    val presentation: HtmlPresentationImport = HtmlPresentationImport.none
 ):
 
   /** The rule with the highest priority that recognises this element. */
@@ -15,10 +16,15 @@ final class HtmlImportSupport private (
     rules.filter(_.handles(element)).sortBy(-_.priority).headOption
 
   def withRules(more: HtmlImportRule*): HtmlImportSupport =
-    new HtmlImportSupport(profile, rules ++ more)
+    new HtmlImportSupport(profile, rules ++ more, presentation)
 
+  /** The same rules, reading presentation as `reader` does (docs/WORD-LEVEL-PLAN.md, 5.3.6). */
+  def withPresentation(reader: HtmlPresentationImport): HtmlImportSupport =
+    new HtmlImportSupport(profile, rules, reader)
+
+  /** The rules of both; the profile and the presentation reader of this one. */
   def ++(other: HtmlImportSupport): HtmlImportSupport =
-    new HtmlImportSupport(profile, rules ++ other.rules)
+    new HtmlImportSupport(profile, rules ++ other.rules, presentation)
 
 object HtmlImportSupport:
 

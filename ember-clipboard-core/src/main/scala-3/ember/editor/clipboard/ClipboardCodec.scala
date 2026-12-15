@@ -171,34 +171,4 @@ final class ClipboardCodec(
     }
     values(document.rootId)
 
-  private def render(document: Document): Option[String] =
-    val values   = MutableMap.empty[NodeId, HtmlFragment]
-    var complete = true
-    document.inDocumentOrder.toVector.reverse.filterNot(_.id == document.rootId).foreach { node =>
-      html.shapeIn(node, document, RenderProfile.Content) match
-        case Some(HtmlShape.TextRun(_, value, _, marks, presentation)) =>
-          val marked = marks.foldRight[HtmlFragment](HtmlFragment.Text(value))((tag, inner) =>
-            HtmlFragment.Element(tag, children = Vector(inner))
-          )
-          // A run's look goes inline on a span of its own (C-WL9): mail clients and word
-          // processors read `style` on the element and nothing else.
-          values(node.id) =
-            if presentation.isEmpty then marked
-            else
-              HtmlFragment.Element("span", children = Vector(marked), presentation = presentation)
-        case Some(HtmlShape.Element(tag, attributes, inner, _, presentation)) =>
-          val content = document.childrenOf(node.id).flatMap(values.get)
-          val wrapped = inner.foldRight(content)((tag, children) =>
-            Vector(HtmlFragment.Element(tag, children = children))
-          )
-          values(node.id) = HtmlFragment.Element(
-            tag,
-            attributes.filterNot(_.name.startsWith("data-ember-")),
-            wrapped,
-            presentation
-          )
-        case None => complete = false
-    }
-    Option.when(complete)(
-      document.childrenOf(document.rootId).flatMap(values.get).map(HtmlFragment.render).mkString
-    )
+  private def render(document: Document): Option[String] = HtmlExport.render(document, html)

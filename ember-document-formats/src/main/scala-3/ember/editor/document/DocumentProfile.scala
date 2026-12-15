@@ -1,0 +1,67 @@
+package ember.editor.document
+
+import ember.editor.code.CodeExtension
+import ember.editor.core.*
+import ember.editor.format.{DefaultTemplate, FormatExtension, FormatMarkResolver}
+import ember.editor.html.*
+import ember.editor.image.{ImageExtension, MediaUrlPolicy}
+import ember.editor.json.JsonSupport
+import ember.editor.link.{LinkExtension, LinkUrlPolicy}
+import ember.editor.list.ListExtension
+import ember.editor.richtext.UnicodeTextBoundaries
+import ember.editor.table.TableExtension
+
+/** The Word profile, its headless half (docs/WORD-LEVEL-PLAN.md, section 7): the extensions a
+  * session of it is built from, and its formats. The twin of the standard profile's bundles; the
+  * views are in `ember-document` and `ember-fx-document`.
+  *
+  * One profile value is one set of policies and one [[FormatMarkResolver]], shared by the rich
+  * text's style-aware toggle and the HTML shapes, so that both read one context per document.
+  *
+  * @param links
+  *   which link targets the profile accepts, in editing, JSON and HTML alike
+  * @param media
+  *   which image sources it accepts
+  */
+final class DocumentProfile(
+    val links: LinkUrlPolicy = LinkUrlPolicy.default,
+    val media: MediaUrlPolicy = MediaUrlPolicy.default
+):
+
+  /** The resolver the profile's toggles and shapes share. */
+  val resolver: FormatMarkResolver = FormatMarkResolver()
+
+  /** The extensions of a session: the rich text with styles, lists, code, links, images and tables.
+    * History, the clipboard and the input are the editor's to add.
+    */
+  def extensions(generator: NodeIdGenerator): Vector[Extension] =
+    FormatExtension.richText(generator, UnicodeTextBoundaries, resolver) ++ Vector(
+      ListExtension(generator),
+      CodeExtension(generator),
+      LinkExtension(generator, links),
+      ImageExtension(generator, media),
+      TableExtension(generator)
+    )
+
+  /** A new document: one empty paragraph and the default template in the head. */
+  def emptyDocument(
+      schema: Schema,
+      generator: NodeIdGenerator,
+      styles: Vector[EditorNode] = DefaultTemplate.nodes
+  ): Either[Vector[Violation], Document] =
+    FormatExtension.emptyDocument(schema, generator, styles)
+
+  /** The JSON of every node, mark and property of the profile. */
+  val json: JsonSupport = DocumentJsonSupport.everything(links, media)
+
+  /** The shapes of formatted text. */
+  val semantics: DocumentSemantics = new DocumentSemantics(resolver)
+
+  /** The HTML of every node of the profile, formatted text first. */
+  val html: HtmlSupport = semantics.everything
+
+  /** The import of HTML, Word's dialect and presentation included. */
+  val htmlImport: HtmlImportSupport = DocumentHtmlImport.everything(links, media)
+
+  /** The parser's policy for that import: the standard one, keeping Word's style classes. */
+  val htmlPolicy: HtmlImportPolicy = DocumentHtmlImport.policy

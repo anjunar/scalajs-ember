@@ -16,17 +16,34 @@ object FormatJson:
   def format(
       format: FormatSet,
       context: EncodeContext
+  ): Either[EncodeError, Vector[(String, JsonValue)]] = formatAs("format", format, context)
+
+  /** A set of block properties in a field of another name, written as `format` is: for a node that
+    * holds several sets, as a style holds one for paragraphs, one for cells and more.
+    */
+  def formatAs(
+      field: String,
+      format: FormatSet,
+      context: EncodeContext
   ): Either[EncodeError, Vector[(String, JsonValue)]] =
     if format.isEmpty then Right(Vector.empty)
     else
-      val at = context.path.field("format")
+      val at = context.path.field(field)
       all(format.properties)(context.properties.encode(_, context.nodeId, at))
-        .map(written => Vector("format" -> JsonValue.Arr(written)))
+        .map(written => Vector(field -> JsonValue.Arr(written)))
 
   /** The formatting in the field `format`; empty where the field is missing or `null`. */
   def readFormat(payload: JsonValue.Obj, context: DecodeContext): Either[DecodeError, FormatSet] =
-    val at = context.path.field("format")
-    payload.get("format") match
+    readFormatAs("format", payload, context)
+
+  /** The block properties in a field of another name; empty where it is missing or `null`. */
+  def readFormatAs(
+      field: String,
+      payload: JsonValue.Obj,
+      context: DecodeContext
+  ): Either[DecodeError, FormatSet] =
+    val at = context.path.field(field)
+    payload.get(field) match
       case None | Some(JsonValue.Null) => Right(FormatSet.empty)
       case Some(value)                 =>
         value.asArray(at).flatMap { entries =>
@@ -39,17 +56,32 @@ object FormatJson:
   def marks(
       marks: MarkSet,
       context: EncodeContext
+  ): Either[EncodeError, Vector[(String, JsonValue)]] = marksAs("marks", marks, context)
+
+  /** Marks in a field of another name, written as `marks` is. */
+  def marksAs(
+      field: String,
+      marks: MarkSet,
+      context: EncodeContext
   ): Either[EncodeError, Vector[(String, JsonValue)]] =
     if marks.isEmpty then Right(Vector.empty)
     else
-      val at = context.path.field("marks")
+      val at = context.path.field(field)
       all(marks.marks)(context.marks.encode(_, context.nodeId, at))
-        .map(written => Vector("marks" -> JsonValue.Arr(written)))
+        .map(written => Vector(field -> JsonValue.Arr(written)))
 
   /** The marks in the field `marks`; empty where the field is missing or `null`. */
   def readMarks(payload: JsonValue.Obj, context: DecodeContext): Either[DecodeError, MarkSet] =
-    val at = context.path.field("marks")
-    payload.get("marks") match
+    readMarksAs("marks", payload, context)
+
+  /** The marks in a field of another name; empty where it is missing or `null`. */
+  def readMarksAs(
+      field: String,
+      payload: JsonValue.Obj,
+      context: DecodeContext
+  ): Either[DecodeError, MarkSet] =
+    val at = context.path.field(field)
+    payload.get(field) match
       case None | Some(JsonValue.Null) => Right(MarkSet.empty)
       case Some(value)                 =>
         value.asArray(at).flatMap { entries =>

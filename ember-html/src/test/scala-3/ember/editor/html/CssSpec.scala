@@ -26,7 +26,7 @@ final class CssSpec extends AnyFlatSpec with Matchers:
       Css.marginTop(Length.points(12)),
       Css.marginStart(pt(36)),
       Css.textIndent(-pt(18)),
-      Css.lineHeight(CssLineHeight.Multiple(115)),
+      Css.lineHeight(CssLineHeight.Multiple(1150)),
       Css.lineHeight(CssLineHeight.Exactly(Length.points(14))),
       Css.fontSize(pt(10.5)),
       Css.fontWeight(CssFontWeight.Bold),
@@ -92,7 +92,7 @@ final class CssSpec extends AnyFlatSpec with Matchers:
       Css.textAlign(CssTextAlign.Justify),
       Css.marginEnd(pt(7.25)),
       Css.textIndent(-pt(18)),
-      Css.lineHeight(CssLineHeight.Multiple(250)),
+      Css.lineHeight(CssLineHeight.Multiple(2500)),
       Css.lineHeight(CssLineHeight.Exactly(Length.points(14))),
       Css.fontFamily(Vector("Calibri", "Segoe \"UI\""), Some(CssGenericFamily.SansSerif)),
       Css.fontWeight(CssFontWeight.Bold),
@@ -113,7 +113,8 @@ final class CssSpec extends AnyFlatSpec with Matchers:
       "margin-top: 0",
       "margin-bottom: 8pt",
       "margin-left: 72pt",
-      "text-indent: -18pt"
+      "text-indent: -18pt",
+      "line-height: 1.07"
     )
     read("font-size:11.0pt;font-family:'Calibri',sans-serif;color:#1F3864") shouldBe Vector(
       "font-size: 11pt",
@@ -145,9 +146,8 @@ final class CssSpec extends AnyFlatSpec with Matchers:
 
   it should "drop every property outside the list, with the reason" in {
     dropped("mso-line-height-rule:exactly; position:fixed; background:url(x.png)") shouldBe Vector(
-      "mso-line-height-rule: not a property Ember reads",
       "position: not a property Ember reads",
-      "background: not a property Ember reads"
+      "background: url(x.png): not a value Ember reads"
     )
   }
 
@@ -155,8 +155,8 @@ final class CssSpec extends AnyFlatSpec with Matchers:
     read(
       "font-size:1.2em; margin-top:50%; line-height:normal; color:inherit; text-indent:calc(1pt + 2pt)"
     ) shouldBe empty
-    dropped("text-decoration: underline dotted red") shouldBe Vector(
-      "text-decoration: underline dotted red: not a value Ember reads"
+    dropped("text-decoration: underline wavy red green") shouldBe Vector(
+      "text-decoration: underline wavy red green: not a value Ember reads"
     )
     read("font-weight: 450; font-size: -3pt; color: #12345") shouldBe empty
   }
@@ -186,9 +186,8 @@ final class CssSpec extends AnyFlatSpec with Matchers:
 
     parsed.fragments.map(HtmlFragment.render).mkString shouldBe
       """<p style="text-align: center">a</p>"""
-    parsed.diagnostics.map(_.render) shouldBe Vector(
-      "Attribut verworfen: <p style> mso-margin-top-alt: not a property Ember reads"
-    )
+    // Word's `mso-` hints are left out without a loss entry: they are not document content.
+    parsed.diagnostics shouldBe empty
   }
 
   // ---------------------------------------------------------------------------------------
@@ -226,4 +225,18 @@ final class CssSpec extends AnyFlatSpec with Matchers:
       CssValue.Families(Vector("Calibri Light"), Some(CssGenericFamily.Serif))
     )
     Css.borderTop(CssBorder.None).typed shouldBe CssValue.Edge(CssBorder.None)
+  }
+
+  "The decoration shorthand" should "be read as lines, style and colour" in {
+    read("text-decoration: underline double red") shouldBe Vector(
+      "text-decoration: underline",
+      "text-decoration-style: double",
+      "text-decoration-color: #ff0000"
+    )
+    read("text-decoration-line: line-through; text-decoration-color: rgb(0, 128, 0)") shouldBe
+      Vector("text-decoration: line-through", "text-decoration-color: #008000")
+    read("line-height: 1.3167; display: none") shouldBe
+      Vector("line-height: 1.317", "display: none")
+    dropped("text-decoration: underline red blue") shouldBe
+      Vector("text-decoration: underline red blue: not a value Ember reads")
   }
