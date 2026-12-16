@@ -8,6 +8,9 @@ import ember.editor.documentcontrol.{DocumentEditor, DocumentEditorOptions}
 import ember.editor.format.*
 import ember.editor.input.WriteIntent
 import ember.editor.json.DocumentJson
+import ember.editor.layout.Pages
+import ember.editor.page.PageViews
+import ember.editor.section.SectionStart
 import ember.editor.richtext.Flow
 import org.scalajs.dom
 
@@ -25,19 +28,29 @@ object DocumentEditorFixtures:
   private var changes                = 0
 
   /** Mounts an editor; `sample` puts the document sample in it, else it starts empty. With `words`
-    * it checks spelling against that list, in every language, in place of the browser's.
+    * it checks spelling against that list, in every language, in place of the browser's. With
+    * `view` (`flow`, `page` or `flow-only`) it gets the page module's addition and starts as the
+    * view says (WL5); `prose` then puts that many sections of about a page of prose in it, with a
+    * section break before every third.
     */
   @JSExport
   def mount(
       container: dom.Element,
       language: String,
       sample: Boolean,
-      words: js.UndefOr[js.Array[String]] = js.undefined
+      words: js.UndefOr[js.Array[String]] = js.undefined,
+      view: js.UndefOr[String] = js.undefined,
+      prose: Int = 0
   ): String =
     dispose()
+    val start = view.toOption match
+      case Some("page")      => DocumentViewOption.Page
+      case Some("flow-only") => DocumentViewOption.FlowOnly
+      case _                 => DocumentViewOption.Flow
     val options = DocumentEditorOptions(
       text = ActionText.forLanguage(language),
-      view = DocumentViewOption.Flow,
+      view = start,
+      pages = view.toOption.map(_ => PageViews.pages()),
       name = "Dokument",
       spelling = words.toOption.map { list =>
         val known = list.toSet
@@ -45,7 +58,22 @@ object DocumentEditorFixtures:
       }
     )
     val source =
-      if !sample then None
+      if prose > 0 then
+        val profile   = Pages.profile(options.profile)
+        val generator = NodeIdGenerator.sequential("s")
+        val resolved  = ExtensionResolver.resolve(profile.extensions(generator)) match
+          case Right(value) => value
+          case Left(errors) => throw new IllegalStateException(errors.map(_.render).mkString("; "))
+        val starts = (1 until prose).collect {
+          case at if at % 3 == 0 => at -> SectionStart.NextPage
+        }.toMap
+        DocumentJson
+          .encodeToString(
+            PageDocument.generate(resolved.schema, generator, prose, starts),
+            profile.json
+          )
+          .toOption
+      else if !sample then None
       else
         val profile  = options.profile
         val resolved = ExtensionResolver.resolve(
@@ -143,6 +171,52 @@ object DocumentEditorFixtures:
         color = run.map(_.color).fold("")(_.toString)
       )
     )
+
+  /** Shows pages or the continuous surface; whether pages show afterwards. */
+  @JSExport
+  def showPages(on: Boolean): Boolean = editor.showPages(on)
+
+  @JSExport
+  def showsPages(): Boolean = editor.showsPages
+
+  @JSExport
+  def canShowPages(): Boolean = editor.canShowPages
+
+  /** The number of pages, or -1 without pages. */
+  @JSExport
+  def pageCount(): Int = editor.pages.fold(-1)(_.pageCount)
+
+  /** The selection as block and offset of its anchor and its focus, or empty. */
+  @JSExport
+  def selection(): js.Array[Int] =
+    val document                                = editor.session.document
+    val blocks                                  = document.childrenOf(document.rootId)
+    def place(point: Point): Option[(Int, Int)] = point match
+      case Point.Text(run, offset, _) =>
+        blocks.zipWithIndex.collectFirst(Function.unlift { (block, at) =>
+          val runs   = runsOf(document, block)
+          val before = runs.takeWhile(_.id != run)
+          if before.length == runs.length then None
+          else Some(at -> (before.map(_.text.length).sum + offset))
+        })
+      case _ => None
+    editor.session.selection match
+      case Some(range: RangeSelection) =>
+        (for
+          anchor <- place(range.anchor)
+          focus  <- place(range.focus)
+        yield js.Array(anchor._1, anchor._2, focus._1, focus._2)).getOrElse(js.Array())
+      case _ => js.Array()
+
+  /** The page a block is on, from 0, or -1. */
+  @JSExport
+  def pageOf(block: Int): Int =
+    val document = editor.session.document
+    (for
+      pages <- editor.pages
+      id    <- document.childrenOf(document.rootId).lift(block)
+      page  <- pages.pageOfNode(id)
+    yield page).getOrElse(-1)
 
   /** Undoes the last step. */
   @JSExport

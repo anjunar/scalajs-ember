@@ -3,8 +3,12 @@ package ember.editor.actions
 /** The labels of the document actions and dialogs, by key (docs/WORD-LEVEL-PLAN.md, 5.12: labels
   * are keys the application resolves; English and German ship). A key without an entry is its own
   * label.
+  *
+  * @param language
+  *   the language of the labels, as a tag: what the editor names other things in, a section break
+  *   in the flow view among them
   */
-final class ActionText(entries: Map[String, String]):
+final class ActionText(entries: Map[String, String], val language: String = "en"):
 
   def apply(key: String): String = entries.getOrElse(key, key)
 
@@ -12,7 +16,7 @@ final class ActionText(entries: Map[String, String]):
   def apply(key: String, value: String): String = apply(key).replace("%s", value)
 
   /** This text with other entries over it: an application's own words for some keys. */
-  def ++(other: Map[String, String]): ActionText = new ActionText(entries ++ other)
+  def ++(other: Map[String, String]): ActionText = new ActionText(entries ++ other, language)
 
 object ActionText:
 
@@ -157,7 +161,7 @@ object ActionText:
 
   val English: ActionText = new ActionText(table.map((key, en, _) => key -> en).toMap)
 
-  val German: ActionText = new ActionText(table.map((key, _, de) => key -> de).toMap)
+  val German: ActionText = new ActionText(table.map((key, _, de) => key -> de).toMap, "de")
 
   /** The text for a language tag: German for `de`, English for anything else. */
   def forLanguage(tag: String): ActionText =

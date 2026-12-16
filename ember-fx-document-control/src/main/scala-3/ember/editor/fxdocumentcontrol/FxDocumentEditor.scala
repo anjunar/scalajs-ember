@@ -1,6 +1,6 @@
 package ember.editor.fxdocumentcontrol
 
-import com.anjunar.scalaee.ui.component.AbstractComponent
+import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
 import com.anjunar.scalaee.ui.dsl.DslLayer
 import com.anjunar.scalaee.ui.javafx.control.text.Label
 import com.anjunar.scalaee.ui.javafx.layout.VBox
@@ -11,7 +11,7 @@ import ember.editor.decoration.{DecorationLayer, SpellChecker, SpellingDecoratio
 import ember.editor.document.{DocumentProfile, DocumentSpelling}
 import ember.editor.fx.FxViewOptions
 import ember.editor.fxdecoration.FxDecorations
-import ember.editor.fxdocument.FxDocumentViews
+import ember.editor.fxdocument.{FxDocumentPages, FxDocumentViews, FxPagedView}
 import ember.editor.fxstandard.FxTableColumnResize
 import ember.editor.fxinput.{FxCompositionGate, FxEditableComponent, FxInputOptions}
 import ember.editor.fxtoolbar.FxEditorToolbar
@@ -26,15 +26,27 @@ import javafx.scene.input.ContextMenuEvent
 import javafx.scene.layout.Priority
 
 /** What an [[FxDocumentEditor]] is made with: the labels of its toolbar and dialogs, how it shows
-  * the document (WL2 has the continuous surface only), the Word profile, and a dictionary to check
-  * spelling with (`ember-fx-spelling` reads Hunspell's), without which there is no spell check.
+  * the document (the continuous view or pages to begin with, or the continuous view only), the Word
+  * profile, a dictionary to check spelling with (`ember-fx-spelling` reads Hunspell's), without
+  * which there is no spell check, and what the page module gives (`FxPageViews.pages` of
+  * `ember-fx-page`) for an editor that shows pages: it adds the sections to the profile. Without
+  * it, or with [[DocumentViewOption.FlowOnly]], there are no pages and the profile stays as it is.
   */
 final case class FxDocumentEditorOptions(
     text: ActionText = ActionText.English,
     view: DocumentViewOption = DocumentViewOption.Flow,
     profile: DocumentProfile = new DocumentProfile(),
-    spelling: Option[SpellChecker] = None
-)
+    spelling: Option[SpellChecker] = None,
+    pages: Option[FxDocumentPages] = None
+):
+
+  /** The pages, unless the view is the continuous one only. */
+  private[fxdocumentcontrol] def pagesInUse: Option[FxDocumentPages] =
+    if view == DocumentViewOption.FlowOnly then None else pages
+
+  /** The profile with the pages' addition where there are pages. */
+  private[fxdocumentcontrol] def profileInUse: DocumentProfile =
+    pagesInUse.fold(profile)(_.profile(profile))
 
 /** The editor of the Word profile on JavaFX (docs/WORD-LEVEL-PLAN.md, 5.12): the twin of the
   * browser's `DocumentEditor`, with the same actions (`ember-actions`) drawn by [[FxEditorToolbar]]
@@ -55,8 +67,9 @@ final class FxDocumentEditor private (
     val history: History
 ) extends VBox:
 
-  private val profile = options.profile
-  private val gate    = new FxCompositionGate()
+  private val profile     = options.profileInUse
+  private val pageSupport = options.pagesInUse
+  private val gate        = new FxCompositionGate()
 
   /** The editor's session. */
   val session: EditorSession =
@@ -77,6 +90,9 @@ final class FxDocumentEditor private (
   private var changes                              = Vector.empty[String => Unit]
   private var commits: Subscription                = null
   private var columns: FxTableColumnResize         = null
+  private var holder: VBox                         = null
+  private var paged: Option[FxPagedView]           = None
+  private var switched                             = Vector.empty[Boolean => Unit]
 
   /** The decorations over the document: the matches of a search (WL4). */
   val decorations: DecorationLayer = DecorationLayer.attach(session)
@@ -169,44 +185,13 @@ final class FxDocumentEditor private (
         () => focus(),
         error => report(error.message)
       )()
-      editorComponent = FxEditableComponent.editor(
-        session,
-        FxDocumentViews.of(profile).support,
-        FxDocumentViews.theme,
-        FxViewOptions(),
-        FxInputOptions(
-          keys = DocumentInput.keys ++ DocumentInput.find(
-            () => toolbarComponent.showDialog("find-replace"),
-            forward => actions.findAgain(forward),
-            message => report(message)
-          ) ++ DocumentInput.tab ++ StandardInput.everythingKeys ++ TableInput.keys,
-          tabPolicy = TabPolicy.IndentsUntilEscape,
-          history = Some(history),
-          clipboard = Some(
-            new ClipboardCodec(
-              "ember.document",
-              resolved.schema,
-              profile.json,
-              profile.html,
-              profile.htmlImport,
-              htmlPolicy = profile.htmlPolicy
-            )
-          ),
-          composition = gate,
-          errors = message => report(message)
-        )
-      ) {}
+      holder = VBox.vbox()
       statusLabel = Label.label("")().node
       statusLabel.getStyleClass.add("ember-fx-editor-status")
       statusLabel.setWrapText(true)
     }
-    javafx.scene.layout.VBox.setVgrow(editorComponent.view.node, Priority.ALWAYS)
-    columns = FxTableColumnResize.attach(editorComponent.view)
-    painter = FxDecorations.attach(decorations, editorComponent.view)
-    editorComponent.view.content.addEventHandler(
-      ContextMenuEvent.CONTEXT_MENU_REQUESTED,
-      (event: ContextMenuEvent) => showSpellingMenu(event)
-    )
+    javafx.scene.layout.VBox.setVgrow(holder.node, Priority.ALWAYS)
+    mountView(options.view == DocumentViewOption.Page && pageSupport.isDefined)
     report("")
     commits = session.onCommit { commit =>
       if !commit.changes.isEmpty then
@@ -215,6 +200,102 @@ final class FxDocumentEditor private (
           val value = json
           changes.foreach(_(value))
     }
+
+  private lazy val inputOptions: FxInputOptions = FxInputOptions(
+    keys = DocumentInput.keys ++ DocumentInput.find(
+      () => toolbarComponent.showDialog("find-replace"),
+      forward => actions.findAgain(forward),
+      message => report(message)
+    ) ++ DocumentInput.tab ++ StandardInput.everythingKeys ++ TableInput.keys,
+    tabPolicy = TabPolicy.IndentsUntilEscape,
+    history = Some(history),
+    clipboard = Some(
+      new ClipboardCodec(
+        "ember.document",
+        resolved.schema,
+        profile.json,
+        profile.html,
+        profile.htmlImport,
+        htmlPolicy = profile.htmlPolicy
+      )
+    ),
+    composition = gate,
+    errors = message => report(message)
+  )
+
+  // The editable view of the session, in pages or as one continuous view, and what hangs on it.
+  private def mountView(pages: Boolean): Unit =
+    val base    = FxDocumentViews.of(profile).support
+    val support = pageSupport.fold(base)(addition =>
+      if pages then addition.paged(base, profile, options.text.language)
+      else addition.flow(base, profile, options.text.language)
+    )
+    DslLayer.renderInto(holder) {
+      editorComponent = FxEditableComponent.editor(
+        session,
+        support,
+        FxDocumentViews.theme,
+        FxViewOptions(),
+        inputOptions
+      ) {}
+    }
+    javafx.scene.layout.VBox.setVgrow(editorComponent.node, Priority.ALWAYS)
+    paged = if pages then pageSupport.map(_.attach(editorComponent.view)) else None
+    columns = FxTableColumnResize.attach(editorComponent.view)
+    painter = FxDecorations.attach(decorations, editorComponent.view)
+    editorComponent.view.content.addEventHandler(
+      ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+      (event: ContextMenuEvent) => showSpellingMenu(event)
+    )
+
+  private def unmountView(): Unit =
+    menu.foreach(_.hide())
+    paged.foreach(_.dispose())
+    paged = None
+    if columns != null then columns.dispose()
+    if painter != null then painter.dispose()
+    if editorComponent != null && !editorComponent.isDisposed then Runtime.unmount(editorComponent)
+
+  /** The pages, while the editor shows them. */
+  def pages: Option[FxPagedView] = paged
+
+  /** Whether the editor can show pages: the options give them and allow a switch. */
+  def canShowPages: Boolean = pageSupport.isDefined
+
+  /** Whether the editor shows pages now. */
+  def showsPages: Boolean = paged.isDefined
+
+  /** Shows the pages or the continuous view (D-WL109). The session stays, with its document, its
+    * selection and its history; the editable view is made again over it, with the focus if the
+    * editor had it. Nothing happens where the editor cannot show pages, before it is mounted, or
+    * while an input method composes. Returns whether the editor shows pages afterwards.
+    */
+  def showPages(on: Boolean): Boolean =
+    if editorComponent != null && on != showsPages && pageSupport.isDefined &&
+      editorComponent.input.composing.isEmpty
+    then
+      val focused = hasFocus
+      unmountView()
+      mountView(on)
+      if focused then
+        // The view's content is in the scene once its scroll pane has a skin.
+        editorComponent.node.applyCss()
+        editorComponent.view.content.requestFocus()
+        if !hasFocus then Platform.runLater(() => if !isDisposed then focus())
+      toolbarComponent.refresh()
+      switched.foreach(_(on))
+    showsPages
+
+  /** Whether the focus is in the editable view: its scene's focus owner is the view or in it. */
+  def hasFocus: Boolean =
+    editorComponent != null && Option(editorComponent.view.content.getScene).exists { scene =>
+      var node = scene.getFocusOwner
+      while node != null && (node ne editorComponent.view.content) do node = node.getParent
+      node != null
+    }
+
+  /** Calls `listener` after the editor switched between pages and the continuous view. */
+  def onViewSwitch(listener: Boolean => Unit): Unit = switched :+= listener
 
   private def report(message: String): Unit =
     if statusLabel != null then
@@ -253,6 +334,7 @@ final class FxDocumentEditor private (
 
   override protected def onDispose(): Unit =
     if commits != null then commits.dispose()
+    paged.foreach(_.dispose())
     if columns != null then columns.dispose()
     if painter != null then painter.dispose()
     menu.foreach(_.hide())
@@ -274,10 +356,11 @@ object FxDocumentEditor:
   ): Either[String, FxDocumentEditor] =
     val generator = NodeIdGenerator.random("d")
     val history   = new History()
+    val profile   = options.profileInUse
     for
       resolved <- ExtensionResolver
         .resolve(
-          options.profile.extensions(generator) ++
+          profile.extensions(generator) ++
             Vector(history, new ClipboardExtension(generator))
         )
         .left
@@ -285,12 +368,12 @@ object FxDocumentEditor:
       initial <- document match
         case Some(source) =>
           DocumentJson
-            .decodeString(source, resolved.schema, options.profile.json)
+            .decodeString(source, resolved.schema, profile.json)
             .map(_.document)
             .left
             .map(_.map(_.message).mkString("; "))
         case None =>
-          options.profile
+          profile
             .emptyDocument(resolved.schema, generator)
             .left
             .map(_.map(_.toString).mkString("; "))

@@ -7,7 +7,9 @@ import com.anjunar.scalaee.ui.javafx.stage.SceneComponent
 import ember.editor.actions.*
 import ember.editor.core.*
 import ember.editor.format.*
+import ember.editor.fxpage.FxPageViews
 import ember.editor.fxtestkit.FxTestRuntime
+import ember.editor.section.{SectionCommands, SectionNode, SectionStart}
 import ember.editor.fxtoolbar.FxEditorToolbar
 import ember.editor.richtext.{Flow, RichText}
 import ember.editor.toolbar.FormOption
@@ -24,7 +26,9 @@ final class FxDocumentEditorSpec extends AnyFunSuite:
 
   private final class Fixture(
       json: Option[String] = None,
-      spelling: Option[ember.editor.decoration.SpellChecker] = None
+      spelling: Option[ember.editor.decoration.SpellChecker] = None,
+      view: DocumentViewOption = DocumentViewOption.Flow,
+      pages: Boolean = false
   ):
     var stage: Stage             = null
     var root: AbstractComponent  = null
@@ -35,7 +39,15 @@ final class FxDocumentEditorSpec extends AnyFunSuite:
       root = FxRuntime.mountRootStage(stage, "Document", 1100, 600, show = true)(new VBox)
       val box = root.children.head.asInstanceOf[SceneComponent].children.head.asInstanceOf[VBox]
       editor = FxDocumentEditor
-        .create(json, FxDocumentEditorOptions(text = ActionText.German, spelling = spelling))
+        .create(
+          json,
+          FxDocumentEditorOptions(
+            text = ActionText.German,
+            spelling = spelling,
+            view = view,
+            pages = Option.when(pages)(FxPageViews.pages())
+          )
+        )
         .fold(error => throw new AssertionError(error), identity)
       Runtime.mount(editor, box)
     }
@@ -400,3 +412,98 @@ final class FxDocumentEditorSpec extends AnyFunSuite:
       shape: Vector[javafx.scene.shape.PathElement]
   ): (Double, Double, Double) =
     ember.editor.fx.FxPositionMap.caretBox(shape).getOrElse(throw new AssertionError("no caret"))
+
+  test(
+    "Pages and the continuous view: a switch keeps the selection, the history and the focus (WL5)"
+  ):
+    val f = Fixture(view = DocumentViewOption.Page, pages = true)
+    try
+      val holds1 = f.fx(f.editor.canShowPages)
+      assert(holds1)
+      val holds2 = f.fx(f.editor.showsPages)
+      assert(holds2)
+      val sentence =
+        "Eine Zeile Text, die lang genug ist, um auf der Seite mehr als eine Zeile zu füllen. "
+      f.select(0, 0, 0)
+      (0 until 60).foreach { at =>
+        f.typeText(sentence * 3)
+        if at == 20 then
+          f.fx(f.session.dispatch(SectionCommands.InsertSectionBreak, SectionStart.NextPage))
+        else f.fx(f.session.dispatch(RichText.InsertParagraph, ()))
+      }
+      f.settle()
+      f.settle()
+      val count = f.fx(f.editor.pages.get.pageCount)
+      assert(count > 3, count)
+      val sections =
+        f.fx(f.blocks.count(id => f.session.document.node(id).exists(_.isInstanceOf[SectionNode])))
+      assert(sections == 1)
+      // A block on a later page, selected, and the focus in the view.
+      f.select(45, 5, 25)
+      f.fx(f.editor.focus())
+      f.settle()
+      val focusedBefore = f.fx(f.editor.hasFocus)
+      assert(focusedBefore)
+      val holds3 = f
+        .fx(
+          f.editor.pages.get
+            .pageOfNode(f.session.document.childrenOf(f.session.document.rootId)(45))
+        )
+        .exists(_ > 0)
+      assert(holds3)
+      val selected = f.fx(f.session.selection)
+
+      val holds4 = f.fx(f.editor.showPages(false))
+      assert(!holds4)
+      f.settle()
+      assert(f.fx(f.editor.pages).isEmpty)
+      assert(f.fx(f.session.selection) == selected)
+      val holds5 = f.fx(f.editor.hasFocus)
+      assert(holds5)
+      // The section break is a line with its name in the continuous view.
+      val lines = f.fx {
+        def walk(node: javafx.scene.Node): Int = node match
+          case line: ember.editor.fxpage.FxSectionLine => 1
+          case parent: javafx.scene.Parent             =>
+            parent.getChildrenUnmodifiable.toArray
+              .map(n => walk(n.asInstanceOf[javafx.scene.Node]))
+              .sum
+          case _ => 0
+        walk(f.editor.editor.view.content)
+      }
+      assert(lines == 1)
+      val before = f.textOf(45)
+      f.typeText("und ")
+      assert(f.textOf(45) == before.take(5) + "und " + before.drop(25))
+
+      val holds6 = f.fx(f.editor.showPages(true))
+      assert(holds6)
+      f.settle()
+      f.settle()
+      assert(f.fx(f.editor.pages.get.pageCount) == count)
+      val holds7 = f.fx(f.editor.hasFocus)
+      assert(holds7)
+      f.fx(f.editor.history.undo()): Unit
+      assert(f.textOf(45) == before)
+      assert(f.fx(f.session.selection) == selected)
+      f.fx(f.editor.history.redo()): Unit
+      assert(f.textOf(45) == before.take(5) + "und " + before.drop(25))
+      f.typeText("zwei ")
+      assert(f.textOf(45) == before.take(5) + "und zwei " + before.drop(25))
+    finally f.dispose()
+
+  test("The continuous view only: no pages, no switch, the profile without sections (WL5)"):
+    val f = Fixture(view = DocumentViewOption.FlowOnly, pages = true)
+    try
+      val holds8 = f.fx(f.editor.canShowPages)
+      assert(!holds8)
+      val holds9 = f.fx(f.editor.showsPages)
+      assert(!holds9)
+      val holds10 = f.fx(f.editor.showPages(true))
+      assert(!holds10)
+      assert(f.fx(f.editor.pages).isEmpty)
+      f.select(0, 0, 0)
+      val refused =
+        f.fx(f.session.dispatch(SectionCommands.InsertSectionBreak, SectionStart.NextPage))
+      assert(refused.forall(!_.wasHandled))
+    finally f.dispose()

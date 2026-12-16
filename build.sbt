@@ -2289,7 +2289,8 @@ lazy val emberFxDocumentControl =
       emberFxDecoration,
       emberDecoration.jvm(scalaV),
       emberSearch.jvm(scalaV),
-      emberFxTestkit % "test->compile"
+      emberFxTestkit % "test->compile",
+      emberFxPage    % "test->compile"
     )
     .settings(
       name        := "scala-ee-ui-ember-fx-document-control",
@@ -2314,7 +2315,8 @@ lazy val emberFxDocumentControl =
           "ember-fx-decoration",
           "ember-decorationJVM",
           "ember-searchJVM",
-          "ember-fx-testkit"
+          "ember-fx-testkit",
+          "ember-fx-page"
         ),
         forbiddenImports = fxForbiddenImports.filterNot(name =>
           Set("ember.editor.input", "ember.editor.toolbar")(name)
@@ -2330,13 +2332,13 @@ lazy val emberFxPage =
   Project(id = "ember-fx-page", base = file("ember-fx-page"))
     .dependsOn(
       emberFx,
+      emberFxDocument,
       emberCore.jvm(scalaV),
       emberRichText.jvm(scalaV),
       emberFormat.jvm(scalaV),
       emberSection.jvm(scalaV),
       emberLayout.jvm(scalaV),
       emberDocumentFormats.jvm(scalaV),
-      emberFxDocument            % "test->compile",
       emberFxInput               % "test->compile",
       emberHistory.jvm(scalaV)   % "test->compile",
       emberClipboardCore.jvm(scalaV) % "test->compile",

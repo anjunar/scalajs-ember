@@ -153,6 +153,24 @@ final class FxPageColumn(
 
   def pageCount: Int = pageBoxes.length
 
+  /** The page a node's first part is on, from 0, once it is laid out. */
+  def pageOfNode(nodeId: NodeId): Option[Int] =
+    Option(view).flatMap(shown => FxPageColumn.topOf(shown.session.document, nodeId)).flatMap {
+      top =>
+        val at = current.pages.indexWhere(_.fragments.exists(_.block == top))
+        Option.when(at >= 0)(at)
+    }
+
+  private var layouts    = Vector.empty[(Long, () => Unit)]
+  private var nextLayout = 0L
+
+  /** Calls `listener` after the pages were composed and placed again. */
+  def onLayout(listener: () => Unit): Subscription =
+    nextLayout += 1
+    val handle = nextLayout
+    layouts = layouts :+ (handle, listener)
+    Subscription(() => layouts = layouts.filterNot(_._1 == handle))
+
   def page(index: Int): FxPageBox = pageBoxes(index)
 
   /** The box that shows a block's part, while it is shown. */
@@ -402,6 +420,10 @@ final class FxPageColumn(
       compositions += 1
       lastMeasuredBlocks = measuring
       lastComposeNanos = System.nanoTime() - started
+      layouts.foreach { (_, listener) =>
+        try listener()
+        catch case _: Throwable => ()
+      }
       // Blocks measured outside the scene: measured again once their boxes put them into it.
       if unsettled.nonEmpty then
         dirty = true

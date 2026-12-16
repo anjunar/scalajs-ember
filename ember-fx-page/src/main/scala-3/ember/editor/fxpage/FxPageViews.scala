@@ -4,6 +4,8 @@ import ember.editor.core.*
 import ember.editor.document.DocumentProfile
 import ember.editor.format.FormatMarkResolver
 import ember.editor.fx.*
+import ember.editor.fxdocument.{FxDocumentPages, FxPagedView}
+import ember.editor.layout.Pages
 import ember.editor.section.{SectionLabels, SectionNode}
 import javafx.geometry.{Insets, Pos}
 import javafx.scene.control.Label
@@ -98,6 +100,28 @@ object FxPageViews:
   /** Makes the page root of a view follow it; nothing for a view without pages. */
   def attach(view: FxDocumentView): Subscription =
     column(view).fold(Subscription.cancelled)(_.attach(view))
+
+  /** What the pages hand an `FxDocumentEditor` (D-WL109): the sections added to its profile, the
+    * section line in its continuous view, and the page root with `options` for its page view.
+    */
+  def pages(options: FxPageOptions = FxPageOptions()): FxDocumentPages = new FxDocumentPages:
+    def profile(base: DocumentProfile): DocumentProfile = Pages.profile(base)
+
+    def flow(base: FxViewSupport, profile: DocumentProfile, language: String): FxViewSupport =
+      FxPageViews.of(profile, language, options).flow(base)
+
+    def paged(base: FxViewSupport, profile: DocumentProfile, language: String): FxViewSupport =
+      FxPageViews.of(profile, language, options).paged(base)
+
+    def attach(view: FxDocumentView): FxPagedView =
+      val root      = column(view)
+      val following = FxPageViews.attach(view)
+      new FxPagedView:
+        def pageCount: Int                               = root.fold(0)(_.pageCount)
+        def pageOfNode(nodeId: NodeId): Option[Int]      = root.flatMap(_.pageOfNode(nodeId))
+        def onLayout(listener: () => Unit): Subscription =
+          root.fold(Subscription.cancelled)(_.onLayout(listener))
+        def dispose(): Unit = following.dispose()
 
 /** A section break's line in the flow view: dashes on both sides of its name. */
 final class FxSectionLine(initial: String, color: Color) extends HBox:

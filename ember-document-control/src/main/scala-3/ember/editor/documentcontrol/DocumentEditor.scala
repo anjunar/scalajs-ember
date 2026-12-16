@@ -1,6 +1,6 @@
 package ember.editor.documentcontrol
 
-import com.anjunar.scalaee.ui.browser.{DomRoot, UiBrowser}
+import com.anjunar.scalaee.ui.browser.{DomNodes, DomRoot, UiBrowser}
 import com.anjunar.scalaee.ui.component.Runtime
 import ember.editor.actions.*
 import ember.editor.browser.*
@@ -16,7 +16,7 @@ import ember.editor.search.FindReplace
 import ember.editor.input.*
 import ember.editor.json.DocumentJson
 import ember.editor.toolbar.EditorToolbar
-import ember.editor.ui.DocumentView
+import ember.editor.ui.{DocumentView, ProjectedView}
 import org.scalajs.dom
 
 import scala.scalajs.js
@@ -24,9 +24,10 @@ import scala.scalajs.js
 /** What a [[DocumentEditor]] is made with.
   *
   * @param text
-  *   the labels of its toolbar and dialogs
+  *   the labels of its toolbar and dialogs, in their language
   * @param view
-  *   how it shows the document; WL2 has the continuous surface only
+  *   how it shows the document: the continuous surface or pages to begin with, or the continuous
+  *   surface only
   * @param name
   *   the accessible name of the document surface; the toolbar is named after it
   * @param profile
@@ -34,14 +35,27 @@ import scala.scalajs.js
   * @param spelling
   *   a dictionary of the application's, to check spelling with in place of the browser's own: the
   *   same as on JavaFX
+  * @param pages
+  *   what the page module gives (`PageViews.pages` of `ember-page`), for an editor that shows
+  *   pages; it adds the sections to the profile. Without it, or with
+  *   [[DocumentViewOption.FlowOnly]], there are no pages and the profile stays as it is.
   */
 final case class DocumentEditorOptions(
     text: ActionText = ActionText.English,
     view: DocumentViewOption = DocumentViewOption.Flow,
     name: String = "Document",
     profile: DocumentProfile = new DocumentProfile(),
-    spelling: Option[SpellChecker] = None
-)
+    spelling: Option[SpellChecker] = None,
+    pages: Option[DocumentPages] = None
+):
+
+  /** The pages, unless the view is the continuous surface only. */
+  private[documentcontrol] def pagesInUse: Option[DocumentPages] =
+    if view == DocumentViewOption.FlowOnly then None else pages
+
+  /** The profile with the pages' addition where there are pages. */
+  private[documentcontrol] def profileInUse: DocumentProfile =
+    pagesInUse.fold(profile)(_.profile(profile))
 
 /** The editor of the Word profile in the browser (docs/WORD-LEVEL-PLAN.md, 5.12): a toolbar of the
   * profile's actions over the editable document, which shows the formatting `ember-format`
@@ -54,6 +68,8 @@ final case class DocumentEditorOptions(
   * keeps Word's styles, as the profile's import reads them. Since WL4 it finds and replaces over
   * every story (Ctrl+F or Ctrl+H for the dialog, F3 and Shift+F3 to find again), its matches
   * painted as decorations; the browser's own spell check works in it, in the language of each run.
+  * Since WL5 it shows pages where the options give the page module's addition, and switches between
+  * them and the continuous surface ([[showPages]]) with the selection and the history kept.
   *
   * `mount` puts it into a container, which it owns until `dispose`.
   */
@@ -66,7 +82,8 @@ final class DocumentEditor private (
 ):
 
   private val holder      = new CompositionHolder()
-  private val profile     = options.profile
+  private val profile     = options.profileInUse
+  private val pageSupport = options.pagesInUse
   private val toolbarHost = container.ownerDocument.createElement("div")
   private val surface     = container.ownerDocument.createElement("div")
   private var changes     = Vector.empty[String => Unit]
@@ -88,74 +105,26 @@ final class DocumentEditor private (
         identity
       )
 
-  /** The document view. */
-  val view: DocumentView =
-    DocumentView.mount(
-      session,
-      new DomRoot(surface),
-      DocumentViews.of(profile),
-      RenderProfile.Editor
-    )
-
-  private val tabs = DocumentTabs.attach(view, session, profile)
-
-  private val labels = DocumentLabels.attach(view, session, profile, surface)
-
-  /** The selection between the session and the browser. */
-  val selection: SelectionPort = SelectionPort.attachTo(session, view, surface)
-
   /** The decorations over the document: the matches of a search, the selected cells of a table
     * (WL4).
     */
   val decorations: DecorationLayer = DecorationLayer.attach(session)
-
-  private val painter = BrowserDecorations.attach(decorations, view, Some(surface))
 
   /** Find and replace over every story of the document (WL4). */
   val find: FindReplace = new FindReplace(session)
 
   private val searching = decorations.add(find)
 
-  // A cell rectangle dragged across a table, painted as decorations, and the columns' edges, dragged
-  // wider and narrower (WL3).
-  private val cells = TableSelectionView.attach(session, view, selection, Some(decorations))
-
   private val columns =
     TableColumnResize.attach(session, surface.asInstanceOf[dom.HTMLElement])
 
-  /** The input: typing, the keys of the profile and the standard ones, Tab as in Word. */
-  val input: BrowserInputController = BrowserInputController.attachTo(
-    session,
-    view,
-    selection,
-    EditorBindings.everything,
-    KeyboardBindings.fromChords(
-      DocumentInput.keys ++ DocumentInput.find(
-        () => toolbar.showDialog("find-replace"),
-        forward => actions.findAgain(forward),
-        message => toolbar.announce(message)
-      )
-    ) ++ KeyboardBindings.fromChords(DocumentInput.tab) ++ EditorBindings.everythingKeyboard ++
-      TableBindings.keyboard,
-    tabPolicy = TabPolicy.IndentsUntilEscape,
-    semantics = Some(profile.html)
-  )
-  holder.bind(input)
-
-  private val compositions = HistoryBindings.groupCompositions(input, history)
-
-  private val clipboard = new BrowserClipboardController(
-    session,
-    selection,
-    input,
-    new ClipboardCodec(
-      "ember.document",
-      resolved.schema,
-      profile.json,
-      profile.html,
-      profile.htmlImport,
-      htmlPolicy = profile.htmlPolicy
-    )
+  private val codec = new ClipboardCodec(
+    "ember.document",
+    resolved.schema,
+    profile.json,
+    profile.html,
+    profile.htmlImport,
+    htmlPolicy = profile.htmlPolicy
   )
 
   /** The actions of the toolbar, and of an application's own menus. */
@@ -168,17 +137,6 @@ final class DocumentEditor private (
       () => available,
       Some(find)
     )
-
-  /** The toolbar. */
-  val toolbar: EditorToolbar = UiBrowser.render(toolbarHost)(
-    new EditorToolbar(
-      session,
-      selection,
-      Vector.empty,
-      options.text("toolbar"),
-      actions.groups
-    )
-  )
 
   /** The spell check with the application's dictionary, if the options give one (WL4). Without one
     * the browser's own checks the surface, in the language each block and run says (`lang`).
@@ -194,6 +152,150 @@ final class DocumentEditor private (
   private val proofing = spelling.map(decorations.add)
 
   surface.setAttribute("spellcheck", options.spelling.isEmpty.toString)
+
+  // Everything that hangs on the view the editor shows: built again when it shows the other one.
+  private final class Shown(val pages: Option[PagedDocumentView]):
+
+    val view: ProjectedView = pages.getOrElse(
+      DocumentView.mount(
+        session,
+        new DomRoot(surface),
+        pageSupport.fold(DocumentViews.of(profile))(addition =>
+          addition.flowViews(options.text.language) ++ DocumentViews.of(profile)
+        ),
+        RenderProfile.Editor
+      )
+    )
+
+    // The page view lays its tab stops out itself.
+    private val tabs =
+      if pages.isEmpty then Some(DocumentTabs.attach(view, session, profile)) else None
+
+    private val labels = DocumentLabels.attach(view, session, profile, surface)
+
+    val selection: SelectionPort = SelectionPort.attachTo(session, view, surface)
+
+    private val painter = BrowserDecorations.attach(decorations, view, Some(surface))
+
+    // A cell rectangle dragged across a table, painted as decorations (WL3).
+    private val cells = TableSelectionView.attach(session, view, selection, Some(decorations))
+
+    val input: BrowserInputController = BrowserInputController.attachTo(
+      session,
+      view,
+      selection,
+      EditorBindings.everything,
+      KeyboardBindings.fromChords(
+        DocumentInput.keys ++ DocumentInput.find(
+          () => toolbar.showDialog("find-replace"),
+          forward => actions.findAgain(forward),
+          message => toolbar.announce(message)
+        )
+      ) ++ KeyboardBindings.fromChords(DocumentInput.tab) ++ EditorBindings.everythingKeyboard ++
+        TableBindings.keyboard,
+      tabPolicy = TabPolicy.IndentsUntilEscape,
+      semantics = Some(profile.html)
+    )
+    holder.bind(input)
+
+    private val compositions = HistoryBindings.groupCompositions(input, history)
+
+    private val clipboard = new BrowserClipboardController(session, selection, input, codec)
+
+    val toolbar: EditorToolbar = UiBrowser.render(toolbarHost)(
+      new EditorToolbar(
+        session,
+        selection,
+        Vector.empty,
+        options.text("toolbar"),
+        actions.groups
+      )
+    )
+
+    def dispose(): Unit =
+      holder.release()
+      clipboard.dispose()
+      compositions.dispose()
+      Runtime.unmount(toolbar)
+      input.dispose()
+      cells.dispose()
+      painter.dispose()
+      selection.dispose()
+      tabs.foreach(_.dispose())
+      labels.dispose()
+      pages match
+        case Some(paged) => paged.dispose()
+        case None        => view.asInstanceOf[DocumentView].dispose()
+
+  private var shown: Shown = new Shown(
+    if options.view == DocumentViewOption.Page then
+      pageSupport.map(_.mount(session, surface, profile))
+    else None
+  )
+
+  /** The view the editor shows now: the continuous surface, or the pages. */
+  def view: ProjectedView = shown.view
+
+  /** The pages, while the editor shows them. */
+  def pages: Option[PagedDocumentView] = shown.pages
+
+  /** Whether the editor can show pages: the options give them and allow a switch. */
+  def canShowPages: Boolean = pageSupport.isDefined
+
+  /** Whether the editor shows pages now. */
+  def showsPages: Boolean = shown.pages.isDefined
+
+  /** Shows the pages or the continuous surface (D-WL109). The session stays, with its document, its
+    * selection and its history; everything that hangs on the view is built again over the other
+    * one, the toolbar among them, and the selection is shown where it was, with the focus if the
+    * editor had it. Nothing happens where the editor cannot show pages, or while an input method
+    * composes. Returns whether the editor shows pages afterwards.
+    */
+  def showPages(on: Boolean): Boolean =
+    if !disposed && on != showsPages && pageSupport.isDefined && shown.input.composition.isEmpty
+    then
+      val focused = shown.selection.scope.focusWithin
+      if focused then shown.selection.importNative(): Unit
+      shown.dispose()
+      shown = new Shown(if on then pageSupport.map(_.mount(session, surface, profile)) else None)
+      if focused then shown.selection.scope.focus()
+      shown.selection.write(session.selection, WriteIntent.Explicit): Unit
+      shown.toolbar.refresh()
+      revealSelection()
+      switched.foreach(_(on))
+    showsPages
+
+  private var switched = Vector.empty[Boolean => Unit]
+
+  /** Calls `listener` after the editor switched between pages and the continuous surface. */
+  def onViewSwitch(listener: Boolean => Unit): Unit = switched :+= listener
+
+  // Scrolls the selection's focus into view: after a switch it may be pages away.
+  private def revealSelection(): Unit =
+    session.selection
+      .collect { case range: RangeSelection => range.focus }
+      .map {
+        case Point.Text(id, _, _)     => id
+        case Point.Children(id, _, _) => id
+      }
+      .flatMap(id => shown.view.componentsFor(id).headOption)
+      .flatMap(ProjectedView.hostOf)
+      .flatMap(DomNodes.option)
+      .collect { case element: dom.Element => element }
+      .foreach(element =>
+        element.asInstanceOf[js.Dynamic].scrollIntoView(js.Dynamic.literal(block = "nearest")): Unit
+      )
+
+  /** The selection between the session and the browser, over the view shown now. */
+  def selection: SelectionPort = shown.selection
+
+  /** The input: typing, the keys of the profile and the standard ones, Tab as in Word; over the
+    * view shown now.
+    */
+  def input: BrowserInputController = shown.input
+
+  /** The toolbar. */
+  def toolbar: EditorToolbar = shown.toolbar
 
   private val spellingMenu = new SpellingMenu(container, options.text("spelling"), () => focus())
 
@@ -249,7 +351,8 @@ final class DocumentEditor private (
   }
 
   private def available: Boolean =
-    !disposed && input.mode == EditorMode.Editable && input.state == ControllerState.Ready
+    !disposed && shown != null && input.mode == EditorMode.Editable &&
+      input.state == ControllerState.Ready
 
   /** The document as Ember JSON. */
   def json: String =
@@ -279,20 +382,11 @@ final class DocumentEditor private (
     surface.removeEventListener("contextmenu", contextMenu)
     spellingMenu.close(refocus = false)
     proofing.foreach(_.dispose())
-    clipboard.dispose()
-    compositions.dispose()
-    Runtime.unmount(toolbar)
-    input.dispose()
+    shown.dispose()
     columns.dispose()
-    cells.dispose()
     searching.dispose()
     find.dispose()
-    painter.dispose()
     decorations.dispose()
-    selection.dispose()
-    tabs.dispose()
-    labels.dispose()
-    view.dispose()
     session.dispose()
     container.removeChild(toolbarHost)
     container.removeChild(surface)
@@ -308,20 +402,21 @@ object DocumentEditor:
   ): Either[String, DocumentEditor] =
     val generator = NodeIdGenerator.random("d")
     val history   = new History()
+    val profile   = options.profileInUse
     val resolver  = ExtensionResolver.resolve(
-      options.profile.extensions(generator) ++ Vector(history, new ClipboardExtension(generator))
+      profile.extensions(generator) ++ Vector(history, new ClipboardExtension(generator))
     )
     for
       resolved <- resolver.left.map(_.map(_.render).mkString("; "))
       initial  <- document match
         case Some(source) =>
           DocumentJson
-            .decodeString(source, resolved.schema, options.profile.json)
+            .decodeString(source, resolved.schema, profile.json)
             .map(_.document)
             .left
             .map(_.map(_.message).mkString("; "))
         case None =>
-          options.profile
+          profile
             .emptyDocument(resolved.schema, generator)
             .left
             .map(_.map(_.toString).mkString("; "))

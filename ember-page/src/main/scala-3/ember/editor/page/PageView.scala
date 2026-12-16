@@ -1,7 +1,7 @@
 package ember.editor.page
 
 import ember.editor.core.*
-import ember.editor.document.{DocumentLabels, DocumentProfile, DocumentTabs, RunTab, TabbedRun}
+import ember.editor.document.{DocumentLabels, DocumentProfile, DocumentTabs, PagedDocumentView, RunTab, TabbedRun}
 import ember.editor.format.{Align, FormatContext, RepeatHeaderRow}
 import ember.editor.html.RenderProfile
 import ember.editor.layout.*
@@ -68,7 +68,7 @@ final class PageView private (
     documentProfile: DocumentProfile,
     val options: PageOptions,
     environment: UiEnvironment
-) extends ProjectedView:
+) extends PagedDocumentView:
 
   private val profile  = RenderProfile.Editor
   private val support  = PageViews.paged(documentProfile)
@@ -117,6 +117,7 @@ final class PageView private (
   private var measureBody: PageElement      = null
   private var current: PageLayout           = PageLayout(Vector.empty, Vector.empty, Vector.empty)
   private var listeners                     = Vector.empty[(Long, Revision => Unit)]
+  private var layouts                       = Vector.empty[(Long, () => Unit)]
   private var writers                       = Vector.empty[(Long, Boolean => Unit)]
   private var nextHandle                    = 0L
   private var commits                       = Subscription.cancelled
@@ -169,6 +170,14 @@ final class PageView private (
       val handle = nextHandle
       listeners = listeners :+ (handle, listener)
       Subscription(() => listeners = listeners.filterNot(_._1 == handle))
+
+  def onLayout(listener: () => Unit): Subscription =
+    if disposedFlag then Subscription.cancelled
+    else
+      nextHandle += 1
+      val handle = nextHandle
+      layouts = layouts :+ (handle, listener)
+      Subscription(() => layouts = layouts.filterNot(_._1 == handle))
 
   override def onOwnWrite(listener: Boolean => Unit): Subscription =
     if disposedFlag then Subscription.cancelled
@@ -337,6 +346,7 @@ final class PageView private (
       written.clear()
       listeners = Vector.empty
       writers = Vector.empty
+      layouts = Vector.empty
       if rootComponent != null && !rootComponent.isDisposed then Runtime.unmount(rootComponent)
       if measureRoot != null && !measureRoot.isDisposed then Runtime.unmount(measureRoot)
       if measureHost != null && measureHost.parentNode != null then
@@ -1483,6 +1493,10 @@ final class PageView private (
     if !keepTwins then dropTwins(block => fragmentsOf.get(block).exists(_.length > 1))
     layPartTabs(pass.produced.keySet)
     watch(pass.produced.keySet ++ dirty)
+    layouts.foreach { (_, listener) =>
+      try listener()
+      catch case _: Throwable => ()
+    }
 
   // The spec of one part of a block.
   private def specOf(fragment: Fragment): Spec =

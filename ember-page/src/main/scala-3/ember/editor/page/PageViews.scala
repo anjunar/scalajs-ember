@@ -1,8 +1,9 @@
 package ember.editor.page
 
 import ember.editor.core.*
-import ember.editor.document.{DocumentProfile, DocumentViews}
+import ember.editor.document.{DocumentPages, DocumentProfile, DocumentViews, PagedDocumentView}
 import ember.editor.html.{HtmlAttribute, RenderProfile}
+import ember.editor.layout.Pages
 import ember.editor.section.{SectionLabels, SectionNode}
 import ember.editor.ui.{ContainerElement, NodeView, ViewSupport}
 import com.anjunar.scalaee.ui.component.AbstractComponent
@@ -104,3 +105,17 @@ object PageViews:
           head.appendChild(created): Unit
         }
     }
+
+  /** What the pages hand a `DocumentEditor` (D-WL109): the sections added to its profile, the
+    * section line in its continuous surface, and a [[PageView]] with `options` to show instead.
+    */
+  def pages(options: PageOptions = PageOptions()): DocumentPages = new DocumentPages:
+    def profile(base: DocumentProfile): DocumentProfile = Pages.profile(base)
+
+    def flowViews(language: String): ViewSupport = ViewSupport.of(sectionLine(language))
+
+    def mount(
+        session: EditorSession,
+        surface: dom.Element,
+        profile: DocumentProfile
+    ): PagedDocumentView = PageView.mount(session, surface, profile, options)
