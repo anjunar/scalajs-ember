@@ -213,7 +213,7 @@ private[docx] final class Props(theme: Theme):
             resolved.orElse(fallback).map(value => Color.Rgb(value, Some(theme)))
           case None => fallback.map(Color.Rgb(_))
 
-  private def colorAttributes(color: Color, prefix: String): Vector[(String, String)] = color match
+  def colorAttributes(color: Color, prefix: String): Vector[(String, String)] = color match
     case Color.Auto             => Vector(prefix -> "auto")
     case Color.Rgb(value, link) =>
       val themed = if prefix == "val" then "themeColor" else "theme" + prefix.capitalize
@@ -899,7 +899,9 @@ private[docx] object Props:
             !(values.nonEmpty && field.write(values, None).exists(_.same(child)))
           case Some(_) => false
           case None    => true
-      case _ => true
+      // Property elements hold elements only: text between them is white space or a mistake, and
+      // the export writes elements alone.
+      case _: XText => false
     }
     // In the order the export writes them, the schema's: a file that had them in another order
     // has them so after the first export too.
@@ -925,7 +927,7 @@ private[docx] object Props:
   def isEmpty(container: XElem): Boolean =
     container.attributes.isEmpty && container.children.isEmpty
 
-  private def ranks(names: String): Map[String, Int] =
+  def ranks(names: String): Map[String, Int] =
     names.split(" ").iterator.filter(_.nonEmpty).zipWithIndex.toMap
 
   /** CT_ParaRPr and CT_RPr: the order of a run's properties. */

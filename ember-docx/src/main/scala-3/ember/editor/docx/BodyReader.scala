@@ -5,6 +5,7 @@ import ember.editor.document.{ForeignBlockNode, ForeignDisplay, ForeignInlineNod
 import ember.editor.format.*
 import ember.editor.link.{LinkNode, LinkTarget, LinkUrlPolicy}
 import ember.editor.richtext.{BreakKind, BreakNode}
+import ember.editor.table.{ColumnAlignment, TableCellNode, TableNode, TableRowNode}
 
 /** Node ids for the nodes of an import, each issued once. */
 private[docx] final class Ids(generator: NodeIdGenerator):
@@ -35,6 +36,15 @@ private[docx] enum Block:
       mark: MarkSet
   )
   case Foreign(payload: String, display: ForeignDisplay, format: Vector[FormatProperty])
+
+  /** A table: its rows fill the grid, `columns` wide (D-WL139). */
+  case Table(format: Vector[FormatProperty], columns: Int, rows: Vector[RowBlock])
+
+/** A row of a table as the import reads it. */
+private[docx] final case class RowBlock(format: Vector[FormatProperty], cells: Vector[CellBlock])
+
+/** A cell of a table as the import reads it: one per column of the grid. */
+private[docx] final case class CellBlock(format: Vector[FormatProperty], blocks: Vector[Block])
 
 /** What the body reader needs of the rest of the import. */
 private[docx] final class ReadContext(
@@ -69,14 +79,22 @@ private[docx] final class BodyReader(context: ReadContext):
 
   private val props = context.props
 
+  private val tableProps = new TableProps(props)
+
   // -------------------------------------------------------------------------------------------
   // Blocks
   // -------------------------------------------------------------------------------------------
 
-  /** The blocks of a story: the body, a cell, a content control. */
-  def blocks(children: Vector[XElem], wraps: Vector[DocxWrapper]): Vector[Block] =
+  /** The blocks of a story: the body, a cell, a content control. `leading` are markers that stood
+    * before them, for the first paragraph.
+    */
+  def blocks(
+      children: Vector[XElem],
+      wraps: Vector[DocxWrapper],
+      leading: Vector[Inline] = Vector.empty
+  ): Vector[Block] =
     val out     = Vector.newBuilder[Block]
-    var pending = Vector.empty[Inline] // markers between blocks, for the next paragraph
+    var pending = leading // markers between blocks, for the next paragraph
     children.foreach { child =>
       val local = if child.name.namespace == Wml.W then child.name.local else ""
       local match
@@ -103,16 +121,29 @@ private[docx] final class BodyReader(context: ReadContext):
         case marker if markers(marker) =>
           pending :+= Inline.Foreign(context.fragment(child), ForeignDisplay.Hidden, MarkSet.empty)
         case "tbl" =>
-          context.losses.add(DocxLossKind.PreservedOnly, "w:tbl")
-          out += foreignBlock(child, ForeignDisplay.Box("Table"), wraps)
+          DocxTables.read(child, wraps, pending, this, context, tableProps) match
+            case Right(table) =>
+              out += table
+              pending = Vector.empty
+            case Left(why) =>
+              context.losses.add(DocxLossKind.PreservedOnly, s"w:tbl ($why)")
+              out += foreignBlock(child, ForeignDisplay.Box("Table"), wraps)
         case _ =>
           context.losses.add(DocxLossKind.PreservedOnly, child.name.toString)
           out += foreignBlock(child, ForeignDisplay.Box(label(child)), wraps)
     }
-    val built = out.result()
+    trailing(out.result(), pending, wraps)
+
+  /** `built` with markers that stood after its last block: in its last paragraph, or in one of
+    * their own.
+    */
+  def trailing(
+      built: Vector[Block],
+      pending: Vector[Inline],
+      wraps: Vector[DocxWrapper]
+  ): Vector[Block] =
     if pending.isEmpty then built
     else
-      // Markers after the last block go into the last paragraph, or into one of their own.
       built.lastIndexWhere(_.isInstanceOf[Block.Paragraph]) match
         case -1 => built :+ Block.Paragraph(blockWrap(wraps).toVector, None, pending, MarkSet.empty)
         case at =>
@@ -126,11 +157,11 @@ private[docx] final class BodyReader(context: ReadContext):
   ): Block =
     Block.Foreign(context.fragment(element), display, blockWrap(wraps).toVector)
 
-  private def blockWrap(wraps: Vector[DocxWrapper]): Option[FormatProperty] =
+  def blockWrap(wraps: Vector[DocxWrapper]): Option[FormatProperty] =
     Option.when(wraps.nonEmpty)(DocxBlockWrap(wraps))
 
   /** A wrapper: the element with the children `keep` names and no others. */
-  private def wrapper(element: XElem, keep: XName => Boolean): DocxWrapper =
+  def wrapper(element: XElem, keep: XName => Boolean): DocxWrapper =
     val shell = element.copy(children = element.elements.filter(child => keep(child.name)))
     DocxWrapper(context.group(), context.fragment(shell))
 
@@ -434,7 +465,7 @@ private[docx] object Blocks:
           nodes += LinkNode(id, inner, target)
           id
       }
-    val top = blocks.map {
+    def block(item: Block): NodeId = item match
       case Block.Paragraph(format, style, items, mark) =>
         val id       = ids.next()
         val children =
@@ -462,8 +493,31 @@ private[docx] object Blocks:
           FormatSet.from(groups.format(format))
         )
         id
-    }
-    (top, nodes.result())
+      case Block.Table(format, columns, rows) =>
+        val id     = ids.next()
+        val rowIds = rows.map { row =>
+          val rowId   = ids.next()
+          val cellIds = row.cells.map { cell =>
+            val cellId = ids.next()
+            nodes += TableCellNode(
+              cellId,
+              cell.blocks.map(block),
+              format = FormatSet.from(groups.format(cell.format))
+            )
+            cellId
+          }
+          nodes += TableRowNode(rowId, cellIds, FormatSet.from(groups.format(row.format)))
+          rowId
+        }
+        nodes += TableNode(
+          id,
+          rowIds,
+          header = false,
+          Vector.fill(columns)(ColumnAlignment.Default),
+          FormatSet.from(groups.format(format))
+        )
+        id
+    (blocks.map(block), nodes.result())
 
   /** The wrapper groups of an import numbered in the order they first stand in the document. The
     * reader takes a number for a wrapper before it knows whether the wrapper keeps any content, so
@@ -480,12 +534,21 @@ private[docx] object Blocks:
         case Inline.Break(_, marks)         => add(wrapsOf(marks))
         case Inline.Foreign(_, _, marks, _) => add(wrapsOf(marks))
         case Inline.Link(_, children)       => children.foreach(inline)
-      blocks.foreach {
+      def block(item: Block): Unit = item match
         case Block.Paragraph(format, _, items, _) =>
           add(blockWrapsOf(format))
           items.foreach(inline)
-        case Block.Foreign(_, _, format) => add(blockWrapsOf(format))
-      }
+        case Block.Foreign(_, _, format)  => add(blockWrapsOf(format))
+        case Block.Table(format, _, rows) =>
+          add(blockWrapsOf(format))
+          rows.foreach { row =>
+            add(blockWrapsOf(row.format))
+            row.cells.foreach { cell =>
+              add(blockWrapsOf(cell.format))
+              cell.blocks.foreach(block)
+            }
+          }
+      blocks.foreach(block)
       order.iterator.zipWithIndex.map((group, index) => group -> s"g${index + 1}").toMap
 
     private def wrapsOf(marks: MarkSet): Vector[DocxWrapper] =

@@ -89,6 +89,34 @@ final class DocxFuzzSpec extends AsyncFlatSpec with Matchers:
     "<w:rPr><w:b/></w:rPr>"
   )
 
+  /** Markup of tables, for the table cases alone: the other cases keep their seeds' changes. */
+  private val tablePieces = Vector(
+    "<w:tc><w:p/></w:tc>",
+    "<w:tc><w:tcPr><w:gridSpan w:val=\"2\"/></w:tcPr><w:p/></w:tc>",
+    "<w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p/></w:tc>",
+    "<w:tr><w:tc><w:p/></w:tc></w:tr>",
+    "<w:tbl><w:tblPr/><w:tblGrid/><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>",
+    "<w:tblGrid><w:gridCol w:w=\"100\"/></w:tblGrid>",
+    "<w:gridSpan w:val=\"3\"/>",
+    "<w:gridSpan w:val=\"0\"/>",
+    "<w:gridSpan w:val=\"99999\"/>",
+    "<w:vMerge/>",
+    "<w:vMerge w:val=\"restart\"/>",
+    "<w:gridBefore w:val=\"2\"/>",
+    "<w:gridAfter w:val=\"-1\"/>",
+    "<w:gridCol w:w=\"x\"/>",
+    "<w:tblHeader/>",
+    "<w:trHeight w:val=\"400\" w:hRule=\"exact\"/>",
+    "<w:tcMar><w:top w:w=\"10\" w:type=\"dxa\"/></w:tcMar>",
+    "<w:tblLook w:val=\"04A0\"/>",
+    "<w:tblW w:w=\"50%\" w:type=\"pct\"/>",
+    "<w:sdt><w:sdtContent><w:p/></w:sdtContent></w:sdt>",
+    "<w:bookmarkStart w:id=\"9\" w:name=\"m\"/>",
+    "<w:bookmarkEnd w:id=\"9\"/>",
+    "<w:p/>",
+    "<w:r><w:t>x</w:t></w:r>"
+  )
+
   /** `text` with one to three changes: a range deleted, markup put in, a range repeated. */
   private def changed(text: String, random: Random): String =
     var out   = text
@@ -104,6 +132,44 @@ final class DocxFuzzSpec extends AsyncFlatSpec with Matchers:
         case _ =>
           val end = math.min(out.length, at + 1 + random.nextInt(80))
           out.substring(0, end) + out.substring(at, end) + out.substring(end)
+    out
+
+  /** Where the elements of `text` start and end, empty ones too. */
+  private def elements(text: String): Vector[(Int, Int)] =
+    val tag   = "<(/?)([^\\s>/]+)[^>]*?(/?)>".r
+    val spans = Vector.newBuilder[(Int, Int)]
+    var open  = List.empty[Int]
+    tag.findAllMatchIn(text).foreach { m =>
+      if m.group(1) == "/" then
+        open match
+          case start :: rest => spans += ((start, m.end)); open = rest
+          case Nil           => ()
+      else if m.group(3) == "/" then spans += ((m.start, m.end))
+      else open = m.start :: open
+    }
+    spans.result()
+
+  /** `text` with one to three changes of whole elements: one deleted, one put in, one repeated, one
+    * moved. The XML stays well formed, so every case reaches the table mapping.
+    */
+  private def changedElements(text: String, random: Random, pieces: Vector[String]): String =
+    var out   = text
+    val times = 1 + random.nextInt(3)
+    for _ <- 0 until times do
+      val spans      = elements(out)
+      val (from, to) = spans(random.nextInt(spans.length))
+      val places     = spans.flatMap((a, b) => Vector(a, b))
+      val at         = places(random.nextInt(places.length))
+      out = random.nextInt(4) match
+        case 0 => out.substring(0, from) + out.substring(to)
+        case 1 => out.substring(0, at) + pieces(random.nextInt(pieces.length)) + out.substring(at)
+        case 2 => out.substring(0, to) + out.substring(from, to) + out.substring(to)
+        case _ =>
+          val element = out.substring(from, to)
+          val rest    = out.substring(0, from) + out.substring(to)
+          val there   = elements(rest).flatMap((a, b) => Vector(a, b)) :+ 0
+          val into    = there(random.nextInt(there.length))
+          rest.substring(0, into) + element + rest.substring(into)
     out
 
   behavior of "the DOCX import, given changed files"
@@ -147,6 +213,21 @@ final class DocxFuzzSpec extends AsyncFlatSpec with Matchers:
       outcomes.filterNot(o => o.startsWith("refused") || o == "taken") shouldBe empty
       // The changes must leave some files readable, or the test proves nothing about the export.
       outcomes.count(_ == "taken") should be > 10
+  }
+
+  it should "write back what it takes of a table changed at random, as the same model" in {
+    val random = new Random(1216L)
+    val tables = DocxTableSpec.merged + DocxTableSpec.simple +
+      """<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="4000"/></w:tblGrid><w:tr><w:tc>
+        |<w:tbl><w:tblPr/><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc><w:p/></w:tc></w:tr></w:tbl>
+        |<w:p/></w:tc></w:tr></w:tbl><w:p/>""".stripMargin
+    val cases =
+      Vector.fill(200)(DocxRoundTripSpec.docx(changedElements(tables, random, tablePieces)))
+    for outcomes <- all(cases)
+    yield
+      // The changes keep the XML well formed: every case is taken (4000 cases of another seed
+      // were, once).
+      outcomes.distinct shouldBe Vector("taken")
   }
 
   it should "write back what it takes of a style part changed at random, as the same model" in {

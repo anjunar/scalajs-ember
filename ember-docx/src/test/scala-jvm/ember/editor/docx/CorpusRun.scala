@@ -34,8 +34,8 @@ object CorpusRun:
       millis: Long = 0
   )
 
-  /** `--show <file> <folder>`: the main part of a public file, and its model after the first import
-    * and after one export, into `<folder>`, read with Ember's own reader.
+  /** `--show <file> <folder>...`: the main part of a public file, and its model after the first
+    * import and after one export, into `<folder>`, read with Ember's own reader.
     */
   private def show(file: Path, folder: Path): Unit =
     val bytes = Files.readAllBytes(file)
@@ -109,8 +109,12 @@ object CorpusRun:
     var rest    = args.toList
     while rest.nonEmpty do
       rest match
-        case "--show" :: file :: folder :: tail =>
-          show(Paths.get(file), Paths.get(folder))
+        case "--show" :: tail =>
+          // One or more pairs of a file and its folder.
+          tail.grouped(2).foreach {
+            case List(file, folder) => show(Paths.get(file), Paths.get(folder))
+            case _                  => ()
+          }
           return
         case "--write" :: out :: every :: tail =>
           // Exports for a check in another program: a new document, the fixture after a round

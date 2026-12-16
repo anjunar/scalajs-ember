@@ -6,7 +6,8 @@ import ember.editor.document.{ForeignBlockNode, ForeignInlineNode}
 import ember.editor.format.*
 import ember.editor.link.LinkNode
 import ember.editor.list.{ListItemNode, ListNode}
-import ember.editor.richtext.{BreakKind, BreakNode, ThematicBreakNode}
+import ember.editor.richtext.{BreakKind, BreakNode, ParagraphNode, ThematicBreakNode}
+import ember.editor.table.{ColumnAlignment, ColumnSpan, CoveredType, RowSpan, TableCellNode, TableGrid, TableNode, Tables}
 
 /** The ids of the main part's relationships to links: one per target, the ids the file had where a
   * link still points where it pointed, fresh ones past the largest for the rest.
@@ -126,7 +127,7 @@ private[docx] final class BodyWriter(
 
   /** The blocks of a story. */
   def blocks(ids: Vector[NodeId]): Vector[XElem] =
-    nest(ids.flatMap(document.node).flatMap(block))
+    nest(ids.flatMap(document.node).flatMap(block(_)))
 
   private def blockWraps(format: FormatSet): Vector[DocxWrapper] =
     format
@@ -134,7 +135,10 @@ private[docx] final class BodyWriter(
       .collect { case wrap: DocxBlockWrap => wrap.wrappers }
       .getOrElse(Vector.empty)
 
-  private def block(node: EditorNode): Vector[Wrapped] = node match
+  /** A block; `align` is the alignment of the column it stands in, for a paragraph that names none
+    * (D-WL143).
+    */
+  private def block(node: EditorNode, align: Option[Align] = None): Vector[Wrapped] = node match
     case foreign: ForeignBlockNode =>
       if foreign.payload.format != "docx" then
         losses.add(DocxLossKind.DroppedContent, s"a foreign object of ${foreign.payload.format}")
@@ -142,9 +146,9 @@ private[docx] final class BodyWriter(
       else fragment(foreign.payload.content).map(Wrapped(_, blockWraps(foreign.format))).toVector
     case list: ListNode =>
       losses.add(DocxLossKind.DroppedProperty, "the numbering of a list")
-      list.children.flatMap(document.node).flatMap(block)
+      list.children.flatMap(document.node).flatMap(block(_))
     case item: ListItemNode =>
-      item.children.flatMap(document.node).flatMap(block)
+      item.children.flatMap(document.node).flatMap(block(_))
     case rule: ThematicBreakNode =>
       val line = Border(
         BorderStyle.Single,
@@ -161,11 +165,13 @@ private[docx] final class BodyWriter(
     case code: CodeBlockNode =>
       losses.add(DocxLossKind.DroppedProperty, "a code block, written as a paragraph")
       Vector(Wrapped(paragraphElement(None, Vector.empty, inlines(code.children)), Vector.empty))
+    case table: TableNode =>
+      Vector(Wrapped(tableElement(table), blockWraps(table.format)))
     case formatted: (ElementNode & FormattedNode) if isTextBlock(formatted) =>
-      Vector(Wrapped(paragraph(formatted), blockWraps(formatted.format)))
+      Vector(Wrapped(paragraph(formatted, align), blockWraps(formatted.format)))
     case other: ElementNode =>
       losses.add(DocxLossKind.DroppedContent, other.getClass.getSimpleName)
-      other.children.flatMap(document.node).flatMap(block)
+      other.children.flatMap(document.node).flatMap(block(_))
     case other =>
       losses.add(DocxLossKind.DroppedContent, other.getClass.getSimpleName)
       Vector.empty
@@ -177,7 +183,7 @@ private[docx] final class BodyWriter(
   private val carriers = Set(DocxParagraphExtras.propertyId, DocxBlockWrap.propertyId)
 
   /** A paragraph or a heading. */
-  def paragraph(node: ElementNode & FormattedNode): XElem =
+  def paragraph(node: ElementNode & FormattedNode, align: Option[Align] = None): XElem =
     val extras = node.format
       .get(DocxParagraphExtras.propertyId)
       .collect { case extras: DocxParagraphExtras =>
@@ -187,7 +193,7 @@ private[docx] final class BodyWriter(
     val style  = ParagraphStyles.namedBy(node, sheet).map(ParagraphStyle(_))
     val values = node.format.properties.filterNot(property =>
       carriers(property.propertyId) || property.propertyId == ParagraphStyle.propertyId
-    ) ++ style
+    ) ++ style ++ align.filter(_ => node.format.get(Alignment).isEmpty).map(Alignment(_))
     paragraphElement(extras, values, inlines(node.children))
 
   private def paragraphElement(
@@ -199,6 +205,183 @@ private[docx] final class BodyWriter(
     val (pPr, lost) = props.paragraphProperties(values, original)
     lost.foreach(value => losses.add(DocxLossKind.DroppedProperty, Exports.nameOf(value)))
     XElem(Wml.w("p"), shell.fold(Vector.empty[XAttr])(_.attributes), pPr.toVector ++ content)
+
+  // -------------------------------------------------------------------------------------------
+  // Tables
+  // -------------------------------------------------------------------------------------------
+
+  private val tableProps = new TableProps(props)
+
+  /** What a table, a row or a cell carries that is no property of its `w:tblPr`, `w:trPr` or
+    * `w:tcPr`: the carriers, and the shape of the grid.
+    */
+  private val tableCarriers = Set(
+    DocxTableExtras.propertyId,
+    DocxBlockWrap.propertyId,
+    ColumnSpan.propertyId,
+    RowSpan.propertyId,
+    CoveredType.propertyId,
+    ColumnWidths.propertyId
+  )
+
+  private def tableShell(format: FormatSet): Option[XElem] =
+    format
+      .get(DocxTableExtras.propertyId)
+      .collect { case extras: DocxTableExtras if !extras.isFill => extras.xml }
+      .flatMap(fragment)
+
+  private def attributesOf(shell: Option[XElem]): Vector[XAttr] =
+    shell.fold(Vector.empty[XAttr])(_.attributes)
+
+  private def lose(values: Vector[FormatProperty]): Unit =
+    values.foreach(value => losses.add(DocxLossKind.DroppedProperty, Exports.nameOf(value)))
+
+  /** The width of the text of a Letter page with Word's default margins: what the columns share
+    * that no width names, in a table of no fixed width (D-WL143).
+    */
+  private val textWidth = Length.twips(9360)
+
+  private def tableElement(table: TableNode): XElem =
+    val shell         = tableShell(table.format)
+    val values        = table.format.properties.filterNot(p => tableCarriers(p.propertyId))
+    val (tblPr, lost) = tableProps.write(
+      "tblPr",
+      values,
+      shell.flatMap(_.child(Wml.w("tblPr"))),
+      tableProps.tableFields,
+      TableProps.tableOrder,
+      Vector.empty
+    )
+    lose(lost)
+    val grid    = Tables.grid(document, table.id)
+    val columns = grid.fold(0)(_.columns)
+    val total   = table.format.get(TableWidth).map(_.width) match
+      case Some(TableMeasure.Fixed(length)) => length
+      case _                                => textWidth
+    def gridOf(widths: Vector[Length]) =
+      XElem(
+        Wml.w("tblGrid"),
+        children = widths.map(width => Field.element("gridCol", "w" -> Values.twipsText(width)))
+      )
+    val tblGrid =
+      if table.format.get(ColumnWidths).nonEmpty then
+        gridOf(TableLooks.columnWidths(table.format, columns, total))
+      else
+        shell
+          .flatMap(_.child(Wml.w("tblGrid")))
+          .getOrElse(gridOf(TableLooks.columnWidths(table.format, columns, total)))
+    val rows = grid.toVector.flatMap(found =>
+      found.rows.indices.map(r =>
+        Wrapped(rowElement(table, found, r), blockWraps(found.rows(r).format))
+      )
+    )
+    XElem(
+      Wml.w("tbl"),
+      attributesOf(shell),
+      tblPr.getOrElse(XElem(Wml.w("tblPr"))) +: tblGrid +: nest(rows)
+    )
+
+  /** Whether a cell holds nothing: one paragraph without properties and without text. */
+  private def holdsNothing(cell: TableCellNode): Boolean =
+    cell.children.flatMap(document.node) match
+      case Vector(paragraph: ParagraphNode) =>
+        paragraph.format.isEmpty && paragraph.children.flatMap(document.node).forall {
+          case text: TextNode => text.text.isEmpty
+          case _              => false
+        }
+      case _ => false
+
+  /** A cell the import added to fill the grid, still empty. */
+  private def isFill(cell: TableCellNode): Boolean =
+    !cell.covered && holdsNothing(cell) && cell.format
+      .get(DocxTableExtras.propertyId)
+      .exists {
+        case extras: DocxTableExtras => extras.isFill
+        case _                       => false
+      }
+
+  private def rowElement(table: TableNode, grid: TableGrid, r: Int): XElem =
+    val row    = grid.rows(r)
+    val cells  = grid.cells(r)
+    val before = cells.takeWhile(isFill).length
+    val after = if before == cells.length then 0 else cells.reverseIterator.takeWhile(isFill).length
+    val shape = Vector(
+      Option.when(before > 0)(Field.element("gridBefore", "val" -> before.toString)),
+      Option.when(after > 0)(Field.element("gridAfter", "val" -> after.toString))
+    ).flatten
+    val shell = tableShell(row.format)
+    // The header of a table of another format repeats as Word's header row (D-WL143).
+    val header = table.header && r == 0 && row.format.get(RepeatHeaderRow).isEmpty
+    val values = row.format.properties.filterNot(p => tableCarriers(p.propertyId)) ++
+      Option.when(header)(RepeatHeaderRow(true))
+    val (trPr, lost) = tableProps.write(
+      "trPr",
+      values,
+      shell.flatMap(_.child(Wml.w("trPr"))),
+      tableProps.rowFields,
+      TableProps.rowOrder,
+      shape
+    )
+    lose(lost)
+    val margins =
+      table.format.get(TableCellMargins).map(_.space).getOrElse(TableLooks.defaultMargins)
+    val fields  = tableProps.cellFields(margins)
+    val written =
+      (before until cells.length - after).toVector.flatMap(c => cellElement(grid, r, c, fields))
+    XElem(
+      Wml.w("tr"),
+      attributesOf(shell),
+      shell.flatMap(_.child(Wml.w("tblPrEx"))).toVector ++ trPr.toVector ++ nest(written)
+    )
+
+  private def cellElement(
+      grid: TableGrid,
+      r: Int,
+      c: Int,
+      fields: Vector[Field[FormatProperty]]
+  ): Option[Wrapped] =
+    val cell   = grid.cells(r)(c)
+    val origin = grid.originOf(r, c)
+    if origin != (r, c) && c != origin._2 then
+      // Inside a merged area to the right of its first column: the span of the area writes it.
+      if !holdsNothing(cell) then
+        losses.add(DocxLossKind.DroppedContent, "the content of a covered cell")
+      None
+    else
+      val (down, across) = grid.areas.getOrElse(origin, (1, 1))
+      val shape          = Vector(
+        Option.when(across > 1)(Field.element("gridSpan", "val" -> across.toString)),
+        if origin != (r, c) then Some(Field.element("vMerge"))
+        else Option.when(down > 1)(Field.element("vMerge", "val" -> "restart"))
+      ).flatten
+      val shell        = tableShell(cell.format)
+      val values       = cell.format.properties.filterNot(p => tableCarriers(p.propertyId))
+      val (tcPr, lost) = tableProps.write(
+        "tcPr",
+        values,
+        shell.flatMap(_.child(Wml.w("tcPr"))),
+        fields,
+        TableProps.cellOrder,
+        shape
+      )
+      lose(lost)
+      val align = cell.alignment match
+        case ColumnAlignment.Left    => Some(Align.Start)
+        case ColumnAlignment.Center  => Some(Align.Center)
+        case ColumnAlignment.Right   => Some(Align.End)
+        case ColumnAlignment.Default => None
+      val content = nest(cell.children.flatMap(document.node).flatMap(block(_, align)))
+      // Word ends a cell with a paragraph, after a table in it too; a paragraph in a content
+      // control is one.
+      val ended =
+        if content.nonEmpty && !content.last.name.equals(Wml.w("tbl")) then content
+        else content :+ XElem(Wml.w("p"))
+      Some(
+        Wrapped(
+          XElem(Wml.w("tc"), attributesOf(shell), tcPr.toVector ++ ended),
+          blockWraps(cell.format)
+        )
+      )
 
   // -------------------------------------------------------------------------------------------
   // Lines

@@ -127,6 +127,31 @@ object DocxParagraphExtras extends PropertyType[DocxParagraphExtras]:
     case extras: DocxParagraphExtras => Some(extras)
     case _                           => None
 
+/** A table, a row or a cell as the file wrote it (D-WL139), the twin of [[DocxParagraphExtras]]: a
+  * `w:tbl` with its attributes, what Ember does not map of its `w:tblPr` and its `w:tblGrid` where
+  * the column widths are not mapped; a `w:tr` with its `w:tblPrEx` and the rest of its `w:trPr`; a
+  * `w:tc` with the rest of its `w:tcPr`.
+  *
+  * Empty for a cell the file did not have: a row that skips columns of the grid (`w:gridBefore`,
+  * `w:gridAfter`, fewer cells than the grid) is filled with empty cells, so that the table is a
+  * rectangle (D-WL10), and the export leaves them out again while they are empty.
+  */
+final case class DocxTableExtras(xml: String) extends FormatProperty:
+  def propertyId: PropertyId = DocxTableExtras.propertyId
+
+  /** Whether this is a cell the import added to fill the grid. */
+  def isFill: Boolean = xml.isEmpty
+
+object DocxTableExtras extends PropertyType[DocxTableExtras]:
+  val propertyId: PropertyId = PropertyId("ember.docx.table-extras/1")
+
+  /** The carrier of a cell that fills the grid. */
+  val fill: DocxTableExtras = DocxTableExtras("")
+
+  def project(property: FormatProperty): Option[DocxTableExtras] = property match
+    case extras: DocxTableExtras => Some(extras)
+    case _                       => None
+
 /** One element of WordprocessingML around content that Ember maps (F-WL4-15): a content control, a
   * smart tag, custom XML, a simple field, a tracked insertion, a hyperlink the link policy refuses.
   *
@@ -160,7 +185,7 @@ object DocxBlockWrap extends PropertyType[DocxBlockWrap]:
 // The extension, the JSON and the addition
 // ---------------------------------------------------------------------------------------------
 
-/** The DOCX carriers as an extension: the preserved part, the two extras and the two wrappers. */
+/** The DOCX carriers as an extension: the preserved part, the three extras and the two wrappers. */
 final class DocxExtension extends Extension:
 
   val id: ExtensionId = DocxExtension.id
@@ -172,7 +197,7 @@ final class DocxExtension extends Extension:
     ExtensionContributions(
       nodeTypes = Vector(PreservedPartNode),
       marks = Vector(DocxRunExtras, DocxWrap),
-      properties = Vector(DocxParagraphExtras, DocxBlockWrap)
+      properties = Vector(DocxParagraphExtras, DocxTableExtras, DocxBlockWrap)
     )
 
 object DocxExtension:
@@ -233,6 +258,15 @@ object DocxJson:
       def encode(property: DocxParagraphExtras) = Vector("xml" -> JsonValue.Str(property.xml))
       def decode(payload: JsonValue.Obj, at: DiagnosticPath) =
         payload.string("xml", at).map(DocxParagraphExtras(_))
+
+  val tableExtras: PropertyJsonCodec[DocxTableExtras] =
+    new PropertyJsonCodec[DocxTableExtras]:
+      def propertyId: PropertyId                                     = DocxTableExtras.propertyId
+      def project(property: FormatProperty): Option[DocxTableExtras] =
+        DocxTableExtras.project(property)
+      def encode(property: DocxTableExtras) = Vector("xml" -> JsonValue.Str(property.xml))
+      def decode(payload: JsonValue.Obj, at: DiagnosticPath) =
+        payload.string("xml", at).map(DocxTableExtras(_))
 
   val blockWrap: PropertyJsonCodec[DocxBlockWrap] = new PropertyJsonCodec[DocxBlockWrap]:
     def propertyId: PropertyId                                   = DocxBlockWrap.propertyId
@@ -371,7 +405,7 @@ object DocxJson:
     JsonSupport
       .of(part(policy))
       .withMarks(MarkSupport.of(runExtras, wrap))
-      .withProperties(PropertySupport.of(paragraphExtras, blockWrap))
+      .withProperties(PropertySupport.of(paragraphExtras, tableExtras, blockWrap))
 
 /** DOCX as an addition of the Word profile (docs/WORD-LEVEL-PLAN.md, 5.12): what a document needs
   * that has come from a DOCX file and goes back to one. An application that imports or exports DOCX

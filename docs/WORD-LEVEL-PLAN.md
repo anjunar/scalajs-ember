@@ -1464,7 +1464,7 @@ records; a word overturns any of them. The ones marked ◆ shape the 3.0 break; 
 2026-12-15, subject to what spike S-WL1 finds in the code. S-WL1 has run (appendix E) and confirms the two it
 could test, D-WL4 and D-WL5; D-WL1 and D-WL2 were not part of it. S-WL2 has run (appendix F) and confirms the
 browser's half of D-WL12. S-WL5 has run (appendix H) and confirms D-WL1 and D-WL2, on prototypes of its own.
-S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-WL46 were taken while WL2 was built (appendix L), D-WL47 to D-WL57 while WL3 was (appendix M), D-WL58 to D-WL76 while WL4 was (appendix N), D-WL77 to D-WL129 while WL5 was (appendix O).
+S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-WL46 were taken while WL2 was built (appendix L), D-WL47 to D-WL57 while WL3 was (appendix M), D-WL58 to D-WL76 while WL4 was (appendix N), D-WL77 to D-WL129 while WL5 was (appendix O), D-WL130 to D-WL138 while DX1 was (appendix P), from D-WL139 on while DX2 is (appendix Q).
 
 | ID | Decision | Instead of | Section |
 | --- | --- | --- | --- |
@@ -1606,6 +1606,11 @@ S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-W
 | D-WL136 | what one export changes is not content, and the test says so: the model after one export equals the model before, the carriers equal from the second export on (F-DX1-2). Whitespace between elements, the order of declarations, a property element Ember models written as Ember writes it, a second element of one kind in run or paragraph properties, an empty run between two texts of the same marks, and values that are none (no highlight, the baseline, a line of "at least nothing") are no content (F-DX1-4) | equal carriers after the first export, which would mean writing parts and properties byte for byte | 5.10 |
 | D-WL137 | the text of a `w:sym` is its character in a family of the symbol's font for Latin text and the run's own East Asian and complex-script fonts; the run's extras keep only what that family does not say (F-DX1-4) | a symbol as a foreign atom, which search, spelling and copy do not see | appendix B |
 | D-WL138 | a link inside a revision (`w:ins`, `w:moveTo`) is written as the `HYPERLINK` field Word writes there, as a revision holds runs and no `w:hyperlink` (F-DX1-5) | the revision split around a `w:hyperlink`, which gives two revisions one `w:id` | appendix B |
+| D-WL139 | a `w:tbl` is a `TableNode` when its rows lay out on one grid; content controls and custom XML around rows and cells are wrappers, markers between rows and cells move into the next cell, trailing ones into the last. A table that does not lay out (an element between rows that is none of these, no row, no cell, more than 1,024 columns or 1,000,000 cells) stays where it stands as a foreign block, and the loss report says why; so does a table where WordprocessingML allows none, such as inside a run (DX2) | tables preserved until a later step; Word's 63 columns as the limit, which would refuse tables other programs write | 5.5, appendix B |
+| D-WL140 | the grid is the file's: `w:gridSpan` is `ColumnSpan`, `w:vMerge` is `RowSpan` on the first cell; a continued cell is `Covered` and keeps its own properties and content, which Word keeps too; a cell inside a span is `Covered` and empty; columns a row leaves out (`w:gridBefore`, `w:gridAfter`, a short row) are fill cells, empty and marked in the table carrier, written back as columns left out while they stay empty. A continued cell with no cell above it, or with another span, begins a cell of its own and is reported. The older `w:hMerge` is kept and reported, its cells side by side (DX2) | dropping the content of continued cells; rows of unequal length; filling short rows with cells Word never had | 5.5 |
+| D-WL141 | what the table, row and cell properties map: the table's style, width, alignment, indent, borders, cell margins, layout and look (`w:tblLook` in both its forms, the attributes and the older hexadecimal `w:val`, and written in both); a row's height (no `w:hRule` is "at least"), "may not break" and "repeat as header row"; a cell's borders, shading, margins and vertical alignment. Sides Word has that Ember has not (`w:insideH`, `w:insideV`, the diagonals) stay in the element. A cell's margins are whole: a side the file leaves out comes from the table's, or from Word's 0 and 108 twips. Everything else of `w:tblPr`, `w:trPr`, `w:tcPr`, `w:tblPrEx` and the attributes stays in a carrier, `DocxTableExtras`, on the table, the row and the cell; the export writes them in the order of `CT_TblPr`, `CT_TrPr` and `CT_TcPr` by the merge rule of D-WL132, and `w:tblPr`, which `CT_Tbl` requires, as `<w:tblPr/>` when it is empty. A floating table (`w:tblpPr`) stands in the flow, its position kept and reported (DX2) | a carrier per property; floating tables as foreign blocks | 5.5, appendix B |
+| D-WL142 | white space and text inside a property element (`w:pPr`, `w:rPr`, `w:tblPr`, `w:tcPr` and the others) are no content: the carriers keep elements only, so that a carrier is the same after one export (F-DX2-1) | keeping text in the carriers, which the export cannot write where it was | 5.10 |
+| D-WL143 | the export of a table Ember made or changed: column widths from `ColumnWidths`, else the file's grid as the file had it (a missing grid stays missing, as `<w:tblGrid/>`), else equal shares of the table's fixed width or of the text of a Letter page with Word's margins, 9,360 twips; Ember's header row is Word's "repeat as header row" on the first row; a column's alignment is the alignment of its paragraphs that name none; a cell ends with a paragraph, which the import adds after a table at the end of a cell as Word shows it and the export writes (F-DX2-2, F-DX2-3). A table made in Ember therefore has `ColumnWidths`, a first row that repeats and aligned paragraphs after one round trip, not `header` and `alignments` (DX2) | `w:gridCol` without widths, which Word may draw as columns of no width; mapping Word's header row to `header`, which draws it as a header in Ember where Word does not | 5.5 |
 
 ## 14. Questions and decisions
 
@@ -4605,4 +4610,61 @@ writes and the import takes again as the same model.
   styles, the theme and headings after a round trip; a link inside a revision shown as a link (D-WL138); and
   D-WL113's margins of a turned page.
 * DX2: tables, numbering and lists, inline pictures, floating drawings and the alternative content around them
-  are preserved where they stand, not mapped (appendix B).
+  are preserved where they stand, not mapped (appendix B). DX2 maps them in appendix Q.
+
+## Appendix Q. DX2: evidence
+
+DX2 continues DX1 on the coordinator's brief of 2026-12-16, with the same rules: locally on `master`, ordinary
+design questions decided by recommendation and recorded from D-WL139 on, the public corpus and the schemas of
+appendix P read from their ignored folders with Ember's own reader, nothing of them in a commit or a fixture.
+Findings are numbered F-DX2-n. F-WL3-15, the grid of a table built once per document and not once per place, was
+the first item (`af143b0`, appendix M.8); the CI fix of F-DX1-7 came before it (`184fac1`).
+
+### Q.1 Tables
+
+`DocxTables` lays a `w:tbl` out on its grid and builds the table, its rows and cells, with the properties of
+D-WL141 and the carriers of the rest (D-WL139 to D-WL141); `TableProps` reads and writes the table, row and cell
+properties. `BodyWriter` writes the table back from the grid of `Tables.grid` (D-WL143): a merged area as
+`w:gridSpan` and `w:vMerge`, empty fill cells at either end of a row as `w:gridBefore` and `w:gridAfter`,
+wrappers around rows and cells again, the properties in the schema's order. A cell inside a merged area to the
+right of its first column is written by the span; content that was put into it is lost and reported.
+
+| | Count |
+| --- | --- |
+| public files taken (`CorpusRun`) | 1,647 |
+| the same Ember model after one export | 1,647 |
+| the same carriers from the second export on | 1,647 |
+| tables kept as they stand: no rows (one file, two tables); inside a run (one) | 3 |
+| floating tables in the flow, their position kept and reported (`w:tblpPr`) | 63 in 56 files |
+| cells of the older horizontal merge, kept and reported (`w:hMerge`) | 2 in one file |
+| exports with a kind of schema error the original part had not (`SchemaCheck`) | 0 |
+| exported parts valid, against DX1 | 15,044 against 15,038 of 15,373 |
+| exported files with every checked part valid, against DX1 | 1,359 against 1,354 of 1,647 |
+
+A file takes 25 ms in the median and 196 ms at the 95th percentile; the 1,673 take 33 s on eight threads. The
+exports are valid more often than in DX1 because the export writes the table properties in the schema's order
+where the originals had them out of it. `DocxTableSpec` has seven tests on both rows: the grid with spans, merges and fills, the round
+trip and what it writes, markers and content controls around rows and a table in a cell, a cell that ends with a
+table, a table kept as it stands, a table of another format with a header row and column alignments, and a fill
+cell given content. `DocxFuzzSpec` has a fourth case: 200 tables changed element by element (deleted, put in,
+repeated, moved), every one taken and written back as the same model; 4,000 of another seed were, once.
+
+### Q.2 Findings
+
+* **F-DX2-1, text in a property element.** The fuzz test put text into a `w:tcPr`; the carrier kept it, and the
+  export, which writes elements alone, did not. The corpus had white space only, which the first export dropped
+  from two cells' carriers. *Decides:* D-WL142.
+* **F-DX2-2, a cell that ends with a table.** The schema allows it and Word does not: Word writes a paragraph after
+  it and shows its mark. The export writes one, and so the model had another paragraph after one export.
+  One public file had it. *Decides:* D-WL143; the import adds the paragraph.
+* **F-DX2-3, a table without a grid.** Five public files have tables with no `w:tblGrid`, which `CT_Tbl`
+  requires. The export gave them widths of its own, and the next import read them as `ColumnWidths`.
+  *Decides:* D-WL143; the grid stays as the file had it.
+
+### Q.3 Not done, not verified
+
+* Table styles with their regions (`w:tblStylePr`), numbering, pictures, floating drawings, the alternative
+  content and foreign objects: the rest of DX2.
+* The hand checks in Word and LibreOffice (Q-WL5): a table Ember made, with merged cells, a header row and aligned
+  columns, opens without repair and looks as in Ember; a table of the corpus after a round trip; a cell whose
+  table ends it shows one paragraph mark, not two; an empty `w:tblGrid` written back where the file had none.
