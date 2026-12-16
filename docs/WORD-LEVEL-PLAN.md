@@ -1214,37 +1214,42 @@ Names are proposals. "Cross" means built for JS and JVM, like the headless modul
 | `ember-list` | cross | + numbering definitions, `NumberingIndex`, the `Numbering` property | extended |
 | `ember-table` | cross | + table, row and cell properties, covered cells, table style regions | extended |
 | `ember-image`, `ember-code` | cross | + `format` | extended |
-| `ember-section` | cross | sections, the page vocabulary, header and footer stories, settings | new |
+| `ember-section` | cross | sections, the page vocabulary, section breaks and their commands, JSON and HTML; header and footer stories and settings come with WL6 | new (WL5) |
 | `ember-note` | cross | notes, `NoteIndex` | new |
 | `ember-field` | cross | fields, table of contents, cross-references, captions, anchors, metadata | new |
 | `ember-decoration` | cross | `DecorationSet`, sources, the block-analysis scheduler, the `SpellChecker` SPI and the spelling source (D-WL58) | new (WL4) |
 | `ember-search` | cross | find and replace | new (WL4) |
 | `ember-review` | cross | comments, tracked changes | new |
-| `ember-layout` | cross | measurer SPI, page composer, `PageLayout` | new |
+| `ember-layout` | cross | measurer SPI, page composer, `PageLayout`, `Pages` (the Word profile with sections, D-WL86) | new (WL5) |
 | `ember-docx` | cross | container, XML, mapping, preservation, loss report | new |
-| `ember-actions` | cross | the action model for toolbars and menus | new |
+| `ember-actions` | cross | the action model for toolbars and menus; the models of the status bar and the ruler (WL5) | new |
+| `ember-page-actions` | cross | the Layout group and the Page Setup dialog, as an `EditorAddition` (D-WL112) | new (WL5) |
 | `ember-json`, `ember-html`, `ember-markdown`, `ember-clipboard`, `ember-history`, `ember-input` | cross | as in 6.1 | extended |
 | `ember-view` | cross | the platform-neutral projection that FX3 is building; + mount at a node, refresh for derived changes, fragments | extended |
 | `ember-document-formats` | cross | the Word profile, headless half: its extension set and format supports (the twin of `ember-standard-formats`) | new |
 | `ember-ui`, `ember-browser` | JS | story mounts, fragments, typed presentation | extended |
 | `ember-browser-decoration` | JS | painters: Highlight API, scoped style sheets; the overlay layer for widgets comes with WL8 | new (WL4) |
-| `ember-page` | JS | the browser page view, print | new |
+| `ember-page` | JS | the browser page view, zoom, print | new (WL5) |
 | `ember-document` | JS | the Word profile for the browser: its node views (the twin of `ember-standard`) | new |
 | `ember-toolbar` | JS | renders `ember-actions`; new dialogs | extended |
 | `ember-document-control` | JS | `DocumentEditor` | new |
 | `ember-fx`, `ember-fx-standard`, `ember-fx-input`, `ember-fx-toolbar` | JVM | the same additions as their browser twins, once FX3 to FX6 have built the modules | extended |
 | `ember-fx-decoration` | JVM | painters: `Path` overlay | new (WL4) |
-| `ember-fx-page` | JVM | the JavaFX page view, print | new |
+| `ember-fx-page` | JVM | the JavaFX page view, print | new (WL5) |
 | `ember-fx-spelling` | JVM | `SpellChecker` over Hunspell dictionaries; the only module with a third-party dependency (D-WL76) | new (WL4) |
 | `ember-fx-document`, `ember-fx-document-control` | JVM | the Word profile and `DocumentEditor` on JavaFX | new |
 
 ```text
-core ◄─ rich-text ◄─ format ◄─ list, table, section, note, field, review ◄─ document-formats ◄─ docx
-core ◄─ decoration ◄─ search, review                 format, section, note ◄─ layout
+core ◄─ rich-text ◄─ format ◄─ list, table, note, field, review ◄─ document-formats ◄─ docx
+format ◄─ section          section, document-formats ◄─ layout ◄─ page, fx-page          section, actions ◄─ page-actions
+core ◄─ decoration ◄─ search, review
 ```
 
 `boundaryCheck` gets the matching rules: a cross module imports neither `org.scalajs.*` nor `javafx.*`;
 `ember-layout` and `ember-docx` depend on no view module and on no third-party library.
+Neither `ember-document-formats` nor the editors and their views depend on `ember-section` or a page module: the mail
+profile pays nothing for pages (D-WL77). The application hands the editors a page module's views and its toolbar
+addition (D-WL109, D-WL112).
 
 ## 8. Platform matrix
 
@@ -1275,7 +1280,7 @@ native rows are what the spike's page tests and its printed pages use.
 | Tab stops, centre, right, decimal; leaders | emulated (as above) | a spacer node per tab, sized after a first layout: two passes when a line changes. The flow needs `snapToPixel` off, or the stops are 1 px off. A leader is a row of dots in the spacer. Text after a stop that does not fit does not wrap the way Word wraps it | emulated, with limits |
 | Paragraph borders and shading | native | native (region border and background) | not checked |
 | List labels | generated content: `::before`, named by `data-ember-label` (D-WL48, WL3) | a node of the block's text flow, after the first line's spacer (`FxLabel`, WL3) | native (FX3's list views, shown and printed) |
-| Tables | native table layout with fixed column widths and `colspan`, `rowspan` for merged cells | FX3's table view, widths from Ember; since WL3 the grid places merged cells and hides covered ones itself. Divided across pages only with a view per fragment (5.7.5) | not checked across an edge |
+| Tables | native table layout with fixed column widths and `colspan`, `rowspan` for merged cells; across pages a table element per part (WL5) | FX3's table view, widths from Ember; since WL3 the grid places merged cells and hides covered ones itself. Across pages one laid-out table and a mirror of it per later part, header rows repeated (D-WL89, D-WL90); a row taller than a page is clipped (WL9) | holds across an edge (WL5) |
 | Hit test, caret and range geometry | ranges; `caretPositionFromPoint` (Chrome 128, Firefox 20, Safari 26.2) with `caretRangeFromPoint` as the older twin | `getHitInfo`, `getCaretShape`, `getRangeShape`, per fragment and clipped to its lines | native |
 | Line boundaries for pagination | `Range.getClientRects()` | `LayoutInfo.getTextLines` | native |
 | Inline decorations | CSS Custom Highlight API | `Path` overlay | holds (the run background and underline rows are such overlays; WL4 draws search matches and spelling lines so) |
@@ -1283,8 +1288,8 @@ native rows are what the spike's page tests and its printed pages use.
 | Input methods | composition events (exists) | `InputMethodRequests` (FX4) | holds at both sides of an edge with JavaFX's own input-method events, and with a real input method in the owner's hand test (I.7) |
 | Hyphenation | native where the engine has a dictionary for the language | none | waits |
 | Bidirectional text | native | native | not checked |
-| Print | print style sheet over the page boxes | `PrinterJob` over the page nodes; PDF through a PDF printer | native |
-| Zoom | CSS zoom or transform | scale transform | not checked |
+| Print | print style sheet over the page boxes, a sheet of each page's size (D-WL108) | `PrinterJob` over the page nodes; PDF through a PDF printer | native |
+| Zoom | CSS `zoom` on the pages, so text is laid out at the size it shows (D-WL107) | a `Scale` on the content in a `Group` (D-WL110) | holds (WL5) |
 
 JavaFX's incubating `RichTextArea` is not used, as decided in Q-FX1. This plan needs nothing from it.
 
@@ -1452,7 +1457,7 @@ records; a word overturns any of them. The ones marked ◆ shape the 3.0 break; 
 2026-12-15, subject to what spike S-WL1 finds in the code. S-WL1 has run (appendix E) and confirms the two it
 could test, D-WL4 and D-WL5; D-WL1 and D-WL2 were not part of it. S-WL2 has run (appendix F) and confirms the
 browser's half of D-WL12. S-WL5 has run (appendix H) and confirms D-WL1 and D-WL2, on prototypes of its own.
-S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-WL46 were taken while WL2 was built (appendix L), D-WL47 to D-WL57 while WL3 was (appendix M), D-WL58 to D-WL76 while WL4 was (appendix N), D-WL77 to D-WL124 while WL5 was (appendix O).
+S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-WL46 were taken while WL2 was built (appendix L), D-WL47 to D-WL57 while WL3 was (appendix M), D-WL58 to D-WL76 while WL4 was (appendix N), D-WL77 to D-WL125 while WL5 was (appendix O).
 
 | ID | Decision | Instead of | Section |
 | --- | --- | --- | --- |
@@ -1580,6 +1585,7 @@ S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-W
 | D-WL122 | what the editor's listeners read is kept per state: the runs and blocks of the actions per session state, the style gallery per format context, a style sheet while its nodes are the same; the toolbar reads a choice's state once per refresh; buttons, the status bar and tab stops write only what changed; the flow view's tabs are laid out in the children of the root a commit changed (WL5) | reading the whole document in each listener at each key | 5.7.9, 5.12 |
 | D-WL123 | both demos show the Word editor: `ember-fx-demo` opens on a tab with `FxDocumentEditor` and pages beside the Markdown form, `ember-demo` has a page "Word-Dokument" (`#word`) with `DocumentEditor` and pages, mounted in the browser after hydration; one German sample document (`ember-demo/shared`, `WordSample`) is compiled into both; spelling is the browser's own, on JavaFX a checker of the sample's two typos (the demos ship no dictionary); the demos stay outside the bundle budgets (WL5, Patrick's wish via the coordinator) | the Word editor in the test harness only | 5.12 |
 | D-WL124 | the JavaFX timing judges the key's work: the handler of its event, what it left in the event queue and the layout of the pulse that shows it; the wait for the toolkit's next pulse, which runs on its own clock and locked to a phase made the same build measure 11 or 19.5 ms, is recorded as the total and not judged, as the browsers count the key's task and its frame's rendering (F-WL5P-6, WL5) | judging the time to the end of the pulse | 5.7.9 |
+| D-WL125 | the browser suite skips no test, as the CI's evidence summary refuses a run with a skipped one: a test whose engine or driver cannot do a step checks there what it can. Where the driver counts no third press (Playwright's Firefox over WebDriver BiDi) the test sends the press the engine sends for a third click; where print media is not emulated it reads the print rules and the named sheets from the style sheets; every engine prints from a zoom at 100 % and comes back, and Chromium alone makes the PDF (F-WL5P-7, WL5) | skipping in those engines; a project per engine for engine-only tests | 5.7.7, 5.7.9 |
 
 ## 14. Questions and decisions
 

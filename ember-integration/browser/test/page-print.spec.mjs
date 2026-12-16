@@ -116,8 +116,38 @@ test.describe('Zoom and print of the page view', () => {
     const screen = await pageMarks(page)
     await page.emulateMedia({ media: 'print' })
     await nextFrame(page)
-    // Playwright's Firefox over WebDriver BiDi does not emulate print media.
-    test.skip(!(await page.evaluate(() => matchMedia('print').matches)), 'no print media emulation in this engine')
+    // Playwright's Firefox over WebDriver BiDi does not emulate print media. There the rules print
+    // media would apply are read from the style sheets instead (D-WL125).
+    if (!(await page.evaluate(() => matchMedia('print').matches))) {
+      const rules = await page.evaluate((surface) => {
+        const print = []
+        const sheets = []
+        const walk = (list, inPrint) => {
+          for (const rule of list) {
+            if (rule instanceof CSSMediaRule) walk(rule.cssRules, inPrint || /\bprint\b/.test(rule.media.mediaText))
+            else if (rule instanceof CSSPageRule) sheets.push({ name: rule.selectorText, size: rule.style.getPropertyValue('size'), margin: rule.style.getPropertyValue('margin') })
+            else if (inPrint && rule instanceof CSSStyleRule)
+              print.push({ selector: rule.selectorText, after: rule.style.getPropertyValue('break-after'), shadow: rule.style.getPropertyValue('box-shadow') })
+          }
+        }
+        for (const sheet of document.styleSheets) walk(sheet.cssRules, false)
+        const names = [...document.querySelectorAll(`${surface} .ember-page`)].map((box) => getComputedStyle(box).page)
+        return { print, sheets, names }
+      }, SURFACE)
+      const pageRule = rules.print.find((rule) => rule.selector === '.ember-page')
+      expect(pageRule?.after).toBe('page')
+      expect(pageRule?.shadow).toBe('none')
+      expect(rules.print.find((rule) => rule.selector === '.ember-page:last-child')?.after).toBe('auto')
+      expect(rules.names.length).toBeGreaterThan(1)
+      for (const name of rules.names) {
+        expect(name).toMatch(/^ember-\d+-\d+$/)
+        const sheet = rules.sheets.find((rule) => rule.name === name)
+        expect(sheet?.size).toMatch(/px/)
+        expect(sheet?.margin).toMatch(/^0(px)?$/)
+      }
+      expect(await call(page, 'errorList')).toEqual([])
+      return
+    }
     const printed = await pageMarks(page)
     expect(printed).toEqual(screen)
     const boxes = await page.evaluate((surface) =>
@@ -141,10 +171,23 @@ test.describe('Zoom and print of the page view', () => {
     expect(await call(page, 'errorList')).toEqual([])
   })
 
-  test('to PDF: one sheet a page at the page size, also from a zoom', async ({ page, browserName }) => {
-    test.skip(browserName !== 'chromium', 'PDF output is Chromium\'s only')
+  test('printed from a zoom at 100 % and back after; to PDF one sheet a page at the page size', async ({ page, browserName }) => {
     await open(page, 'prose', 12)
     const count = await call(page, 'pageCount')
+    // Every engine: the view prints at 100 % and comes back to its zoom after (D-WL108).
+    expect(await call(page, 'zoom', 1.5)).toBe(1.5)
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeprint')))
+    expect(await call(page, 'currentZoom')).toBe(1)
+    await page.evaluate(() => window.dispatchEvent(new Event('afterprint')))
+    expect(await call(page, 'currentZoom')).toBe(1.5)
+    expect(await call(page, 'zoom', 1)).toBe(1)
+    await settle(page)
+    // PDF output is Chromium's only (D-WL125).
+    if (browserName !== 'chromium') {
+      expect(await call(page, 'pageCount')).toBe(count)
+      expect(await call(page, 'fresh')).toBe('')
+      return
+    }
     const width = await page.evaluate((surface) =>
       parseFloat(getComputedStyle(document.querySelector(`${surface} .ember-page`)).width), SURFACE)
     const height = await page.evaluate((surface) =>

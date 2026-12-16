@@ -267,8 +267,20 @@ test.describe('Input over page edges', () => {
       window.mostClicks = 0
       document.querySelector(surface).addEventListener('mousedown', (event) => (window.mostClicks = Math.max(window.mostClicks, event.detail)), true)
     }, SURFACE)
-    await page.mouse.click(second.left + 100, second.top + second.lineHeight / 2, { clickCount: 3 })
-    test.skip((await page.evaluate(() => window.mostClicks)) < 3, 'the driver gives no triple click in this engine: by hand')
+    const x = second.left + 100
+    const y = second.top + second.lineHeight / 2
+    await page.mouse.click(x, y, { clickCount: 3 })
+    if ((await page.evaluate(() => window.mostClicks)) < 3) {
+      // Playwright's Firefox over WebDriver BiDi counts no third press (`detail` stops at 2). The press
+      // the engine sends for a third click is sent here: it is what the view answers (D-WL100, D-WL125).
+      await page.evaluate(({ x, y }) => {
+        const target = document.elementFromPoint(x, y)
+        const init = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, button: 0, detail: 3, view: window }
+        target.dispatchEvent(new MouseEvent('mousedown', init))
+        target.dispatchEvent(new MouseEvent('mouseup', init))
+        target.dispatchEvent(new MouseEvent('click', init))
+      }, { x, y })
+    }
     await nextFrame(page)
     expect(await call(page, 'selection')).toBe(`${split.at}:0-${split.at}:${split.length}`)
     expect(await call(page, 'errorList')).toEqual([])
