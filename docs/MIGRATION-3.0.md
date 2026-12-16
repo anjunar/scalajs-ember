@@ -388,6 +388,22 @@ what they change in types that 2.x had is in section 3, so that 3.x after 3.0 st
   listeners 300 ms after the last change (D-WL116);
 * fx: `FxDocumentView.setZoom`, `FxTextBlock.copy()`.
 
+From DX1 and DX2, DOCX:
+
+* new module: `ember-docx` (`DocxImport` and `DocxExport` with their results `DocxImported`, `DocxExported`,
+  `DocxLoss`, `DocxLossKind` and `DocxError`; `DocxLimits`; the media SPI `DocxMediaStore` with
+  `DocxMediaStore.inMemory`; `DocxFormat.addition`, the carriers as an addition of the Word profile:
+  `PreservedPartNode`, `DocxRunExtras`, `DocxParagraphExtras`, `DocxTableExtras`, `DocxWrap`, `DocxBlockWrap` and
+  `DocxDrawing`), see [its README](../ember-docx/README.md);
+* document-formats: the foreign objects of imported files, `ForeignInlineNode`, `ForeignBlockNode`,
+  `ForeignPayload` and `ForeignDisplay` with their JSON and HTML (`ForeignObjects`); `ForeignObjectExtension` is
+  among the Word profile's extensions, so that a document with a foreign object opens in every Word editor;
+* fx-document: `FxForeignViews`, the foreign objects on JavaFX;
+* format: `MetadataNode`, the document's properties (title, author, subject and the others) as a part of the head,
+  with its JSON in `StyleJsonCodecs`;
+* list: two ordered lists side by side that name one definition and start again stay two lists (D-WL152), and
+  numbering a paragraph right after such a list puts it into the list.
+
 ## 7. How this list was checked
 
 TASTy-MiMa 1.4.1 (with tasty-query 1.10.0), run from a scratch harness outside the repository: each 2.1.0 artifact
