@@ -1,8 +1,8 @@
 # scala-ee-ui-ember 3.0.0: release checklist
 
 Prepared 2026-12-16 with DX2 of the [Word-level plan](WORD-LEVEL-PLAN.md). The release is the owner's: nothing of it
-is tagged, signed or published, and `master` is pushed up to `184fac1` only. The owner's steps below start with two
-decisions.
+is tagged, signed or published, and `master` is pushed up to `a8be7a0` (2026-12-16); what came after it is local. The
+owner's steps below start with two decisions.
 
 ## What 3.0.0 is
 
@@ -43,16 +43,29 @@ What is in it, by phase of the plan (section 9 and its appendices):
 
 ## Decide before the release
 
-1. **The four page tests on the CI's Linux** (F-WL5P-11, F-WL5P-12). After the pushes of `55f25eb` and `184fac1`
-   the same four page tests failed on `ubuntu-latest`: three of Firefox's ArrowDown at the last line of a page and
-   one of Chromium's input method over an edge with the pages off screen. On Windows they pass, in the gate too.
-   `dd0ad0b` fixes one way to the Chromium failure; the next CI run tells whether it was the only one, and leaves
-   the evidence for the three Firefox tests. Recommended: push, read the run, and release when it is green or when
-   what is left is understood and written into the plan as a known limit of the page view.
+1. **The page tests on the CI's Linux** (F-WL5P-11 to F-WL5P-15 of the plan, appendix O.8). After the push of
+   `a8be7a0` seven page tests failed on `ubuntu-latest` (run 49863216250); the Scala job and the Pages build passed,
+   and the demo was not deployed. Both causes are fixed after it, locally: the input's last read of a composition was
+   laid out before the view had put back what the browser wrote (F-WL5P-13), shown on Windows with other fonts for
+   Calibri, which the CI's Linux does not have; and Firefox 155's ArrowDown went a page too far (F-WL5P-11), a step
+   the view now takes itself in every engine (D-WL159). A heading left at a page's foot was found on the way and
+   fixed (F-WL5P-14). On Windows the browser suite passes in three engines, and the page tests also with six other
+   fonts for Calibri, but Firefox with two of them as web fonts (F-WL5P-15, older, open, not on the CI).
+   Recommended: push `263c203` and the plan after it, read the run, and release when it is green.
 2. **Word and LibreOffice.** Neither is on this machine, so no export was opened in them (Q-WL5); the hand checks
    are listed in appendices P.6 and Q.8 of the plan. Every export passes the schemas of ECMA-376 as far as
    its original did. Recommended: do the checks that need only opening a file (a table, a list and a picture made
-   in Ember; a round trip of one of your own documents) before the release, the rest after it.
+   in Ember; a round trip of one of your own documents) before the release, the rest after it. The files for them
+   are made by `WordHandcheck` (`84eb581`), not kept in git: five documents made in Ember, with styles and run
+   formatting, tables with merged cells and a table style, lists, a picture, and two sections, with a README in
+   German of what to look at in each. In PowerShell:
+
+   ```powershell
+   sbt --client "ember-docxJVM/Test/runMain ember.editor.docx.WordHandcheck"
+   ```
+
+   writes them to `target\word-handcheck`; `--round-trip <in.docx> <out.docx>` reads a document of your own and
+   writes it again.
 
 ## Checks that are done (at `cbac380`)
 
@@ -75,15 +88,21 @@ The gate ran in a clean clone with an empty sbt cache, published into a private 
   (`12094fa`, test sources only) with a table of merged cells and with lists.
 * The boundary lint, the versioned corpora, the server import, `editorMetadata`.
 
-Not checked: the CI on Linux since `184fac1` (decision 1), Word and LibreOffice (decision 2), and the editors by
+After the CI run of `a8be7a0`, at `263c203` on Windows: the browser suite in Chromium, Firefox (162, the installed
+one) and WebKit, 1,191 tests, all passed; the page tests in Chromium and WebKit also with Times New Roman, Verdana,
+Trebuchet MS, Arial, Georgia and Tahoma for Calibri; `ember-layout` on both platforms, `ember-page`, `ember-fx-page`,
+`scalafmtCheck` of the changed modules, the boundary lint. Not run again: the whole gate.
+
+Not checked: the CI on Linux since `a8be7a0` (decision 1), Word and LibreOffice (decision 2), and the editors by
 hand since WL5's tests.
 
 ## The owner's steps
 
 In order. PowerShell, not Git Bash: in Git Bash sbt finds the MSYS `gpg` without the key.
 
-1. **Push and watch the CI.** `master` holds DX2 after `184fac1`, not pushed. After the push every job of `verify`
-   should be green on Java 25 (decision 1). A push to `master` also deploys the browser demo to GitHub Pages.
+1. **Push and watch the CI.** `master` holds the hand-check files' program and the fixes after `a8be7a0`, not
+   pushed. After the push every job of `verify` should be green on Java 25 (decision 1). A push to `master` also
+   deploys the browser demo to GitHub Pages.
 2. **Version.** In `build.sbt`, line 6: `version := "3.0.0-SNAPSHOT"` becomes `version := "3.0.0"`. The READMEs
    already name `3.0.0`; `git grep -n '"3.0.0"' -- '*README.md'` lists them. Commit it
    ("Release scala-ee-ui-ember 3.0.0").
