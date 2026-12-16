@@ -68,6 +68,40 @@ object CorpusRun:
       pretty(DocxRoundTripSpec.withoutParts(second.document)).getBytes("UTF-8")
     )
 
+  private def write(out: Path, every: Int, folders: Vector[Path]): Unit =
+    Files.createDirectories(out)
+    def exported(document: Document, media: DocxMediaStore) =
+      await(DocxExport.write(document, media))
+        .fold(e => throw new IllegalStateException(e.kind), _.bytes)
+    val empty = DocxRoundTripSpec.profile
+      .emptyDocument(DocxRoundTripSpec.schema, NodeIdGenerator.sequential("e"))
+      .fold(e => throw new IllegalStateException(e.toString), identity)
+    Files.write(out.resolve("new.docx"), exported(empty, DocxMediaStore.inMemory()))
+    def roundTrip(bytes: Array[Byte]): Option[Array[Byte]] =
+      val media = DocxMediaStore.inMemory()
+      await(
+        DocxImport.read(bytes, DocxRoundTripSpec.schema, media, NodeIdGenerator.sequential("n"))
+      ).toOption
+        .flatMap(imported =>
+          await(DocxExport.write(imported.document, media)).toOption.map(_.bytes)
+        )
+    roundTrip(Fixtures.docx()).foreach(bytes => Files.write(out.resolve("fixture.docx"), bytes))
+    val files = folders.flatMap(folder =>
+      Files
+        .walk(folder)
+        .iterator
+        .asScala
+        .filter(path =>
+          Files.isRegularFile(path) && path.getFileName.toString.toLowerCase.endsWith(".docx")
+        )
+        .toVector
+        .sortBy(_.toString)
+    )
+    files.zipWithIndex.filter(_._2 % every == 0).foreach { (file, index) =>
+      roundTrip(Files.readAllBytes(file))
+        .foreach(bytes => Files.write(out.resolve(f"corpus-$index%04d.docx"), bytes))
+    }
+
   def main(args: Array[String]): Unit =
     var folders = Vector.empty[Path]
     var details = Option.empty[Path]
@@ -77,6 +111,11 @@ object CorpusRun:
       rest match
         case "--show" :: file :: folder :: tail =>
           show(Paths.get(file), Paths.get(folder))
+          return
+        case "--write" :: out :: every :: tail =>
+          // Exports for a check in another program: a new document, the fixture after a round
+          // trip, and every n-th file of the folders that follows, numbered, without its name.
+          write(Paths.get(out), every.toInt, tail.map(Paths.get(_)).toVector)
           return
         case "--details" :: file :: tail =>
           details = Some(Paths.get(file)); rest = tail
