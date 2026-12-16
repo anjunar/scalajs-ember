@@ -338,7 +338,8 @@ From WL4, decorations, search and spelling:
 
 * new modules: `ember-decoration` (the layer, its sources and sets, `BlockText`, the spelling SPI `SpellChecker` and
   `SpellingDecorations`), `ember-browser-decoration` and `ember-fx-decoration` (its painters), `ember-search`
-  (`SearchQuery`, `Search`, `FindReplace`);
+  (`SearchQuery`, `Search`, `FindReplace`), `ember-fx-spelling` (Hunspell dictionaries over Apache
+  Lucene: `HunspellDictionary`, `HunspellSpellChecker`);
 * code-highlighting: `CodeDecorations` and `HighlightScheduler` keep their API and highlight names, but stand on the
   decoration layer and its browser painter now; the browser support's `TableSelectionView` can paint on an editor's
   layer (section 3);

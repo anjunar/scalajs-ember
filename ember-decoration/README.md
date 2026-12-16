@@ -43,7 +43,7 @@ view state, and all of it can be thrown away and rebuilt.
 `SpellingDecorations(checker, language, skip, proofed, options, schedule, budget)` checks text blocks a few at a
 time, in the language `language` says for each run, and leaves out what `skip` and `proofed` exclude. A word in a
 language without a dictionary is not marked. The Word profile builds it with `DocumentSpelling` from
-[`ember-document-formats`](../ember-document-formats/README.md); `ember-fx-spelling` brings Hunspell dictionaries
+[`ember-document-formats`](../ember-document-formats/README.md); [`ember-fx-spelling`](../ember-fx-spelling/README.md) brings Hunspell dictionaries
 to JavaFX.
 
 ## Example

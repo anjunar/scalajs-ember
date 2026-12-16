@@ -36,7 +36,7 @@ composition gate keeps the toolbar off while an input method composes. On the Ja
 
 Ctrl+F and Ctrl+H open the Find and Replace dialog, which stays open beside the document; F3 and Shift+F3 find
 again. JavaFX has no spell checker of its own: with a dictionary (`FxDocumentEditorOptions(spelling = Some(checker))`,
-Hunspell's through `ember-fx-spelling`) misspelt words get a wavy line, and the context menu over one offers its
+Hunspell's through [`ember-fx-spelling`](../ember-fx-spelling/README.md)) misspelt words get a wavy line, and the context menu over one offers its
 suggestions and Ignore All.
 
 ## Example

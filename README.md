@@ -218,6 +218,7 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-fx-standard`](ember-fx-standard/README.md) | JVM | `fxstandard` | fx and the standard node modules | JavaFX views of the standard nodes and marks |
 | [`ember-fx-document`](ember-fx-document/README.md) | JVM | `fxdocument` | fx, fx-standard, format, document-formats | The Word profile on JavaFX: paragraphs, headings and cells with their resolved formatting, section 8's emulations |
 | [`ember-fx-decoration`](ember-fx-decoration/README.md) | JVM | `fxdecoration` | fx, decoration | Paints decorations on JavaFX: paths in the view's overlay |
+| [`ember-fx-spelling`](ember-fx-spelling/README.md) | JVM | `fxspelling` | decoration, Apache Lucene's Hunspell | Hunspell dictionaries for the spell check; the only module with a third-party dependency |
 | [`ember-fx-input`](ember-fx-input/README.md) | JVM | `fxinput` | fx, input-support, clipboard-core, history | Keyboard, mouse, input methods, clipboard and drag and drop on JavaFX |
 | [`ember-fx-toolbar`](ember-fx-toolbar/README.md) | JVM | `fxtoolbar` | toolbar-core, `scala-ee-ui-javafx-controls` | The command toolbar, its fields and dialogs, the link and image dialogs on JavaFX |
 | [`ember-fx-control`](ember-fx-control/README.md) | JVM | `fxcontrol` | fx-input, fx-standard, fx-toolbar, control-core, `scala-ee-ui-forms` | The editor as a form control of Scala EE UI on JavaFX, Markdown as its value |
@@ -237,6 +238,8 @@ as a whole and reopens exactly the core, browser and server modules, so an accid
 `ember-control-core` needs Scala EE UI's core (`scala-ee-ui-core`) for its translatable messages, and no browser module.
 `ember-fx`, `ember-fx-standard`, `ember-fx-document`, `ember-fx-decoration` and `ember-fx-input` (JVM only) depend on Scala EE UI's JavaFX module (`scala-ee-ui-javafx`)
 instead, `ember-fx-toolbar` and `ember-fx-document-control` on its JavaFX controls and `ember-fx-control` also on its forms.
+`ember-fx-spelling` needs neither Scala EE UI nor JavaFX, only Apache Lucene, which the boundary lint keeps out of every
+other module.
 Their lint keeps out Scala.js, every browser module of Ember and Scala EE UI, and HTML; the cross modules below them
 keep out `javafx`. Their suites run on the JavaFX application thread in a forked JVM and are cancelled where there is
 no display.

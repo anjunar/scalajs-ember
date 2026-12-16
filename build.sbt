@@ -254,7 +254,8 @@ editorMetadata         := Def.uncached {
 // Artefakte, die in keinem Editor-Modul etwas zu suchen haben. Die Editor-Module sind
 // allesamt headless oder haengen hoechstens an ui-core -- `scalajs-lexical` gehoert zum
 // abzuloesenden Prototyp im Nachbar-Repo (Architektur §25).
-lazy val forbiddenArtifacts = Seq("scalajs-ui", "scalajs-lexical", "scala-ee-ui")
+// Apache Lucene is `ember-fx-spelling`'s alone (Q-WL7).
+lazy val forbiddenArtifacts = Seq("scalajs-ui", "scalajs-lexical", "scala-ee-ui", "org.apache.lucene:")
 
 // This build's own artifacts. Since 3.0 they carry the family prefix (Q-WL12), so `scala-ee-ui`
 // above would catch every one of them; the allowed projects judge them instead, by sbt ID.
@@ -1860,6 +1861,9 @@ lazy val editorStandardProfile = editorProfile("standard")
 // `sbt --server ember-fx-spike/run` (appendix F of the plan).
 lazy val openJfxV = "25.0.5.1"
 
+// Apache Lucene, for its Hunspell (ember-fx-spelling only).
+lazy val luceneV = "10.6.1"
+
 lazy val openJfxPlatform: String = {
   val os   = sys.props("os.name").toLowerCase(java.util.Locale.ROOT)
   val arch = sys.props("os.arch")
@@ -1922,7 +1926,8 @@ lazy val fxForbiddenModules =
     "scalajs-library",
     "scala-ee-ui-browser",
     "scala-ee-ui-ssr",
-    "_sjs1"
+    "_sjs1",
+    "org.apache.lucene:"
   )
 
 lazy val fxSettings = Seq(
@@ -2026,6 +2031,44 @@ lazy val emberFxDecoration =
         ),
         forbiddenImports = fxForbiddenImports,
         forbiddenModules = fxForbiddenModules
+      )
+    )
+
+// WL4: Hunspell dictionaries for the spelling SPI of `ember-decoration` (docs/WORD-LEVEL-PLAN.md, 5.8, Q-WL7), over
+// the pure-Java `Hunspell` of Apache Lucene. JavaFX has no spell checker of its own. The only module with a
+// third-party dependency: every other module keeps Lucene out (`forbiddenArtifacts`, `fxForbiddenModules`). It needs no
+// JavaFX itself; its suites drive the JavaFX editor with it, so JavaFX is a test dependency here.
+lazy val emberFxSpelling =
+  Project(id = "ember-fx-spelling", base = file("ember-fx-spelling"))
+    .dependsOn(
+      emberDecoration.jvm(scalaV),
+      emberFxDocumentControl % "test->compile",
+      emberFxTestkit         % "test->compile"
+    )
+    .settings(
+      name        := "scala-ee-ui-ember-fx-spelling",
+      moduleName  := "scala-ee-ui-ember-fx-spelling",
+      description := "Hunspell dictionaries for Ember's spell check on the JVM, over Apache Lucene's Hunspell.",
+      libraryDependencies += "org.apache.lucene" % "lucene-analysis-common" % luceneV,
+      libraryDependencies ++= Seq("javafx-base", "javafx-graphics", "javafx-controls").map(m =>
+        ("org.openjfx" % m % openJfxV % Test).classifier(openJfxPlatform)
+      ),
+      pomPostProcess      := (emberFx / pomPostProcess).value,
+      Test / fork         := true,
+      Test / javaOptions += "--enable-native-access=ALL-UNNAMED"
+    )
+    .settings(testSettings)
+    .settings(publishSettings)
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "ember-decorationJVM",
+          "ember-fx-document-control",
+          "ember-fx-testkit"
+        ),
+        forbiddenImports = fxForbiddenImports,
+        forbiddenModules = fxForbiddenModules,
+        allowedModules = Seq("org.apache.lucene:")
       )
     )
 
@@ -2345,6 +2388,7 @@ lazy val fxModules =
     emberFxToolbar,
     emberFxControl,
     emberFxDocumentControl,
+    emberFxSpelling,
     emberFxDemo
   )
 
@@ -2390,7 +2434,8 @@ lazy val root = Project(id = "ember-root", base = file("."))
         emberFxInput.id,
         emberFxToolbar.id,
         emberFxControl.id,
-        emberFxDocumentControl.id
+        emberFxDocumentControl.id,
+        emberFxSpelling.id
       ))
         .map(_ + "/publishLocal")
         .mkString(";", ";", "")
