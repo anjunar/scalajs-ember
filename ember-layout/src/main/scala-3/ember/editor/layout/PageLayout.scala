@@ -45,7 +45,7 @@ final case class Column(box: ColumnBox, fragments: Vector[Fragment])
   */
 final case class Region(section: Int, top: Double, height: Double, columns: Vector[Column]):
 
-  def fragments: Vector[Fragment] = columns.flatMap(_.fragments)
+  lazy val fragments: Vector[Fragment] = columns.flatMap(_.fragments)
 
 /** One page.
   *
@@ -69,7 +69,8 @@ final case class Page(
     first: Boolean = false
 ):
 
-  def fragments: Vector[Fragment] = regions.flatMap(_.fragments)
+  // Lazy: the composer and the views ask a page for its parts many times (WL5.6).
+  lazy val fragments: Vector[Fragment] = regions.flatMap(_.fragments)
 
 /** Where a page begins: what the composer carries from one page to the next. Two compositions that
   * reach the same start with the same blocks after it go on alike; restart-and-converge rests on
@@ -110,6 +111,41 @@ final case class PageLayout(
   /** Every part of a block with the index of its page. */
   def fragmentsOf(block: NodeId): Vector[(Int, Fragment)] =
     pages.flatMap(page => page.fragments.filter(_.block == block).map((page.index, _)))
+
+  /** Every part of a block with the index of its page, as [[fragmentsOf]] gives them, found by
+    * halving the pages: `positions` gives each block's place in [[order]]. A view asks this for the
+    * blocks it places after a keystroke, and not every page for every block (WL5.6).
+    */
+  def partsOf(block: NodeId, positions: Map[NodeId, Int]): Vector[(Int, Fragment)] =
+    positions.get(block).fold(Vector.empty[(Int, Fragment)]) { place =>
+      def placeOf(fragment: Fragment) = positions.getOrElse(fragment.block, -1)
+      // The first page from `at` on that holds a part.
+      def filled(at: Int): Int =
+        var index = at
+        while index < pages.length && pages(index).fragments.isEmpty do index += 1
+        index
+      var low   = 0
+      var high  = pages.length - 1
+      var found = -1
+      while found < 0 && low <= high do
+        val middle = (low + high) >>> 1
+        val at     = filled(middle)
+        if at > high then high = middle - 1
+        else
+          val parts = pages(at).fragments
+          if placeOf(parts.last) < place then low = at + 1
+          else if placeOf(parts.head) > place then high = middle - 1
+          else found = at
+      def holds(at: Int) = pages(at).fragments.exists(_.block == block)
+      if found < 0 || !holds(found) then fragmentsOf(block)
+      else
+        var first = found
+        while first > 0 && holds(first - 1) do first -= 1
+        var last = found
+        while last + 1 < pages.length && holds(last + 1) do last += 1
+        (first to last).toVector
+          .flatMap(at => pages(at).fragments.filter(_.block == block).map((pages(at).index, _)))
+    }
 
   /** The page that holds a line of a block, the line counted as the measurer counts them. */
   def pageOfLine(block: NodeId, line: Int): Option[Int] =

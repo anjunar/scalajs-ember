@@ -10,7 +10,8 @@ import scala.scalajs.js
   * and the zoom, drawn from [[DocumentStatus]] as plain elements.
   *
   * `show` is called by the editor whenever something it shows may have changed; the words are
-  * counted after a pause, so that typing does not count them at every key.
+  * counted after a pause, so that typing does not count them at every key, and only what differs
+  * from what it shows is written (WL5.6).
   */
 private[documentcontrol] final class DocumentStatusBar(
     host: dom.Element,
@@ -30,7 +31,15 @@ private[documentcontrol] final class DocumentStatusBar(
     made
 
   private def hide(target: dom.Element, on: Boolean): Unit =
-    if on then target.setAttribute("hidden", "") else target.removeAttribute("hidden")
+    if on != target.hasAttribute("hidden") then
+      if on then target.setAttribute("hidden", "") else target.removeAttribute("hidden")
+
+  // Writes only what differs: a keystroke changes none of it, mostly.
+  private def write(target: dom.Node, value: String): Unit =
+    if target.textContent != value then target.textContent = value
+
+  private def attribute(target: dom.Element, name: String, value: String): Unit =
+    if target.getAttribute(name) != value then target.setAttribute(name, value)
 
   private def button(command: String, label: String, parent: dom.Element): dom.html.Button =
     val made = element("button", "", parent).asInstanceOf[dom.html.Button]
@@ -95,18 +104,19 @@ private[documentcontrol] final class DocumentStatusBar(
     pages match
       case Some((at, count)) =>
         hide(page, false)
-        page.textContent = status.pageLabel(at.getOrElse(0), count)
+        write(page, status.pageLabel(at.getOrElse(0), count))
       case None => hide(page, true)
     val tag = status.language
     hide(language, tag.isEmpty)
-    language.textContent = tag.fold("")(DocumentStatusBar.languageName(_, text.language))
-    tag.foreach(value => language.setAttribute("lang", value))
-    pagesButton.setAttribute("aria-pressed", pages.isDefined.toString)
-    flowButton.setAttribute("aria-pressed", pages.isEmpty.toString)
+    write(language, tag.fold("")(DocumentStatusBar.languageName(_, text.language)))
+    tag.foreach(value => attribute(language, "lang", value))
+    attribute(pagesButton, "aria-pressed", pages.isDefined.toString)
+    attribute(flowButton, "aria-pressed", pages.isEmpty.toString)
     hide(zoom, pages.isEmpty)
     shownZoom = zoomFactor
-    slider.value = math.round(zoomFactor * 100).toString
-    percent.textContent = status.zoomLabel(zoomFactor)
+    val value = math.round(zoomFactor * 100).toString
+    if slider.value != value then slider.value = value
+    write(percent, status.zoomLabel(zoomFactor))
     if wordsNow then countWords()
     else
       if counting != 0 then dom.window.clearTimeout(counting)
@@ -115,7 +125,7 @@ private[documentcontrol] final class DocumentStatusBar(
   private def countWords(): Unit =
     if counting != 0 then dom.window.clearTimeout(counting)
     counting = 0
-    words.textContent = status.wordsLabel(status.words)
+    write(words, status.wordsLabel(status.words))
 
   def dispose(): Unit =
     if counting != 0 then dom.window.clearTimeout(counting)
@@ -124,15 +134,21 @@ private[documentcontrol] final class DocumentStatusBar(
 
 private[documentcontrol] object DocumentStatusBar:
 
+  // The names asked for, by tag and language: the caret mostly stays in one language.
+  private val names = scala.collection.mutable.HashMap.empty[(String, String), String]
+
   /** A language's name in the editor's language, "Deutsch (Deutschland)" for `de-DE`, where the
     * browser knows it; else the tag.
     */
   def languageName(tag: String, in: String): String =
+    names.getOrElseUpdate((tag, in), read(tag, in))
+
+  private def read(tag: String, in: String): String =
     try
-      val names = js.Dynamic.newInstance(js.Dynamic.global.Intl.DisplayNames)(
+      val display = js.Dynamic.newInstance(js.Dynamic.global.Intl.DisplayNames)(
         js.Array(in),
         js.Dynamic.literal(`type` = "language")
       )
-      val name = names.of(tag)
+      val name = display.of(tag)
       if js.isUndefined(name) || name == null then tag else name.toString
     catch case _: Throwable => tag

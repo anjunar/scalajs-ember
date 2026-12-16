@@ -87,21 +87,27 @@ final class Composition private[layout] (
   // Restart and converge
   // ---------------------------------------------------------------------------------------------
 
-  private val signature = sections.map(_.copy(blocks = Vector.empty))
+  // Kept by the input from one keystroke to the next: then the same vector, compared at once.
+  private val signature = input.signature
 
   private val base: Option[PageLayout] =
     previous.filter(old => old.pages.nonEmpty && old.signature == signature && sections.nonEmpty)
 
-  private lazy val newPosition: Map[NodeId, Int] = input.order.zipWithIndex.toMap
+  // An edit inside a block keeps the order, as the same vector: then nothing is counted again (WL5.6).
+  private lazy val newPosition: Map[NodeId, Int] = input.positions
   private lazy val oldPosition: Map[NodeId, Int] =
-    base.fold(Map.empty[NodeId, Int])(_.order.zipWithIndex.toMap)
+    base.fold(Map.empty[NodeId, Int])(old =>
+      if old.order eq input.order then input.positions else old.order.zipWithIndex.toMap
+    )
 
   /** Every block whose place or extent may differ: the named ones and those only one order has. */
   private lazy val touched: Set[NodeId] =
     base.fold(Set.empty[NodeId]) { old =>
-      val now    = newPosition.keySet
-      val before = oldPosition.keySet
-      changed ++ (now -- before) ++ (before -- now)
+      if old.order eq input.order then changed
+      else
+        val now    = newPosition.keySet
+        val before = oldPosition.keySet
+        changed ++ (now -- before) ++ (before -- now)
     }
 
   private lazy val lastNew: Int = touched.flatMap(newPosition.get).maxOption.getOrElse(-1)
@@ -109,6 +115,15 @@ final class Composition private[layout] (
 
   private lazy val oldStarts: Map[PageStart, Int] =
     base.fold(Map.empty[PageStart, Int])(_.starts.zipWithIndex.toMap)
+
+  // The old page that begins where a new one does: an edit keeps the pages after it where they were
+  // or moves them by a page, so the pages near the new one's index are asked before every page is
+  // counted (WL5.6).
+  private def startIndex(old: PageLayout, start: PageStart): Option[Int] =
+    val at = pages.length
+    Iterator(at, at - 1, at + 1, at - 2, at + 2)
+      .find(index => old.starts.lift(index).contains(start))
+      .orElse(oldStarts.get(start))
 
   private var restartAt = 0
 
@@ -118,10 +133,16 @@ final class Composition private[layout] (
     val near = touched.flatMap(id =>
       Vector(Some(id), newPosition.get(id).filter(_ > 0).map(p => input.order(p - 1))).flatten
     )
-    val first = old.pages.indexWhere(page =>
-      page.fragments.exists(fragment => near(fragment.block)) ||
-        old.starts(page.index).block.exists(near)
-    )
+    // Found by halving the old pages where every near block stood on them; else page by page (WL5.6).
+    val parts = near.toVector.map(id => old.partsOf(id, oldPosition))
+    val first =
+      if near.isEmpty then -1
+      else if parts.forall(_.nonEmpty) then parts.map(_.head._1).min
+      else
+        old.pages.indexWhere(page =>
+          page.fragments.exists(fragment => near(fragment.block)) ||
+            old.starts(page.index).block.exists(near)
+        )
     val from    = if first < 0 then old.pages.length - 1 else math.max(0, first - 1)
     val resumed =
       (from to 0 by -1).iterator.flatMap(index => resume(old.starts(index)).map((index, _)))
@@ -165,12 +186,18 @@ final class Composition private[layout] (
   private def converge(next: State): Boolean =
     base.exists { old =>
       val start = pageStart(next)
-      oldStarts.get(start) match
+      startIndex(old, start) match
         case Some(index) if index >= restartAt =>
           val newPlace = start.block.flatMap(newPosition.get).getOrElse(input.order.length)
           val oldPlace = start.block.flatMap(oldPosition.get).getOrElse(old.order.length)
           if newPlace > lastNew && oldPlace > lastOld then
-            old.pages.drop(index).foreach(page => pages += page.copy(index = pages.length))
+            // A page that keeps its index is the same page, so that a view sees it unchanged (WL5.6).
+            old.pages
+              .drop(index)
+              .foreach(page =>
+                pages += (if page.index == pages.length then page
+                          else page.copy(index = pages.length))
+              )
             starts ++= old.starts.drop(index)
             true
           else false

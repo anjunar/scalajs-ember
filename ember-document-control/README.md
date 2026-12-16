@@ -26,7 +26,7 @@ Word's Layout group and the ruler).
 | Member | Role |
 | --- | --- |
 | `json` | The document as Ember JSON |
-| `onChange(listener)` | Called with the JSON after every change of the document |
+| `onChange(listener)`, `flushChanges()` | Called with the JSON after the document changed, once typing pauses (300 ms), and when the editor is disposed; `flushChanges` tells a waiting change now. Writing a long document as JSON takes longer than a keystroke may (D-WL116) |
 | `editable`, `editable_=` | Read-only switches the surface and the toolbar off |
 | `focus()` | Puts the focus into the document |
 | `session`, `selection`, `history`, `actions` | The parts, for an application's own menus and commands |

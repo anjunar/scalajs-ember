@@ -42,6 +42,9 @@ window.ready = true
 const documentEditorHtml = `<!doctype html><html lang="de"><head><meta charset="utf-8"><link rel="stylesheet" href="/toolbar.css"><style>@font-face {font-family: 'Material Icons'; src: url('/material.ttf')} .ember-toolbar .material-icons {font-family: 'Material Icons'; font-size: 20px; padding: .3rem .4rem; line-height: 1; letter-spacing: normal; text-transform: none; white-space: nowrap; font-feature-settings: 'liga'} body {font-family: system-ui, sans-serif; margin: 1rem}</style></head><body><div id="root"></div><script type="module">
 import { documentEditorFixtures } from '/main.js'
 window.documentEditor = documentEditorFixtures
+// The hand test of WL5 (docs/WORD-LEVEL-PLAN.md, appendix O): /document-editor?view=page&prose=20 mounts at once.
+const query = new URLSearchParams(location.search)
+if (query.has('view')) documentEditorFixtures.mount(document.getElementById('root'), query.get('lang') ?? 'de', false, undefined, query.get('view'), Number(query.get('prose') ?? 20))
 window.ready = true
 </script></body></html>`
 

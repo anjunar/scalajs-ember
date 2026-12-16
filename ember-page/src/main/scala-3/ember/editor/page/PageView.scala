@@ -6,7 +6,7 @@ import ember.editor.format.{Align, FormatContext, RepeatHeaderRow}
 import ember.editor.html.RenderProfile
 import ember.editor.layout.*
 import ember.editor.richtext.{BreakKind, BreakNode, StructuralElementNode}
-import ember.editor.section.{SectionNode, Sections}
+import ember.editor.section.{Section, SectionNode, Sections}
 import ember.editor.ui.{ContainerElement, ProjectedView, TextRunElement, ViewSupport}
 import com.anjunar.scalaee.ui.browser.{DomNodes, DomRoot, UiBrowser}
 import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime, UiEnvironment}
@@ -96,12 +96,16 @@ final class PageView private (
     var width      = -1.0
 
   private final class Measure(val width: Double, val extent: BlockExtent, val inPlace: Boolean):
+    // The drift this measure is younger than: a sweep checks the older ones (F-WL5P-1).
+    var epoch: Int                            = driftEpoch
     var points: IndexedSeq[BreakPoint] | Null = null
     var marks: Vector[(NodeId, Int)] | Null   = null
     val starts                                = mutable.HashMap.empty[NodeId, Vector[Int]]
 
-  private val index    = mutable.HashMap.empty[NodeId, Vector[Piece]]
-  private val byTop    = mutable.HashMap.empty[NodeId, Set[(NodeId, Int)]]
+  private val index = mutable.HashMap.empty[NodeId, Vector[Piece]]
+  private val byTop = mutable.HashMap.empty[NodeId, Set[(NodeId, Int)]]
+  // The block each key of [[byTop]] was last made for, so that a key that moved is found (WL5.6).
+  private val topOfKey = mutable.HashMap.empty[(NodeId, Int), NodeId]
   private val pages    = mutable.ArrayBuffer.empty[PageBox]
   private val pageOf   = mutable.HashMap.empty[AbstractComponent, PageBox]
   private val widthOf  = mutable.HashMap.empty[AbstractComponent, Double]
@@ -116,18 +120,23 @@ final class PageView private (
   private var measureRoot: PageElement      = null
   private var measureBody: PageElement      = null
   private var current: PageLayout           = PageLayout(Vector.empty, Vector.empty, Vector.empty)
-  private var listeners                     = Vector.empty[(Long, Revision => Unit)]
-  private var layouts                       = Vector.empty[(Long, () => Unit)]
-  private var writers                       = Vector.empty[(Long, Boolean => Unit)]
-  private var nextHandle                    = 0L
-  private var commits                       = Subscription.cancelled
-  private var disposedFlag                  = false
-  private var shown: Revision               = Revision.initial
-  private var refreshing: Set[NodeId]       = Set.empty
-  private var zoomFactor                    = 1.0
+  // The root's children the view last showed.
+  private var shownTops: Vector[NodeId] = Vector.empty
+  // The input [[current]] was composed from.
+  private var composedInput: LayoutInput | Null = null
+  private var listeners                         = Vector.empty[(Long, Revision => Unit)]
+  private var layouts                           = Vector.empty[(Long, () => Unit)]
+  private var writers                           = Vector.empty[(Long, Boolean => Unit)]
+  private var nextHandle                        = 0L
+  private var commits                           = Subscription.cancelled
+  private var disposedFlag                      = false
+  private var shown: Revision                   = Revision.initial
+  private var refreshing: Set[NodeId]           = Set.empty
+  private var zoomFactor                        = 1.0
   // The zoom to come back to after printing, which is at 100 %.
   private var printedFrom = 1.0
-  // After a zoom, while every block keeps its twin, and the timer that ends it.
+  // After a zoom, or a sweep that found a drift, while blocks keep their twins, and the timer that
+  // ends it.
   private var keepTwins   = false
   private var zoomTimer   = 0
   private val ZoomSettles = 1000.0
@@ -224,10 +233,11 @@ final class PageView private (
     */
   def rebuild(nodeId: NodeId): Boolean =
     !disposedFlag && nodeId != document.rootId && topOf(nodeId).exists { top =>
-      byTop.getOrElse(top, Set.empty).foreach(key => lookup(key).foreach(unmount))
+      val keys = byTop.getOrElse(top, Set.empty)
+      keys.foreach(key => lookup(key).foreach(unmount))
       byTop.remove(top)
       dropTwins(_ != top)
-      sweep()
+      sweep(keys.iterator.map(_._1))
       place(current, Set(top))
       true
     }
@@ -306,15 +316,20 @@ final class PageView private (
       if frame != 0 then
         dom.window.cancelAnimationFrame(frame)
         frame = 0
-      keepTwins = true
+      settleLater()
       remeasure()
-      if zoomTimer != 0 then dom.window.clearTimeout(zoomTimer)
-      zoomTimer = dom.window.setTimeout(() => settled(), ZoomSettles)
 
   /** Whether the view still watches the twins of a zoom (for the tests). */
   def isSettling: Boolean = keepTwins
 
-  // The end of a zoom's second: the twins of the blocks that stand whole go, and the blocks are
+  // Twins are kept and watched for a second from now on: Firefox lays the text of a new element or a
+  // new size out once more after its first frames.
+  private def settleLater(): Unit =
+    keepTwins = true
+    if zoomTimer != 0 then dom.window.clearTimeout(zoomTimer)
+    zoomTimer = dom.window.setTimeout(() => settled(), ZoomSettles)
+
+  // The end of that second: the twins of the blocks that stand whole go, and the blocks are
   // watched where they stand.
   private def settled(): Unit =
     zoomTimer = 0
@@ -392,7 +407,7 @@ final class PageView private (
     measureBody = body
 
     // Every block whole in one column of the first page, measured there, then laid out.
-    val input = layoutInput()
+    val input = layoutInput(Set.empty)
     val first = input.sections.headOption.map(_.geometry)
     val page  = pageBox(0, first)
     // A page the engine has not judged yet counts as skipped; the first one is laid out now, so that
@@ -412,6 +427,7 @@ final class PageView private (
     compose(input, Set.empty, fresh = true)
     page.element.removeStyle("content-visibility")
     place(current, tops.toSet)
+    shownTops = tops
     watch(tops)
     shown = session.state.revision
     commits = session.onCommit(commit => if !disposedFlag then follow(commit))
@@ -451,12 +467,20 @@ final class PageView private (
     val began    = dom.window.performance.now()
     val document = this.document
     val tops     = document.childrenOf(document.rootId)
-    val present  = tops.toSet
     val touched  = touchedNow ++ deferred.filter(document.contains)
     deferred.clear()
-    // Blocks that are gone: their components go now.
-    byTop.keySet.filterNot(present).toVector.foreach { gone =>
+    // Blocks that are gone: their components go now. The same vector of blocks has lost none.
+    val goneKeys = mutable.ArrayBuffer.empty[(NodeId, Int)]
+    val goneTops =
+      if tops eq shownTops then Vector.empty
+      else
+        val present = tops.toSet
+        byTop.keySet.filterNot(present).toVector
+    shownTops = tops
+    goneTops.foreach { gone =>
       byTop(gone).foreach(key => lookup(key).foreach(unmount))
+      goneKeys ++= byTop(gone)
+      byTop(gone).foreach(key => if topOfKey.get(key).contains(gone) then topOfKey.remove(key))
       byTop.remove(gone)
       measures.remove(gone)
       twins
@@ -470,7 +494,7 @@ final class PageView private (
         watchers.delete(old)
       }
     }
-    sweep()
+    sweep(goneKeys.iterator.map(_._1))
     touched.foreach(measures.remove)
     // A style or label that changed shows in the block and in its runs.
     refreshing = invalidated
@@ -478,15 +502,14 @@ final class PageView private (
       .flatMap(id => Iterator.single(id) ++ PageSpecs.leaves(document, id).iterator.map(_._1.id))
 
     // Writes: what stands whole is brought to the document where it stands; a new block stands
-    // behind the block before it until the pages are placed.
-    val pass = new Pass
-    tops.zipWithIndex.foreach { (top, at) =>
-      if touched(top) then
+    // behind the block before it until the pages are placed. Only the touched blocks are visited,
+    // the new ones in the order of the document (WL5.6).
+    val pass  = new Pass
+    val fresh = mutable.HashSet.empty[NodeId]
+    touched.foreach { top =>
+      if document.parentOf(top).contains(document.rootId) then
         val pieces = index.getOrElse(top, Vector.empty)
-        if pieces.isEmpty then
-          val (holder, position) = after(tops.take(at))
-          val spec = if layoutBlock(top) then PageSpecs.whole(document, top) else Spec.Leaf(top)
-          realizeTop(top, spec, holder, position, pass)
+        if pieces.isEmpty then fresh += top
         else if pieces.length == 1 && layoutBlock(top) && whole(top) then
           val component = pieces.head.component
           component.parent.foreach { holder =>
@@ -499,10 +522,19 @@ final class PageView private (
             )
           }
     }
+    if fresh.nonEmpty then
+      var at = 0
+      while at < tops.length do
+        val top = tops(at)
+        if fresh(top) then
+          val (holder, position) = after(tops.take(at))
+          val spec = if layoutBlock(top) then PageSpecs.whole(document, top) else Spec.Leaf(top)
+          realizeTop(top, spec, holder, position, pass)
+        at += 1
     collect(pass)
 
     try
-      compose(layoutInput(), touched, fresh = false)
+      compose(layoutInput(touched), touched, fresh = false)
       place(current, touched)
     finally refreshing = Set.empty
     lastProjectMillis = dom.window.performance.now() - began
@@ -542,22 +574,32 @@ final class PageView private (
   // F-WL5P-1. What drifted on a rendered page drifted on the skipped pages as well, where no observer
   // sees it until the page is rendered, and the reader scrolling there would see the pages move: an
   // engine that lays its text out again after its first frames (Firefox with its system fonts), a
-  // font that arrived, a style that changed. A drift therefore sends a sweep through the blocks that
-  // stand whole on skipped pages, in idle time: each is measured in the measuring box and compared
-  // with what the pages were composed from; those that differ are measured again, the pages composed
-  // again. Nothing is swept without a drift: the first layout measured every block where it stood.
+  // font that arrived, a style that changed. A drift therefore sends a sweep, in idle time, through
+  // every block measured before it that no observer watches where it is rendered: whole on a skipped
+  // page, or divided, as a block divided by the first layout was measured whole on the first page and
+  // has no twin. Each is measured in the measuring box and compared with what the pages were composed
+  // from; those that differ are measured again, the pages composed again. A sweep that ends looks
+  // again, for blocks the new pages moved there meanwhile, and once more after a drift seen while it
+  // ran, which may have reached the blocks it had checked. Nothing is swept without a drift: the first
+  // layout measured every block where it stood.
+  private var driftEpoch  = 0
+  private var driftDuring = false
   private var sweepQueue  = Vector.empty[NodeId]
+  private var sweepBegun  = false
   private var sweepHandle = 0
   private var sweepIdle   = false
   private val SweepBudget = 6.0
 
   /** Whether a sweep of the skipped pages' measures is waiting or running (for the tests). */
-  def isSweeping: Boolean = sweepHandle != 0 || sweepQueue.nonEmpty
+  def isSweeping: Boolean = sweepHandle != 0 || sweepBegun
 
+  // A drift begins a sweep of what was measured before it, or, while one runs, asks for one more.
   private def sweepSoon(): Unit =
-    sweepQueue = Vector.empty
-    if sweepHandle == 0 && !disposedFlag then
-      sweepHandle = later(deadline => sweepSlice(deadline), first = true)
+    if sweepBegun then driftDuring = true
+    else
+      driftEpoch += 1
+      if sweepHandle == 0 && !disposedFlag then
+        sweepHandle = later(deadline => sweepSlice(deadline), first = true)
 
   // Calls `run` in idle time where the engine has it, else after a moment, with the time it may take.
   private def later(run: (() => Double) => Unit, first: Boolean): Int =
@@ -574,7 +616,7 @@ final class PageView private (
           val start = began()
           run(() => SweepBudget - (began() - start))
         },
-        if first then 200.0 else 50.0
+        if first then 200.0 else 16.0
       )
 
   private def stopSweep(): Unit =
@@ -583,15 +625,18 @@ final class PageView private (
       else dom.window.clearTimeout(sweepHandle)
     sweepHandle = 0
     sweepQueue = Vector.empty
+    sweepBegun = false
+    driftDuring = false
 
-  // The blocks that stand whole on a page the engine skips now, with what they were measured at.
-  private def skippedBlocks: Vector[NodeId] =
+  // The blocks measured before the last drift that no observer sees: all but those that stand whole
+  // on a page the engine renders now.
+  private def unseenBlocks: Vector[NodeId] =
     document.childrenOf(document.rootId).filter { block =>
-      measures.contains(block) && index
+      measures.get(block).exists(_.epoch < driftEpoch) && index
         .get(block)
         .exists(parts =>
-          parts.length == 1 && parts.head.component.isBound &&
-            boxOf(parts.head.component).exists(page => !readable(page))
+          parts.nonEmpty && parts.forall(_.component.isBound) &&
+            !(parts.length == 1 && boxOf(parts.head.component).exists(readable))
         )
     }
 
@@ -600,23 +645,47 @@ final class PageView private (
     if !disposedFlag then
       if composing || frame != 0 then sweepHandle = later(sweepSlice, first = false)
       else
-        if sweepQueue.isEmpty then
+        if !sweepBegun then
           sweeps += 1
-          sweepQueue = skippedBlocks
+          sweepBegun = true
+          sweepQueue = unseenBlocks
         val swept = mutable.LinkedHashSet.empty[NodeId]
         while sweepQueue.nonEmpty && (swept.isEmpty || left() > 1) do
           val block = sweepQueue.head
           sweepQueue = sweepQueue.tail
           swept += block
           measures.get(block).filter(_ => document.contains(block)).foreach { known =>
-            val now = box(block, known.width)(find => extentOf(block, find))
-            if math.abs(now.height - known.extent.height) > Px.Slack then drifted += block
+            val (now, moved) =
+              box(block, known.width)(find => (extentOf(block, find), startsMoved(known, find)))
+            if math.abs(now.height - known.extent.height) > Px.Slack || moved then drifted += block
+            else known.epoch = driftEpoch
           }
+        // What drifted keeps the twin it was measured in for a second, watched: a new twin in Firefox
+        // may still change once.
+        if drifted.nonEmpty then settleLater()
         if !keepTwins then
           dropTwins(block => !swept.contains(block) || index.get(block).exists(_.length > 1))
+        // A divided block is watched by its twin from now on.
+        watch(swept)
         sweptStale += drifted.size
         if drifted.nonEmpty then remeasure()
+        if sweepQueue.isEmpty then sweepQueue = unseenBlocks
+        if sweepQueue.isEmpty && driftDuring then
+          driftDuring = false
+          driftEpoch += 1
+          sweeps += 1
+          sweepQueue = unseenBlocks
         if sweepQueue.nonEmpty then sweepHandle = later(sweepSlice, first = false)
+        else sweepBegun = false
+
+  // Whether the lines of a block's text blocks begin elsewhere than its measure says: a divided block
+  // shows its parts by these offsets, and a font may move where a line breaks and keep the height.
+  private def startsMoved(known: Measure, find: NodeId => Option[AbstractComponent]): Boolean =
+    known.starts.exists { (leaf, before) =>
+      find(leaf)
+        .flatMap(elementOf)
+        .exists(element => startsOf(leaf, find, lineBoxes(leaf, element, find)) != before)
+    }
 
   // Watches the blocks by the element they were measured by, or would be measured by next.
   private def watch(blocks: Iterable[NodeId]): Unit =
@@ -655,7 +724,7 @@ final class PageView private (
         else
           ownWrite {
             blocks.foreach(measures.remove)
-            compose(layoutInput(), blocks, fresh = false)
+            compose(layoutInput(blocks), blocks, fresh = false)
             place(current, blocks)
           }
           announce(shown)
@@ -1078,7 +1147,11 @@ final class PageView private (
   private def layoutBlock(top: NodeId): Boolean =
     document.node(top).exists(node => !node.isInstanceOf[SectionNode])
 
-  private def layoutInput(): LayoutInput = LayoutInput.of(document, resolver.contextOf(document))
+  // The input of the composer, read again where `touched` changed (WL5.6).
+  private val inputs = new LayoutInputs
+
+  private def layoutInput(touched: Set[NodeId]): LayoutInput =
+    inputs.of(document, resolver.contextOf(document), touched)
 
   private def announce(revision: Revision): Unit =
     listeners.foreach { (_, listener) =>
@@ -1109,8 +1182,19 @@ final class PageView private (
   private def unmount(piece: Piece): Unit =
     if piece.component.isBound && !piece.component.isDisposed then Runtime.unmount(piece.component)
 
-  // Drops what is disposed from the index.
-  private def sweep(): Unit =
+  // Drops what is disposed from the index: the pieces of the nodes named. Every place that unmounts
+  // a piece names its node, so that a keystroke does not look through every node (WL5.6).
+  private def sweep(nodes: Iterator[NodeId]): Unit =
+    nodes.foreach { id =>
+      index.get(id).foreach { found =>
+        val live = found.filterNot(_.component.isDisposed)
+        if live.isEmpty then index.remove(id)
+        else if live.length != found.length then index.update(id, live)
+      }
+    }
+
+  // Drops what is disposed from the index, of every node: after pages or columns went.
+  private def sweepAll(): Unit =
     index.filterInPlace { (_, found) =>
       found.exists(!_.component.isDisposed)
     }
@@ -1348,18 +1432,29 @@ final class PageView private (
     pass.replaced.foreach(component =>
       if component.isBound && !component.isDisposed then Runtime.unmount(component)
     )
+    // What a replaced or unmounted component held is of the nodes of its block: the nodes the block
+    // had and has are the ones to sweep.
+    val swept = mutable.HashSet.empty[NodeId]
     pass.produced.foreach { (top, made) =>
       byTop.getOrElse(top, Set.empty).foreach { key =>
+        swept += key._1
         if !pass.all.contains(key) then
           index.get(key._1).flatMap(_.find(_.ordinal == key._2)).foreach(unmount)
+          if topOfKey.get(key).contains(top) then topOfKey.remove(key)
       }
+      made.foreach(key => swept += key._1)
       byTop.update(top, made.toSet)
     }
     // A node that moved to another block left its key in the old one's set.
-    byTop.mapValuesInPlace { (top, keys) =>
-      if pass.produced.contains(top) then keys else keys.filterNot(pass.all.contains)
+    pass.produced.foreach { (top, made) =>
+      made.foreach { key =>
+        topOfKey.put(key, top) match
+          case Some(before) if before != top && !pass.produced.contains(before) =>
+            byTop.get(before).foreach(keys => byTop.update(before, keys - key))
+          case _ => ()
+      }
     }
-    sweep()
+    sweep(swept.iterator)
 
   // -----------------------------------------------------------------------------------------
   // Pages
@@ -1448,6 +1543,9 @@ final class PageView private (
         placeOf.update(column, (box.x, top))
     }
 
+  // Whether a page or a column went since the last full sweep.
+  private var boxesWent = false
+
   // Columns a page no longer has, once their parts have gone where the layout wants them.
   private def trim(page: PageBox, keep: Int): Unit =
     while page.columns.length > keep do
@@ -1455,50 +1553,42 @@ final class PageView private (
       widthOf.remove(column)
       placeOf.remove(column)
       if column.isBound && !column.isDisposed then Runtime.unmount(column)
+      boxesWent = true
 
   /** Brings the pages to a layout: the pages whose parts differ from what they show, and every page
     * of a block in `dirty`, in order. A page beyond the layout goes.
     */
   private def place(layout: PageLayout, dirty: Set[NodeId]): Unit =
-    val fragmentsOf = mutable.HashMap.empty[NodeId, mutable.ArrayBuffer[(Int, Fragment)]]
-    layout.pages.foreach(page =>
-      page.fragments.foreach(f =>
-        fragmentsOf.getOrElseUpdate(f.block, mutable.ArrayBuffer.empty) += page.index -> f
-      )
-    )
+    // The parts of the blocks asked for, found by halving the pages, not every block's (WL5.6).
+    val positions =
+      val input = composedInput
+      if input != null && (input.order eq layout.order) then input.positions
+      else layout.order.zipWithIndex.toMap
+    val partsOf = mutable.HashMap.empty[NodeId, Option[Vector[(Int, Fragment)]]]
+    def fragmentsOf(block: NodeId): Option[Vector[(Int, Fragment)]] =
+      partsOf.getOrElseUpdate(block, Option(layout.partsOf(block, positions)).filter(_.nonEmpty))
     val stale = mutable.SortedSet.empty[Int]
     layout.pages.indices.foreach { at =>
       if pages.lift(at).forall(page => page.shown == null || page.shown != layout.pages(at)) then
         stale += at
     }
-    dirty.foreach(block => fragmentsOf.get(block).foreach(_.foreach(stale += _._1)))
+    dirty.foreach(block => fragmentsOf(block).foreach(_.foreach(stale += _._1)))
     // The pages of a block that a stale page shows a part of: its parts are realized together.
     var grown = true
     while grown do
       val before = stale.size
       stale.toVector.foreach { at =>
         layout.pages(at).fragments.foreach { fragment =>
-          if !fragment.isWhole then
-            fragmentsOf.get(fragment.block).foreach(_.foreach(stale += _._1))
+          if !fragment.isWhole then fragmentsOf(fragment.block).foreach(_.foreach(stale += _._1))
         }
       }
       grown = stale.size != before
     // A section break stands behind the block before it; one that changed makes that page stale.
-    val tops      = document.childrenOf(document.rootId)
-    val sectionAt = mutable.HashMap.empty[NodeId, Vector[NodeId]]
-    var behind    = Option.empty[NodeId]
-    var leading   = Vector.empty[NodeId]
-    tops.foreach { top =>
-      if layoutBlock(top) then behind = Some(top)
-      else
-        behind match
-          case Some(block) =>
-            sectionAt.update(block, sectionAt.getOrElse(block, Vector.empty) :+ top)
-          case None => leading :+= top
-    }
+    val (sectionAt, leading) = breaksOf(Sections.of(document))
+    lazy val tops            = document.childrenOf(document.rootId)
     dirty.filterNot(layoutBlock).foreach { section =>
       val block = tops.takeWhile(_ != section).reverse.find(layoutBlock)
-      block.flatMap(fragmentsOf.get).flatMap(_.lastOption) match
+      block.flatMap(fragmentsOf).flatMap(_.lastOption) match
         case Some((page, _)) => stale += page
         case None            => if layout.pages.nonEmpty then stale += 0
     }
@@ -1513,7 +1603,7 @@ final class PageView private (
       pass.specs.getOrElseUpdate(
         block, {
           val made =
-            fragmentsOf.getOrElse(block, mutable.ArrayBuffer.empty).map(_._2).toVector.map(specOf)
+            fragmentsOf(block).getOrElse(Vector.empty).map(_._2).map(specOf)
           val totals                  = mutable.HashMap.empty[NodeId, Int]
           def count(spec: Spec): Unit =
             totals.update(spec.node, totals.getOrElse(spec.node, 0) + 1)
@@ -1542,13 +1632,42 @@ final class PageView private (
         leading.zipWithIndex.foreach((section, i) =>
           realizeTop(section, Spec.Leaf(section), page.columns.head, i, pass)
         )
+      // A block that stood whole on this page, that no change touched and that stands where the page
+      // wants it already is left as it is: its components show it (WL5.6). A keystroke places the
+      // page of its block again, not every block on it.
+      val before    = page.shown
+      val sameFrame =
+        before != null && before.geometry == target.geometry &&
+          before.regions.flatMap(_.columns).map(_.box) == columnsOf.map(_.box)
+      val stoodWhole =
+        if !sameFrame then Set.empty[NodeId]
+        else before.fragments.iterator.filter(_.isWhole).map(_.block).toSet
+      def standing(fragment: Fragment, holder: AbstractComponent, slot: Int) =
+        if !fragment.isWhole || !stoodWhole(fragment.block) || dirty(fragment.block) ||
+          refreshing(fragment.block)
+        then None
+        else
+          index.get(fragment.block) match
+            case Some(Vector(piece))
+                if !piece.component.isDisposed && piece.component.parent.exists(_ eq holder) &&
+                  holder.children.lift(slot).exists(_ eq piece.component) =>
+              Some(piece.component)
+            case _ => None
       columnsOf.zipWithIndex.foreach { (column, c) =>
         val holder = page.columns(c)
         var slot   = if at == 0 && c == 0 then leading.length else 0
         column.fragments.foreach { fragment =>
-          val spec    = specsOf(fragment.block)(fragment.part)
           val repeats = headerRows(fragment)
-          val made    = realizeTop(fragment.block, spec, holder, slot, pass, repeats.length)
+          val made    = standing(fragment, holder, slot).getOrElse(
+            realizeTop(
+              fragment.block,
+              specsOf(fragment.block)(fragment.part),
+              holder,
+              slot,
+              pass,
+              repeats.length
+            )
+          )
           made match
             case element: ElementComponent =>
               mark(element, PageStyle.PageTop, fragment.part == 0 && fragment.offset > 0)
@@ -1576,14 +1695,46 @@ final class PageView private (
         placeOf.remove(column)
       }
       if page.element.isBound && !page.element.isDisposed then Runtime.unmount(page.element)
-    sweep()
-    if !keepTwins then dropTwins(block => fragmentsOf.get(block).exists(_.length > 1))
+      boxesWent = true
+    if boxesWent then
+      boxesWent = false
+      sweepAll()
+    // Only a block on a page placed again may have become whole: the twins of the others stay (WL5.6).
+    if !keepTwins then
+      val placedNow = dirty ++ stale.iterator.flatMap(at => layout.pages(at).fragments.map(_.block))
+      dropTwins(block => !placedNow(block) || fragmentsOf(block).exists(_.length > 1))
     layPartTabs(pass.produced.keySet)
     watch(pass.produced.keySet ++ dirty)
     layouts.foreach { (_, listener) =>
       try listener()
       catch case _: Throwable => ()
     }
+
+  // Where the section breaks stand: behind the block before each, or before every block. Read from
+  // the sections, not from every block, and again only for other sections (WL5.6).
+  private var breaksRead: (Vector[Section], Map[NodeId, Vector[NodeId]], Vector[NodeId]) | Null =
+    null
+
+  private def breaksOf(sections: Vector[Section]): (Map[NodeId, Vector[NodeId]], Vector[NodeId]) =
+    val known = breaksRead
+    if known != null && (known._1 eq sections) then (known._2, known._3)
+    else
+      val sectionAt = mutable.HashMap.empty[NodeId, Vector[NodeId]]
+      var behind    = Option.empty[NodeId]
+      var leading   = Vector.empty[NodeId]
+      sections.foreach { section =>
+        if section.index > 0 then
+          section.node.foreach { marker =>
+            behind match
+              case Some(block) =>
+                sectionAt.update(block, sectionAt.getOrElse(block, Vector.empty) :+ marker)
+              case None => leading :+= marker
+          }
+        section.blocks.lastOption.foreach(block => behind = Some(block))
+      }
+      val read = sectionAt.toMap
+      breaksRead = (sections, read, leading)
+      (read, leading)
 
   // The spec of one part of a block.
   private def specOf(fragment: Fragment): Spec =
@@ -1702,9 +1853,11 @@ final class PageView private (
     lastBoxMeasured = 0
     val composition =
       if fresh then PageComposer.start(input, measurer)
-      else PageComposer.start(input, measurer, Some(current), touched.filter(input.order.contains))
+      else
+        PageComposer.start(input, measurer, Some(current), touched.filter(input.positions.contains))
     composition.advance(Int.MaxValue): Unit
     current = composition.layout
+    composedInput = input
     compositions += 1
 
   private val measurer: BlockMeasurer = new BlockMeasurer:

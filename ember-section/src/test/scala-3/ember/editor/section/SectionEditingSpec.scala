@@ -365,6 +365,66 @@ final class SectionEditingSpec extends AnyFlatSpec with Matchers:
     SectionLabels.key(SectionStart.OddPage) shouldBe "section.break.oddPage"
   }
 
+  "The section index" should "over random edits equal the sections read from scratch (WL5.6)" in {
+    val starts  = Vector(SectionStart.NextPage, SectionStart.Continuous, SectionStart.OddPage)
+    val changes = Vector(
+      FormatSet.of(PageSize.A4.turned),
+      FormatSet.of(PageMargins.Wide),
+      FormatSet.of(SectionColumns(2))
+    )
+    for seed <- 1 to 30 do
+      val random       = scala.util.Random(seed)
+      val (session, _) = open()
+      for round <- 1 to 30 do
+        val runs = session.document.inDocumentOrder.collect { case run: TextNode => run }.toVector
+        if runs.nonEmpty then
+          val run = runs(random.nextInt(runs.size))
+          session.update(
+            _.select(
+              RangeSelection.caret(Point.textBefore(run.id, random.nextInt(run.text.length + 1)))
+            ): Unit
+          ): Unit
+        random.nextInt(9) match
+          case 0 =>
+            session.dispatch(
+              SectionCommands.InsertSectionBreak,
+              starts(random.nextInt(starts.size))
+            ): Unit
+          case 1 =>
+            session.dispatch(
+              SectionCommands.ChangePageSetup,
+              PageSetupChange(changes(random.nextInt(changes.size)))
+            ): Unit
+          case 2 =>
+            Sections.of(session.document).drop(1).headOption.flatMap(_.node).foreach { marker =>
+              session.dispatch(SectionCommands.RemoveSectionBreak, marker): Unit
+            }
+          case 3 => session.dispatch(RichText.InsertParagraph): Unit
+          case 4 => session.dispatch(RichText.DeleteBackward): Unit
+          case 5 => session.dispatch(RichText.DeleteForward): Unit
+          case 6 =>
+            session.dispatch(
+              SectionCommands.SetSectionStart,
+              starts(random.nextInt(starts.size))
+            ): Unit
+          case _ => session.dispatch(RichText.InsertText, "x"): Unit
+        withClue(s"seed $seed, round $round: ") {
+          val kept = session.state.fields(SectionIndex)
+          assert(kept.document.exists(_ eq session.document))
+          assert(kept.sections == Sections.read(session.document))
+          assert(Sections.of(session.document) == kept.sections)
+        }
+  }
+
+  it should "keep the sections it had through a keystroke" in {
+    val (session, _) = open()
+    caret(session, "p1-t", 2)
+    val before = session.state.fields(SectionIndex).sections
+    exec(session, RichText.InsertText, "x")
+    assert(session.state.fields(SectionIndex).sections eq before)
+    assert(Sections.of(session.document) eq before)
+  }
+
   private def session(): EditorSession = open()._1
 
   private val two: Vector[EditorNode] = paragraph("p0", "Eins") ++ paragraph("p1", "Zwei")

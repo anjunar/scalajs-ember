@@ -41,10 +41,24 @@ final class DocumentActions(
 
   private def context: FormatContext = resolver.contextOf(session.document)
 
+  // What the toolbar's states read many times after one change, read once for each state of the
+  // session: every toggle, list and alignment asks for the runs or the paragraphs (WL5.6).
+  private var runsRead: (EditorState, Vector[ResolvedRunFormat]) | Null          = null
+  private var blocksRead: (EditorState, Vector[ResolvedBlockFormat]) | Null      = null
+  private var galleryRead: (FormatContext, Vector[GalleryEntry[StyleId]]) | Null = null
+
   /** The resolved formatting of the selection's runs: at a caret, the formatting typing would get.
     */
   def runs: Vector[ResolvedRunFormat] =
-    val state    = session.state
+    val state = session.state
+    val known = runsRead
+    if known != null && (known._1 eq state) then known._2
+    else
+      val read = runsOf(state)
+      runsRead = (state, read)
+      read
+
+  private def runsOf(state: EditorState): Vector[ResolvedRunFormat] =
     val document = state.document
     state.selection match
       case Some(range: RangeSelection) if range.isCollapsed =>
@@ -61,8 +75,14 @@ final class DocumentActions(
 
   /** The resolved formatting of the selection's paragraphs. */
   def blocks: Vector[ResolvedBlockFormat] =
-    val document = session.document
-    TextBlocks.blocksIn(document, session.selection).map(context.block(document, _))
+    val state = session.state
+    val known = blocksRead
+    if known != null && (known._1 eq state) then known._2
+    else
+      val document = state.document
+      val read     = TextBlocks.blocksIn(document, state.selection).map(context.block(document, _))
+      blocksRead = (state, read)
+      read
 
   /** The font dialog's fields for the selection. */
   def font: FontSettings = FontSettings.of(runs)
@@ -207,6 +227,17 @@ final class DocumentActions(
       )
       .sortBy(style => (style.priority.getOrElse(Int.MaxValue), style.displayName))
 
+  // The gallery's entries, made again only when the styles or their resolution changed.
+  private def gallery: Vector[GalleryEntry[StyleId]] =
+    val now   = context
+    val known = galleryRead
+    if known != null && (known._1 eq now) then known._2
+    else
+      val made =
+        galleryStyles.map(style => GalleryEntry(style.styleId, style.displayName, preview(style)))
+      galleryRead = (now, made)
+      made
+
   private def preview(style: StyleNode): Preview =
     val run =
       if style.kind == StyleKind.Character then
@@ -234,10 +265,7 @@ final class DocumentActions(
         ToolbarGallery[StyleId](
           "style",
           text("style"),
-          () =>
-            galleryStyles.map(style =>
-              GalleryEntry(style.styleId, style.displayName, preview(style))
-            ),
+          () => gallery,
           () =>
             ValueState(
               enabled,

@@ -489,14 +489,18 @@ object PageFixtures:
       val theirs = describe(twin.layout)
       val first  = mine.zipAll(theirs, "-", "-").indexWhere(_ != _)
       if first >= 0 then
-        val measures = blocks.zipWithIndex.flatMap { (id, at) =>
-          (view.measured(id), twin.measured(id)) match
-            case (Some(a), Some(b))
-                if math.abs(a._1 - b._1) > 0.01 || a._2.length != b._2.length ||
-                  a._2.zip(b._2).exists((x, y) => math.abs(x - y) > 0.01) =>
-              Some(s"block $at shown $a fresh $b")
-            case _ => None
-        }
+        // Heights that differ first: a block measured with other points only is laid out the same.
+        val measures = blocks.zipWithIndex
+          .flatMap { (id, at) =>
+            (view.measured(id), twin.measured(id)) match
+              case (Some(a), Some(b))
+                  if math.abs(a._1 - b._1) > 0.01 || a._2.length != b._2.length ||
+                    a._2.zip(b._2).exists((x, y) => math.abs(x - y) > 0.01) =>
+                Some((math.abs(a._1 - b._1) <= 0.01, s"block $at shown $a fresh $b"))
+              case _ => None
+          }
+          .sortBy(_._1)
+          .map(_._2)
         s"layout, page ${first + 1}: shown ${mine.lift(first)}, fresh ${theirs.lift(first)}; measures differ: ${measures.take(4).mkString("; ")}"
       else
         val shownTexts = textsOf(view)

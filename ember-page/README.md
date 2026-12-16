@@ -50,10 +50,13 @@ paragraph or table costs one changed element there. Lines and where each begins 
 The widths of the labels are given before a block is measured. A `ResizeObserver` watches every measured block: a
 block whose height the browser changes without a commit (a font that arrives, an image that loads, Firefox laying
 text out again once its system fonts are known) is measured again and the pages composed again in the next frame
-(D-WL92). The observer sees nothing on pages the browser skips (`content-visibility: auto`), so a drift on a rendered
-page sends a sweep through the blocks that stand whole on skipped pages, in idle time: each is measured in the
-measuring box and compared with what the pages were composed from, and those that differ are measured again
-(F-WL5P-1, D-WL115). The pages stand right before the reader scrolls there.
+(D-WL92). The observer sees nothing on pages the browser skips (`content-visibility: auto`), nor a divided block
+the first layout measured on the first page, which has no twin; so a drift on a rendered page sends a sweep, in
+idle time, through every block measured before it that the observer does not see. Each is measured in the measuring
+box and compared with what the pages were composed from, its height and where its lines begin; those that differ are
+measured again and keep their twins, watched, for a second, as Firefox lays a new element out once more after its
+first frames. A drift seen while a sweep runs asks for one more (F-WL5P-1, D-WL115, F-WL5P-5). The pages stand right
+before the reader scrolls there.
 
 ## Example
 

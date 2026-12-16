@@ -52,15 +52,32 @@ final class EditorToolbar(
       selection.scope.focus()
       selection.write(session.selection, WriteIntent.Explicit): Unit
 
+  // Each refresh asks every button and field for its state once; the states of a choice's buttons are
+  // one state, read once in a refresh (WL5.6). Outside a refresh it is read whenever asked.
+  private var refreshing = false
+  private var round      = 0
+
+  private def perRefresh[A](read: () => A): () => A =
+    var seen            = -1
+    var kept: Option[A] = None
+    () =>
+      if !refreshing then read()
+      else
+        if seen != round || kept.isEmpty then
+          kept = Some(read())
+          seen = round
+        kept.get
+
   // A choice whose options all have icons: one button per option, pressed where it is the current
   // value.
   private def choiceButtons[A](choice: ToolbarChoice[A]): Vector[ToolbarAction] =
+    val stateOf = perRefresh(choice.state)
     choice.options.map { option =>
       ToolbarAction(
         s"${choice.id}:${option.label}",
         option.label,
         () =>
-          val state = choice.state()
+          val state = stateOf()
           CommandState(state.enabled, Some(state.current.contains(option.value).toString))
         ,
         () => choice.choose(option.value),
@@ -152,14 +169,22 @@ final class EditorToolbar(
     )
 
   private def galleryList[A](gallery: ToolbarGallery[A]): ToolbarField =
+    // The entries drawn from the gallery's, made again only when it gives other ones.
+    var from  = Vector.empty[GalleryEntry[A]]
+    var drawn = Vector.empty[ListBox.Entry]
     new ListBox(
       gallery.id,
       gallery.label,
       "gallery",
       () =>
-        gallery
-          .entries()
-          .map(entry => ListBox.Entry(entry.label, Some(ToolbarField.previewStyle(entry.preview)))),
+        val entries = gallery.entries()
+        if !(entries eq from) then
+          drawn = entries.map(entry =>
+            ListBox.Entry(entry.label, Some(ToolbarField.previewStyle(entry.preview)))
+          )
+          from = entries
+        drawn
+      ,
       () =>
         val state = gallery.state()
         (
@@ -337,15 +362,20 @@ final class EditorToolbar(
 
   /** Call after application-owned mode/availability changes as well as session commits. */
   def refresh(): Unit =
-    buttons.foreach(_.refresh())
-    fields.foreach(_.refresh())
+    round += 1
+    refreshing = true
+    try
+      buttons.foreach(_.refresh())
+      fields.foreach(_.refresh())
+    finally refreshing = false
     if !buttons.indices.contains(current) || buttons(current).disabled || !isVisible(current) then
       current = buttons.indices.find(i => !buttons(i).disabled && isVisible(i)).getOrElse(-1)
     updateTabStops()
 
   private def updateTabStops(): Unit =
     buttons.zipWithIndex.foreach { (button, index) =>
-      button.setAttribute("tabindex", if index == current && !button.disabled then "0" else "-1")
+      val wanted = if index == current && !button.disabled then "0" else "-1"
+      if !button.attribute("tabindex").contains(wanted) then button.setAttribute("tabindex", wanted)
     }
 
 object EditorToolbar:

@@ -29,7 +29,7 @@ the view buttons and the zoom, as the browser's does.
 | Member | Role |
 | --- | --- |
 | `json` | The document as Ember JSON |
-| `onChange(listener)` | Called with the JSON after every change of the document |
+| `onChange(listener)`, `flushChanges()` | Called with the JSON after the document changed, once typing pauses (300 ms), and when the editor is disposed; `flushChanges` tells a waiting change now. Writing a long document as JSON takes longer than a keystroke may (D-WL116) |
 | `editable`, `editable_=` | Read-only switches the view's input and the toolbar off |
 | `focus()` | Puts the focus into the document |
 | `session`, `history`, `actions`, `toolbar`, `editor` | The parts, for an application's own menus and commands |
@@ -69,9 +69,16 @@ Not released yet (WL2 of the word-processor plan).
 
 ## Tests
 
-`FxDocumentEditorSpec` (9, in a shown window): the toolbar's groups and fields with the state of the selection, a tab
+`FxDocumentEditorSpec` (14, in a shown window): the toolbar's groups and fields with the state of the selection, a tab
 and bold, the size box, the gallery and alignment, the font dialog applied and refused, the paragraph dialog with a
-hanging indent, Word's keys, undo, the JSON and read-only, a table, Find and Replace, spelling with a word list. Cancelled where there is no display.
+hanging indent, Word's keys, undo, the JSON and read-only, a table, Find and Replace, spelling with a word list; with
+pages (WL5) the switch to the flow view and back, the continuous view only, the status bar and the zoom, the Layout
+group and Page Setup, the ruler. Cancelled where there is no display.
+
+`FxPageTimingSpec` is the timing run of WL5.6 and not part of the suite: it runs only with `-Dember.timing=true` given
+after `--` (see `ember-integration/browser/timing/README.md`). For the hand test of the pages (an input method at a
+page edge), `sbt "ember-fx-document-control/Test/runMain ember.editor.fxdocumentcontrol.FxPagesDemo"` opens the
+editor with pages over about 20 pages of German prose.
 
 ## Related modules
 

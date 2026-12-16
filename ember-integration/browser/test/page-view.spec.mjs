@@ -191,9 +191,11 @@ test.describe('The page view in the browser', () => {
       document.head.appendChild(style)
     })
     await expect.poll(() => page.evaluate(() => window.pages.stats().sweeps)).toBeGreaterThan(before.sweeps)
-    await page.waitForFunction(() => !window.pages.sweeping(), null, { timeout: 20000 })
+    // Done when no sweep waits and no twin is watched any more (what drifted keeps its twin a second).
+    const quiet = () => page.waitForFunction(() => !window.pages.sweeping() && !window.pages.settling(), null, { timeout: 20000 })
+    await quiet()
     await frames()
-    await page.waitForFunction(() => !window.pages.sweeping(), null, { timeout: 20000 })
+    await quiet()
     const after = await page.evaluate(() => window.pages.stats())
     expect(after.sweptStale).toBeGreaterThan(before.sweptStale)
     // The far pages stand as a new view lays them out, though nobody scrolled there.

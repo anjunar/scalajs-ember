@@ -86,14 +86,47 @@ final case class LayoutSection(
 /** What the composer composes: the sections of a body with their blocks. */
 final case class LayoutInput(sections: Vector[LayoutSection]):
 
+  // The input this one was made from with the same blocks in the same order and the same sections,
+  // so that an edit inside a block does not count them again ([[LayoutInputs]]).
+  private var known: LayoutInput | Null = null
+
   /** Every block in order. */
-  lazy val order: Vector[NodeId] = sections.flatMap(_.blocks.map(_.id))
+  lazy val order: Vector[NodeId] =
+    val same = known
+    if same != null then same.order else sections.flatMap(_.blocks.map(_.id))
+
+  /** Where each block stands in [[order]]. */
+  lazy val positions: Map[NodeId, Int] =
+    val same = known
+    if same != null then same.positions else order.zipWithIndex.toMap
+
+  /** The sections without their blocks: what a layout keeps to know whether it was made for the
+    * same pages.
+    */
+  lazy val signature: Vector[LayoutSection] =
+    val same = known
+    if same != null then same.signature else sections.map(_.copy(blocks = Vector.empty))
+
+  // The same blocks as `other`, in the same order and the same sections, with other rules or kinds.
+  // The first of such inputs answers for all of them, so that no chain of inputs is kept.
+  private[layout] def sameOrderAs(other: LayoutInput): LayoutInput =
+    known = other.flat
+    this
+
+  // This input with what it read, standing alone.
+  private def flat: LayoutInput =
+    val same = known
+    if same == null then this else same
 
 object LayoutInput:
 
   /** The sections of a document with the rules of their blocks, read from the resolved formats. */
   def of(document: DocumentRead, context: FormatContext): LayoutInput =
-    LayoutInput(Sections.of(document).map { section =>
+    of(document, context, Sections.of(document))
+
+  /** The given sections with the rules of their blocks. */
+  def of(document: DocumentRead, context: FormatContext, sections: Vector[Section]): LayoutInput =
+    LayoutInput(sections.map { section =>
       val setup = section.setup
       LayoutSection(
         section.node,
@@ -159,3 +192,77 @@ object LayoutInput:
           forced
         )
       case None => LayoutBlock(id, BlockKind.Atom)
+
+/** A layout input kept from one change of a document to the next (WL5.6): what a keystroke changes
+  * is read again, not the whole body.
+  *
+  * Everything is read again when the format context is another one (a style or a numbering
+  * definition changed), when the root's children are another vector, when the first section
+  * changed, or when a touched child of the root is or was a marker. Otherwise only the touched
+  * blocks are: the rules of a block come from its own subtree and the context, and a change
+  * elsewhere that alters them, such as a list's numbering, names the block among the commit's
+  * invalidated nodes. One per view; not shared between threads.
+  */
+final class LayoutInputs:
+
+  private var last: LayoutInput | Null          = null
+  private var lastContext: FormatContext | Null = null
+  private var lastChildren: Vector[NodeId]      = Vector.empty
+  private var lastFirst: Option[EditorNode]     = None
+  private var markers: Set[NodeId]              = Set.empty
+  private var places: Map[NodeId, (Int, Int)]   = Map.empty
+
+  /** The input of `document`: `touched` are the root's children changed since the last call. */
+  def of(document: DocumentRead, context: FormatContext, touched: Set[NodeId]): LayoutInput =
+    val known    = last
+    val children = document.childrenOf(document.rootId)
+    val first    = FirstSectionNode.of(document)
+    val same     =
+      known != null && (lastContext eq context) && (lastChildren eq children) &&
+        sameNode(lastFirst, first) &&
+        // A marker that changed is among the touched children: no marker needs to be looked up.
+        touched.forall(id => !markers(id) && !document.node(id).exists(_.isInstanceOf[SectionNode]))
+    val result =
+      if !same then
+        val fresh = LayoutInput.of(document, context, Sections.of(document))
+        places = fresh.sections.zipWithIndex.flatMap { (section, s) =>
+          section.blocks.zipWithIndex.map((block, b) => block.id -> (s, b))
+        }.toMap
+        markers = fresh.sections.flatMap(_.node).toSet
+        fresh
+      else
+        val again = touched.iterator.flatMap(id => places.get(id).map(id -> _)).toVector
+        if again.isEmpty then known
+        else
+          // Only the sections of the touched blocks are made again.
+          val sections =
+            again.groupBy(_._2._1).foldLeft(known.sections) { case (all, (s, blocks)) =>
+              val section = all(s)
+              all.updated(
+                s,
+                section.copy(blocks = blocks.foldLeft(section.blocks) {
+                  case (inner, (id, (_, b))) =>
+                    inner.updated(b, LayoutInput.block(document, context, id))
+                })
+              )
+            }
+          LayoutInput(sections).sameOrderAs(known)
+    last = result
+    lastContext = context
+    lastChildren = children
+    lastFirst = first
+    result
+
+  private def sameNode(a: Option[EditorNode], b: Option[EditorNode]): Boolean = (a, b) match
+    case (Some(x), Some(y)) => x eq y
+    case (None, None)       => true
+    case _                  => false
+
+  /** Forgets the input: the next call reads everything. */
+  def clear(): Unit =
+    last = null
+    lastContext = null
+    lastChildren = Vector.empty
+    lastFirst = None
+    markers = Set.empty
+    places = Map.empty

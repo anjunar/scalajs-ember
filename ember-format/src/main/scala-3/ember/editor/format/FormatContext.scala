@@ -268,14 +268,21 @@ final class FormatMarkResolver(
 ) extends MarkResolver:
 
   @volatile private var last: Option[FormatContext] = None
+  // The document the last context was asked for: the same one is answered without reading its head
+  // again, as the views and the toolbar each ask after a change (WL5.6).
+  @volatile private var lastRead: (DocumentRead, FormatContext) | Null = null
 
   /** The context of a document, the last one where its sheet is unchanged. */
   def contextOf(document: DocumentRead): FormatContext =
-    val context = last match
-      case Some(previous) => previous.updated(document)
-      case None           => FormatContext.of(document, numbering, tables, readings)
-    last = Some(context)
-    context
+    val known = lastRead
+    if known != null && (known._1 eq document) then known._2
+    else
+      val context = last match
+        case Some(previous) => previous.updated(document)
+        case None           => FormatContext.of(document, numbering, tables, readings)
+      last = Some(context)
+      lastRead = (document, context)
+      context
 
   /** The same resolver reading numbering through `reader`: `NumberingReader.head` for an output
     * that draws no labels and leaves lists to their reader.

@@ -251,7 +251,9 @@ final class FxDocumentEditorSpec extends AnyFunSuite:
         )
       }
       assert(f.fx(f.editor.actions.paragraph.alignment).contains(Align.Center))
-      assert(changes > 0)
+      // The listeners hear of it once typing pauses, or now (D-WL116).
+      f.fx(f.editor.flushChanges())
+      assert(changes == 1)
       assert(f.fx(f.editor.json).contains("\"head\""))
       assert(f.fx(f.editor.history.undo()).exists(identity))
       assert(f.fx(f.editor.actions.paragraph.alignment).contains(Align.Start))

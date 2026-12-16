@@ -309,7 +309,8 @@ object StyleSheetNode extends ElementNodeType[StyleSheetNode]:
   */
 final class StyleSheet private (val defaults: StyleFormat, val styles: Vector[StyleNode]):
 
-  private val byId: Map[StyleId, StyleNode] = styles.map(style => style.styleId -> style).toMap
+  // Lazy: a sheet read again only to be compared with the one before builds no map (WL5.6).
+  private lazy val byId: Map[StyleId, StyleNode] = styles.map(style => style.styleId -> style).toMap
 
   /** The style of this key. */
   def style(id: StyleId): Option[StyleNode] = byId.get(id)
@@ -325,7 +326,7 @@ final class StyleSheet private (val defaults: StyleFormat, val styles: Vector[St
   def ofKind(kind: StyleKind): Vector[StyleNode] = styles.filter(_.kind == kind)
 
   override def equals(other: Any): Boolean = other match
-    case that: StyleSheet => defaults == that.defaults && styles == that.styles
+    case that: StyleSheet => (this eq that) || defaults == that.defaults && styles == that.styles
     case _                => false
 
   override def hashCode(): Int = (defaults, styles).hashCode()
@@ -343,14 +344,26 @@ object StyleSheet:
       styles: Vector[StyleNode] = Vector.empty
   ): StyleSheet = new StyleSheet(defaults, styles)
 
+  // The last sheet read, with the nodes it was read from: an edit of the body keeps them, and the
+  // same sheet comes back, its index of styles made once (WL5.6).
+  @volatile private var lastRead
+      : (DocumentRead, StyleSheetNode, Vector[StyleNode], StyleSheet) | Null =
+    null
+
   /** The style sheet in a document's head, or [[empty]] without one. */
   def of(document: DocumentRead): StyleSheet =
-    nodeOf(document).fold(empty) { sheet =>
-      StyleSheet(
-        sheet.defaults,
-        sheet.children.flatMap(document.node).collect { case style: StyleNode => style }
-      )
-    }
+    val known = lastRead
+    if known != null && (known._1 eq document) then known._4
+    else
+      nodeOf(document).fold(empty) { sheet =>
+        val styles =
+          sheet.children.flatMap(document.node).collect { case style: StyleNode => style }
+        val same = known != null && (known._2 eq sheet) && known._3.length == styles.length &&
+          known._3.lazyZip(styles).forall(_ eq _)
+        val read = if same then known._4 else StyleSheet(sheet.defaults, styles)
+        lastRead = (document, sheet, styles, read)
+        read
+      }
 
   /** The style sheet node of a document's head. */
   def nodeOf(document: DocumentRead): Option[StyleSheetNode] =

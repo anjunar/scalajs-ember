@@ -77,11 +77,13 @@ final class FxPageColumn(
 
   def node: Node = pane
 
-  private var view: FxDocumentView           = null
-  private var dirty                          = true
-  private var fresh                          = true
-  private var current: PageLayout            = PageLayout.empty
-  private var pending                        = Set.empty[NodeId]
+  private var view: FxDocumentView = null
+  private var dirty                = true
+  private var fresh                = true
+  private var current: PageLayout  = PageLayout.empty
+  private var pending              = Set.empty[NodeId]
+  // The input of the composer, read again where a commit touched it (WL5.6).
+  private val inputs                         = new LayoutInputs
   private var unitsById: Map[NodeId, FxView] = Map.empty
   private val pageBoxes                      = mutable.ArrayBuffer.empty[FxPageBox]
   private val boxes                          = mutable.HashMap.empty[(NodeId, Int), FxFragmentBox]
@@ -100,6 +102,7 @@ final class FxPageColumn(
   def attach(documentView: FxDocumentView): Subscription =
     view = documentView
     fresh = true
+    inputs.clear()
     invalidateLayout()
     val projected = documentView.onProjected(_ => invalidateLayout())
     val commits   = documentView.session.onCommit(stale)
@@ -133,6 +136,7 @@ final class FxPageColumn(
   def restyled(): Unit =
     texts.clear()
     containers.clear()
+    inputs.clear()
     fresh = true
     invalidateLayout()
 
@@ -404,7 +408,7 @@ final class FxPageColumn(
       val started = System.nanoTime()
       measuring = 0
       val document = view.session.document
-      val input    = LayoutInput.of(document, resolver.contextOf(document))
+      val input    = inputs.of(document, resolver.contextOf(document), pending)
       val present  = unitsById.keySet
       texts.filterInPlace((id, _) => present(id))
       containers.filterInPlace((id, _) => present(id))

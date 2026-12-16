@@ -93,17 +93,36 @@ final case class Section(
   */
 object Sections:
 
+  // The last answer and the document it was read from: the toolbar, the ruler, the status bar and
+  // the page views ask about one document after each change, and are answered once (WL5.6). A
+  // document never changes, so the same one has the same sections.
+  @volatile private var last: (DocumentRead, Vector[Section]) | Null = null
+
   /** The sections of the body, the first always among them. */
   def of(document: DocumentRead): Vector[Section] =
-    val first  = FirstSectionNode.of(document)
-    val origin = PageSetup.default.over(first.fold(FormatSet.empty)(_.setup))
-    val result = Vector.newBuilder[Section]
-    var index  = 0
-    var node   = first.map(_.id)
-    var start  = SectionStart.NextPage
-    var setup  = origin
-    var blocks = Vector.newBuilder[NodeId]
-    document.childrenOf(document.rootId).foreach { child =>
+    val known = last
+    if known != null && (known._1 eq document) then known._2
+    else
+      val read = this.read(document)
+      last = (document, read)
+      read
+
+  // The sections of a document that [[SectionIndex]] carried over from the one before.
+  private[section] def remember(document: DocumentRead, sections: Vector[Section]): Unit =
+    last = (document, sections)
+
+  // The sections read from the document itself, past every cache: what the tests hold the index to.
+  private[section] def read(document: DocumentRead): Vector[Section] =
+    val first    = FirstSectionNode.of(document)
+    val children = document.childrenOf(document.rootId)
+    val origin   = PageSetup.default.over(first.fold(FormatSet.empty)(_.setup))
+    val result   = Vector.newBuilder[Section]
+    var index    = 0
+    var node     = first.map(_.id)
+    var start    = SectionStart.NextPage
+    var setup    = origin
+    var blocks   = Vector.newBuilder[NodeId]
+    children.foreach { child =>
       document.node(child) match
         case Some(marker: SectionNode) =>
           result += Section(index, node, start, setup, blocks.result())
@@ -121,10 +140,27 @@ object Sections:
     * belongs to the section it begins.
     */
   def containing(document: DocumentRead, node: NodeId): Option[Section] =
-    topOf(document, node).flatMap { top =>
-      val sections = of(document)
-      sections.find(section => section.node.contains(top) || section.blocks.contains(top))
-    }
+    topOf(document, node).flatMap(top => holding(of(document), top))
+
+  // Where each child of the root stands, for the last sections asked about: the same sections
+  // after a keystroke are not searched block by block again (WL5.6).
+  @volatile private var placed: (Vector[Section], Map[NodeId, Int]) | Null = null
+
+  // The section that a marker begins or that holds a block.
+  private def holding(sections: Vector[Section], top: NodeId): Option[Section] =
+    val known = placed
+    val where =
+      if known != null && (known._1 eq sections) then known._2
+      else
+        val made = Map.newBuilder[NodeId, Int]
+        sections.foreach { section =>
+          section.blocks.foreach(block => made += block -> section.index)
+          section.node.foreach(marker => made += marker -> section.index)
+        }
+        val read = made.result()
+        placed = (sections, read)
+        read
+    where.get(top).flatMap(sections.lift)
 
   /** The root's child that holds `node`, or `node` itself when it is one. */
   def topOf(document: DocumentRead, node: NodeId): Option[NodeId] =
@@ -159,6 +195,4 @@ object Sections:
         if parent == document.rootId then
           document.childrenOf(parent).lift(index).orElse(document.childrenOf(parent).lastOption)
         else Some(parent)
-    node.flatMap(topOf(document, _)).flatMap { top =>
-      sections.find(section => section.node.contains(top) || section.blocks.contains(top))
-    }
+    node.flatMap(topOf(document, _)).flatMap(holding(sections, _))

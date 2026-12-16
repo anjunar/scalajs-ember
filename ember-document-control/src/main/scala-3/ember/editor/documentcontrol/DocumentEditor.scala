@@ -468,10 +468,22 @@ final class DocumentEditor private (
 
   surface.addEventListener("contextmenu", contextMenu)
 
-  private val commits = session.onCommit { commit =>
-    if !commit.changes.isEmpty && changes.nonEmpty then
+  // D-WL116. Writing a long document as JSON takes longer than a keystroke may: the listeners hear
+  // of changes once typing pauses, as the word count does, and a change still waiting is told when
+  // the editor is disposed.
+  private var changeTimer = 0
+
+  private def tellChanges(): Unit =
+    changeTimer = 0
+    if changes.nonEmpty then
       val value = json
       changes.foreach(_(value))
+
+  private val commits = session.onCommit { commit =>
+    if !commit.changes.isEmpty && changes.nonEmpty then
+      if changeTimer != 0 then dom.window.clearTimeout(changeTimer)
+      changeTimer =
+        dom.window.setTimeout(() => if !disposed then tellChanges(), DocumentEditor.ChangePause)
     refreshStatus(wordsNow = false)
   }
 
@@ -488,8 +500,14 @@ final class DocumentEditor private (
         identity
       )
 
-  /** Calls `listener` with the JSON after every change of the document. */
+  /** Calls `listener` with the JSON after the document changed, once typing pauses (D-WL116). */
   def onChange(listener: String => Unit): Unit = changes :+= listener
+
+  /** Tells the change listeners now of a change that waits for typing to pause. */
+  def flushChanges(): Unit =
+    if changeTimer != 0 then
+      dom.window.clearTimeout(changeTimer)
+      tellChanges()
 
   /** Whether the user may edit. */
   def editable: Boolean = input.mode == EditorMode.Editable
@@ -502,6 +520,7 @@ final class DocumentEditor private (
   def focus(): Unit = selection.scope.focus()
 
   def dispose(): Unit = if !disposed then
+    flushChanges()
     disposed = true
     commits.dispose()
     surface.removeEventListener("contextmenu", contextMenu)
@@ -527,6 +546,9 @@ final class DocumentEditor private (
     container.classList.remove("ember-document-editor")
 
 object DocumentEditor:
+
+  // How long typing pauses before the change listeners hear of it (D-WL116).
+  private val ChangePause = 300.0
 
   /** Mounts an editor for `document` (Ember JSON), or an empty one with the default template. */
   def mount(

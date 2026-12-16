@@ -190,7 +190,8 @@ test('Word\'s keys, undo, and the value as Ember JSON', async ({ page }) => {
   const before = (await format(page, 0)).align
   await page.keyboard.press('Control+e')
   expect((await format(page, 0)).align).toBe('Center')
-  expect(await page.evaluate(() => window.documentEditor.changeCount())).toBeGreaterThan(0)
+  // The change listeners hear of it once typing pauses (D-WL116).
+  await expect.poll(() => page.evaluate(() => window.documentEditor.changeCount())).toBeGreaterThan(0)
   const json = JSON.parse(await page.evaluate(() => window.documentEditor.json()))
   expect(json.head).toBeTruthy()
   await page.keyboard.press('Control+z')

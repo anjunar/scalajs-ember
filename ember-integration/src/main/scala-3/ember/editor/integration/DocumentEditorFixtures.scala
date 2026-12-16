@@ -9,7 +9,7 @@ import ember.editor.format.*
 import ember.editor.input.WriteIntent
 import ember.editor.json.DocumentJson
 import ember.editor.layout.Pages
-import ember.editor.page.PageViews
+import ember.editor.page.{PageView, PageViews}
 import ember.editor.pageactions.PageActions
 import ember.editor.section.SectionStart
 import ember.editor.richtext.Flow
@@ -249,6 +249,38 @@ object DocumentEditorFixtures:
       id    <- document.childrenOf(document.rootId).lift(block)
       page  <- pages.pageOfNode(id)
     yield page).getOrElse(-1)
+
+  /** Per block of the body its kind, the first and the last page it stands on, and the length of
+    * its text: where the timing run of WL5.6 types.
+    */
+  @JSExport
+  def blockPlaces(): js.Array[js.Dictionary[Any]] =
+    val document = editor.session.document
+    val onPages  = editor.pages
+      .collect { case view: PageView => view.layout }
+      .fold(Map.empty[NodeId, Vector[Int]])(layout =>
+        layout.pages.zipWithIndex
+          .flatMap((page, at) =>
+            page.regions.flatMap(_.columns).flatMap(_.fragments).map(_.block -> at)
+          )
+          .groupMap(_._1)(_._2)
+      )
+    js.Array(document.childrenOf(document.rootId).map { id =>
+      val pages = onPages.getOrElse(id, Vector.empty)
+      js.Dictionary[Any](
+        "kind"   -> document.node(id).fold("")(_.getClass.getSimpleName.stripSuffix("Node")),
+        "first"  -> pages.minOption.getOrElse(-1),
+        "last"   -> pages.maxOption.getOrElse(-1),
+        "length" -> runsOf(document, id).map(_.text.length).sum
+      )
+    }*)
+
+  /** How long the page view took over the last commit it laid out, in milliseconds, or -1 without
+    * pages: the timing run tells the view's part of a keystroke from the engine's (WL5.6).
+    */
+  @JSExport
+  def projectMillis(): Double =
+    editor.pages.collect { case view: PageView => view.lastProjectMillis }.getOrElse(-1.0)
 
   /** Undoes the last step. */
   @JSExport

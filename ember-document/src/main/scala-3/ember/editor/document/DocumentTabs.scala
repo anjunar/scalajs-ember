@@ -20,7 +20,10 @@ import scala.scalajs.js
   *
   * It runs after every projection and when the column's width changes, for the paragraphs whose
   * nodes, style sheet or place changed since; [[layout]] runs it for all of them, for a caller that
-  * knows of a change it cannot see, such as a web font that has loaded.
+  * knows of a change it cannot see, such as a web font that has loaded. After a commit it looks
+  * only at the paragraphs in the root's children the commit changed, as a table's columns may move
+  * with a change in one cell; every paragraph again when the style sheet or the column changed
+  * (WL5.6, F-WL5P-3: looking at all of them made a keystroke in a long document cost milliseconds).
   *
   * Limits: the text behind a centred, end or decimal stop is measured on one line; where it wraps,
   * its stop is missed. Bar stops are passed over and not drawn.
@@ -34,10 +37,16 @@ final class DocumentTabs private (
   private var done: Map[NodeId, DocumentTabs.Seen] = Map.empty
   private var watcher: Option[dom.ResizeObserver]  = None
   private var projected                            = Subscription.cancelled
+  private var commits                              = Subscription.cancelled
+  // What the next pass looks at: every paragraph, or those in these children of the root.
+  private var everything                        = true
+  private var pending                           = Set.empty[NodeId]
+  private var lastContext: FormatContext | Null = null
 
   /** Lays out the tabs of every paragraph, measured or not. */
   def layout(): Unit =
     done = Map.empty
+    everything = true
     update()
 
   /** Lays out the tabs of the paragraphs that changed. */
@@ -45,14 +54,29 @@ final class DocumentTabs private (
     if !view.isDisposed then
       val document = session.document
       val context  = profile.resolver.contextOf(document)
-      columnLeft(document).foreach { column =>
-        val blocks = document.inDocumentOrder.collect { case node: (ParagraphNode | HeadingNode) =>
-          node.id
-        }.toVector
-        done = blocks.flatMap { id =>
-          val runs = runsOf(document, id)
-          if runs.forall((_, run) => TabbedRun.tabsOf(run).isEmpty) then None
-          else
+      val all      = everything || !(lastContext eq context)
+      val tops     =
+        if all then Vector(document.rootId) else pending.filter(document.contains).toVector
+      val blocks = tops.flatMap(top =>
+        document.subtreeOf(top).flatMap(document.node).collect {
+          case node: (ParagraphNode | HeadingNode) => node.id
+        }
+      )
+      val tabbed = blocks.flatMap { id =>
+        val runs = runsOf(document, id)
+        Option.when(runs.exists((_, run) => TabbedRun.tabsOf(run).nonEmpty))(id -> runs)
+      }
+      // Nothing to lay out: nothing is measured either, which would make the engine lay out the
+      // whole surface at every keystroke.
+      if !all && tabbed.isEmpty then
+        pending = Set.empty
+        done = done -- blocks
+      else
+        columnLeft(document).foreach { column =>
+          everything = false
+          pending = Set.empty
+          lastContext = context
+          val laid = tabbed.flatMap { (id, runs) =>
             hostElement(view.componentFor(id)).map { element =>
               val rect = element.getBoundingClientRect()
               val seen = DocumentTabs.Seen(
@@ -70,23 +94,45 @@ final class DocumentTabs private (
                 )
               id -> seen
             }
-        }.toMap
-      }
+          }.toMap
+          done = if all then laid else done -- blocks ++ laid
+        }
 
   def dispose(): Unit =
     projected.dispose()
+    commits.dispose()
     watcher.foreach(_.disconnect())
     watcher = None
     done = Map.empty
 
   private def attach(): Unit =
     projected = view.onProjected(_ => update())
+    commits = session.onCommit(note)
     hostElement(Option(view.root)).foreach { root =>
       val observer = new dom.ResizeObserver((_, _) => layout())
       observer.observe(root)
       watcher = Some(observer)
     }
     update()
+
+  // The children of the root a commit changed. The view has mostly shown the commit when this hears
+  // of it, as it listened first: then they are laid out now; else after its projection.
+  private def note(commit: Commit): Unit =
+    val changes = commit.changes
+    if changes.documentReplaced then everything = true
+    else
+      val document = commit.current.document
+      (changes.changedNodes ++ changes.touchedAncestors ++ commit.invalidated).foreach { id =>
+        if document.contains(id) then topOf(document, id).foreach(top => pending += top)
+      }
+      if changes.removed.nonEmpty then done = done -- changes.removed
+    if (everything || pending.nonEmpty) && view.projectedRevision == commit.current.revision then
+      update()
+
+  // The child of the root that holds a node, or none for the root and the head.
+  private def topOf(document: DocumentRead, id: NodeId): Option[NodeId] =
+    if document.parentOf(id).contains(document.rootId) then Some(id)
+    else document.ancestorsOf(id).find(up => document.parentOf(up).contains(document.rootId))
 
   // The left edge of the column: the content of the root, where paragraphs start without indent.
   private def columnLeft(document: DocumentRead): Option[Double] =

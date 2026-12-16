@@ -108,6 +108,17 @@ final class FxDocumentEditor private (
   private var zoomLevel                            = 1.0
   private var laidOut: Subscription                = Subscription.cancelled
 
+  // D-WL116. Writing a long document as JSON takes longer than a keystroke may: the listeners hear
+  // of changes once typing pauses, as the word count does, and a change still waiting is told when
+  // the editor is disposed.
+  private val changePause = new javafx.animation.PauseTransition(javafx.util.Duration.millis(300))
+  changePause.setOnFinished(_ => tellChanges())
+
+  private def tellChanges(): Unit =
+    if changes.nonEmpty then
+      val value = json
+      changes.foreach(_(value))
+
   /** The decorations over the document: the matches of a search (WL4). */
   val decorations: DecorationLayer = DecorationLayer.attach(session)
 
@@ -292,9 +303,7 @@ final class FxDocumentEditor private (
     commits = session.onCommit { commit =>
       if !commit.changes.isEmpty then
         report("")
-        if changes.nonEmpty then
-          val value = json
-          changes.foreach(_(value))
+        if changes.nonEmpty then changePause.playFromStart()
       refreshStatus(wordsNow = false)
     }
     refreshStatus(wordsNow = true)
@@ -429,8 +438,14 @@ final class FxDocumentEditor private (
         identity
       )
 
-  /** Calls `listener` with the JSON after every change of the document. */
+  /** Calls `listener` with the JSON after the document changed, once typing pauses (D-WL116). */
   def onChange(listener: String => Unit): Unit = changes :+= listener
+
+  /** Tells the change listeners now of a change that waits for typing to pause. */
+  def flushChanges(): Unit =
+    if changePause.getStatus == javafx.animation.Animation.Status.RUNNING then
+      changePause.stop()
+      tellChanges()
 
   /** Whether the user may edit. */
   def editable: Boolean =
@@ -446,6 +461,7 @@ final class FxDocumentEditor private (
     if editorComponent != null then editorComponent.view.content.requestFocus()
 
   override protected def onDispose(): Unit =
+    flushChanges()
     if commits != null then commits.dispose()
     paged.foreach(_.dispose())
     if columns != null then columns.dispose()
