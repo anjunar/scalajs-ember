@@ -123,6 +123,24 @@ final class PageView private (
   private var disposedFlag                  = false
   private var shown: Revision               = Revision.initial
   private var refreshing: Set[NodeId]       = Set.empty
+  private var zoomFactor                    = 1.0
+  // The zoom to come back to after printing, which is at 100 %.
+  private var printedFrom = 1.0
+  // After a zoom, while every block keeps its twin, and the timer that ends it.
+  private var keepTwins   = false
+  private var zoomTimer   = 0
+  private val ZoomSettles = 1000.0
+
+  private val MinZoom = 0.1
+  private val MaxZoom = 5.0
+
+  private val beforePrint: js.Function1[dom.Event, Unit] = _ =>
+    printedFrom = zoomFactor
+    setZoom(1.0)
+
+  private val afterPrint: js.Function1[dom.Event, Unit] = _ =>
+    if printedFrom != 1.0 then setZoom(printedFrom)
+    printedFrom = 1.0
 
   /** How often the view composed, the blocks it measured and how many in the box, and the time the
     * last projection took; for the tests and the bench.
@@ -248,6 +266,55 @@ final class PageView private (
   def pageOfNode(nodeId: NodeId): Option[Int] =
     componentFor(nodeId).flatMap(boxOf).map(pages.indexOf).filter(_ >= 0)
 
+  /** The scale the pages are shown at: 1 for 100 %. */
+  def zoom: Double = zoomFactor
+
+  /** Shows the pages at a scale, from 10 % to 500 % (D-WL107).
+    *
+    * CSS `zoom` on the pages and on the measuring box alike: an engine lays text out at the size it
+    * shows it, so a line breaks in the box where it breaks on the page. The layout keeps its CSS
+    * pixels; what the view reads from the engine, it reads at the zoom and divides by it. Every
+    * block is measured again, because a line may break elsewhere at another size. For a second
+    * after, every block keeps the twin it was measured in, watched like a block on a page: Firefox
+    * lays text of a new size out once more after its first frames, as it does with its system fonts
+    * at the start, and a block measured in a twin that is gone would keep its first answer.
+    * Printing is at 100 %: the view goes there before the browser prints and comes back after.
+    */
+  def setZoom(value: Double): Unit =
+    val next = math.max(MinZoom, math.min(MaxZoom, value))
+    if !disposedFlag && next != zoomFactor then
+      zoomFactor = next
+      Vector(rootComponent, measureRoot).foreach { root =>
+        if next == 1.0 then root.removeStyle("zoom") else root.setStyle("zoom", next.toString)
+      }
+      drifted ++= document.childrenOf(document.rootId)
+      if frame != 0 then
+        dom.window.cancelAnimationFrame(frame)
+        frame = 0
+      keepTwins = true
+      remeasure()
+      if zoomTimer != 0 then dom.window.clearTimeout(zoomTimer)
+      zoomTimer = dom.window.setTimeout(() => settled(), ZoomSettles)
+
+  /** Whether the view still watches the twins of a zoom (for the tests). */
+  def isSettling: Boolean = keepTwins
+
+  // The end of a zoom's second: the twins of the blocks that stand whole go, and the blocks are
+  // watched where they stand.
+  private def settled(): Unit =
+    zoomTimer = 0
+    if !disposedFlag then
+      if composing then zoomTimer = dom.window.setTimeout(() => settled(), ZoomSettles)
+      else
+        keepTwins = false
+        val divided = current.pages
+          .flatMap(_.regions.flatMap(_.columns.flatMap(_.fragments)))
+          .groupBy(_.block)
+          .collect { case (block, parts) if parts.length > 1 => block }
+          .toSet
+        dropTwins(divided.contains)
+        watch(document.childrenOf(document.rootId))
+
   def dispose(): Unit =
     if !disposedFlag then
       disposedFlag = true
@@ -255,6 +322,7 @@ final class PageView private (
       sizes.disconnect()
       watched.clear()
       if frame != 0 then dom.window.cancelAnimationFrame(frame)
+      if zoomTimer != 0 then dom.window.clearTimeout(zoomTimer)
       if catchUp != 0 then dom.window.clearTimeout(catchUp)
       surface.removeEventListener("compositionstart", compositionStarted)
       surface.removeEventListener("compositionend", compositionEnded)
@@ -263,6 +331,8 @@ final class PageView private (
       surface.removeEventListener("mousedown", mouseDown)
       surface.removeEventListener("mousemove", mouseMove)
       surface.ownerDocument.removeEventListener("mouseup", mouseUp)
+      dom.window.removeEventListener("beforeprint", beforePrint)
+      dom.window.removeEventListener("afterprint", afterPrint)
       if writing != null then writing.disconnect()
       written.clear()
       listeners = Vector.empty
@@ -271,6 +341,10 @@ final class PageView private (
       if measureRoot != null && !measureRoot.isDisposed then Runtime.unmount(measureRoot)
       if measureHost != null && measureHost.parentNode != null then
         measureHost.parentNode.removeChild(measureHost): Unit
+      val sheetElement = printSheet
+      if sheetElement != null && sheetElement.parentNode != null then
+        sheetElement.parentNode.removeChild(sheetElement): Unit
+      printSheet = null
       index.clear()
       byTop.clear()
       pages.clear()
@@ -331,6 +405,8 @@ final class PageView private (
     surface.addEventListener("mousedown", mouseDown)
     surface.addEventListener("mousemove", mouseMove)
     surface.ownerDocument.addEventListener("mouseup", mouseUp)
+    dom.window.addEventListener("beforeprint", beforePrint)
+    dom.window.addEventListener("afterprint", afterPrint)
 
   // -----------------------------------------------------------------------------------------
   // A commit
@@ -436,7 +512,7 @@ final class PageView private (
           val expected = known.extent.height - known.extent.spaceBefore - known.extent.spaceAfter
           val boxes    = entry.borderBoxSize
           val height   = if boxes.length > 0 then boxes(0).blockSize
-          else entry.target.getBoundingClientRect().height
+          else entry.target.getBoundingClientRect().height / zoomFactor
           if math.abs(height - expected) > Px.Slack then drifted += block
         }
       }
@@ -1115,7 +1191,8 @@ final class PageView private (
         element,
         formats.block(document, text).tabStops,
         tabs,
-        DocumentTabs.contentLeft(column)
+        DocumentTabs.contentLeft(column, zoomFactor),
+        zoomFactor
       )
     )
 
@@ -1225,6 +1302,8 @@ final class PageView private (
       page.geometry = Some(value)
       page.element.setStyle("width", px(value.width))
       page.element.setStyle("height", px(value.height))
+      page.element.setStyle("page", PageStyle.sheetName(value.width, value.height))
+      sheet(value.width, value.height)
       // The body in the page's flow, at its place through the page's padding: an engine moves a
       // caret from line to line through the flow, and Firefox loses its way at a positioned body.
       page.element.setStyle("padding-left", px(value.start))
@@ -1233,6 +1312,24 @@ final class PageView private (
       page.body.setStyle("height", px(value.bodyHeight))
     }
     page
+
+  // The sizes of the pages, each a printed sheet of its own (plan 5.7.7), in a style element of the
+  // view's.
+  private val sheetSizes = mutable.LinkedHashSet.empty[(Double, Double)]
+  private var printSheet: dom.HTMLStyleElement | Null = null
+
+  private def sheet(width: Double, height: Double): Unit =
+    if sheetSizes.add((width, height)) then
+      if printSheet == null then
+        Option(surface.ownerDocument.asInstanceOf[dom.HTMLDocument].head).foreach { head =>
+          val created =
+            surface.ownerDocument.createElement("style").asInstanceOf[dom.HTMLStyleElement]
+          created.setAttribute("data-ember-page-sheets", "")
+          head.appendChild(created)
+          printSheet = created
+        }
+      val known = printSheet
+      if known != null then known.textContent = PageStyle.sheets(sheetSizes)
 
   // The columns of a page: one element per region and column, at its place.
   private def columns(page: PageBox, wanted: Vector[(ColumnBox, Double)]): Unit =
@@ -1383,7 +1480,7 @@ final class PageView private (
       }
       if page.element.isBound && !page.element.isDisposed then Runtime.unmount(page.element)
     sweep()
-    dropTwins(block => fragmentsOf.get(block).exists(_.length > 1))
+    if !keepTwins then dropTwins(block => fragmentsOf.get(block).exists(_.length > 1))
     layPartTabs(pass.produced.keySet)
     watch(pass.produced.keySet ++ dirty)
 
@@ -1640,7 +1737,11 @@ final class PageView private (
         val style  = dom.window.getComputedStyle(element)
         val before = number(style.marginTop)
         val after  = number(style.marginBottom)
-        BlockExtent(before + element.getBoundingClientRect().height + after, before, after)
+        BlockExtent(
+          before + element.getBoundingClientRect().height / zoomFactor + after,
+          before,
+          after
+        )
       case None => BlockExtent(0)
 
   private def number(value: String): Double =
@@ -1659,13 +1760,19 @@ final class PageView private (
         into.points = IndexedSeq(BreakPoint(0, into.extent.height))
         into.marks = Vector(block -> 0)
       case Some(element) =>
-        val origin = element.getBoundingClientRect().top - into.extent.spaceBefore
+        // Rectangles are in the viewport's pixels, at the zoom; the points in CSS pixels.
+        val scale  = zoomFactor
+        val origin = element.getBoundingClientRect().top - into.extent.spaceBefore * scale
         val points = mutable.ArrayBuffer.empty[BreakPoint]
         val marks  = Vector.newBuilder[(NodeId, Int)]
         def whole(id: NodeId, header: Boolean = false): Unit =
           find(id).flatMap(elementOf).foreach { found =>
             val rect = found.getBoundingClientRect()
-            points += BreakPoint(rect.top - origin, rect.bottom - origin, header = header)
+            points += BreakPoint(
+              (rect.top - origin) / scale,
+              (rect.bottom - origin) / scale,
+              header = header
+            )
             marks += id -> 0
           }
         def text(id: NodeId): Unit =
@@ -1677,7 +1784,11 @@ final class PageView private (
               starts.foreach(into.starts.update(id, _))
               val forced = starts.fold(Map.empty[Int, ForcedBreak])(forcedLines(id, _))
               boxes.zipWithIndex.foreach { case ((top, bottom), line) =>
-                points += BreakPoint(top - origin, bottom - origin, forced.get(line))
+                points += BreakPoint(
+                  (top - origin) / scale,
+                  (bottom - origin) / scale,
+                  forced.get(line)
+                )
                 marks += id -> line
               }
             case None => ()
@@ -1783,10 +1894,12 @@ final class PageView private (
       val rect = breaks(i).asInstanceOf[dom.Element].getBoundingClientRect()
       add(rect.top, rect.bottom)
     }
-    val style  = dom.window.getComputedStyle(element)
-    val rect   = element.getBoundingClientRect()
-    val top    = rect.top + number(style.borderTopWidth) + number(style.paddingTop)
-    val bottom = rect.bottom - number(style.borderBottomWidth) - number(style.paddingBottom)
+    val style = dom.window.getComputedStyle(element)
+    val rect  = element.getBoundingClientRect()
+    // The computed widths are CSS pixels; the rectangles are at the zoom.
+    val top    = rect.top + (number(style.borderTopWidth) + number(style.paddingTop)) * zoomFactor
+    val bottom =
+      rect.bottom - (number(style.borderBottomWidth) + number(style.paddingBottom)) * zoomFactor
     val sorted = bands.sortBy(_._1).toVector
     if sorted.isEmpty then Vector((top, bottom))
     else

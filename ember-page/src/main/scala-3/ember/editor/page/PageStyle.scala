@@ -97,6 +97,24 @@ object PageStyle:
        |.ember-page:last-child{break-after:auto}}
        |""".stripMargin.replace("\n", "")
 
+  /** The name of the printed page of a size, for the `page` property of a page box: a sheet of its
+    * size without margins, so that one page box fills one sheet (plan 5.7.7).
+    */
+  def sheetName(width: Double, height: Double): String =
+    s"ember-${math.round(width * 100)}-${math.round(height * 100)}"
+
+  /** The `@page` rules of the sizes of a view's pages; the first size is also the unnamed sheet's,
+    * for an engine that does not know named pages.
+    */
+  def sheets(sizes: Iterable[(Double, Double)]): String =
+    val named = sizes.map((width, height) =>
+      s"@page ${sheetName(width, height)}{size:${width}px ${height}px;margin:0}"
+    )
+    val first = sizes.headOption.fold("@page{margin:0}")((width, height) =>
+      s"@page{size:${width}px ${height}px;margin:0}"
+    )
+    (first +: named.toVector).mkString("\n")
+
   /** Puts the rules into the page's head once: the first page view writes them, the others find
     * them. A second view with another gap or desk colour sets its own on its root element.
     */

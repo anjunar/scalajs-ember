@@ -340,6 +340,20 @@ object PageFixtures:
   @JSExport
   def selectionKind(): String = session.selection.fold("")(_.getClass.getSimpleName)
 
+  /** Shows the pages at a scale, 1 for 100 %; the scale they are shown at. */
+  @JSExport
+  def zoom(value: Double): Double =
+    view.setZoom(value)
+    view.zoom
+
+  /** The scale the pages are shown at. */
+  @JSExport
+  def currentZoom(): Double = view.zoom
+
+  /** Whether the view still watches the twins of a zoom. */
+  @JSExport
+  def settling(): Boolean = view.isSettling
+
   /** Inserts text at the selection through the command typing uses, a tab included. */
   @JSExport
   def insertText(text: String): Boolean =
@@ -447,6 +461,7 @@ object PageFixtures:
     other.setAttribute("style", "position:absolute;left:-20000px;top:0")
     surface.parentNode.appendChild(other)
     val twin = PageView.mount(session, other, profile)
+    twin.setZoom(view.zoom)
     try blocks.lift(index).fold("")(id => s"shown ${view.measured(id)} fresh ${twin.measured(id)}")
     finally
       twin.dispose()
@@ -462,6 +477,7 @@ object PageFixtures:
     other.setAttribute("style", "position:absolute;left:-20000px;top:0")
     surface.parentNode.appendChild(other)
     val twin = PageView.mount(session, other, profile)
+    twin.setZoom(view.zoom)
     try
       val mine   = describe(view.layout)
       val theirs = describe(twin.layout)
