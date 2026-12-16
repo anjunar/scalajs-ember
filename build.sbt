@@ -107,7 +107,10 @@ lazy val commonJsSettings = Seq(
   // Full links are CI/release measurements. Release each optimizer after linking so
   // independent profile applications do not retain four incremental optimizer heaps.
   Compile / fullLinkJS / scalaJSLinkerConfig ~= (_.withBatchMode(true))
-)
+) ++ JsTestAdapters.settings
+
+// A project's Node processes end with its tests, not with the command (F-DX1-7).
+JsTestAdapters.global
 
 // Nur ScalaTest, Test-Scope. Landet nicht im POM der Kompilierabhaengigkeiten.
 lazy val testSettings = Seq(
