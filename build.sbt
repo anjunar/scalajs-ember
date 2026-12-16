@@ -1141,6 +1141,47 @@ lazy val emberDocumentFormats = projectMatrix
     )
   )
 
+// WL7, stages DX1 and DX2 (docs/WORD-LEVEL-PLAN.md, 5.10 and appendix B): DOCX as an exchange format of the Word
+// profile. An own ZIP container and an own strict XML reader and writer, the Open Packaging Conventions, the mapping
+// of WordprocessingML to Ember and back, preservation of what the mapping does not understand and the loss report.
+// Headless and cross-built; no view module and no third-party library (section 7).
+lazy val emberDocx = projectMatrix
+  .in(file("ember-docx"))
+  .withId("ember-docx")
+  .dependsOn(
+    emberDocumentFormats,
+    emberHistory % "test->compile"
+  )
+  .settings(
+    name        := "scala-ee-ui-ember-docx",
+    moduleName  := "scala-ee-ui-ember-docx",
+    description := "DOCX import and export of Ember's Word profile: container, XML, mapping, preservation."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "ember-core",
+        "ember-rich-text",
+        "ember-format",
+        "ember-list",
+        "ember-link",
+        "ember-code",
+        "ember-image",
+        "ember-table",
+        "ember-markdown",
+        "ember-json",
+        "ember-html",
+        "ember-standard-formats",
+        "ember-history",
+        "ember-decoration",
+        "ember-document-formats"
+      ),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports
+    )
+  )
+
 // FX4 of docs/JAVAFX-PLAN.md: the platform-neutral half of `ember-browser-support`, as `ember-standard-formats` is of
 // `ember-standard`. The binding tables of every feature over `ember-input`'s intents and key chords, and the caret
 // motion by visual line (XT-WL3 and XT-WL6 of the word-processor plan), for the browser and JavaFX alike.
@@ -1431,6 +1472,7 @@ lazy val emberJsonJS            = emberJson.js(scalaV)
 lazy val emberInputJS           = emberInput.js(scalaV)
 lazy val emberStandardFormatsJS = emberStandardFormats.js(scalaV)
 lazy val emberDocumentFormatsJS = emberDocumentFormats.js(scalaV)
+lazy val emberDocxJS            = emberDocx.js(scalaV)
 lazy val emberInputSupportJS    = emberInputSupport.js(scalaV)
 lazy val emberClipboardCoreJS   = emberClipboardCore.js(scalaV)
 lazy val emberFormsCoreJS       = emberFormsCore.js(scalaV)
@@ -1461,6 +1503,7 @@ lazy val crossModules = Seq(
   emberInput,
   emberStandardFormats,
   emberDocumentFormats,
+  emberDocx,
   emberInputSupport,
   emberClipboardCore,
   emberFormsCore,
