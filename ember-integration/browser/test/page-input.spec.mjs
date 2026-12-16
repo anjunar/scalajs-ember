@@ -8,7 +8,7 @@ import { test, expect } from '@playwright/test'
 // compositionstart, the text node changed as an input method changes it, compositionend. The hand
 // test with a real one is in the plan (appendix F).
 
-import { EDGES, SURFACE, call, divided, domFocus, expectSound, lineGaps, nextFrame, open, openAtEdge, partRects, showEdge } from './page-helpers.mjs'
+import { EDGES, SURFACE, call, divided, domFocus, expectSound, leaveEvidence, lineGaps, nextFrame, open, openAtEdge, partRects, recordDomErrors, showEdge } from './page-helpers.mjs'
 
 // ---------------------------------------------------------------------------------------------
 // Composition
@@ -60,7 +60,9 @@ const marks = (page, at) =>
   }), at)
 
 test.describe('Input over page edges', () => {
-  test.afterEach(async ({ page }) => {
+  test.beforeEach(async ({ page }) => recordDomErrors(page))
+  test.afterEach(async ({ page }, testInfo) => {
+    await leaveEvidence(page, testInfo)
     await page.evaluate(() => window.pages?.dispose()).catch(() => {})
   })
 

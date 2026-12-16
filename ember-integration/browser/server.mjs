@@ -1,5 +1,7 @@
 import { createServer } from 'node:http'
 import { readFile } from 'node:fs/promises'
+import { readdirSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { createHash } from 'node:crypto'
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
@@ -48,10 +50,24 @@ if (query.has('view')) documentEditorFixtures.mount(document.getElementById('roo
 window.ready = true
 </script></body></html>`
 
-// WL5.4: the page view, alone on its page.
-const pagesHtml = `<!doctype html><html lang="de"><head><meta charset="utf-8"><style>body {font-family: Georgia, serif; font-size: 16px; line-height: 1.4; margin: 0} p {margin: 0 0 .5em}</style></head><body><div id="root"></div><script type="module">
+// WL5.4: the page view, alone on its page. The CI's Linux has no Georgia and takes its `serif`:
+// EMBER_PAGES_FONT sets another family, to see on any machine whether a page test holds with other
+// metrics (F-WL5P-11). EMBER_PAGES_FONT_DIR serves the .ttf files of a folder as web fonts, a family
+// per file name before its first '-', its style from the rest (Bold, Italic, BoldItalic): the fonts
+// of a Linux on a machine that has none of them installed. The page is ready once they are loaded.
+const pagesFont = process.env.EMBER_PAGES_FONT ?? 'Georgia, serif'
+const pagesFontDir = process.env.EMBER_PAGES_FONT_DIR
+const pagesFontFiles = pagesFontDir ? readdirSync(pagesFontDir).filter((name) => /^[A-Za-z0-9_-]+\.ttf$/.test(name)) : []
+const pagesFontFaces = pagesFontFiles
+  .map((name) => {
+    const [family, style = ''] = name.slice(0, -4).split(/-(.*)/)
+    return `@font-face {font-family: '${family}'; src: url('/pages-fonts/${name}'); font-weight: ${/Bold/.test(style) ? 700 : 400}; font-style: ${/Italic|Oblique/.test(style) ? 'italic' : 'normal'}}`
+  })
+  .join(' ')
+const pagesHtml = `<!doctype html><html lang="de"><head><meta charset="utf-8"><style>${pagesFontFaces} body {font-family: ${pagesFont}; font-size: 16px; line-height: 1.4; margin: 0} p {margin: 0 0 .5em}</style></head><body><div id="root"></div><script type="module">
 import { pageFixtures } from '/main.js'
 window.pages = pageFixtures
+${pagesFontFiles.length > 0 ? "await Promise.all([...document.fonts].map((face) => face.load()))" : ''}
 window.ready = true
 </script></body></html>`
 
@@ -204,6 +220,11 @@ const server = createServer(async (request, response) => {
   if (path === '/document-editor') {
     response.setHeader('Content-Type', 'text/html; charset=utf-8')
     response.end(documentEditorHtml)
+    return
+  }
+  if (pagesFontDir && path.startsWith('/pages-fonts/') && pagesFontFiles.includes(path.slice('/pages-fonts/'.length))) {
+    response.writeHead(200, { 'content-type': 'font/ttf' })
+    response.end(readFileSync(join(pagesFontDir, path.slice('/pages-fonts/'.length))))
     return
   }
   if (path === '/pages') {

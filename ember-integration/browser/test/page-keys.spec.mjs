@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test'
 // what is checked is where the engine puts the DOM's selection when the next line is on the next
 // page, and what the input makes of it.
 
-import { EDGES, SURFACE, call, domFocus, expectSound, nextFrame, open, openAtEdge, partRects, showEdge } from './page-helpers.mjs'
+import { EDGES, SURFACE, call, domFocus, expectSound, leaveEvidence, nextFrame, open, openAtEdge, partRects, recordDomErrors, showEdge } from './page-helpers.mjs'
 
 const texts = (page) => call(page, 'texts')
 
@@ -25,6 +25,37 @@ async function press(page, key) {
   const dom = await domFocus(page)
   return { block: now.focus[0], offset: now.focus[1], page: dom.page, x: dom.x, y: dom.y }
 }
+
+/** The middle of a letter between two others of the same word, on the first line of a part of a
+  * text block or on its last.
+  */
+const letterInWord = (page, at, part, last) =>
+  page.evaluate(([index, which, fromEnd]) => {
+    const element = window.pages.partElements(index)[which]
+    const range = document.createRange()
+    const lines = []
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode())
+      for (let i = 0; i < node.data.length; i++) {
+        range.setStart(node, i)
+        range.setEnd(node, i + 1)
+        const rect = range.getBoundingClientRect()
+        if (rect.height === 0) continue
+        const middle = (rect.top + rect.bottom) / 2
+        let line = lines.find((candidate) => middle >= candidate.top && middle <= candidate.bottom)
+        if (!line) lines.push((line = { top: rect.top, bottom: rect.bottom, letters: [] }))
+        line.letters.push({ node, i, rect })
+      }
+    lines.sort((a, b) => a.top - b.top)
+    const letters = (fromEnd ? lines[lines.length - 1] : lines[0])?.letters ?? []
+    const word = (letter) => /\p{L}/u.test(letter.node.data[letter.i])
+    for (let k = 1; k + 1 < letters.length; k++) {
+      const [before, here, after] = [letters[k - 1], letters[k], letters[k + 1]]
+      if (word(before) && word(here) && word(after) && before.node === here.node && after.node === here.node)
+        return { x: (here.rect.left + here.rect.right) / 2, y: (here.rect.top + here.rect.bottom) / 2 }
+    }
+    return null
+  }, [at, part, last])
 
 /** What Ember's clipboard writes for a copy or a cut of the selection, as text. */
 const clip = (page, type) =>
@@ -47,7 +78,9 @@ const paste = (page, text) =>
   }, [SURFACE, text])
 
 test.describe('Keys, clipboard and mouse at page edges', () => {
-  test.afterEach(async ({ page }) => {
+  test.beforeEach(async ({ page }) => recordDomErrors(page))
+  test.afterEach(async ({ page }, testInfo) => {
+    await leaveEvidence(page, testInfo)
     await page.evaluate(() => window.pages?.dispose()).catch(() => {})
   })
 
@@ -518,10 +551,16 @@ test.describe('Keys, clipboard and mouse at page edges', () => {
       window.mostClicks = 0
       document.querySelector(surface).addEventListener('mousedown', (event) => (window.mostClicks = Math.max(window.mostClicks, event.detail)), true)
     }, SURFACE)
-    const [first, second] = await partRects(page, split.at)
+    // A letter inside a word, on the first line of the second part and on the last line of the first:
+    // a place at a fixed distance from the edge meets a space in some fonts, and a double click on a
+    // space selects that space (F-WL5P-11).
+    const second = await letterInWord(page, split.at, 1, false)
+    const first = await letterInWord(page, split.at, 0, true)
+    expect(second).not.toBeNull()
+    expect(first).not.toBeNull()
     for (const [x, y, onSecond] of [
-      [second.left + 120, second.top + second.lineHeight / 2, true],
-      [first.left + 120, first.bottom - first.lineHeight / 2, false]
+      [second.x, second.y, true],
+      [first.x, first.y, false]
     ]) {
       await page.evaluate(() => (window.mostClicks = 0))
       await page.mouse.dblclick(x, y)

@@ -46,8 +46,23 @@ export async function divided(page, kind = 'any') {
   return null
 }
 
-/** Opens prose with a paragraph on two pages whose edge is of that kind. */
+/** Opens prose with a paragraph on two pages whose edge is of that kind. An edge at a run boundary
+  * is made rather than looked for: where an edge falls is the fonts', and on the CI's Linux none
+  * fell at a boundary by chance (F-WL5P-11). The first paragraph on two pages gets a boundary at its
+  * edge, the rest of the run there underlined, which moves no line.
+  */
 export async function openAtEdge(page, kind = 'any') {
+  if (kind === 'at a run boundary') {
+    await open(page, 'prose', 6)
+    const any = await divided(page)
+    if (any && (await call(page, 'splitRunAt', any.at, any.edge))) {
+      await nextFrame(page)
+      const found = await divided(page, kind)
+      if (found && found.at === any.at) return found
+    }
+    await call(page, 'dispose')
+    return null
+  }
   for (const size of [6, 12, 24, 48]) {
     await open(page, 'prose', size)
     const found = await divided(page, kind)
@@ -143,3 +158,66 @@ export async function showEdge(page, at) {
   }, at)
   await nextFrame(page)
 }
+
+/** What a failed page test leaves for the report, read where it failed: the fonts, the viewport, the
+  * pages the engine renders, the selection in the DOM and in the session, the layout, the errors and
+  * the stacks of failed DOM moves. The CI's Linux lays out other than a desk, and only its report
+  * shows what it did (F-WL5P-11).
+  */
+export async function leaveEvidence(page, testInfo) {
+  if (testInfo.status === testInfo.expectedStatus) return
+  const evidence = await page
+    .evaluate((surface) => {
+      const pages = window.pages
+      const read = (f) => {
+        try { return f() } catch (error) { return String(error) }
+      }
+      const selection = getSelection()
+      const describe = (node) => {
+        if (!node) return null
+        const path = []
+        for (let at = node; at && at !== document.body; at = at.parentNode)
+          path.push(at.nodeType === Node.TEXT_NODE ? '#text' : at.tagName.toLowerCase() + (at.className ? '.' + String(at.className).split(' ').join('.') : '') + (at.dataset?.emberPage ? '[' + at.dataset.emberPage + ']' : ''))
+        return { path: path.reverse().join(' > '), text: node.nodeType === Node.TEXT_NODE ? node.data.slice(0, 60) : null }
+      }
+      return {
+        viewport: [innerWidth, innerHeight, devicePixelRatio, scrollY],
+        font: getComputedStyle(document.body).fontFamily,
+        georgia: read(() => document.fonts.check('16px Georgia')),
+        rendered: [...document.querySelectorAll(surface + ' .ember-page')].map((box) => {
+          const body = box.querySelector('.ember-page-body')
+          const rect = box.getBoundingClientRect()
+          return [Math.round(rect.top), body?.checkVisibility ? body.checkVisibility({ contentVisibilityAuto: true }) : null]
+        }),
+        dom: selection.rangeCount ? { anchor: describe(selection.anchorNode), anchorOffset: selection.anchorOffset, focus: describe(selection.focusNode), focusOffset: selection.focusOffset } : null,
+        active: describe(document.activeElement),
+        session: pages ? read(() => pages.selection()) : null,
+        layout: pages ? read(() => pages.layoutText()) : null,
+        errors: pages ? read(() => pages.errorList()) : null,
+        domErrors: window.domErrors ?? [],
+      }
+    }, SURFACE)
+    .catch((error) => ({ unreadable: String(error) }))
+  await testInfo.attach('page-evidence', { body: JSON.stringify(evidence, null, 1), contentType: 'application/json' })
+}
+
+/** Keeps the stack of every DOM insertion or move that fails, for [[leaveEvidence]]: an error in a
+  * listener reaches the error list with its message only. Run before the page loads.
+  */
+export const recordDomErrors = (page) =>
+  page.addInitScript(() => {
+    window.domErrors = []
+    for (const name of ['insertBefore', 'moveBefore', 'removeChild', 'replaceChild']) {
+      const own = Node.prototype[name] ?? Element.prototype[name]
+      if (typeof own !== 'function') continue
+      const owner = Node.prototype[name] ? Node.prototype : Element.prototype
+      owner[name] = function (...args) {
+        try {
+          return own.apply(this, args)
+        } catch (error) {
+          window.domErrors.push(name + ': ' + error.message + '\n' + new Error().stack)
+          throw error
+        }
+      }
+    }
+  })

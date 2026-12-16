@@ -86,12 +86,22 @@ test.describe('The document editor with pages', () => {
     await open(page)
     const blocks = await texts(page)
     await selectAndFocus(page, 2, 0, 2, 0)
+    // The history joins typing that follows within half a second (HistoryLimits), and how long a
+    // switch takes is the engine's: WebKit on the CI's Linux took longer. So the page's clock stands
+    // still from the first key to the last, and what counts is whether the switch itself ends the
+    // step (F-WL5P-11).
+    await page.evaluate(() => {
+      const now = Date.now()
+      window.realNow = Date.now
+      Date.now = () => now
+    })
     await page.keyboard.type('Erstens ')
     expect((await texts(page))[2]).toBe('Erstens ' + blocks[2])
 
     expect(await call(page, 'showPages', false)).toBe(false)
     await page.keyboard.type('und ')
     expect((await texts(page))[2]).toBe('Erstens und ' + blocks[2])
+    await page.evaluate(() => (Date.now = window.realNow))
     // A switch is no edit: the typing on both sides of it is one step of the history, as in Word.
     await page.keyboard.press('ControlOrMeta+z')
     expect((await texts(page))[2]).toBe(blocks[2])

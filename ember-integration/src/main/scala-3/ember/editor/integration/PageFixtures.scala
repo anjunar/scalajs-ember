@@ -12,7 +12,7 @@ import ember.editor.history.{History, HistoryConfig}
 import ember.editor.input.WriteIntent
 import ember.editor.layout.{PageLayout, Pages}
 import ember.editor.page.PageView
-import ember.editor.richtext.{Flow, HeadingNode, ParagraphNode, RichText}
+import ember.editor.richtext.{Flow, HeadingNode, ParagraphNode, RichText, StandardMarks}
 import ember.editor.search.{FindReplace, SearchQuery}
 import ember.editor.section.SectionStart
 import org.scalajs.dom
@@ -329,6 +329,28 @@ object PageFixtures:
   def runLengths(paragraph: Int): js.Array[Int] =
     val document = session.document
     js.Array(textBlockAt(paragraph).toVector.flatMap(runsOf(document, _)).map(_.text.length)*)
+
+  /** Makes a run boundary at an offset of the `paragraph`th text block: the rest of the run that
+    * holds the offset is underlined, through the command the toolbar uses, and the history is
+    * forgotten, so that a test's undo goes back no further than its own edits. An underline moves
+    * no line, so an edge a test found stays where it was, now between two runs. Where an edge falls
+    * is the fonts', and those of the CI's Linux put none at a boundary by chance (F-WL5P-11).
+    * Whether the offset is a run boundary now.
+    */
+  @JSExport
+  def splitRunAt(paragraph: Int, offset: Int): Boolean =
+    textBlockAt(paragraph).fold(false) { block =>
+      def starts = runsOf(session.document, block).scanLeft(0)(_ + _.text.length)
+      val before = starts
+      before.indices.init.find(at => before(at) < offset && offset < before(at + 1)) match
+        case None     => before.contains(offset)
+        case Some(at) =>
+          select(paragraph, offset, paragraph, before(at + 1)) &&
+          session.dispatch(RichText.ToggleMark, StandardMarks.Underline).isRight && {
+            history.reset()
+            starts.contains(offset)
+          }
+    }
 
   /** Searches the document as the find dialog does: the number of matches, painted as decorations,
     * or -1 for a query that is none.

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { SURFACE, call, divided, expectSound, nextFrame, open, openAtEdge } from './page-helpers.mjs'
+import { SURFACE, call, divided, expectSound, leaveEvidence, nextFrame, open, openAtEdge, recordDomErrors } from './page-helpers.mjs'
 
 // The page view (WL5.4d, 5.7.4 and 5.7.7 of the plan) at a zoom and in print: a zoomed view
 // measures what it shows, and a printed page is the page on screen, one sheet each.
@@ -33,6 +33,9 @@ const contained = (page) =>
 const settle = (page) => page.waitForFunction(() => !window.pages.settling())
 
 test.describe('Zoom and print of the page view', () => {
+  test.beforeEach(async ({ page }) => recordDomErrors(page))
+  test.afterEach(async ({ page }, testInfo) => leaveEvidence(page, testInfo))
+
   test('at another zoom the pages measure what they show, and come back to the same layout', async ({ page }, testInfo) => {
     await open(page, 'prose', 12)
     // Firefox lays its system fonts out once more after the first frames, and a block on a page it
@@ -148,8 +151,14 @@ test.describe('Zoom and print of the page view', () => {
       expect(await call(page, 'errorList')).toEqual([])
       return
     }
+    // The same to a fraction of a pixel: an engine may round a length on paper the other way, as
+    // Firefox did on the CI's Linux with 279.15 (F-WL5P-11).
     const printed = await pageMarks(page)
-    expect(printed).toEqual(screen)
+    expect(printed.map((box) => box.ends.length)).toEqual(screen.map((box) => box.ends.length))
+    printed.forEach((box, at) => {
+      expect(Math.abs(box.height - screen[at].height)).toBeLessThanOrEqual(0.5)
+      box.ends.forEach((end, column) => expect(Math.abs(end - screen[at].ends[column])).toBeLessThanOrEqual(0.5))
+    })
     const boxes = await page.evaluate((surface) =>
       [...document.querySelectorAll(`${surface} .ember-page`)].map((box) => {
         const style = getComputedStyle(box)
