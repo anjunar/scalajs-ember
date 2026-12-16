@@ -22,10 +22,14 @@ import ember.editor.table.{TableExtension, TableFormatExtension, TablePlaces}
   *   which link targets the profile accepts, in editing, JSON and HTML alike
   * @param media
   *   which image sources it accepts
+  * @param additions
+  *   what other modules add, the pages among them ([[ProfileAddition]]); none is the mail profile's
+  *   formatting without pages (5.12)
   */
 final class DocumentProfile(
     val links: LinkUrlPolicy = LinkUrlPolicy.default,
-    val media: MediaUrlPolicy = MediaUrlPolicy.default
+    val media: MediaUrlPolicy = MediaUrlPolicy.default,
+    val additions: Vector[ProfileAddition] = Vector.empty
 ):
 
   /** The resolver the profile's toggles and shapes share: it knows the lists a block is an item of
@@ -50,7 +54,7 @@ final class DocumentProfile(
       ImageExtension(generator, media),
       TableExtension(generator),
       TableFormatExtension()
-    )
+    ) ++ additions.flatMap(_.extensions(generator))
 
   /** A new document: one empty paragraph and the default template in the head. */
   def emptyDocument(
@@ -61,13 +65,14 @@ final class DocumentProfile(
     FormatExtension.emptyDocument(schema, generator, styles)
 
   /** The JSON of every node, mark and property of the profile. */
-  val json: JsonSupport = DocumentJsonSupport.everything(links, media)
+  val json: JsonSupport =
+    additions.foldLeft(DocumentJsonSupport.everything(links, media))(_ ++ _.json)
 
   /** The shapes of formatted text. */
   val semantics: DocumentSemantics = new DocumentSemantics(resolver, labels)
 
   /** The HTML of every node of the profile, formatted text first. */
-  val html: HtmlSupport = semantics.everything
+  val html: HtmlSupport = additions.foldLeft(semantics.everything)(_ ++ _.html)
 
   /** The import of HTML, Word's dialect and presentation included. */
   val htmlImport: HtmlImportSupport = DocumentHtmlImport.everything(links, media)

@@ -1,0 +1,207 @@
+package ember.editor.section
+
+import ember.editor.core.*
+import ember.editor.format.NumberFormat
+import ember.editor.json.*
+
+/** The JSON of sections (docs/WORD-LEVEL-PLAN.md, 5.2.3 and 5.3.3): the two section nodes, whose
+  * page setup is written under `setup`, and the page properties. A length is a whole number of EMU,
+  * an enum case its name with a lower-case first letter, as the Word profile writes them.
+  *
+  * The Word profile takes these through its additions (D-WL77): `ember-document-formats` does not
+  * know sections, so that the mail profile pays nothing for them.
+  */
+object SectionJsonCodecs:
+
+  private def guarded[A](at: DiagnosticPath)(make: => A): Either[DecodeError, A] =
+    try Right(make)
+    catch
+      case refused: EditorContractViolation =>
+        Left(DecodeError.InvalidValue(refused.getMessage, at))
+
+  private def length(value: Length): JsonValue = JsonValue.num(value.toEmu)
+
+  private def lengthAt(payload: JsonValue.Obj, name: String, at: DiagnosticPath) =
+    payload.int(name, at).map(Length.emu)
+
+  private def optionalLength(payload: JsonValue.Obj, name: String, at: DiagnosticPath) =
+    payload.get(name) match
+      case None | Some(JsonValue.Null) => Right(Length.zero)
+      case Some(value)                 => value.asInt(at.field(name)).map(Length.emu)
+
+  private def wire(value: Any): String =
+    val text = value.toString
+    text.take(1).toLowerCase + text.drop(1)
+
+  private def named[E](values: Array[E], what: String)(
+      raw: String,
+      at: DiagnosticPath
+  ): Either[DecodeError, E] =
+    values.find(wire(_) == raw).toRight(DecodeError.InvalidValue(s"`$raw` is not $what.", at))
+
+  private def enumAt[E](payload: JsonValue.Obj, name: String, values: Array[E], what: String)(
+      at: DiagnosticPath
+  ): Either[DecodeError, E] =
+    payload.string(name, at).flatMap(named(values, what)(_, at.field(name)))
+
+  private def property[P <: FormatProperty](kind: PropertyType[P])(
+      write: P => Vector[(String, JsonValue)]
+  )(read: (JsonValue.Obj, DiagnosticPath) => Either[DecodeError, P]): PropertyJsonCodec[P] =
+    new PropertyJsonCodec[P]:
+      val propertyId: PropertyId                        = kind.propertyId
+      def project(candidate: FormatProperty): Option[P] = kind.project(candidate)
+      def encode(value: P): Vector[(String, JsonValue)] = write(value)
+      def decode(payload: JsonValue.Obj, at: DiagnosticPath): Either[DecodeError, P] =
+        read(payload, at)
+
+  val pageSize: PropertyJsonCodec[PageSize] =
+    property(PageSize)(size =>
+      Vector("width" -> length(size.width), "height" -> length(size.height))
+    ) { (payload, at) =>
+      for
+        width  <- lengthAt(payload, "width", at)
+        height <- lengthAt(payload, "height", at)
+        size   <- guarded(at)(PageSize(width, height))
+      yield size
+    }
+
+  val pageMargins: PropertyJsonCodec[PageMargins] =
+    property(PageMargins)(margins =>
+      Vector(
+        "top"    -> length(margins.top),
+        "bottom" -> length(margins.bottom),
+        "start"  -> length(margins.start),
+        "end"    -> length(margins.end),
+        "header" -> length(margins.header),
+        "footer" -> length(margins.footer)
+      ) ++ Option.when(margins.gutter != Length.zero)("gutter" -> length(margins.gutter))
+    ) { (payload, at) =>
+      for
+        top     <- lengthAt(payload, "top", at)
+        bottom  <- lengthAt(payload, "bottom", at)
+        start   <- lengthAt(payload, "start", at)
+        end     <- lengthAt(payload, "end", at)
+        header  <- lengthAt(payload, "header", at)
+        footer  <- lengthAt(payload, "footer", at)
+        gutter  <- optionalLength(payload, "gutter", at)
+        margins <- guarded(at)(PageMargins(top, bottom, start, end, header, footer, gutter))
+      yield margins
+    }
+
+  val sectionColumns: PropertyJsonCodec[SectionColumns] =
+    property(SectionColumns)(columns =>
+      Vector("count" -> JsonValue.num(columns.count), "space" -> length(columns.space)) ++
+        Option.when(columns.separator)("separator" -> JsonValue.Bool(true)) ++
+        Option.when(!columns.equal)("widths" -> JsonValue.arr(columns.widths.map(length))) ++
+        Option.when(!columns.equal)("spaces" -> JsonValue.arr(columns.spaces.map(length)))
+    ) { (payload, at) =>
+      def lengths(name: String): Either[DecodeError, Vector[Length]] =
+        payload.get(name) match
+          case None | Some(JsonValue.Null) => Right(Vector.empty)
+          case Some(value)                 =>
+            value.asArray(at.field(name)).flatMap { items =>
+              items.zipWithIndex.foldLeft[Either[DecodeError, Vector[Length]]](
+                Right(Vector.empty)
+              ) { case (done, (item, index)) =>
+                done.flatMap(read =>
+                  item.asInt(at.field(name).index(index)).map(read :+ Length.emu(_))
+                )
+              }
+            }
+      for
+        count     <- payload.int("count", at)
+        space     <- lengthAt(payload, "space", at)
+        separator <- payload.get("separator") match
+          case None | Some(JsonValue.Null) => Right(false)
+          case Some(JsonValue.Bool(on))    => Right(on)
+          case Some(other)                 =>
+            Left(
+              DecodeError.TypeMismatch("boolean", JsonValue.kindOf(other), at.field("separator"))
+            )
+        widths  <- lengths("widths")
+        spaces  <- lengths("spaces")
+        columns <- guarded(at)(SectionColumns(count, space, separator, widths, spaces))
+      yield columns
+    }
+
+  val sectionBreak: PropertyJsonCodec[SectionBreak] =
+    property(SectionBreak)(value => Vector("start" -> JsonValue.Str(wire(value.start))))(
+      (payload, at) =>
+        enumAt(payload, "start", SectionStart.values, "a section start")(at).map(SectionBreak(_))
+    )
+
+  val pageNumbering: PropertyJsonCodec[PageNumbering] =
+    property(PageNumbering)(value =>
+      Vector("format" -> JsonValue.Str(wire(value.format))) ++
+        value.start.map(start => "start" -> JsonValue.num(start))
+    ) { (payload, at) =>
+      for
+        format <- enumAt(payload, "format", NumberFormat.values, "a number format")(at)
+        start  <- payload.get("start") match
+          case None | Some(JsonValue.Null) => Right(None)
+          case Some(value)                 => value.asInt(at.field("start")).map(Some(_))
+        numbering <- guarded(at)(PageNumbering(format, start))
+      yield numbering
+    }
+
+  val titlePage: PropertyJsonCodec[TitlePage] =
+    property(TitlePage)(value => Vector("on" -> JsonValue.Bool(value.on)))((payload, at) =>
+      payload.required("on", at).flatMap {
+        case JsonValue.Bool(on) => Right(TitlePage(on))
+        case other              =>
+          Left(DecodeError.TypeMismatch("boolean", JsonValue.kindOf(other), at.field("on")))
+      }
+    )
+
+  val verticalAlignment: PropertyJsonCodec[PageVerticalAlignment] =
+    property(PageVerticalAlignment)(value => Vector("align" -> JsonValue.Str(wire(value.align))))(
+      (payload, at) =>
+        enumAt(payload, "align", PageAlign.values, "a vertical alignment")(at)
+          .map(PageVerticalAlignment(_))
+    )
+
+  /** The page properties. */
+  val properties: PropertySupport = PropertySupport.of(
+    pageSize,
+    pageMargins,
+    sectionColumns,
+    sectionBreak,
+    pageNumbering,
+    titlePage,
+    verticalAlignment
+  )
+
+  val section: NodeJsonCodec[SectionNode] = new NodeJsonCodec[SectionNode]:
+    val nodeType: NodeType[SectionNode] = SectionNode
+
+    def encode(
+        node: SectionNode,
+        context: EncodeContext
+    ): Either[EncodeError, Vector[(String, JsonValue)]] =
+      FormatJson.formatAs("setup", node.setup, context)
+
+    def decode(
+        id: NodeId,
+        payload: JsonValue.Obj,
+        context: DecodeContext
+    ): Either[DecodeError, SectionNode] =
+      FormatJson.readFormatAs("setup", payload, context).map(SectionNode(id, _))
+
+  val firstSection: NodeJsonCodec[FirstSectionNode] = new NodeJsonCodec[FirstSectionNode]:
+    val nodeType: NodeType[FirstSectionNode] = FirstSectionNode
+
+    def encode(
+        node: FirstSectionNode,
+        context: EncodeContext
+    ): Either[EncodeError, Vector[(String, JsonValue)]] =
+      FormatJson.formatAs("setup", node.setup, context)
+
+    def decode(
+        id: NodeId,
+        payload: JsonValue.Obj,
+        context: DecodeContext
+    ): Either[DecodeError, FirstSectionNode] =
+      FormatJson.readFormatAs("setup", payload, context).map(FirstSectionNode(id, _))
+
+  /** Both nodes and the page properties, to add to a profile's JSON. */
+  val json: JsonSupport = JsonSupport.of(section, firstSection).withProperties(properties)

@@ -428,6 +428,44 @@ lazy val emberFormat = projectMatrix
     )
   )
 
+// WL5: sections and the page vocabulary (docs/WORD-LEVEL-PLAN.md, 5.2.3): section breaks among the body's blocks,
+// the first section's setup in the head, their commands, JSON and HTML. The Word profile adds it through its
+// additions; `ember-document-formats` and the controls do not depend on it, so that the mail profile pays nothing
+// for pages (5.12, D-WL77). The profile is a test dependency only, for round trips in the whole profile.
+lazy val emberSection = projectMatrix
+  .in(file("ember-section"))
+  .withId("ember-section")
+  .dependsOn(
+    emberCore,
+    emberRichText,
+    emberFormat,
+    emberJson,
+    emberHtml,
+    emberHistory         % "test->compile",
+    emberDocumentFormats % "test->compile"
+  )
+  .settings(
+    name        := "scala-ee-ui-ember-section",
+    moduleName  := "scala-ee-ui-ember-section",
+    description := "Sections, page setup and section breaks for Ember's Word profile."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "ember-core",
+        "ember-rich-text",
+        "ember-format",
+        "ember-json",
+        "ember-html",
+        "ember-history",
+        "ember-document-formats"
+      ),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports :+ "ember.editor.markdown"
+    )
+  )
+
 // §6: Image/Media-Referenzen, Atom-Semantik, validierte Quellen und Masse. Haengt allein am
 // Kern -- ein Bild ist ein Inline-Atom ohne Kinder und braucht kein Textprofil.
 lazy val emberImage = projectMatrix
@@ -1321,6 +1359,7 @@ lazy val emberTableJS           = emberTable.js(scalaV)
 lazy val emberHistoryJS         = emberHistory.js(scalaV)
 lazy val emberDecorationJS      = emberDecoration.js(scalaV)
 lazy val emberSearchJS          = emberSearch.js(scalaV)
+lazy val emberSectionJS         = emberSection.js(scalaV)
 lazy val emberViewJS            = emberView.js(scalaV)
 lazy val emberHtmlJS            = emberHtml.js(scalaV)
 lazy val emberMarkdownJS        = emberMarkdown.js(scalaV)
@@ -1340,6 +1379,7 @@ lazy val crossModules = Seq(
   emberCore,
   emberDecoration,
   emberSearch,
+  emberSection,
   emberRichText,
   emberList,
   emberFormat,
