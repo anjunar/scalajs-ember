@@ -175,4 +175,29 @@ test.describe('The page view in the browser', () => {
     await page.keyboard.type('Vor dem Abschnittswechsel. '.repeat(10))
     expect(await fresh(page)).toBe('')
   })
+
+  test('a drift on a rendered page sends a sweep through the skipped pages (F-WL5P-1)', async ({ page }) => {
+    await open(page, 'prose', 30)
+    expect(await pageCount(page)).toBeGreaterThanOrEqual(20)
+    const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    await frames()
+    await page.waitForFunction(() => !window.pages.sweeping(), null, { timeout: 20000 })
+    const before = await page.evaluate(() => window.pages.stats())
+    // A style that lays all text out again with no commit, as a font that arrives late does: the
+    // observer sees it on the rendered pages only.
+    await page.evaluate(() => {
+      const style = document.createElement('style')
+      style.textContent = '.ember-pages { letter-spacing: 0.6px }'
+      document.head.appendChild(style)
+    })
+    await expect.poll(() => page.evaluate(() => window.pages.stats().sweeps)).toBeGreaterThan(before.sweeps)
+    await page.waitForFunction(() => !window.pages.sweeping(), null, { timeout: 20000 })
+    await frames()
+    await page.waitForFunction(() => !window.pages.sweeping(), null, { timeout: 20000 })
+    const after = await page.evaluate(() => window.pages.stats())
+    expect(after.sweptStale).toBeGreaterThan(before.sweptStale)
+    // The far pages stand as a new view lays them out, though nobody scrolled there.
+    expect(await fresh(page)).toBe('')
+    expect(await errors(page)).toEqual([])
+  })
 })

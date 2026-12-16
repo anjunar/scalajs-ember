@@ -151,6 +151,12 @@ final class PageView private (
   var lastBoxMeasured: Int      = 0
   var lastProjectMillis: Double = 0
 
+  /** The sweeps of the skipped pages' measures that ran, and the blocks they found changed
+    * (F-WL5P-1).
+    */
+  var sweeps: Int     = 0
+  var sweptStale: Int = 0
+
   private def document: Document = session.document
 
   // -----------------------------------------------------------------------------------------
@@ -333,6 +339,7 @@ final class PageView private (
       if frame != 0 then dom.window.cancelAnimationFrame(frame)
       if zoomTimer != 0 then dom.window.clearTimeout(zoomTimer)
       if catchUp != 0 then dom.window.clearTimeout(catchUp)
+      stopSweep()
       surface.removeEventListener("compositionstart", compositionStarted)
       surface.removeEventListener("compositionend", compositionEnded)
       surface.removeEventListener("keydown", keyDown)
@@ -527,9 +534,89 @@ final class PageView private (
         }
       }
     }
-    if drifted.nonEmpty && frame == 0 && !disposedFlag then
-      frame = dom.window.requestAnimationFrame(_ => remeasure())
+    if drifted.nonEmpty && !disposedFlag then
+      if frame == 0 then frame = dom.window.requestAnimationFrame(_ => remeasure())
+      sweepSoon()
   )
+
+  // F-WL5P-1. What drifted on a rendered page drifted on the skipped pages as well, where no observer
+  // sees it until the page is rendered, and the reader scrolling there would see the pages move: an
+  // engine that lays its text out again after its first frames (Firefox with its system fonts), a
+  // font that arrived, a style that changed. A drift therefore sends a sweep through the blocks that
+  // stand whole on skipped pages, in idle time: each is measured in the measuring box and compared
+  // with what the pages were composed from; those that differ are measured again, the pages composed
+  // again. Nothing is swept without a drift: the first layout measured every block where it stood.
+  private var sweepQueue  = Vector.empty[NodeId]
+  private var sweepHandle = 0
+  private var sweepIdle   = false
+  private val SweepBudget = 6.0
+
+  /** Whether a sweep of the skipped pages' measures is waiting or running (for the tests). */
+  def isSweeping: Boolean = sweepHandle != 0 || sweepQueue.nonEmpty
+
+  private def sweepSoon(): Unit =
+    sweepQueue = Vector.empty
+    if sweepHandle == 0 && !disposedFlag then
+      sweepHandle = later(deadline => sweepSlice(deadline), first = true)
+
+  // Calls `run` in idle time where the engine has it, else after a moment, with the time it may take.
+  private def later(run: (() => Double) => Unit, first: Boolean): Int =
+    val window = dom.window.asInstanceOf[js.Dynamic]
+    sweepIdle = js.typeOf(window.requestIdleCallback) == "function"
+    if sweepIdle then
+      val callback: js.Function1[js.Dynamic, Unit] =
+        deadline => run(() => deadline.timeRemaining().asInstanceOf[Double])
+      window.requestIdleCallback(callback, js.Dynamic.literal(timeout = 2000)).asInstanceOf[Int]
+    else
+      val began = () => dom.window.performance.now()
+      dom.window.setTimeout(
+        () => {
+          val start = began()
+          run(() => SweepBudget - (began() - start))
+        },
+        if first then 200.0 else 50.0
+      )
+
+  private def stopSweep(): Unit =
+    if sweepHandle != 0 then
+      if sweepIdle then dom.window.asInstanceOf[js.Dynamic].cancelIdleCallback(sweepHandle)
+      else dom.window.clearTimeout(sweepHandle)
+    sweepHandle = 0
+    sweepQueue = Vector.empty
+
+  // The blocks that stand whole on a page the engine skips now, with what they were measured at.
+  private def skippedBlocks: Vector[NodeId] =
+    document.childrenOf(document.rootId).filter { block =>
+      measures.contains(block) && index
+        .get(block)
+        .exists(parts =>
+          parts.length == 1 && parts.head.component.isBound &&
+            boxOf(parts.head.component).exists(page => !readable(page))
+        )
+    }
+
+  private def sweepSlice(left: () => Double): Unit =
+    sweepHandle = 0
+    if !disposedFlag then
+      if composing || frame != 0 then sweepHandle = later(sweepSlice, first = false)
+      else
+        if sweepQueue.isEmpty then
+          sweeps += 1
+          sweepQueue = skippedBlocks
+        val swept = mutable.LinkedHashSet.empty[NodeId]
+        while sweepQueue.nonEmpty && (swept.isEmpty || left() > 1) do
+          val block = sweepQueue.head
+          sweepQueue = sweepQueue.tail
+          swept += block
+          measures.get(block).filter(_ => document.contains(block)).foreach { known =>
+            val now = box(block, known.width)(find => extentOf(block, find))
+            if math.abs(now.height - known.extent.height) > Px.Slack then drifted += block
+          }
+        if !keepTwins then
+          dropTwins(block => !swept.contains(block) || index.get(block).exists(_.length > 1))
+        sweptStale += drifted.size
+        if drifted.nonEmpty then remeasure()
+        if sweepQueue.nonEmpty then sweepHandle = later(sweepSlice, first = false)
 
   // Watches the blocks by the element they were measured by, or would be measured by next.
   private def watch(blocks: Iterable[NodeId]): Unit =

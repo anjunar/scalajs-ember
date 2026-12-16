@@ -354,6 +354,10 @@ object PageFixtures:
   @JSExport
   def settling(): Boolean = view.isSettling
 
+  /** Whether a sweep of the skipped pages' measures waits or runs (F-WL5P-1). */
+  @JSExport
+  def sweeping(): Boolean = view.isSweeping
+
   /** Inserts text at the selection through the command typing uses, a tab included. */
   @JSExport
   def insertText(text: String): Boolean =
@@ -392,7 +396,9 @@ object PageFixtures:
       "compositions" -> view.compositions.toDouble,
       "measured"     -> view.lastMeasured.toDouble,
       "boxMeasured"  -> view.lastBoxMeasured.toDouble,
-      "millis"       -> view.lastProjectMillis
+      "millis"       -> view.lastProjectMillis,
+      "sweeps"       -> view.sweeps.toDouble,
+      "sweptStale"   -> view.sweptStale.toDouble
     )
 
   /** What ends each page: the kind of the block of the last part of its last column, and whether
