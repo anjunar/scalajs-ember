@@ -22,7 +22,10 @@ import org.scalatest.funsuite.AnyFunSuite
   */
 final class FxDocumentEditorSpec extends AnyFunSuite:
 
-  private final class Fixture(json: Option[String] = None):
+  private final class Fixture(
+      json: Option[String] = None,
+      spelling: Option[ember.editor.decoration.SpellChecker] = None
+  ):
     var stage: Stage             = null
     var root: AbstractComponent  = null
     var editor: FxDocumentEditor = null
@@ -32,7 +35,7 @@ final class FxDocumentEditorSpec extends AnyFunSuite:
       root = FxRuntime.mountRootStage(stage, "Document", 1100, 600, show = true)(new VBox)
       val box = root.children.head.asInstanceOf[SceneComponent].children.head.asInstanceOf[VBox]
       editor = FxDocumentEditor
-        .create(json, FxDocumentEditorOptions(text = ActionText.German))
+        .create(json, FxDocumentEditorOptions(text = ActionText.German, spelling = spelling))
         .fold(error => throw new AssertionError(error), identity)
       Runtime.mount(editor, box)
     }
@@ -319,3 +322,81 @@ final class FxDocumentEditorSpec extends AnyFunSuite:
       f.key(KeyCode.F3, shift = true)
       assert(f.fx(f.editor.find.current).isDefined)
     }
+
+  test("A misspelt word is underlined and corrected from its menu, or ignored (WL4)"):
+    val words   = Set("das", "haus", "ist", "schön", "und", "neu")
+    val checker = ember.editor.decoration.SpellChecker.ofWords(
+      Map(None -> words, Some("en") -> words, Some("de") -> words)
+    )
+    val f = Fixture(spelling = Some(checker))
+    try
+      f.select(0, 0, 0)
+      f.typeText("Das Hauss ist schön und neuu.")
+      f.settle()
+      f.settle()
+      def misspelt: Vector[String] = f.fx {
+        val document = f.session.document
+        f.editor.decorations.current
+          .segments(document)
+          .toVector
+          .flatMap { (run, segments) =>
+            val text = document.node(run).collect { case t: TextNode => t.text }.getOrElse("")
+            segments.map(segment => text.slice(segment.start, segment.end))
+          }
+          .sorted
+      }
+      assert(misspelt == Vector("Hauss", "neuu"))
+      // Underlined: a wavy line is drawn under each.
+      assert(f.fx(f.editor.decorationPainter.drawn).nonEmpty)
+      // The menu of the first word, at its place on screen.
+      def menuAt(word: String): jfxc.ContextMenu = f.fx {
+        val view     = f.editor.editor.view
+        val run      = f.session.document.childrenOf(blocks0(f)).head
+        val text     = f.session.document.node(run).collect { case t: TextNode => t.text }.get
+        val location = view.positions.locate(Point.textAfter(run, text.indexOf(word) + 1)).get
+        val caret    = view.positions.caretShape(location, false)
+        val (x, top, bottom) = FxPositionMapBox(caret)
+        val scene            = view.content.localToScene(x, (top + bottom) / 2)
+        val screen           = view.content.localToScreen(x, (top + bottom) / 2)
+        Event.fireEvent(
+          view.content,
+          new javafx.scene.input.ContextMenuEvent(
+            javafx.scene.input.ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+            scene.getX,
+            scene.getY,
+            screen.getX,
+            screen.getY,
+            false,
+            null
+          )
+        )
+        f.editor.spellingMenu.getOrElse(throw new AssertionError(s"no menu over $word"))
+      }
+      val menu = menuAt("Hauss")
+      assert(f.fx(menu.getItems.get(0).getText) == "Haus")
+      assert(f.fx(menu.getItems.get(menu.getItems.size - 1).getText) == "Alle ignorieren")
+      f.fx(menu.getItems.get(0).fire())
+      f.settle()
+      assert(f.textOf(0) == "Das Haus ist schön und neuu.")
+      f.settle()
+      assert(misspelt == Vector("neuu"))
+      // One step of the history.
+      assert(f.fx(f.editor.history.undo()).exists(identity))
+      assert(f.textOf(0) == "Das Hauss ist schön und neuu.")
+      f.settle()
+      // Ignore All takes the line away.
+      val again = menuAt("neuu")
+      f.fx(again.getItems.get(again.getItems.size - 1).fire())
+      f.settle()
+      assert(misspelt == Vector("Hauss"))
+      f.fx(f.editor.spellingMenu.foreach(_.hide()))
+    finally f.dispose()
+
+  private def blocks0(f: Fixture): NodeId =
+    f.session.document.childrenOf(f.session.document.rootId).head
+
+  /** The x, top and bottom of a caret shape. */
+  private def FxPositionMapBox(
+      shape: Vector[javafx.scene.shape.PathElement]
+  ): (Double, Double, Double) =
+    ember.editor.fx.FxPositionMap.caretBox(shape).getOrElse(throw new AssertionError("no caret"))

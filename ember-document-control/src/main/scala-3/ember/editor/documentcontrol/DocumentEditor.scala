@@ -8,7 +8,7 @@ import ember.editor.browserdecoration.BrowserDecorations
 import ember.editor.browsersupport.{EditorBindings, HistoryBindings, TableBindings, TableColumnResize, TableSelectionView}
 import ember.editor.clipboard.*
 import ember.editor.core.*
-import ember.editor.decoration.DecorationLayer
+import ember.editor.decoration.{DecorationLayer, SpellChecker, SpellingDecorations}
 import ember.editor.document.*
 import ember.editor.history.*
 import ember.editor.html.RenderProfile
@@ -18,6 +18,8 @@ import ember.editor.json.DocumentJson
 import ember.editor.toolbar.EditorToolbar
 import ember.editor.ui.DocumentView
 import org.scalajs.dom
+
+import scala.scalajs.js
 
 /** What a [[DocumentEditor]] is made with.
   *
@@ -29,12 +31,16 @@ import org.scalajs.dom
   *   the accessible name of the document surface; the toolbar is named after it
   * @param profile
   *   the Word profile: which links and images the document may hold
+  * @param spelling
+  *   a dictionary of the application's, to check spelling with in place of the browser's own: the
+  *   same as on JavaFX
   */
 final case class DocumentEditorOptions(
     text: ActionText = ActionText.English,
     view: DocumentViewOption = DocumentViewOption.Flow,
     name: String = "Document",
-    profile: DocumentProfile = new DocumentProfile()
+    profile: DocumentProfile = new DocumentProfile(),
+    spelling: Option[SpellChecker] = None
 )
 
 /** The editor of the Word profile in the browser (docs/WORD-LEVEL-PLAN.md, 5.12): a toolbar of the
@@ -174,6 +180,68 @@ final class DocumentEditor private (
     )
   )
 
+  /** The spell check with the application's dictionary, if the options give one (WL4). Without one
+    * the browser's own checks the surface, in the language each block and run says (`lang`).
+    */
+  val spelling: Option[SpellingDecorations] = options.spelling.map(checker =>
+    DocumentSpelling.decorations(
+      checker,
+      profile.resolver,
+      schedule = run => dom.window.setTimeout(() => run(), 0): Unit
+    )
+  )
+
+  private val proofing = spelling.map(decorations.add)
+
+  surface.setAttribute("spellcheck", options.spelling.isEmpty.toString)
+
+  private val spellingMenu = new SpellingMenu(container, options.text("spelling"), () => focus())
+
+  /** The model point under the client point `(x, y)`, if it is in the document's text. */
+  private def pointAt(x: Double, y: Double): Option[Point] =
+    val document = container.ownerDocument.asInstanceOf[js.Dynamic]
+    val native   =
+      if js.typeOf(document.selectDynamic("caretPositionFromPoint")) == "function" then
+        val at = document.caretPositionFromPoint(x, y)
+        if at == null || js.isUndefined(at) then None
+        else Some(DomPosition(at.offsetNode.asInstanceOf[dom.Node], at.offset.asInstanceOf[Int]))
+      else if js.typeOf(document.selectDynamic("caretRangeFromPoint")) == "function" then
+        val at = document.caretRangeFromPoint(x, y)
+        if at == null || js.isUndefined(at) then None
+        else
+          Some(
+            DomPosition(at.startContainer.asInstanceOf[dom.Node], at.startOffset.asInstanceOf[Int])
+          )
+      else None
+    native.flatMap(selection.positions.toPoint(_, session.document).toOption)
+
+  // The spelling menu, over a misspelt word, in place of the browser's.
+  private val contextMenu: js.Function1[dom.MouseEvent, Unit] = event =>
+    for
+      source <- spelling
+      point  <- pointAt(event.clientX, event.clientY)
+      found  <- source.misspeltAt(point)
+    do
+      event.preventDefault()
+      val suggestions = source.suggestions(found, 5)
+      val choices     =
+        if suggestions.isEmpty then Vector((options.text("spelling-none"), false, () => ()))
+        else
+          suggestions.map(word =>
+            (
+              word,
+              true,
+              () => actions.correct(found, word).left.foreach(e => toolbar.announce(e.message))
+            )
+          )
+      spellingMenu.show(
+        event.clientX,
+        event.clientY,
+        choices :+ (options.text("spelling-ignore-all"), true, () => source.ignore(found.word))
+      )
+
+  surface.addEventListener("contextmenu", contextMenu)
+
   private val commits = session.onCommit { commit =>
     if !commit.changes.isEmpty && changes.nonEmpty then
       val value = json
@@ -208,6 +276,9 @@ final class DocumentEditor private (
   def dispose(): Unit = if !disposed then
     disposed = true
     commits.dispose()
+    surface.removeEventListener("contextmenu", contextMenu)
+    spellingMenu.close(refocus = false)
+    proofing.foreach(_.dispose())
     clipboard.dispose()
     compositions.dispose()
     Runtime.unmount(toolbar)

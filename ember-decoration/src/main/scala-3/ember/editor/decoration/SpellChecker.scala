@@ -23,7 +23,8 @@ trait SpellChecker:
 object SpellChecker:
 
   /** A checker over word lists, for tests and small vocabularies: a word is correct if its list
-    * holds it as it is, or in lower case. It suggests the listed words that differ by one edit.
+    * holds it as it is, or in lower case. It suggests the listed words that differ by one edit, in
+    * the case of the word: capitalised for a capitalised word, in capitals for one in capitals.
     *
     * @param words
     *   the words of each language; the entry under `None` serves the default
@@ -41,7 +42,16 @@ object SpellChecker:
         .flatMap { list =>
           list.toVector.filter(candidate => distance(candidate, word.toLowerCase) == 1).sorted
         }
+        .map(caseOf(word))
+        .distinct
         .take(limit)
+
+  // A suggestion in the case of the word it corrects.
+  private def caseOf(word: String)(suggestion: String): String =
+    if word.length > 1 && word.forall(char => !char.isLetter || char.isUpper) then
+      suggestion.toUpperCase
+    else if word.headOption.exists(_.isUpper) then suggestion.capitalize
+    else suggestion
 
   /** The Levenshtein distance of two words, capped at 2. */
   private def distance(left: String, right: String): Int =

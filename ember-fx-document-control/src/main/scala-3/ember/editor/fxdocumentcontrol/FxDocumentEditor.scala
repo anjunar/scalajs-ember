@@ -7,8 +7,8 @@ import com.anjunar.scalaee.ui.javafx.layout.VBox
 import ember.editor.actions.*
 import ember.editor.clipboard.{ClipboardCodec, ClipboardExtension}
 import ember.editor.core.*
-import ember.editor.decoration.DecorationLayer
-import ember.editor.document.DocumentProfile
+import ember.editor.decoration.{DecorationLayer, SpellChecker, SpellingDecorations}
+import ember.editor.document.{DocumentProfile, DocumentSpelling}
 import ember.editor.fx.FxViewOptions
 import ember.editor.fxdecoration.FxDecorations
 import ember.editor.fxdocument.FxDocumentViews
@@ -20,16 +20,20 @@ import ember.editor.input.{EditorMode, TabPolicy}
 import ember.editor.inputsupport.{StandardInput, TableInput}
 import ember.editor.json.DocumentJson
 import ember.editor.search.FindReplace
+import javafx.application.Platform
 import javafx.scene.control as jfxc
+import javafx.scene.input.ContextMenuEvent
 import javafx.scene.layout.Priority
 
 /** What an [[FxDocumentEditor]] is made with: the labels of its toolbar and dialogs, how it shows
-  * the document (WL2 has the continuous surface only), and the Word profile.
+  * the document (WL2 has the continuous surface only), the Word profile, and a dictionary to check
+  * spelling with (`ember-fx-spelling` reads Hunspell's), without which there is no spell check.
   */
 final case class FxDocumentEditorOptions(
     text: ActionText = ActionText.English,
     view: DocumentViewOption = DocumentViewOption.Flow,
-    profile: DocumentProfile = new DocumentProfile()
+    profile: DocumentProfile = new DocumentProfile(),
+    spelling: Option[SpellChecker] = None
 )
 
 /** The editor of the Word profile on JavaFX (docs/WORD-LEVEL-PLAN.md, 5.12): the twin of the
@@ -83,6 +87,56 @@ final class FxDocumentEditor private (
   private val searching = decorations.add(find)
 
   private var painter: FxDecorations = null
+
+  /** What paints [[decorations]] over the text, once mounted. */
+  def decorationPainter: FxDecorations = painter
+
+  /** The spell check, if the options give a dictionary (WL4): JavaFX has none of its own. */
+  val spelling: Option[SpellingDecorations] = options.spelling.map(checker =>
+    DocumentSpelling.decorations(
+      checker,
+      profile.resolver,
+      schedule = run => Platform.runLater(() => run())
+    )
+  )
+
+  private val proofing = spelling.map(decorations.add)
+
+  private var menu: Option[jfxc.ContextMenu] = None
+
+  /** The spelling menu, while it shows. */
+  def spellingMenu: Option[jfxc.ContextMenu] = menu.filter(_.isShowing)
+
+  // Over a misspelt word: its suggestions, then Ignore All.
+  private def showSpellingMenu(event: ContextMenuEvent): Unit =
+    for
+      source <- spelling
+      view  = editorComponent.view
+      local = view.content.sceneToLocal(event.getSceneX, event.getSceneY)
+      point <- view.positions.pointAt(local.getX, local.getY)
+      found <- source.misspeltAt(point)
+    do
+      event.consume()
+      menu.foreach(_.hide())
+      val context     = new jfxc.ContextMenu()
+      val suggestions = source.suggestions(found, 5)
+      if suggestions.isEmpty then
+        val none = new jfxc.MenuItem(options.text("spelling-none"))
+        none.setDisable(true)
+        context.getItems.add(none)
+      else
+        suggestions.foreach { word =>
+          val item = new jfxc.MenuItem(word)
+          item.setOnAction(_ =>
+            actions.correct(found, word).left.foreach(error => report(error.message))
+          )
+          context.getItems.add(item)
+        }
+      val ignore = new jfxc.MenuItem(options.text("spelling-ignore-all"))
+      ignore.setOnAction(_ => source.ignore(found.word))
+      context.getItems.addAll(new jfxc.SeparatorMenuItem(), ignore)
+      menu = Some(context)
+      context.show(view.content, event.getScreenX, event.getScreenY)
 
   /** The actions of the toolbar, and of an application's own menus. */
   val actions: DocumentActions =
@@ -149,6 +203,10 @@ final class FxDocumentEditor private (
     javafx.scene.layout.VBox.setVgrow(editorComponent.view.node, Priority.ALWAYS)
     columns = FxTableColumnResize.attach(editorComponent.view)
     painter = FxDecorations.attach(decorations, editorComponent.view)
+    editorComponent.view.content.addEventHandler(
+      ContextMenuEvent.CONTEXT_MENU_REQUESTED,
+      (event: ContextMenuEvent) => showSpellingMenu(event)
+    )
     report("")
     commits = session.onCommit { commit =>
       if !commit.changes.isEmpty then
@@ -197,6 +255,8 @@ final class FxDocumentEditor private (
     if commits != null then commits.dispose()
     if columns != null then columns.dispose()
     if painter != null then painter.dispose()
+    menu.foreach(_.hide())
+    proofing.foreach(_.dispose())
     searching.dispose()
     find.dispose()
     decorations.dispose()

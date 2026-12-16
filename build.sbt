@@ -1048,12 +1048,13 @@ lazy val emberDocumentFormats = projectMatrix
   .dependsOn(
     emberFormat,
     emberStandardFormats,
+    emberDecoration,
     emberHistory % "test->compile"
   )
   .settings(
     name        := "scala-ee-ui-ember-document-formats",
     moduleName  := "scala-ee-ui-ember-document-formats",
-    description := "JSON, HTML and the HTML import of Ember's Word profile."
+    description := "JSON, HTML, the HTML import and spelling of Ember's Word profile."
   )
   .settings(testSettings)
   .settings(publishSettings)
@@ -1072,7 +1073,8 @@ lazy val emberDocumentFormats = projectMatrix
         "ember-json",
         "ember-html",
         "ember-standard-formats",
-        "ember-history"
+        "ember-history",
+        "ember-decoration"
       ),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports
     )
@@ -1676,7 +1678,8 @@ lazy val emberIntegration =
       emberStandard,
       emberCodeHighlighting,
       emberTableJS,
-      emberControl
+      emberControl,
+      emberDecorationJS
     )
     .settings(
       name                            := "scala-ee-ui-ember-integration",
@@ -1727,7 +1730,8 @@ lazy val emberIntegration =
           "ember-document",
           "ember-document-control",
           "ember-actions",
-          "ember-toolbar-core"
+          "ember-toolbar-core",
+          "ember-decoration"
         ),
         // Wie bei `standard` fehlt `ember.editor.ui` mit Absicht: der Harness haengt an der
         // Projektion, das ist seit P09 sein Zweck. Seit P19b faehrt er ausserdem das

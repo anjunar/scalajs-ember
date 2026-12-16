@@ -272,3 +272,107 @@ test('finds and replaces through a dialog that stays open, the matches painted (
   await page.keyboard.press('F3')
   expect(await page.evaluate(() => window.getSelection().toString())).toBe('Ember')
 })
+
+// The client point of the middle of a word's second letter on the surface.
+const wordAt = (page, word) =>
+  page.evaluate(
+    ([s, word]) => {
+      const walker = document.createTreeWalker(document.querySelector(s), NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const index = node.data.indexOf(word)
+        if (index >= 0) {
+          const range = document.createRange()
+          range.setStart(node, index + 1)
+          range.setEnd(node, index + 2)
+          const box = range.getBoundingClientRect()
+          return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+        }
+      }
+      return null
+    },
+    [surface, word]
+  )
+
+test('underlines what the application\'s dictionary does not know and corrects it from a menu (WL4)', async ({ page }) => {
+  await page.goto('/document-editor')
+  await page.waitForFunction(() => window.ready === true)
+  const words = ['das', 'haus', 'ist', 'schön', 'und', 'neu']
+  expect(
+    await page.evaluate(w => window.documentEditor.mount(document.getElementById('root'), 'de', false, w), words)
+  ).toBe('')
+  // The dictionary's lines, not the browser's as well.
+  await expect(page.locator(surface)).toHaveAttribute('spellcheck', 'false')
+  await caretInto(page, 0, 0)
+  await page.keyboard.type('Das Hauss ist schön und neuu.')
+  const misspelt = () => page.evaluate(() => [...window.documentEditor.misspelt()])
+  const underlined = () =>
+    page.evaluate(() => [...(CSS.highlights.get('ember-spelling') ?? [])].map(range => range.toString()).sort())
+  await expect.poll(misspelt).toEqual(['Hauss', 'neuu'])
+  await expect.poll(underlined).toEqual(['Hauss', 'neuu'])
+  // The menu of the word: its suggestions in its case, then Ignore All; the keys move in it.
+  let point = await wordAt(page, 'Hauss')
+  await page.mouse.click(point.x, point.y, { button: 'right' })
+  const menu = page.locator('.ember-spelling-menu')
+  await expect(menu).toHaveAttribute('aria-label', 'Rechtschreibung')
+  await expect(menu.locator('[role=menuitem]')).toHaveText(['Haus', 'Alle ignorieren'])
+  await expect(menu.locator('[role=menuitem]').first()).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(menu).toHaveCount(0)
+  expect(await texts(page)).toEqual(['Das Haus ist schön und neuu.'])
+  await expect.poll(misspelt).toEqual(['neuu'])
+  expect(await inSurface(page)).toBe(true)
+  // A correction is one step of the history.
+  expect(await page.evaluate(() => window.documentEditor.undo())).toBe(true)
+  expect(await texts(page)).toEqual(['Das Hauss ist schön und neuu.'])
+  await expect.poll(misspelt).toEqual(['Hauss', 'neuu'])
+  // Ignore All takes the line away for good.
+  point = await wordAt(page, 'neuu')
+  await page.mouse.click(point.x, point.y, { button: 'right' })
+  await menu.locator('[role=menuitem]', { hasText: 'Alle ignorieren' }).click()
+  await expect.poll(underlined).toEqual(['Hauss'])
+  // Escape closes the menu and changes nothing.
+  point = await wordAt(page, 'Hauss')
+  await page.mouse.click(point.x, point.y, { button: 'right' })
+  await expect(menu).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(menu).toHaveCount(0)
+  expect(await texts(page)).toEqual(['Das Hauss ist schön und neuu.'])
+})
+
+test('without a dictionary the browser checks, in the document\'s language, and its correction is taken (WL4)', async ({ page }) => {
+  await open(page)
+  await expect(page.locator(surface)).toHaveAttribute('spellcheck', 'true')
+  // The document's language, from its defaults, for the browser's dictionary.
+  expect(
+    await page.evaluate(s => {
+      const host = document.querySelector(s)
+      return (host.matches('[lang]') ? host : host.querySelector('[lang]'))?.getAttribute('lang')
+    }, surface)
+  ).toBe('en-US')
+  await caretInto(page, 0, 0)
+  await page.keyboard.type('One housse.')
+  // The browser replaces the word itself, as its spelling menu does: Ember lets it and reads the
+  // result back.
+  const prevented = await page.evaluate(s => {
+    const host = document.querySelector(s)
+    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT)
+    let node = walker.nextNode()
+    while (node && node.data.indexOf('housse') < 0) node = walker.nextNode()
+    const index = node.data.indexOf('housse')
+    const target = node.parentElement
+    const allowed = target.dispatchEvent(
+      new InputEvent('beforeinput', {
+        inputType: 'insertReplacementText',
+        data: 'house',
+        bubbles: true,
+        cancelable: true
+      })
+    )
+    node.replaceData(index, 6, 'house')
+    window.getSelection().collapse(node, index + 5)
+    target.dispatchEvent(new InputEvent('input', { inputType: 'insertReplacementText', data: 'house', bubbles: true }))
+    return !allowed
+  }, surface)
+  expect(prevented).toBe(false)
+  expect(await texts(page)).toEqual(['One house.'])
+})

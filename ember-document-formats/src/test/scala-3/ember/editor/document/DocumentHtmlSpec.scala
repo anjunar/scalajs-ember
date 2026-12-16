@@ -326,3 +326,45 @@ final class DocumentHtmlSpec extends AnyFlatSpec with Matchers:
     profile.html.shapeIn(sample.root, sample, RenderProfile.Content) shouldBe
       profile.html.shapeOf(sample.root, RenderProfile.Content)
   }
+
+  // ---------------------------------------------------------------------------------------
+  // Languages, for the browser's spell check (WL4)
+  // ---------------------------------------------------------------------------------------
+
+  private def langOf(document: Document, node: String, shown: RenderProfile): Option[String] =
+    profile.html.shapeIn(document.node(id(node)).get, document, shown) match
+      case Some(HtmlShape.Element(_, attributes, _, _, _)) =>
+        attributes.find(_.name == "lang").map(_.value)
+      case Some(HtmlShape.TextRun(_, _, attributes, _, _)) =>
+        attributes.find(_.name == "lang").map(_.value)
+      case None => fail(s"no shape for $node")
+
+  "A block in a language of its own" should "say it with `lang`, and the editor's root the document's" in {
+    val quote  = StyleId("Quote")
+    val german = Language(LanguageTag("de-DE"))
+    val styles = DefaultTemplate.styles.map(style =>
+      if style.styleId != quote then style
+      else style.copy(format = style.format.copy(marks = style.format.marks + german))
+    )
+    val template = (StyleSheetNode.of(DefaultTemplate.defaults, styles) +: styles) ++
+      DefaultTemplate.nodes.drop(1 + DefaultTemplate.styles.length)
+    val written = document(
+      Vector("q", "p"),
+      Vector(
+        ParagraphNode(id("q"), Vector(id("q.a"), id("q.b")), FormatSet.of(ParagraphStyle(quote))),
+        text("q.a", "Ein Zitat, "),
+        text("q.b", "a quote", Language(LanguageTag("en-US"))),
+        ParagraphNode(id("p"), Vector(id("p.t"))),
+        text("p.t", "plain")
+      ),
+      template
+    )
+    langOf(written, "root", RenderProfile.Editor) shouldBe Some("en-US")
+    langOf(written, "q", RenderProfile.Editor) shouldBe Some("de-DE")
+    langOf(written, "q", RenderProfile.Content) shouldBe Some("de-DE")
+    // A run says its language where it differs from its block's.
+    langOf(written, "q.a", RenderProfile.Editor) shouldBe None
+    langOf(written, "q.b", RenderProfile.Editor) shouldBe Some("en-US")
+    langOf(written, "p", RenderProfile.Editor) shouldBe None
+    langOf(written, "p.t", RenderProfile.Editor) shouldBe None
+  }

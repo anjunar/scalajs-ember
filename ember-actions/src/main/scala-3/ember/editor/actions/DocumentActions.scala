@@ -1,7 +1,7 @@
 package ember.editor.actions
 
 import ember.editor.core.*
-import ember.editor.decoration.BlockText
+import ember.editor.decoration.{BlockText, Misspelling}
 import ember.editor.format.*
 import ember.editor.history.{History, HistoryCommands}
 import ember.editor.list.{ListNumberings, NumberingCommands}
@@ -477,6 +477,22 @@ final class DocumentActions(
         )
       )
     )
+
+  // ---------------------------------------------------------------------------------------------
+  // Spelling
+  // ---------------------------------------------------------------------------------------------
+
+  /** Replaces a misspelt word with `word`, as a choice of the spelling menu does: one step of the
+    * history. The word takes the formatting of its first letter.
+    */
+  def correct(misspelling: Misspelling, word: String): Either[EditorError, Unit] =
+    steps("spelling-correction") { tx =>
+      tx.select(RangeSelection(misspelling.from, misspelling.to)) match
+        case Left(_)  => ()
+        case Right(_) =>
+          if word.isEmpty then tx.dispatch(RichText.DeleteBackward): Unit
+          else tx.dispatch(RichText.InsertText, word): Unit
+    }
 
   // ---------------------------------------------------------------------------------------------
   // Find and replace

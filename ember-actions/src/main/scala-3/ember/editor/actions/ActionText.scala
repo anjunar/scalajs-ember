@@ -145,6 +145,9 @@ object ActionText:
     ("find-nothing", "Type what to find.", "Geben Sie ein, wonach gesucht werden soll."),
     ("not-a-pattern", "Not a regular expression: %s", "Kein regulärer Ausdruck: %s"),
     ("replaced-count", "All done. %s replacements made.", "Fertig. %s Ersetzungen vorgenommen."),
+    ("spelling", "Spelling", "Rechtschreibung"),
+    ("spelling-ignore-all", "Ignore All", "Alle ignorieren"),
+    ("spelling-none", "(No Spelling Suggestions)", "(Keine Rechtschreibvorschläge)"),
     (
       "not-available",
       "The editor takes no changes now.",

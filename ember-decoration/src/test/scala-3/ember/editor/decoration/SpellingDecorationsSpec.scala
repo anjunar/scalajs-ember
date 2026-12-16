@@ -18,10 +18,12 @@ final class SpellingDecorationsSpec extends AnyFlatSpec with Matchers:
       session: EditorSession,
       language: (DocumentRead, NodeId) => Option[String] = (_, _) => None,
       skip: (EditorNode, DocumentRead) => Boolean = (_, _) => false,
-      options: SpellingOptions = SpellingOptions()
+      options: SpellingOptions = SpellingOptions(),
+      proofed: (DocumentRead, NodeId) => Boolean = (_, _) => true
   ): (DecorationLayer, SpellingDecorations) =
     val layer    = DecorationLayer.attach(session)
-    val spelling = new SpellingDecorations(checker, language, skip, options)
+    val spelling =
+      new SpellingDecorations(checker, language, skip, proofed = proofed, options = options)
     layer.add(spelling): Unit
     (layer, spelling)
 
@@ -100,6 +102,22 @@ final class SpellingDecorationsSpec extends AnyFlatSpec with Matchers:
   "Skipped blocks" should "not be checked" in {
     val (layer, _) = attach(open(misspelt), skip = (node, _) => node.id == id("p1"))
     layer.current.inline.map(_.from.node) shouldBe Vector(id("t0"))
+  }
+
+  "Ignore All" should "take a word's lines away and keep it unmarked" in {
+    val session           = open(misspelt)
+    val (layer, spelling) = attach(session)
+    spelling.ignore("betta")
+    covered(layer.current, session.document) shouldBe Vector("epsilonn")
+    edit(session)(_.spliceText(id("t1"), 0, 0, "betta "))
+    covered(layer.current, session.document) shouldBe Vector("epsilonn")
+    spelling.ignored shouldBe Set("betta")
+  }
+
+  "Runs that are not proofed" should "not be marked" in {
+    val session    = open(misspelt)
+    val (layer, _) = attach(session, proofed = (_, run) => run != id("t2"))
+    covered(layer.current, session.document) shouldBe Vector("betta")
   }
 
   "Words in capitals, with digits and in addresses" should "be left alone by default" in {

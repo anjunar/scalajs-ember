@@ -29,6 +29,8 @@ final case class SpellingAnswer(
   *   the checker's default
   * @param skip
   *   text blocks that are not checked, such as code blocks
+  * @param proofed
+  *   whether a run is checked: not where the formatting says not to (Word's `noProof`)
   * @param schedule
   *   runs the checks when there is work: at once by default; an editor hands it its next frame
   * @param budget
@@ -38,6 +40,7 @@ final class SpellingDecorations(
     checker: SpellChecker,
     language: (DocumentRead, NodeId) => Option[String] = (_, _) => None,
     skip: (EditorNode, DocumentRead) => Boolean = (_, _) => false,
+    proofed: (DocumentRead, NodeId) => Boolean = (_, _) => true,
     val options: SpellingOptions = SpellingOptions(),
     schedule: (() => Unit) => Unit = run => run(),
     budget: Int = 200,
@@ -45,6 +48,7 @@ final class SpellingDecorations(
 ) extends DecorationSource:
 
   private var layer: Option[DecorationLayer] = None
+  private var ignoredWords                   = Set.empty[String]
 
   private val analysis = new BlockAnalysis[SpellingAnswer]:
 
@@ -85,8 +89,12 @@ final class SpellingDecorations(
   def check(block: NodeId, revision: Revision, document: DocumentRead): SpellingAnswer =
     val text     = BlockText.of(document, block)
     val misspelt = Words.checked(text.text, options).flatMap { word =>
-      val tag = text.startAt(word.start).flatMap(point => language(document, point.node))
-      Option.when(checker.check(word.text, tag).contains(false))((word.start, word.end, tag))
+      text.startAt(word.start).filter(point => proofed(document, point.node)).flatMap { point =>
+        val tag = language(document, point.node)
+        Option.when(!ignoredWords(word.text) && checker.check(word.text, tag).contains(false))(
+          (word.start, word.end, tag)
+        )
+      }
     }
     SpellingAnswer(block, revision, text.text, misspelt)
 
@@ -125,6 +133,15 @@ final class SpellingDecorations(
   /** Corrections for a misspelt word, the likeliest first. */
   def suggestions(misspelling: Misspelling, limit: Int = 8): Vector[String] =
     checker.suggest(misspelling.word, misspelling.language, limit)
+
+  /** Stops marking `word` in this session, as Word's Ignore All does, and checks again. */
+  def ignore(word: String): Unit =
+    if !ignoredWords(word) then
+      ignoredWords += word
+      restart()
+
+  /** The words [[ignore]] was told of. */
+  def ignored: Set[String] = ignoredWords
 
   /** Checks every block again: the dictionary or the languages changed. */
   def restart(): Unit = blocks.restart()

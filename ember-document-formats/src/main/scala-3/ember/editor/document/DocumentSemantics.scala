@@ -65,6 +65,22 @@ final class DocumentSemantics(
           HtmlAttribute.parse(DocumentSemantics.LabelAttribute, text)
         }
 
+  /** `lang` of a block whose language is not the document's, and of the root, the document's: so
+    * that the browser's spell check and a screen reader read each run in its language (the runs say
+    * theirs where it differs from their block's).
+    */
+  private def languageOf(
+      id: NodeId,
+      document: DocumentRead,
+      profile: RenderProfile
+  ): Option[HtmlAttribute] =
+    val context = contextOf(document, profile)
+    val own     = context.textWith(document, id, MarkSet.empty).language
+    val whole   =
+      if id == document.rootId then None
+      else context.textWith(document, document.rootId, MarkSet.empty).language
+    own.filterNot(tag => whole.contains(tag)).flatMap(tag => HtmlAttribute.parse("lang", tag.value))
+
   private def blockPresentation(
       id: NodeId,
       document: DocumentRead,
@@ -107,7 +123,7 @@ final class DocumentSemantics(
       case element: HtmlShape.Element =>
         element.copy(
           attributes = element.attributes ++ styleClass(node.format, document, profile) ++
-            labelOf(node.id, document, profile),
+            labelOf(node.id, document, profile) ++ languageOf(node.id, document, profile),
           presentation = blockPresentation(node.id, document, profile)
         )
       case other => other
@@ -127,7 +143,8 @@ final class DocumentSemantics(
     ): HtmlShape = shapeOf(node, profile) match
       case element: HtmlShape.Element =>
         element.copy(
-          attributes = element.attributes ++ labelOf(node.id, document, profile),
+          attributes = element.attributes ++ labelOf(node.id, document, profile) ++
+            languageOf(node.id, document, profile),
           presentation =
             blockPresentation(node.id, document, profile) :+ Css.fontWeight(CssFontWeight.Normal)
         )
@@ -180,7 +197,10 @@ final class DocumentSemantics(
     ): HtmlShape =
       shapeOf(node, profile) match
         case element: HtmlShape.Element if profile == RenderProfile.Editor =>
-          element.copy(presentation = element.presentation ++ Css.column)
+          element.copy(
+            attributes = element.attributes ++ languageOf(node.id, document, profile),
+            presentation = element.presentation ++ Css.column
+          )
         case other => other
 
   // ---------------------------------------------------------------------------------------

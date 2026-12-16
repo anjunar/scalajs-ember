@@ -2,6 +2,7 @@ package ember.editor.integration
 
 import ember.editor.actions.{ActionText, DocumentViewOption}
 import ember.editor.core.*
+import ember.editor.decoration.SpellChecker
 import ember.editor.document.DocumentSample
 import ember.editor.documentcontrol.{DocumentEditor, DocumentEditorOptions}
 import ember.editor.format.*
@@ -23,14 +24,25 @@ object DocumentEditorFixtures:
   private var editor: DocumentEditor = null
   private var changes                = 0
 
-  /** Mounts an editor; `sample` puts the document sample in it, else it starts empty. */
+  /** Mounts an editor; `sample` puts the document sample in it, else it starts empty. With `words`
+    * it checks spelling against that list, in every language, in place of the browser's.
+    */
   @JSExport
-  def mount(container: dom.Element, language: String, sample: Boolean): String =
+  def mount(
+      container: dom.Element,
+      language: String,
+      sample: Boolean,
+      words: js.UndefOr[js.Array[String]] = js.undefined
+  ): String =
     dispose()
     val options = DocumentEditorOptions(
       text = ActionText.forLanguage(language),
       view = DocumentViewOption.Flow,
-      name = "Dokument"
+      name = "Dokument",
+      spelling = words.toOption.map { list =>
+        val known = list.toSet
+        SpellChecker.ofWords(Map(None -> known, Some("en") -> known, Some("de") -> known))
+      }
     )
     val source =
       if !sample then None
@@ -135,3 +147,18 @@ object DocumentEditorFixtures:
   /** Undoes the last step. */
   @JSExport
   def undo(): Boolean = editor.history.undo().exists(identity)
+
+  /** The words underlined as misspelt, in order. */
+  @JSExport
+  def misspelt(): js.Array[String] =
+    val document = editor.session.document
+    js.Array(
+      editor.decorations.current
+        .segments(document)
+        .toVector
+        .flatMap { (run, segments) =>
+          val text = document.node(run).collect { case t: TextNode => t.text }.getOrElse("")
+          segments.map(segment => text.slice(segment.start, segment.end))
+        }
+        .sorted*
+    )

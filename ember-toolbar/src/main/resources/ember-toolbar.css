@@ -50,3 +50,5 @@ span.ember-toolbar-field { padding: 0; border: 0; }
 @media (prefers-reduced-motion: reduce) {
   .ember-toolbar *, .ember-dialog, .ember-dialog * { animation: none; transition: none; scroll-behavior: auto; }
 }
+.ember-form-dialog:not(:modal) { position: fixed; inset-block-start: 4rem; z-index: 1000; box-shadow: 0 .25rem 1rem rgb(0 0 0 / 25%); }
+.ember-spelling-menu { position: fixed; z-index: 90001; box-shadow: 0 .25rem 1rem rgb(0 0 0 / 25%); }
