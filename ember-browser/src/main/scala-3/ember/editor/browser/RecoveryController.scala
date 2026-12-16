@@ -2,7 +2,7 @@ package ember.editor.browser
 
 import ember.editor.core.*
 import ember.editor.html.{HtmlSupport, RenderProfile}
-import ember.editor.ui.DocumentView
+import ember.editor.ui.ProjectedView
 
 /** Bringing the view back to the document, with a limit (§15.4).
   *
@@ -31,7 +31,7 @@ import ember.editor.ui.DocumentView
   */
 final class RecoveryController(
     session: EditorSession,
-    view: DocumentView,
+    view: ProjectedView,
     positions: DomPositionMap,
     semantics: HtmlSupport,
     val limit: Int = RecoveryController.DefaultLimit

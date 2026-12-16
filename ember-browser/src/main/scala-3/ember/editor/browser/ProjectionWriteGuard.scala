@@ -1,7 +1,7 @@
 package ember.editor.browser
 
 import ember.editor.core.*
-import ember.editor.ui.DocumentView
+import ember.editor.ui.ProjectedView
 import com.anjunar.scalaee.ui.browser.{DomNodes, HostMutationGuard}
 import com.anjunar.scalaee.property.Subscription
 import com.anjunar.scalaee.ui.component.HostNode
@@ -30,7 +30,7 @@ import ember.editor.input.*
   * Where that area cannot be named, [[ProtectedRegion.WholeHost]] says so and the whole host goes
   * under the lease.
   */
-final class ProjectionWriteGuard(view: DocumentView, scope: BrowserScope):
+final class ProjectionWriteGuard(view: ProjectedView, scope: BrowserScope):
 
   private var leases = Vector.empty[Subscription]
 
@@ -43,12 +43,12 @@ final class ProjectionWriteGuard(view: DocumentView, scope: BrowserScope):
         case ProtectedRegion.WholeHost =>
           Vector(HostMutationGuard.protect(DomNodes.wrap(scope.host)))
         case ProtectedRegion.Blocks(nodes) =>
-          val hosts = nodes.flatMap(hostOf)
+          val each  = nodes.map(hostsOf)
+          val hosts = each.flatten
           // A block that is not projected cannot be protected, and a barrier with holes in it is
           // worse than none: it would look like protection while the gap is exactly where the
           // projection writes. So an incomplete set falls back to the whole host.
-          if hosts.length == nodes.length && hosts.nonEmpty then
-            hosts.map(HostMutationGuard.protect)
+          if each.forall(_.nonEmpty) && hosts.nonEmpty then hosts.map(HostMutationGuard.protect)
           else Vector(HostMutationGuard.protect(DomNodes.wrap(scope.host)))
 
   /** Releases it. Safe to call when nothing is held.
@@ -61,5 +61,6 @@ final class ProjectionWriteGuard(view: DocumentView, scope: BrowserScope):
     leases.foreach(_.close())
     leases = Vector.empty
 
-  private def hostOf(node: NodeId): Option[HostNode] =
-    view.componentFor(node).filter(_.isBound).flatMap(_.hostNodeOption)
+  // Every element of a block: one, or a part per page in the page view.
+  private def hostsOf(node: NodeId): Vector[HostNode] =
+    view.componentsFor(node).filter(_.isBound).flatMap(_.hostNodeOption)

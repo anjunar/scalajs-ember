@@ -25,7 +25,7 @@ import com.anjunar.scalaee.ui.ssr.{SsrRoot, UiServer}
 final class DocumentView private (
     session: EditorSession,
     projection: DocumentProjection
-):
+) extends ProjectedView:
 
   private var listeners    = Vector.empty[(Long, Revision => Unit)]
   private var nextHandle   = 0L

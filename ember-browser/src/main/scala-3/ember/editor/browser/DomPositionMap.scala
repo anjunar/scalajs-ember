@@ -1,9 +1,11 @@
 package ember.editor.browser
 
 import ember.editor.core.*
-import ember.editor.ui.{ContainerElement, DocumentView, RunBody, TextRunElement}
+import ember.editor.ui.{ContainerElement, ProjectedView, RunBody, TextRunElement}
 import com.anjunar.scalaee.ui.browser.DomNodes
 import org.scalajs.dom
+
+import scala.scalajs.js
 
 /** The explicit mapping table between model points and DOM positions (§11).
   *
@@ -24,10 +26,21 @@ import org.scalajs.dom
   *
   * `data-ember-node` is a decision of the render profile (§19.1) and belongs to whoever wrote the
   * semantics. A port that parsed it would work for those semantics only, and would keep working,
-  * wrongly, when a profile stopped emitting it. [[ember.editor.ui.DocumentView.componentFor]] is
-  * the same index the projection uses to move and update nodes; there is no second one.
+  * wrongly, when a profile stopped emitting it. [[ProjectedView.componentFor]] is the same index
+  * the projection uses to move and update nodes; there is no second one.
+  *
+  * ==A node in several places==
+  *
+  * In the page view a node may be shown by several elements ([[ProjectedView.componentsFor]]): a
+  * paragraph across a page edge by a part on each page, a run in it by a piece in each part, each
+  * piece with the range of the run's text it shows (docs/WORD-LEVEL-PLAN.md, C-WL11). An offset at
+  * the edge is then two places, the end of the one piece and the start of the next, and the point's
+  * affinity says which: `Before` the end of the last line on the page, `After` the start of the
+  * first line on the next (F-WL2-3). Read back, offset 0 of a piece that does not begin its run is
+  * `After`, any other place `Before`. In the continuous view every node has one element, and this
+  * is what it always was.
   */
-final class DomPositionMap(view: DocumentView, scope: BrowserScope):
+final class DomPositionMap(view: ProjectedView, scope: BrowserScope):
 
   // -----------------------------------------------------------------------------------------
   // Model -> DOM
@@ -44,12 +57,12 @@ final class DomPositionMap(view: DocumentView, scope: BrowserScope):
     */
   def toDom(point: Point, document: DocumentRead): Either[PositionProblem, DomPosition] =
     point match
-      case Point.Text(id, offset, _) =>
+      case Point.Text(id, offset, affinity) =>
         document.node(id) match
           case None                 => Left(PositionProblem.NoSuchNode(id))
           case Some(_: AtomNode)    => Left(PositionProblem.InsideAtom(id))
           case Some(text: TextNode) =>
-            textPositionOf(id, offset.max(0).min(text.text.length))
+            textPositionOf(id, offset.max(0).min(text.text.length), affinity)
           case Some(_) =>
             // A text point on a node without text. The document validator rejects it, so getting
             // here means someone assembled a point by hand.
@@ -66,13 +79,11 @@ final class DomPositionMap(view: DocumentView, scope: BrowserScope):
 
               if children.isEmpty then Right(DomPosition(container, 0))
               else if wanted < children.length then
-                hostOf(children(wanted)).flatMap(child =>
-                  domIndexOf(container, child).map(DomPosition(container, _))
-                )
+                hostOf(children(wanted)).flatMap(child => placeOf(child, behind = false))
               else
-                hostOf(children.last).flatMap(child =>
-                  domIndexOf(container, child).map(index => DomPosition(container, index + 1))
-                )
+                hostsOf(children.last).lastOption match
+                  case Some(child) => placeOf(child, behind = true)
+                  case None        => Left(PositionProblem.NotProjected(children.last))
             }
           case Some(_) => Left(PositionProblem.Unowned)
 
@@ -100,16 +111,28 @@ final class DomPositionMap(view: DocumentView, scope: BrowserScope):
             // parent -- never an offset into whatever the atom happens to render.
             case Some(_: AtomNode) => boundaryAround(id, position, document)
 
-            case Some(text: TextNode) if bodyOf(id).isDefined =>
-              val offset = bodyOf(id).fold(0)(_.offsetOf(position.node, position.offset))
-              Right(Point.textBefore(id, offset.min(text.text.length)))
-
             case Some(text: TextNode) =>
-              if DomKinds.isText(position.node) then
-                Right(Point.textBefore(id, position.offset.max(0).min(text.text.length)))
-              // An element position in the run's wrapper or mark chain. The chain holds exactly
-              // one text node, so offset 0 is before it and anything else behind it.
-              else Right(Point.textBefore(id, if position.offset == 0 then 0 else text.text.length))
+              pieceAround(id, position.node) match
+                case None                        => Right(Point.textBefore(id, 0))
+                case Some((run, start, wrapper)) =>
+                  val local =
+                    bodyOf(run, wrapper) match
+                      case Some(body) => body.offsetOf(position.node, position.offset)
+                      case None       =>
+                        if DomKinds.isText(position.node) then
+                          position.offset.max(0).min(DomKinds.extentOf(position.node))
+                        // An element position in the run's wrapper or mark chain. The chain holds
+                        // exactly one text node, so offset 0 is before it and anything else behind
+                        // it.
+                        else if position.offset == 0 then 0
+                        else run.text.length
+                  val offset = (start + local).min(text.text.length)
+                  // The start of a piece that does not begin its run is the place after a page
+                  // edge (F-WL2-3).
+                  Right(
+                    if local == 0 && start > 0 then Point.textAfter(id, offset)
+                    else Point.textBefore(id, offset)
+                  )
 
             case Some(element: ElementNode) =>
               if DomKinds.isText(position.node) then
@@ -134,27 +157,26 @@ final class DomPositionMap(view: DocumentView, scope: BrowserScope):
     * Walking up and asking "is this element a node host?" needs a DOM-to-node index, and that index
     * would be a second ownership list -- what §15.1 rules out for the projection, and no better
     * here. Descending asks only what the DOM already answers: `Node.contains`. Each step takes the
-    * one child whose host contains the target; when none does, the target belongs to the node
-    * reached, because it sits in that node's own markup. A mark chain, an inner tag and a group
-    * anchor are exactly that.
+    * one child one of whose hosts contains the target; when none does, the target belongs to the
+    * node reached, because it sits in that node's own markup. A mark chain, an inner tag and a
+    * group anchor are exactly that.
     */
   def nodeAt(target: dom.Node, document: DocumentRead): Option[NodeId] =
     if !scope.contains(target) then None
     else
-      hostOf(document.rootId).toOption.flatMap { root =>
-        if !(root eq target) && !root.contains(target) then None
-        else
-          var current = document.rootId
-          var settled = false
-          while !settled do
-            val next = childrenOf(current, document).find { child =>
-              hostOf(child).toOption.exists(host => (host eq target) || host.contains(target))
-            }
-            next match
-              case Some(child) => current = child
-              case None        => settled = true
-          Some(current)
-      }
+      val roots = hostsOf(document.rootId)
+      if !roots.exists(root => (root eq target) || root.contains(target)) then None
+      else
+        var current = document.rootId
+        var settled = false
+        while !settled do
+          val next = childrenOf(current, document).find { child =>
+            hostsOf(child).exists(host => (host eq target) || host.contains(target))
+          }
+          next match
+            case Some(child) => current = child
+            case None        => settled = true
+        Some(current)
 
   /** The atom whose markup a DOM node sits in, if any.
     *
@@ -170,20 +192,25 @@ final class DomPositionMap(view: DocumentView, scope: BrowserScope):
   def atomAround(target: dom.Node, document: DocumentRead): Option[NodeId] =
     nodeAt(target, document).filter(id => document.node(id).exists(_.isInstanceOf[AtomNode]))
 
-  /** The host element of a projected node. */
+  /** The host element of a projected node: the first, where it has several. */
   def hostOf(id: NodeId): Either[PositionProblem, dom.Element] =
-    view.componentFor(id) match
-      case None            => Left(PositionProblem.NotProjected(id))
-      case Some(component) =>
-        if !component.isBound then Left(PositionProblem.NotProjected(id))
-        else
-          component.hostNodeOption.flatMap(DomNodes.option).flatMap(DomKinds.asElement) match
-            case Some(element) if scope.contains(element) => Right(element)
-            case _                                        => Left(PositionProblem.NotProjected(id))
+    hostsOf(id).headOption.toRight(PositionProblem.NotProjected(id))
+
+  /** Every host element of a projected node, in document order: one in the continuous view. */
+  def hostsOf(id: NodeId): Vector[dom.Element] =
+    view.componentsFor(id).flatMap(elementOf)
 
   // -----------------------------------------------------------------------------------------
   // Die Stellen, an denen die Renderhilfen auffallen
   // -----------------------------------------------------------------------------------------
+
+  private def elementOf(component: com.anjunar.scalaee.ui.component.AbstractComponent) =
+    if !component.isBound then None
+    else
+      component.hostNodeOption
+        .flatMap(DomNodes.option)
+        .flatMap(DomKinds.asElement)
+        .filter(scope.contains)
 
   /** The element that really holds a container's children.
     *
@@ -198,6 +225,15 @@ final class DomPositionMap(view: DocumentView, scope: BrowserScope):
           case None          => Left(PositionProblem.NotProjected(id))
       case _ => hostOf(id)
 
+  /** The place before or behind a child's element, in the element that holds it. */
+  private def placeOf(child: dom.Element, behind: Boolean): Either[PositionProblem, DomPosition] =
+    Option(child.parentNode) match
+      case None         => Left(PositionProblem.Unowned)
+      case Some(parent) =>
+        domIndexOf(parent, child).map(index =>
+          DomPosition(parent, if behind then index + 1 else index)
+        )
+
   /** The DOM text node of a run. Public because [[NativeInputReader]] compares against it.
     *
     * A run whose body holds its text has several ([[textNodesOf]]): this is the first, and only
@@ -209,43 +245,83 @@ final class DomPositionMap(view: DocumentView, scope: BrowserScope):
     )
 
   /** The DOM text nodes of a run, each with the offset in the run's text it starts at: one, or
-    * those of the body that holds its text ([[TextRunElement.textHosts]]). All of them have to be
-    * in the run's element.
+    * those of the body that holds its text ([[TextRunElement.textHosts]]), over every piece that
+    * shows the run. All of them have to be in their piece's element.
     */
   def textNodesOf(id: NodeId): Either[PositionProblem, Vector[(dom.Text, Int)]] =
-    view.componentFor(id) match
-      case Some(run: TextRunElement) if run.isBound =>
-        val hosts = run.textHosts
-        val nodes = hosts.flatMap((host, start) =>
-          DomNodes.option(host).flatMap(DomKinds.asText).map(_ -> start)
-        )
-        val inside = hostOf(id).toOption
-        if hosts.nonEmpty && nodes.size == hosts.size &&
-          inside.exists(wrapper => nodes.forall((node, _) => wrapper.contains(node)))
-        then Right(nodes)
-        else Left(PositionProblem.NotProjected(id))
-      case _ => Left(PositionProblem.NotProjected(id))
+    val pieces = view.runPieces(id).filter(_._1.isBound)
+    if pieces.isEmpty then Left(PositionProblem.NotProjected(id))
+    else
+      val found =
+        pieces.map((run, start) => nodesOf(run).map(_.map((node, at) => (node, start + at))))
+      if found.forall(_.isDefined) then Right(found.flatMap(_.get))
+      else Left(PositionProblem.NotProjected(id))
 
-  /** The text of a run as its DOM holds it: what the projection's text nodes say, in order. */
+  /** The text of a run as its DOM holds it: what the projection's text nodes say, in order, over
+    * all its pieces.
+    */
   def textOf(id: NodeId): Either[PositionProblem, String] =
     textNodesOf(id).map(_.map(_._1.data).mkString)
 
-  // The body that holds a run's text, while all of its text nodes are in the run's element.
-  private def bodyOf(id: NodeId): Option[RunBody] =
-    view.componentFor(id) match
-      case Some(run: TextRunElement) if run.isBound && textNodesOf(id).isRight => run.runBody
-      case _                                                                   => None
+  // A piece's text nodes, each with the offset in the piece's text it starts at, when all of them
+  // are in the piece's element.
+  private def nodesOf(run: TextRunElement): Option[Vector[(dom.Text, Int)]] =
+    val hosts = run.textHosts
+    val nodes =
+      hosts.flatMap((host, at) => DomNodes.option(host).flatMap(DomKinds.asText).map(_ -> at))
+    val inside = elementOf(run)
+    Option.when(
+      hosts.nonEmpty && nodes.size == hosts.size &&
+        inside.exists(wrapper => nodes.forall((node, _) => wrapper.contains(node)))
+    )(nodes)
 
-  private def textPositionOf(id: NodeId, offset: Int): Either[PositionProblem, DomPosition] =
-    bodyOf(id) match
-      case None       => textNodeOf(id).map(node => DomPosition(node, offset))
-      case Some(body) =>
-        body
-          .domPointOf(offset)
-          .flatMap((host, at) =>
-            DomNodes.option(host).flatMap(DomKinds.asText).map(DomPosition(_, at))
-          )
-          .toRight(PositionProblem.NotProjected(id))
+  // The body that holds a piece's text, while all of its text nodes are in the piece's element.
+  private def bodyOf(run: TextRunElement, wrapper: dom.Element): Option[RunBody] =
+    if nodesOf(run).isDefined then run.runBody else None
+
+  // The piece of a run whose element holds a DOM node, with where its text begins in the run's.
+  private def pieceAround(id: NodeId, node: dom.Node): Option[(TextRunElement, Int, dom.Element)] =
+    view
+      .runPieces(id)
+      .iterator
+      .flatMap { (run, start) =>
+        elementOf(run)
+          .filter(element => (element eq node) || element.contains(node))
+          .map((run, start, _))
+      }
+      .nextOption()
+
+  private def textPositionOf(
+      id: NodeId,
+      offset: Int,
+      affinity: Affinity
+  ): Either[PositionProblem, DomPosition] =
+    val pieces = view
+      .runPieces(id)
+      .filter(_._1.isBound)
+      .map((run, start) => (run, start, start + run.text.length))
+    if pieces.isEmpty then Left(PositionProblem.NotProjected(id))
+    else
+      // At the end of one piece and the start of the next: the affinity decides (F-WL2-3).
+      val chosen = affinity match
+        case Affinity.Before => pieces.find((_, from, to) => offset > from && offset <= to)
+        case Affinity.After  => pieces.find((_, from, to) => offset >= from && offset < to)
+      val (run, start, _) = chosen
+        .orElse(pieces.find((_, from, to) => offset >= from && offset <= to))
+        .getOrElse(if offset <= pieces.head._2 then pieces.head else pieces.last)
+      val local = (offset - start).max(0).min(run.text.length)
+      nodesOf(run) match
+        case None        => Left(PositionProblem.NotProjected(id))
+        case Some(nodes) =>
+          run.runBody match
+            case None       => Right(DomPosition(nodes.head._1, local))
+            case Some(body) =>
+              body
+                .domPointOf(local)
+                .flatMap((host, at) =>
+                  DomNodes.option(host).flatMap(DomKinds.asText).map(DomPosition(_, at))
+                )
+                .toRight(PositionProblem.NotProjected(id))
 
   private def domIndexOf(parent: dom.Node, child: dom.Node): Either[PositionProblem, Int] =
     var index = 0
@@ -257,14 +333,38 @@ final class DomPositionMap(view: DocumentView, scope: BrowserScope):
 
   /** Turns a DOM child offset into a document child offset.
     *
-    * Counts the document children whose hosts sit before the DOM offset. Group anchors, inner tags
-    * and placeholders are not counted, because they are not children -- which is the whole
-    * difference §11 warns about.
+    * Counts the document children whose first host stands before the DOM position. Group anchors,
+    * inner tags and placeholders are not counted, because they are not children -- which is the
+    * whole difference §11 warns about. In the continuous view the children's hosts are the
+    * container's own DOM children; in the page view they may stand on an earlier page, in another
+    * shell of the same container, and the order of the document is what tells.
     */
   private def documentOffsetIn(element: ElementNode, container: dom.Node, domOffset: Int): Int =
-    val limit  = domOffset.max(0).min(container.childNodes.length)
-    val before = (0 until limit).map(index => container.childNodes(index)).toSet
-    element.children.count(child => hostOf(child).toOption.exists(before.contains))
+    val limit = domOffset.max(0).min(container.childNodes.length)
+    val local = (0 until limit).map(index => container.childNodes(index)).toSet
+    val point = boundary(container, limit)
+    element.children.count { child =>
+      hostsOf(child).headOption.exists(host =>
+        local.contains(host) || point.exists(before(host, _))
+      )
+    }
+
+  // A collapsed range at a DOM position, to compare other nodes with.
+  private def boundary(container: dom.Node, offset: Int): Option[dom.Range] =
+    Option(container.ownerDocument).map { owner =>
+      val range = owner.createRange()
+      range.setStart(container, offset)
+      range.collapse(true)
+      range
+    }
+
+  // Whether a node lies wholly before a collapsed range: its start before the range, and the range
+  // not inside it.
+  private def before(node: dom.Node, range: dom.Range): Boolean =
+    try
+      val compared = range.asInstanceOf[js.Dynamic].comparePoint(node, 0).asInstanceOf[Int]
+      compared < 0 && !node.contains(range.startContainer)
+    catch case _: Throwable => false
 
   /** A position around a node rather than inside it. The answer for atoms. */
   private def boundaryAround(
@@ -301,7 +401,11 @@ final class DomPositionMap(view: DocumentView, scope: BrowserScope):
   private def precedes(parent: dom.Node, host: dom.Node, target: dom.Node): Boolean =
     (domIndexOf(parent, host), domIndexOf(parent, target)) match
       case (Right(before), Right(after)) => before < after
-      case _                             => false
+      case _                             =>
+        // The child stands elsewhere, in another part of the same container: document order.
+        boundary(parent, domIndexOf(parent, target).getOrElse(0)).exists(range =>
+          !(parent eq host.parentNode) && before(host, range)
+        )
 
   private def childrenOf(id: NodeId, document: DocumentRead): Vector[NodeId] =
     document.node(id) match

@@ -15,7 +15,10 @@ final class ViewSupport private (val views: Vector[NodeView[?]]):
 
   def ++(other: ViewSupport): ViewSupport = new ViewSupport(views ++ other.views)
 
-  private[ui] def create(
+  /** The component of a node in its document, without its children: what a projection mounts.
+    * Public for a projection other than the flow view's, as the page view is (C-WL10).
+    */
+  def create(
       node: EditorNode,
       document: DocumentRead,
       profile: RenderProfile
@@ -28,7 +31,7 @@ final class ViewSupport private (val views: Vector[NodeView[?]]):
         )
 
   /** Brings a component to a node. `false` means it no longer fits and must be replaced. */
-  private[ui] def update(
+  def update(
       component: AbstractComponent,
       node: EditorNode,
       document: DocumentRead,

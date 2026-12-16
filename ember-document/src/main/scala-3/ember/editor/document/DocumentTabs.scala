@@ -3,7 +3,7 @@ package ember.editor.document
 import ember.editor.core.*
 import ember.editor.format.*
 import ember.editor.richtext.{HeadingNode, ParagraphNode}
-import ember.editor.ui.{DocumentView, TextRunElement}
+import ember.editor.ui.{ProjectedView, TextRunElement}
 import com.anjunar.scalaee.ui.browser.DomNodes
 import com.anjunar.scalaee.ui.component.AbstractComponent
 import org.scalajs.dom
@@ -26,7 +26,7 @@ import scala.scalajs.js
   * its stop is missed. Bar stops are passed over and not drawn.
   */
 final class DocumentTabs private (
-    view: DocumentView,
+    view: ProjectedView,
     session: EditorSession,
     profile: DocumentProfile
 ):
@@ -145,7 +145,7 @@ final class DocumentTabs private (
 object DocumentTabs:
 
   /** Lays out the tabs of a view now, after every projection and when its width changes. */
-  def attach(view: DocumentView, session: EditorSession, profile: DocumentProfile): DocumentTabs =
+  def attach(view: ProjectedView, session: EditorSession, profile: DocumentProfile): DocumentTabs =
     val tabs = new DocumentTabs(view, session, profile)
     tabs.attach()
     tabs

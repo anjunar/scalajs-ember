@@ -67,8 +67,41 @@ final class ContainerElement(tagName: String, val editingTextBlock: Boolean = fa
   override protected def baseStyle: Vector[(String, String)] =
     if editingTextBlock then Vector("white-space" -> "pre-wrap") else Vector.empty
 
+  private var outside = false
+
+  /** For a view built outside the projection, as the page view builds the parts of a paragraph and
+    * the shells of a list (docs/WORD-LEVEL-PLAN.md, C-WL10): the caller mounts the children into
+    * [[holder]] itself, and the inner tags are built around nothing. Before the mount.
+    */
+  def holdChildren(): Unit =
+    require(
+      group.isEmpty && !isBound,
+      "Children held outside the projection are set before the mount."
+    )
+    outside = true
+
+  /** The component the children are mounted into: the innermost inner tag, or this element. */
+  def holder: AbstractComponent = if contentOwner == null then this else contentOwner
+
+  /** For a view built outside the projection: shows or removes the render-only line break that
+    * gives an element without text its line, behind whatever it holds.
+    */
+  def showCaretPlaceholder(needed: Boolean): Unit =
+    if caretPlaceholder != null then
+      Runtime.unmount(caretPlaceholder)
+      caretPlaceholder = null
+    if needed && isBound then caretPlaceholder = Runtime.mount(new CaretPlaceholder(), holder)
+
   override def compose(): Unit =
     super.compose()
+    if outside && tags.nonEmpty then
+      var nested: Vector[AbstractComponent] = Vector.empty
+      tags.reverse.foreach { tag =>
+        val wrapper = new MarkElement(tag, nested)
+        if contentOwner == null then contentOwner = wrapper
+        nested = Vector(wrapper)
+      }
+      nested.foreach(Runtime.mount(_, this))
     group.foreach { children =>
       // Wie ein `foldRight`, behaelt aber den innersten Wrapper. Den kennt sonst niemand
       // wieder: er traegt keine Identitaet, und von aussen liesse er sich nur durch Abzaehlen

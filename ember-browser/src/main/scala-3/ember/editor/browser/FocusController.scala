@@ -2,7 +2,7 @@ package ember.editor.browser
 
 import ember.editor.core.*
 import ember.editor.input.*
-import ember.editor.ui.DocumentView
+import ember.editor.ui.ProjectedView
 import org.scalajs.dom
 
 import scala.scalajs.js
@@ -25,7 +25,7 @@ import scala.scalajs.js
   */
 final class FocusController private (
     session: EditorSession,
-    view: DocumentView,
+    view: ProjectedView,
     port: SelectionPort
 ):
 
@@ -119,11 +119,11 @@ final class FocusController private (
 
 object FocusController:
 
-  def attachTo(session: EditorSession, view: DocumentView, port: SelectionPort): FocusController =
+  def attachTo(session: EditorSession, view: ProjectedView, port: SelectionPort): FocusController =
     val controller = new FocusController(session, view, port)
     controller.attach()
     controller
 
   /** Without the native listeners. For a caller that drives it, and for tests. */
-  def detached(session: EditorSession, view: DocumentView, port: SelectionPort): FocusController =
+  def detached(session: EditorSession, view: ProjectedView, port: SelectionPort): FocusController =
     new FocusController(session, view, port)

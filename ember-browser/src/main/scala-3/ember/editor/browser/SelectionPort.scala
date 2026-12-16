@@ -2,7 +2,7 @@ package ember.editor.browser
 
 import ember.editor.core.*
 import ember.editor.input.*
-import ember.editor.ui.DocumentView
+import ember.editor.ui.ProjectedView
 import org.scalajs.dom
 
 import scala.scalajs.js
@@ -34,7 +34,7 @@ import scala.scalajs.js
   */
 final class SelectionPort private (
     session: EditorSession,
-    view: DocumentView,
+    view: ProjectedView,
     val scope: BrowserScope,
     val positions: DomPositionMap
 ):
@@ -300,13 +300,13 @@ object SelectionPort:
       history = Some(HistoryPolicy.Ignore)
     )
 
-  def attachTo(session: EditorSession, view: DocumentView, host: dom.Element): SelectionPort =
+  def attachTo(session: EditorSession, view: ProjectedView, host: dom.Element): SelectionPort =
     val scope = BrowserScope.of(host)
     val port  = new SelectionPort(session, view, scope, new DomPositionMap(view, scope))
     port.attach()
     port
 
   /** Without the native listener. For a caller that drives the port itself, and for tests. */
-  def detached(session: EditorSession, view: DocumentView, host: dom.Element): SelectionPort =
+  def detached(session: EditorSession, view: ProjectedView, host: dom.Element): SelectionPort =
     val scope = BrowserScope.of(host)
     new SelectionPort(session, view, scope, new DomPositionMap(view, scope))

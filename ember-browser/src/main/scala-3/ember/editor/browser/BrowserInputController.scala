@@ -3,7 +3,7 @@ package ember.editor.browser
 import ember.editor.core.*
 import ember.editor.html.HtmlSupport
 import ember.editor.input.*
-import ember.editor.ui.DocumentView
+import ember.editor.ui.ProjectedView
 import org.scalajs.dom
 
 import scala.scalajs.js
@@ -36,7 +36,7 @@ import scala.scalajs.js
   */
 final class BrowserInputController private (
     session: EditorSession,
-    view: DocumentView,
+    view: ProjectedView,
     port: SelectionPort,
     reader: NativeInputReader,
     guard: ProjectionWriteGuard,
@@ -580,7 +580,7 @@ object BrowserInputController:
     */
   def attachTo(
       session: EditorSession,
-      view: DocumentView,
+      view: ProjectedView,
       port: SelectionPort,
       bindings: InputBindings,
       keyboard: KeyboardBindings = KeyboardBindings.empty,
@@ -597,7 +597,7 @@ object BrowserInputController:
   /** Without the listeners. For a caller that drives the handlers itself, and for tests. */
   def detached(
       session: EditorSession,
-      view: DocumentView,
+      view: ProjectedView,
       port: SelectionPort,
       bindings: InputBindings,
       keyboard: KeyboardBindings = KeyboardBindings.empty,

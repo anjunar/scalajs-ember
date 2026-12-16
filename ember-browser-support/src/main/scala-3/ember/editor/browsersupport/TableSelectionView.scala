@@ -5,7 +5,7 @@ import ember.editor.browserdecoration.BrowserDecorations
 import ember.editor.core.*
 import ember.editor.decoration.*
 import ember.editor.table.*
-import ember.editor.ui.DocumentView
+import ember.editor.ui.ProjectedView
 import org.scalajs.dom
 import com.anjunar.scalaee.ui.browser.DomNodes
 
@@ -39,7 +39,7 @@ import scala.scalajs.js
   */
 final class TableSelectionView private (
     session: EditorSession,
-    view: DocumentView,
+    view: ProjectedView,
     port: SelectionPort,
     shared: Option[DecorationLayer]
 ):
@@ -174,7 +174,7 @@ object TableSelectionView:
     */
   def attach(
       session: EditorSession,
-      view: DocumentView,
+      view: ProjectedView,
       port: SelectionPort,
       layer: Option[DecorationLayer] = None
   ): TableSelectionView =

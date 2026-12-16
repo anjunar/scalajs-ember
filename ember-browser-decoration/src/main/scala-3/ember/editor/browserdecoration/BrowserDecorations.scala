@@ -3,7 +3,7 @@ package ember.editor.browserdecoration
 import com.anjunar.scalaee.ui.browser.DomNodes
 import ember.editor.core.*
 import ember.editor.decoration.*
-import ember.editor.ui.{DocumentView, TextRunElement}
+import ember.editor.ui.{ProjectedView, TextRunElement}
 import org.scalajs.dom
 
 import scala.collection.mutable
@@ -41,7 +41,7 @@ import scala.scalajs.js
   */
 final class BrowserDecorations private (
     val layer: DecorationLayer,
-    view: DocumentView,
+    view: ProjectedView,
     scopeElement: Option[dom.Element]
 ):
 
@@ -181,15 +181,20 @@ final class BrowserDecorations private (
       .orElse(hosts.lastOption.filter((host, start) => offset == start + host.data.length))
       .map((host, start) => host -> (offset - start))
 
-  /** The DOM text nodes of a run with the offsets they start at, while the view shows them. */
+  /** The DOM text nodes of a run with the offsets they start at, while the view shows them: over
+    * every piece of the run, where the page view shows it on two pages.
+    */
   private def hostsOf(run: NodeId): Option[Vector[(dom.Text, Int)]] =
-    view.componentFor(run) match
-      case Some(element: TextRunElement) =>
-        val hosts = element.textHosts.flatMap((host, start) =>
-          DomNodes.option(host).filter(_.nodeType == 3).map(_.asInstanceOf[dom.Text] -> start)
-        )
-        Option.when(hosts.nonEmpty && hosts.size == element.textHosts.size)(hosts)
-      case _ => None
+    val pieces = view.runPieces(run).map { (element, from) =>
+      val hosts = element.textHosts.flatMap((host, start) =>
+        DomNodes
+          .option(host)
+          .filter(_.nodeType == 3)
+          .map(_.asInstanceOf[dom.Text] -> (from + start))
+      )
+      Option.when(hosts.nonEmpty && hosts.size == element.textHosts.size)(hosts)
+    }
+    Option.when(pieces.nonEmpty && pieces.forall(_.isDefined))(pieces.flatMap(_.get))
 
   private def textOf(document: DocumentRead, run: NodeId): String =
     document.node(run).collect { case text: TextNode => text.text }.getOrElse("")
@@ -304,7 +309,7 @@ object BrowserDecorations:
     */
   def attach(
       layer: DecorationLayer,
-      view: DocumentView,
+      view: ProjectedView,
       scope: Option[dom.Element] = None
   ): BrowserDecorations =
     val painter = new BrowserDecorations(layer, view, scope)

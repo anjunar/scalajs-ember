@@ -3,7 +3,7 @@ package ember.editor.document
 import ember.editor.core.*
 import ember.editor.format.*
 import ember.editor.list.{NumberLabel, NumberingValue}
-import ember.editor.ui.DocumentView
+import ember.editor.ui.ProjectedView
 import com.anjunar.scalaee.ui.browser.DomNodes
 import com.anjunar.scalaee.ui.component.AbstractComponent
 import org.scalajs.dom
@@ -21,7 +21,7 @@ import org.scalajs.dom
   * while it is attached.
   */
 final class DocumentLabels private (
-    view: DocumentView,
+    view: ProjectedView,
     session: EditorSession,
     profile: DocumentProfile,
     host: dom.Element
@@ -72,7 +72,7 @@ object DocumentLabels:
 
   /** Draws the labels of a view's numbered blocks while the view lives. */
   def attach(
-      view: DocumentView,
+      view: ProjectedView,
       session: EditorSession,
       profile: DocumentProfile,
       host: dom.Element

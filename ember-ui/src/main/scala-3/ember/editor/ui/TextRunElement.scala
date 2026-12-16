@@ -23,6 +23,14 @@ import com.anjunar.scalaee.ui.component.HostNode
   * 5.6). Text the shape splits goes to a [[RunBody]] of the shape, which may hold several text
   * nodes; [[textHosts]] names them with the offset each starts at. Any other text stays in the one
   * text node.
+  *
+  * ==Pieces==
+  *
+  * The page view shows a run that crosses a page edge in two elements, a piece on each page, each
+  * with a range of the run's text (docs/WORD-LEVEL-PLAN.md, C-WL10). Such an element gets its range
+  * by [[showRange]]; from then on [[setText]] and [[spliceText]] only remember the run's text, and
+  * the next [[showRange]] writes the range of it with the smallest change, so that a text node the
+  * browser has typed into is not written again.
   */
 final class TextRunElement(tagName: String) extends SemanticElement(tagName):
 
@@ -33,15 +41,53 @@ final class TextRunElement(tagName: String) extends SemanticElement(tagName):
   // Text the shape splits, held by the shape's body; `content` is not mounted then.
   private var body: Option[RunBody] = None
 
+  // The run's whole text, as last given, and the range of it a piece shows.
+  private var whole                     = ""
+  private var range: Option[(Int, Int)] = None
+
   override def compose(): Unit =
     super.compose()
     mountChain()
 
   def setText(value: String): Unit =
+    whole = value
+    if range.isEmpty then write(value)
+
+  private def write(value: String): Unit =
     ensureTextHost()
     body match
       case None       => if splits(value) then restructure(value) else content.setText(value)
       case Some(held) => if !held.setText(value) then restructure(value)
+
+  /** The run's whole text, as last given, of which a piece shows a range. */
+  def runText: String = whole
+
+  /** The range of the run's text this element shows: `None` for all of it. */
+  def shownRange: Option[(Int, Int)] = range
+
+  /** Makes this element a piece of its run, showing `[from, to)` of the run's text, and writes that
+    * with the smallest change: the characters the text node shows already, typed by the browser or
+    * shown before, are not written again (C-WL10).
+    */
+  def showRange(from: Int, to: Int): Unit =
+    val end   = to.max(0).min(whole.length)
+    val start = from.max(0).min(end)
+    range = Some((start, end))
+    val wanted  = whole.substring(start, end)
+    val current = text
+    if current != wanted then
+      val limit  = math.min(current.length, wanted.length)
+      var prefix = 0
+      while prefix < limit && current.charAt(prefix) == wanted.charAt(prefix) do prefix += 1
+      var suffix = 0
+      while suffix < limit - prefix &&
+        current.charAt(current.length - 1 - suffix) == wanted.charAt(wanted.length - 1 - suffix)
+      do suffix += 1
+      splice(
+        prefix,
+        current.length - prefix - suffix,
+        wanted.substring(prefix, wanted.length - suffix)
+      )
 
   /** Installs how the run holds text that one text node does not show as the profile wants it;
     * `None` keeps all of it in the one text node.
@@ -80,11 +126,19 @@ final class TextRunElement(tagName: String) extends SemanticElement(tagName):
     case Some(held) => held.hosts.headOption.flatMap(_._1)
 
   def spliceText(start: Int, deleteCount: Int, inserted: String): Unit =
+    range match
+      case Some(_) => whole = whole.take(start) + inserted + whole.drop(start + deleteCount)
+      case None    =>
+        splice(start, deleteCount, inserted)
+        whole = text
+
+  // A splice of the text this element shows.
+  private def splice(start: Int, deleteCount: Int, inserted: String): Unit =
     ensureTextHost()
     body match
       case None if !splits(inserted) => content.spliceText(start, deleteCount, inserted)
       case Some(held) if held.spliceText(start, deleteCount, inserted) => ()
-      case _ => setText(text.take(start) + inserted + text.drop(start + deleteCount))
+      case _ => write(text.take(start) + inserted + text.drop(start + deleteCount))
 
   /** Native tooling can replace an identical Text node before the observer runs. Rebuild through UI
     * before writing; never mutate the detached former host. SSR has no DOM host and needs no
@@ -95,7 +149,7 @@ final class TextRunElement(tagName: String) extends SemanticElement(tagName):
       DomNodes.option(host).foreach { wrapper =>
         val owned = body.fold(Vector(textHost))(_.hosts.map(_._1))
         if owned.exists(node => !node.flatMap(DomNodes.option).exists(wrapper.contains)) then
-          resetText(text)
+          reset(text)
       }
 
   def text: String = body.fold(content.getText)(_.text)
@@ -131,12 +185,19 @@ final class TextRunElement(tagName: String) extends SemanticElement(tagName):
     * exactly what the document says.
     */
   def resetText(value: String): Unit =
+    whole = value
+    reset(
+      range.fold(value)((from, to) => value.substring(from.min(value.length), to.min(value.length)))
+    )
+
+  // Rebuilds the DOM of the text this element shows.
+  private def reset(shown: String): Unit =
     if isBound then
       unmountChain()
       host.clearChildren()
-      fill(value)
+      fill(shown)
       mountChain()
-    else fill(value)
+    else fill(shown)
 
   // New components for `value`: one text, or a body of the shape.
   private def fill(value: String): Unit =
