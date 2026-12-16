@@ -144,6 +144,33 @@ test.describe('Keys, clipboard and mouse at page edges', () => {
     await expectSound(page)
   })
 
+  test('down and up move between two paragraphs on two pages', async ({ page }) => {
+    await open(page, 'prose', 12, { breaks: true })
+    const all = await texts(page)
+    // A paragraph that ends a page whole, and one that begins the next page whole.
+    let at = -1
+    for (let i = 0; i + 1 < all.length && at < 0; i++) {
+      const [here, next] = [await call(page, 'parts', i), await call(page, 'parts', i + 1)]
+      if (here.length === 1 && next.length === 1 && next[0].page === here[0].page + 1 && all[i].length > 40 && all[i + 1].length > 40)
+        at = i
+    }
+    expect(at).toBeGreaterThanOrEqual(0)
+    const pageOf = (await call(page, 'parts', at))[0].page
+    await showEdge(page, at)
+    expect(await call(page, 'caret', at, all[at].length - 3, false)).toBe(true)
+
+    const down = await press(page, 'ArrowDown')
+    expect(down.block).toBe(at + 1)
+    expect(down.page).toBe(pageOf + 1)
+    expect(down.offset).toBeLessThan(110)
+
+    const up = await press(page, 'ArrowUp')
+    expect(up.block).toBe(at)
+    expect(up.page).toBe(pageOf)
+    expect(up.offset).toBeGreaterThan(all[at].length - 110)
+    expect(await call(page, 'errorList')).toEqual([])
+  })
+
   test('Shift and the caret keys select across the edge, and typing replaces it', async ({ page }) => {
     const split = await openAtEdge(page)
     await showEdge(page, split.at)
@@ -300,6 +327,59 @@ test.describe('Keys, clipboard and mouse at page edges', () => {
   // Editing next to an edge
   // -------------------------------------------------------------------------------------------
 
+  for (const kind of EDGES) {
+    test(`at the edge itself: typing from both sides, Backspace and Delete, Enter and the join back (edge ${kind})`, async ({ page }) => {
+      const split = await openAtEdge(page, kind)
+      test.skip(split === null, `no paragraph on two pages with its edge ${kind}`)
+      await showEdge(page, split.at)
+      const before = await texts(page)
+      const text = before[split.at]
+      const edge = split.edge
+      const block = async () => (await texts(page))[split.at]
+
+      // Typing with the caret at the end of the first part, and at the start of the second.
+      for (const [after, letter] of [[false, 'Q'], [true, 'R']]) {
+        expect(await call(page, 'caret', split.at, edge, after)).toBe(true)
+        await page.keyboard.type(letter)
+        expect(await block()).toBe(text.slice(0, edge) + letter + text.slice(edge))
+        await expectSound(page)
+        await page.keyboard.press('Backspace')
+        expect(await texts(page)).toEqual(before)
+        await expectSound(page)
+      }
+
+      // Backspace at the first place of the second part takes the character before the edge, and
+      // Delete at the last place of the first part the one after it: a character, not a break.
+      expect(await call(page, 'caret', split.at, edge, true)).toBe(true)
+      await page.keyboard.press('Backspace')
+      expect(await block()).toBe(text.slice(0, edge - 1) + text.slice(edge))
+      expect((await texts(page)).length).toBe(before.length)
+      await expectSound(page)
+      await page.keyboard.press('ControlOrMeta+z')
+      expect(await texts(page)).toEqual(before)
+
+      expect(await call(page, 'caret', split.at, edge, false)).toBe(true)
+      await page.keyboard.press('Delete')
+      expect(await block()).toBe(text.slice(0, edge) + text.slice(edge + 1))
+      expect((await texts(page)).length).toBe(before.length)
+      await expectSound(page)
+      await page.keyboard.press('ControlOrMeta+z')
+      expect(await texts(page)).toEqual(before)
+
+      // Enter at the edge splits the paragraph there; Backspace joins it back.
+      expect(await call(page, 'caret', split.at, edge, false)).toBe(true)
+      await page.keyboard.press('Enter')
+      const parted = await texts(page)
+      expect(parted[split.at]).toBe(text.slice(0, edge))
+      expect(parted[split.at + 1]).toBe(text.slice(edge))
+      await expectSound(page)
+      await page.keyboard.press('Backspace')
+      expect(await texts(page)).toEqual(before)
+      expect(await call(page, 'selection')).toBe(`${split.at}:${edge}`)
+      await expectSound(page)
+    })
+  }
+
   test('text that grows and shrinks moves the edge line by line', async ({ page }) => {
     const split = await openAtEdge(page)
     const before = await texts(page)
@@ -421,6 +501,49 @@ test.describe('Keys, clipboard and mouse at page edges', () => {
     await page.keyboard.type('#')
     expect((await texts(page))[split.at]).toBe(text.slice(0, now.anchor[1]) + '#' + text.slice(now.focus[1]))
     await expectSound(page)
+  })
+
+  test('a double click selects a word in either part', async ({ page }) => {
+    const split = await openAtEdge(page)
+    await showEdge(page, split.at)
+    const text = (await texts(page))[split.at]
+    await page.evaluate((surface) => {
+      window.mostClicks = 0
+      document.querySelector(surface).addEventListener('mousedown', (event) => (window.mostClicks = Math.max(window.mostClicks, event.detail)), true)
+    }, SURFACE)
+    const [first, second] = await partRects(page, split.at)
+    for (const [x, y, onSecond] of [
+      [second.left + 120, second.top + second.lineHeight / 2, true],
+      [first.left + 120, first.bottom - first.lineHeight / 2, false]
+    ]) {
+      await page.evaluate(() => (window.mostClicks = 0))
+      await page.mouse.dblclick(x, y)
+      if ((await page.evaluate(() => window.mostClicks)) < 2) {
+        // Playwright's Firefox over WebDriver BiDi gives no second press (`detail` stays 1): the word at
+        // the place clicked is selected as the engine selects it for a double click (D-WL125).
+        await page.evaluate(() => {
+          const selection = getSelection()
+          const node = selection.focusNode
+          let from = selection.focusOffset
+          let to = from
+          while (from > 0 && /\S/.test(node.data[from - 1])) from--
+          while (to < node.data.length && /\S/.test(node.data[to])) to++
+          selection.setBaseAndExtent(node, from, node, to)
+        })
+      }
+      const now = await selected(page)
+      expect(now.collapsed).toBe(false)
+      expect(now.anchor[0]).toBe(split.at)
+      expect(now.focus[0]).toBe(split.at)
+      const from = Math.min(now.anchor[1], now.focus[1])
+      const to = Math.max(now.anchor[1], now.focus[1])
+      // One word, with the space behind it where the engine takes that too.
+      expect(text.slice(from, to).trim()).toMatch(/^\S+$/)
+      if (onSecond) expect(from).toBeGreaterThanOrEqual(split.edge)
+      else expect(to).toBeLessThanOrEqual(split.edge)
+      expect((await domFocus(page)).page).toBe(onSecond ? split.second : split.first)
+    }
+    expect(await call(page, 'errorList')).toEqual([])
   })
 
   test('a drag over two pages selects their text', async ({ page }) => {

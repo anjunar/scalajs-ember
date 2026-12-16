@@ -94,6 +94,8 @@ final class PageView private (
     val components = mutable.HashMap.empty[NodeId, (AbstractComponent, EditorNode)]
     val used       = mutable.HashSet.empty[NodeId]
     var width      = -1.0
+    // Whether the last bringing up to date changed a component of the twin.
+    var changed = false
 
   private final class Measure(val width: Double, val extent: BlockExtent, val inPlace: Boolean):
     // The drift this measure is younger than: a sweep checks the older ones (F-WL5P-1).
@@ -1937,12 +1939,22 @@ final class PageView private (
       twin.width = width
     val spec = if layoutBlock(block) then PageSpecs.whole(document, block) else Spec.Leaf(block)
     twin.used.clear()
+    val existed = twin.components.nonEmpty
+    twin.changed = false
     build(spec, twin.column, 0, twin)
     twin.components.filterInPlace { (id, made) =>
       val keep = twin.used.contains(id)
       if !keep && made._1.isBound && !made._1.isDisposed then Runtime.unmount(made._1)
       keep
     }
+    // Firefox keeps a line's old break when text is added at the end of a run that another run
+    // follows: a letter typed before the edge of a word stays on the line above, where a fresh
+    // layout puts it on the next line with the rest of its word (F-WL5P-8). A twin that changed is
+    // laid out from nothing before it is read: its column leaves the layout and comes back.
+    if existed && twin.changed then
+      twin.column.setStyle("display", "none")
+      elementOf(twin.column).foreach(_.asInstanceOf[dom.html.Element].offsetHeight)
+      twin.column.removeStyle("display")
     layTabs(block, id => twin.components.get(id).map(_._1))
     read(id => twin.components.get(id).map(_._1))
 
@@ -1954,6 +1966,7 @@ final class PageView private (
     val kept  = known.filter((component, shows) =>
       ((shows eq node) && !refreshing(id)) || support.update(component, node, document, profile)
     )
+    if !known.exists((_, shows) => (shows eq node) && !refreshing(id)) then twin.changed = true
     val component = kept.map(_._1).getOrElse {
       known.foreach((old, _) => if old.isBound then Runtime.unmount(old))
       val made = support.create(node, document, profile)
