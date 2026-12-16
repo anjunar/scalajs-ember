@@ -247,6 +247,55 @@ test.describe('Keys, clipboard and mouse at page edges', () => {
     await expectSound(page)
   })
 
+  test('a correction from the browser\'s spelling menu, in either part, is read back into the paragraph', async ({ page }) => {
+    const split = await openAtEdge(page)
+    // The browser replaces a word itself, as its spelling menu does (the flow view's twin of this is in
+    // document-editor.spec.mjs): `beforeinput` with `insertReplacementText`, the word changed in its
+    // text node, then `input`. Ember lets it and reads the part back over the paragraph's parts.
+    const correct = (part, last, word) =>
+      page.evaluate(([at, index, fromEnd, replacement]) => {
+        const element = window.pages.partElements(at)[index]
+        const nodes = []
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) nodes.push(node)
+        // The first word of four letters or more in a text node of the part, or the last one.
+        const found = []
+        for (const node of nodes)
+          for (const match of node.data.matchAll(/\p{L}{4,}/gu)) found.push([node, match.index, match[0].length])
+        const [node, offset, length] = fromEnd ? found[found.length - 1] : found[0]
+        const target = node.parentElement
+        const allowed = target.dispatchEvent(
+          new InputEvent('beforeinput', { inputType: 'insertReplacementText', data: replacement, bubbles: true, cancelable: true })
+        )
+        const old = node.data.slice(offset, offset + length)
+        node.replaceData(offset, length, replacement)
+        window.getSelection().collapse(node, offset + replacement.length)
+        target.dispatchEvent(new InputEvent('input', { inputType: 'insertReplacementText', data: replacement, bubbles: true }))
+        return { allowed, old }
+      }, [split.at, part, last, word])
+
+    const before = await texts(page)
+    // In the second part: its first word.
+    const second = await correct(1, false, 'Korrigiert')
+    expect(second.allowed).toBe(true)
+    const edgeText = before[split.at].slice(split.edge)
+    const at = split.edge + edgeText.indexOf(second.old)
+    let expected = before[split.at].slice(0, at) + 'Korrigiert' + before[split.at].slice(at + second.old.length)
+    await nextFrame(page)
+    expect((await texts(page))[split.at]).toBe(expected)
+    await expectSound(page)
+
+    // In the first part: its last word.
+    const firstPart = await correct(0, true, 'Verbessert')
+    expect(firstPart.allowed).toBe(true)
+    const end = expected.lastIndexOf(firstPart.old, split.edge)
+    expected = expected.slice(0, end) + 'Verbessert' + expected.slice(end + firstPart.old.length)
+    await nextFrame(page)
+    expect((await texts(page))[split.at]).toBe(expected)
+    expect((await texts(page)).length).toBe(before.length)
+    await expectSound(page)
+  })
+
   // -------------------------------------------------------------------------------------------
   // Editing next to an edge
   // -------------------------------------------------------------------------------------------
