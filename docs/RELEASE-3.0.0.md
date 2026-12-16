@@ -1,8 +1,8 @@
 # scala-ee-ui-ember 3.0.0: release checklist
 
 Prepared 2026-12-16 with DX2 of the [Word-level plan](WORD-LEVEL-PLAN.md). The release is the owner's: nothing of it
-is tagged, signed or published, and `master` is pushed up to `a8be7a0` (2026-12-16); what came after it is local. The
-owner's steps below start with two decisions.
+is tagged, signed or published, and `master` is pushed up to `10aea2b` (2026-12-16), with a green CI; what came after
+it is local. The owner's steps below start with one decision.
 
 ## What 3.0.0 is
 
@@ -41,31 +41,45 @@ What is in it, by phase of the plan (section 9 and its appendices):
   wie er ist als 3.0"). 3.0 is `master` as it is: formatting, DOCX and the page view. 3.1 gets the rest of the page
   functions as the plan has them, WL6 with DX3; 3.2 stays WL8 with DX4.
 
+## Settled after the push of `10aea2b`
+
+* **The page tests on the CI's Linux are green** (decision 1 of the earlier checklist; F-WL5P-11 to F-WL5P-14 of
+  the plan, appendix O.8). After the push of `a8be7a0` seven page tests had failed on `ubuntu-latest`; their two
+  causes were fixed (F-WL5P-13, and D-WL159 for F-WL5P-11), and on the owner's word `master` was pushed up to
+  `10aea2b`. Its run 49898658057 passed every job: the Scala job, the browser suite with 1,191 tests (none failed or
+  flaky, the seven among them), the Pages build, and the deploy; the demo's Word page is live. F-WL5P-15 (Firefox on
+  Windows with two web fonts for Calibri) is older, open and not on the CI.
+* **LibreOffice first** (Q-WL5). The owner installed LibreOffice 26.8.3 on 2026-12-16; what it
+  showed is in the plan's appendix R and under the checks below. Where Ember's default reading of a point of style
+  resolution was the literal one and LibreOffice took the other, Ember follows LibreOffice since D-WL160, a commit
+  of its own after `10aea2b` that can be reverted alone.
+
 ## Decide before the release
 
-1. **The page tests on the CI's Linux** (F-WL5P-11 to F-WL5P-15 of the plan, appendix O.8). After the push of
-   `a8be7a0` seven page tests failed on `ubuntu-latest` (run 49863216250); the Scala job and the Pages build passed,
-   and the demo was not deployed. Both causes are fixed after it, locally: the input's last read of a composition was
-   laid out before the view had put back what the browser wrote (F-WL5P-13), shown on Windows with other fonts for
-   Calibri, which the CI's Linux does not have; and Firefox 155's ArrowDown went a page too far (F-WL5P-11), a step
-   the view now takes itself in every engine (D-WL159). A heading left at a page's foot was found on the way and
-   fixed (F-WL5P-14). On Windows the browser suite passes in three engines, and the page tests also with six other
-   fonts for Calibri, but Firefox with two of them as web fonts (F-WL5P-15, older, open, not on the CI).
-   Recommended: push `263c203` and the plan after it, read the run, and release when it is green.
-2. **Word and LibreOffice.** Neither is on this machine, so no export was opened in them (Q-WL5); the hand checks
-   are listed in appendices P.6 and Q.8 of the plan. Every export passes the schemas of ECMA-376 as far as
-   its original did. Recommended: do the checks that need only opening a file (a table, a list and a picture made
-   in Ember; a round trip of one of your own documents) before the release, the rest after it. The files for them
-   are made by `WordHandcheck` (`84eb581`), not kept in git: five documents made in Ember, with styles and run
-   formatting, tables with merged cells and a table style, lists, a picture, and two sections, with a README in
-   German of what to look at in each. In PowerShell:
+1. **Word.** It is still not on this machine. LibreOffice has checked what it can (below); what only Word can
+   confirm:
+   * that the exports open in Word itself without a repair prompt, which is stricter than LibreOffice's loading;
+     `stylesWithEffects.xml` (plan P.6);
+   * the numbering counters across list instances and the other numbering checks of Q.8, links in revisions
+     (D-WL138), the margins of a turned page (D-WL113);
+   * the two points of style resolution LibreOffice cannot decide, because it has no default character style and
+     inherits nothing of a parent table style (F-LO-3), and once the nine points of H.2 as Word draws them, since
+     LibreOffice is not Word: the files of `tools/libreoffice/h2_cases.py` are made for that;
+   * where `ß` in capitals stands (F-LO-2): the browser writes `SS`, LibreOffice keeps `ß`.
+
+   Recommended: do not wait for Word, as LibreOffice opened every file and found no mapping that differs; open the
+   hand-check files and one of your own documents after a round trip in Word when it is at hand, and a difference
+   there is a 3.0.x or a decision of 3.1. The files to open are made
+   by `WordHandcheck` (`84eb581`), not kept in git: five documents made in Ember, with styles and run formatting,
+   tables with merged cells and a table style, lists, a picture, and two sections, with a README in German of what to
+   look at in each. In PowerShell:
 
    ```powershell
    sbt --client "ember-docxJVM/Test/runMain ember.editor.docx.WordHandcheck"
    ```
 
    writes them to `target\word-handcheck`; `--round-trip <in.docx> <out.docx>` reads a document of your own and
-   writes it again.
+   writes it again. `tools\libreoffice\README.md` has the commands of the LibreOffice checks.
 
 ## Checks that are done (at `cbac380`)
 
@@ -93,16 +107,32 @@ one) and WebKit, 1,191 tests, all passed; the page tests in Chromium and WebKit 
 Trebuchet MS, Arial, Georgia and Tahoma for Calibri; `ember-layout` on both platforms, `ember-page`, `ember-fx-page`,
 `scalafmtCheck` of the changed modules, the boundary lint. Not run again: the whole gate.
 
-Not checked: the CI on Linux since `a8be7a0` (decision 1), Word and LibreOffice (decision 2), and the editors by
-hand since WL5's tests.
+After the push of `10aea2b`: the CI's run 49898658057, every job green (above).
+
+LibreOffice 26.8.3, headless, on 2026-12-16 (plan, appendix R; `tools/libreoffice`):
+
+* The five hand-check files and 85 exports of `CorpusRun --write` (every 20th public file after a round trip, a new
+  document and the fixture; one more held back for a field that could load something) load without repair or
+  error and are written as PDF and DOCX: 129 pages, 30 tables, 13 pictures with their size and alternative text.
+  Ember reads LibreOffice's DOCX of all of them back, with the same model after one export and no export loss.
+* The hand-check files look in LibreOffice as in Ember's page view: styles, run formats, merged cells, the table
+  style, lists on three levels, pictures. Two differences of the file, not of the mapping: a document without a
+  section opens on Letter in LibreOffice and on A4 in Ember (F-LO-1, until DX3 writes sections), and the second
+  section of `05-seiteneinrichtung` shows only in LibreOffice (DX3, 3.1).
+* Seven of the nine points of H.2 are decided in LibreOffice, every one for the other reading; Ember's page view
+  gives the same results since D-WL160. Checked after it: `ember-format`, `ember-table`, `ember-list`,
+  `ember-document-formats`, `ember-docx`, `ember-actions` on both platforms, `ember-document`, `ember-fx-document`
+  and `ember-fx-document-control`.
+
+Not checked: Word (decision 1), the editors by hand since WL5's tests, and the whole gate since `cbac380`.
 
 ## The owner's steps
 
 In order. PowerShell, not Git Bash: in Git Bash sbt finds the MSYS `gpg` without the key.
 
-1. **Push and watch the CI.** `master` holds the hand-check files' program and the fixes after `a8be7a0`, not
-   pushed. After the push every job of `verify` should be green on Java 25 (decision 1). A push to `master` also
-   deploys the browser demo to GitHub Pages.
+1. **Push and watch the CI.** `master` holds, after `10aea2b`, the LibreOffice tools with a fixture of the browser
+   harness, D-WL160 and these documents, not pushed. After the push every job of `verify` should be green on Java 25.
+   A push to `master` also deploys the browser demo to GitHub Pages.
 2. **Version.** In `build.sbt`, line 6: `version := "3.0.0-SNAPSHOT"` becomes `version := "3.0.0"`. The READMEs
    already name `3.0.0`; `git grep -n '"3.0.0"' -- '*README.md'` lists them. Commit it
    ("Release scala-ee-ui-ember 3.0.0").
