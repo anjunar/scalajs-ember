@@ -834,6 +834,28 @@ lazy val emberHistory = projectMatrix
     )
   )
 
+// WL4: decorations (docs/WORD-LEVEL-PLAN.md, 5.8): `DecorationSet`, mapped through every commit, the sources, the
+// layer that holds them per session, the block-analysis scheduler, and spelling as a source over the `SpellChecker` SPI.
+// Headless and cross-built on the kernel alone; the painters live in `ember-browser-decoration` and `ember-fx-decoration`.
+lazy val emberDecoration = projectMatrix
+  .in(file("ember-decoration"))
+  .withId("ember-decoration")
+  .dependsOn(emberCore, emberRichText % "test->compile", emberHistory % "test->compile")
+  .settings(
+    name        := "scala-ee-ui-ember-decoration",
+    moduleName  := "scala-ee-ui-ember-decoration",
+    description := "Decorations for the Ember editor: sets mapped through commits, sources, a block scheduler, spelling."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq("ember-core", "ember-rich-text", "ember-history"),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
+        Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
+    )
+  )
+
 // FX3: the keyed projection's algorithm -- which views to build, move, splice, reorder, update,
 // replace and forget after a commit, in which order -- over a platform backend. `ui`'s
 // `DocumentProjection` is its browser backend, `fx`'s `FxDocumentView` its JavaFX one. It knows only
@@ -1224,6 +1246,7 @@ lazy val emberImageJS           = emberImage.js(scalaV)
 lazy val emberCodeJS            = emberCode.js(scalaV)
 lazy val emberTableJS           = emberTable.js(scalaV)
 lazy val emberHistoryJS         = emberHistory.js(scalaV)
+lazy val emberDecorationJS      = emberDecoration.js(scalaV)
 lazy val emberViewJS            = emberView.js(scalaV)
 lazy val emberHtmlJS            = emberHtml.js(scalaV)
 lazy val emberMarkdownJS        = emberMarkdown.js(scalaV)
@@ -1241,6 +1264,7 @@ lazy val emberControlCoreJS     = emberControlCore.js(scalaV)
 /** Every cross module; their rows are aggregated by the root and named by `jvmRows`. */
 lazy val crossModules = Seq(
   emberCore,
+  emberDecoration,
   emberRichText,
   emberList,
   emberFormat,
