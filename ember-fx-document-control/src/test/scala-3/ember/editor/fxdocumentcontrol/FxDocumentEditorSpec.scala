@@ -8,6 +8,7 @@ import ember.editor.actions.*
 import ember.editor.core.*
 import ember.editor.format.*
 import ember.editor.fxpage.FxPageViews
+import ember.editor.fx.FxPositionMap
 import ember.editor.fxtestkit.FxTestRuntime
 import ember.editor.section.{SectionCommands, SectionNode, SectionStart}
 import ember.editor.fxtoolbar.FxEditorToolbar
@@ -15,7 +16,7 @@ import ember.editor.richtext.{Flow, RichText}
 import ember.editor.toolbar.FormOption
 import javafx.event.Event
 import javafx.scene.control as jfxc
-import javafx.scene.input.{KeyCode, KeyEvent}
+import javafx.scene.input.{KeyCode, KeyEvent, MouseButton, MouseEvent}
 import javafx.stage.Stage
 import org.scalatest.funsuite.AnyFunSuite
 
@@ -506,4 +507,118 @@ final class FxDocumentEditorSpec extends AnyFunSuite:
       val refused =
         f.fx(f.session.dispatch(SectionCommands.InsertSectionBreak, SectionStart.NextPage))
       assert(refused.forall(!_.wasHandled))
+    finally f.dispose()
+
+  test("The status bar: the page, the words, the view buttons and the zoom (WL5)"):
+    val f = Fixture(view = DocumentViewOption.Page, pages = true)
+    try
+      val sentence =
+        "Eine Zeile Text, die lang genug ist, um auf der Seite mehr als eine Zeile zu füllen. "
+      f.select(0, 0, 0)
+      (0 until 40).foreach { at =>
+        f.typeText(sentence * 3)
+        f.fx(f.session.dispatch(RichText.InsertParagraph, ()))
+      }
+      f.settle()
+      f.settle()
+      val bar   = f.fx(f.editor.statusBarComponent)
+      val count = f.fx(f.editor.pages.get.pageCount)
+      val words = 40 * 3 * sentence.split("\\s+").count(_.nonEmpty)
+      def eventually(what: String)(holds: => Boolean): Unit =
+        val until = System.nanoTime() + 3_000_000_000L
+        while !holds && System.nanoTime() < until do Thread.sleep(50)
+        assert(holds, what)
+      eventually("words")(f.fx(bar.words.getText) == s"$words Wörter")
+      f.select(30, 0, 0)
+      f.settle()
+      val on = f
+        .fx(
+          f.editor.pages.get
+            .pageOfNode(f.session.document.childrenOf(f.session.document.rootId)(30))
+        )
+        .get
+      assert(on > 0)
+      assert(f.fx(bar.page.getText) == s"Seite ${on + 1} von $count")
+
+      f.fx(f.editor.focus())
+      f.settle()
+      // The zoom: the button goes by Word's steps, the slider anywhere; a click finds its place.
+      val caretBefore = f.fx(FxPositionMap.caretBox(f.editor.editor.view.caretElements)).get
+      f.fx(bar.larger.fire())
+      f.settle()
+      assert(f.fx(f.editor.zoom) == 1.25)
+      assert(f.fx(bar.percent.getText) == "125 %")
+      f.fx(bar.slider.setValue(150))
+      f.settle()
+      assert(f.fx(f.editor.zoom) == 1.5)
+      val view  = f.fx(f.editor.editor.view)
+      val shown = f.fx(view.content.localToScene(view.content.getLayoutBounds))
+      assert(math.abs(shown.getHeight / f.fx(view.content.getHeight) - 1.5) < 0.01)
+      f.select(30, 12, 12)
+      f.fx(f.editor.focus())
+      f.settle()
+      val (x, top, bottom) = f.fx(FxPositionMap.caretBox(view.caretElements)).get
+      assert(math.abs((bottom - top) - (caretBefore._3 - caretBefore._2)) < 0.5)
+      f.select(0, 0, 0)
+      f.settle()
+      val scene = f.fx(view.content.localToScene(x, (top + bottom) / 2))
+      f.fx {
+        Seq(MouseEvent.MOUSE_PRESSED, MouseEvent.MOUSE_RELEASED).foreach { kind =>
+          Event.fireEvent(
+            view.content,
+            new MouseEvent(
+              kind,
+              scene.getX,
+              scene.getY,
+              scene.getX,
+              scene.getY,
+              MouseButton.PRIMARY,
+              1,
+              false,
+              false,
+              false,
+              false,
+              kind == MouseEvent.MOUSE_PRESSED,
+              false,
+              false,
+              false,
+              false,
+              true,
+              null
+            )
+          )
+        }
+      }
+      f.settle()
+      val clicked  = f.fx(f.session.selection.collect { case range: RangeSelection => range.focus })
+      val expected = f.fx(
+        view.positions.locate(
+          Point.textBefore(
+            Flow
+              .runs(
+                f.session.document,
+                f.session.document.childrenOf(f.session.document.rootId)(30)
+              )
+              .next(),
+            12
+          )
+        )
+      )
+      assert(clicked.flatMap(point => f.fx(view.positions.locate(point))) == expected)
+
+      // The continuous view has no pages and no zoom; back on pages the zoom is as it was.
+      f.fx(bar.flowButton.fire())
+      f.settle()
+      val shows575 = f.fx(f.editor.showsPages)
+      assert(!shows575)
+      val shows576 = f.fx(bar.page.isVisible)
+      assert(!shows576)
+      f.fx(bar.pagesButton.fire())
+      f.settle()
+      val shows579 = f.fx(f.editor.showsPages)
+      assert(shows579)
+      assert(f.fx(f.editor.zoom) == 1.5)
+      assert(f.fx(f.editor.editor.view.zoom) == 1.5)
+      f.fx(bar.smaller.fire())
+      assert(f.fx(f.editor.zoom) == 1.25)
     finally f.dispose()

@@ -11,6 +11,7 @@ import javafx.scene.control.ScrollPane
 import javafx.scene.layout.{Background, BackgroundFill, Region}
 import javafx.scene.paint.Color
 import javafx.scene.shape.{Path, PathElement}
+import javafx.scene.transform.Scale
 import javafx.util.Duration
 
 import scala.collection.mutable
@@ -234,6 +235,8 @@ final class FxDocumentView private (
     if !disposedFlag then
       disposedFlag = true
       commits.dispose()
+      scrollPane.viewportBoundsProperty.removeListener(zoomWidth)
+      zoomed = Vector.empty
       blinker.stop()
       content.detachScene()
       engine.clear()
@@ -548,6 +551,70 @@ final class FxDocumentView private (
     if !disposedFlag then
       if options.cull then cullRef.cull(visibleBand) else cullRef.showAll()
       drawOverlay()
+
+  // -----------------------------------------------------------------------------------------
+  // Zoom
+  // -----------------------------------------------------------------------------------------
+
+  private var zoomFactor = 1.0
+  private val zoomScale  = new Scale(1, 1, 0, 0)
+  private val zoomHolder = new Group()
+
+  // While zoomed, the content is as wide as the viewport shows at the zoom: what the scroll pane's
+  // fitting does for it at 100 %.
+  private val zoomWidth: javafx.beans.value.ChangeListener[Bounds] = (_, _, bounds) =>
+    if zoomFactor != 1.0 && bounds != null then content.setPrefWidth(bounds.getWidth / zoomFactor)
+
+  scrollPane.viewportBoundsProperty.addListener(zoomWidth)
+
+  /** The scale the content is shown at: 1 for 100 %. */
+  def zoom: Double = zoomFactor
+
+  /** Shows the content at a scale, from 10 % to 500 % (D-WL110): a scale on the content, which the
+    * scroll pane sees through a group around it. The content keeps its coordinates, so the position
+    * map, the caret and the selection, drawn in them, need nothing of it; the line at the top of
+    * the viewport stays there, and the focus stays in the content.
+    */
+  def setZoom(value: Double): Unit =
+    val next = math.max(0.1, math.min(5.0, value))
+    if !disposedFlag && next != zoomFactor then
+      val top     = visibleBand.top
+      val focused = Option(content.getScene).exists(_.getFocusOwner eq content)
+      zoomFactor = next
+      zoomScale.setX(next)
+      zoomScale.setY(next)
+      if next == 1.0 then
+        content.getTransforms.remove(zoomScale)
+        scrollPane.setContent(null)
+        zoomHolder.getChildren.clear()
+        content.setPrefWidth(Region.USE_COMPUTED_SIZE)
+        scrollPane.setContent(content)
+      else
+        if !content.getTransforms.contains(zoomScale) then content.getTransforms.add(zoomScale)
+        Option(scrollPane.getViewportBounds).foreach(bounds =>
+          content.setPrefWidth(bounds.getWidth / next)
+        )
+        if scrollPane.getContent ne zoomHolder then
+          scrollPane.setContent(null)
+          zoomHolder.getChildren.setAll(content)
+          scrollPane.setContent(zoomHolder)
+      if focused then content.requestFocus()
+      scrollPane.layout()
+      scrollTo(top)
+      zoomed.foreach(_(next))
+
+  private var zoomed = Vector.empty[Double => Unit]
+
+  /** Calls `listener` with the new zoom after every change of it. */
+  def onZoom(listener: Double => Unit): Subscription =
+    zoomed :+= listener
+    Subscription(() => zoomed = zoomed.filterNot(_ eq listener))
+
+  // Puts a height of the content at the top of the viewport.
+  private def scrollTo(top: Double): Unit =
+    val band  = visibleBand
+    val range = content.getHeight - band.height
+    if range > 0 then scrollPane.setVvalue(math.max(0, math.min(1, top / range)))
 
   // -----------------------------------------------------------------------------------------
   // Coordinates

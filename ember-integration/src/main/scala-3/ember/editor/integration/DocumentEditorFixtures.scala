@@ -182,6 +182,34 @@ object DocumentEditorFixtures:
   @JSExport
   def canShowPages(): Boolean = editor.canShowPages
 
+  /** The scale of the pages. */
+  @JSExport
+  def zoom(): Double = editor.zoom
+
+  @JSExport
+  def setZoom(value: Double): Double =
+    editor.setZoom(value)
+    editor.zoom
+
+  /** The language at the caret as the status bar reads it, or "". */
+  @JSExport
+  def language(): String = editor.documentStatus.language.getOrElse("")
+
+  /** The text of every text block of the body, lists' and tables' among them. */
+  @JSExport
+  def textBlocks(): js.Array[String] =
+    val document = editor.session.document
+    js.Array(
+      Flow
+        .blocks(document, document.rootId)
+        .map(block => runsOf(document, block).map(_.text).mkString)
+        .toSeq*
+    )
+
+  /** The words of the body as the status bar counts them. */
+  @JSExport
+  def words(): Int = editor.documentStatus.words
+
   /** The number of pages, or -1 without pages. */
   @JSExport
   def pageCount(): Int = editor.pages.fold(-1)(_.pageCount)

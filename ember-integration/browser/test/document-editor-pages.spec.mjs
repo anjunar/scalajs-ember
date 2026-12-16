@@ -123,6 +123,55 @@ test.describe('The document editor with pages', () => {
     expect(await inSurface(page)).toBe(true)
   })
 
+  test('the status bar: the page of the selection, the words, the view buttons and the zoom', async ({ page }) => {
+    await open(page)
+    const status = '.ember-document-editor__status'
+    const count = await call(page, 'pageCount')
+    await expect(page.locator(`${status} [data-status="page"]`)).toHaveText(`Seite 1 von ${count}`)
+    const blocks = await texts(page)
+    const words = (await call(page, 'textBlocks')).join(' ').split(/\s+/).filter(Boolean).length
+    expect(await call(page, 'words')).toBe(words)
+    await expect(page.locator(`${status} [data-status="words"]`)).toHaveText(`${words} Wörter`)
+
+    const block = blocks.findIndex((text, at) => at > 20 && text.length > 30)
+    await selectAndFocus(page, block, 0, block, 0)
+    const on = await call(page, 'pageOf', block)
+    await expect(page.locator(`${status} [data-status="page"]`)).toHaveText(`Seite ${on + 1} von ${count}`)
+    await page.keyboard.type('neue Wörter ')
+    await expect(page.locator(`${status} [data-status="words"]`)).toHaveText(`${words + 2} Wörter`)
+
+    const language = await call(page, 'language')
+    if (language === '') await expect(page.locator(`${status} [data-status="language"]`)).toBeHidden()
+    else await expect(page.locator(`${status} [data-status="language"]`)).toHaveAttribute('lang', language)
+
+    // The zoom: the buttons go by Word's steps, the slider anywhere; the pages show at the scale.
+    await expect(page.locator(`${status} [data-status="zoom-value"]`)).toHaveText('100 %')
+    await page.locator(`${status} [data-command="zoom-in"]`).click()
+    expect(await call(page, 'zoom')).toBe(1.25)
+    await expect(page.locator(`${status} [data-status="zoom-value"]`)).toHaveText('125 %')
+    await page.locator(`${status} [data-command="zoom"]`).fill('150')
+    expect(await call(page, 'zoom')).toBe(1.5)
+    const scale = await page.evaluate(s => {
+      const sheet = document.querySelector(`${s} .ember-page`)
+      return sheet.getBoundingClientRect().width / sheet.offsetWidth
+    }, surface)
+    expect(scale).toBeCloseTo(1.5, 2)
+    expect(await call(page, 'pageCount')).toBe(count)
+
+    // The continuous surface has no pages and no zoom; back on pages the zoom is as it was.
+    await page.locator(`${status} [data-command="view-flow"]`).click()
+    expect(await call(page, 'showsPages')).toBe(false)
+    await expect(page.locator(`${status} [data-status="page"]`)).toBeHidden()
+    await expect(page.locator(`${status} [data-status="zoom"]`)).toBeHidden()
+    await expect(page.locator(`${status} [data-command="view-flow"]`)).toHaveAttribute('aria-pressed', 'true')
+    await page.locator(`${status} [data-command="view-pages"]`).click()
+    expect(await call(page, 'showsPages')).toBe(true)
+    expect(await call(page, 'zoom')).toBe(1.5)
+    await expect(page.locator(`${status} [data-status="zoom-value"]`)).toHaveText('150 %')
+    await page.locator(`${status} [data-command="zoom-out"]`).click()
+    expect(await call(page, 'zoom')).toBe(1.25)
+  })
+
   test('the continuous surface only: no pages and no switch', async ({ page }) => {
     await open(page, { view: 'flow-only', prose: 0, sample: true })
     expect(await call(page, 'canShowPages')).toBe(false)

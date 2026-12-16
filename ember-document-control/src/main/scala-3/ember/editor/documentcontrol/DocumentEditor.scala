@@ -86,6 +86,7 @@ final class DocumentEditor private (
   private val pageSupport = options.pagesInUse
   private val toolbarHost = container.ownerDocument.createElement("div")
   private val surface     = container.ownerDocument.createElement("div")
+  private val statusHost  = container.ownerDocument.createElement("div")
   private var changes     = Vector.empty[String => Unit]
   private var disposed    = false
 
@@ -95,6 +96,7 @@ final class DocumentEditor private (
   surface.setAttribute("aria-label", options.name)
   container.appendChild(toolbarHost)
   container.appendChild(surface)
+  container.appendChild(statusHost)
 
   /** The editor's session. */
   val session: EditorSession =
@@ -152,6 +154,20 @@ final class DocumentEditor private (
   private val proofing = spelling.map(decorations.add)
 
   surface.setAttribute("spellcheck", options.spelling.isEmpty.toString)
+
+  /** What the status bar shows: the page, the words, the language, the zoom (WL5). */
+  val documentStatus: DocumentStatus = new DocumentStatus(session, actions, options.text)
+
+  private var zoomLevel                    = 1.0
+  private var statusBar: DocumentStatusBar = null
+
+  // A page view at the editor's zoom.
+  private def mountPages(): Option[PagedDocumentView] =
+    pageSupport.map { addition =>
+      val paged = addition.mount(session, surface, profile)
+      if zoomLevel != 1.0 then paged.setZoom(zoomLevel)
+      paged
+    }
 
   // Everything that hangs on the view the editor shows: built again when it shows the other one.
   private final class Shown(val pages: Option[PagedDocumentView]):
@@ -212,6 +228,9 @@ final class DocumentEditor private (
       )
     )
 
+    // The status bar follows the pages: their count, the page of the selection.
+    private val laidOut = pages.map(_.onLayout(() => refreshStatus(wordsNow = false)))
+
     def dispose(): Unit =
       holder.release()
       clipboard.dispose()
@@ -221,17 +240,54 @@ final class DocumentEditor private (
       cells.dispose()
       painter.dispose()
       selection.dispose()
+      laidOut.foreach(_.dispose())
       tabs.foreach(_.dispose())
       labels.dispose()
       pages match
         case Some(paged) => paged.dispose()
         case None        => view.asInstanceOf[DocumentView].dispose()
 
-  private var shown: Shown = new Shown(
-    if options.view == DocumentViewOption.Page then
-      pageSupport.map(_.mount(session, surface, profile))
-    else None
+  private var shown: Shown =
+    new Shown(if options.view == DocumentViewOption.Page then mountPages() else None)
+
+  statusBar = new DocumentStatusBar(
+    statusHost,
+    documentStatus,
+    options.text,
+    pageSupport.isDefined,
+    on => showPages(on): Unit,
+    setZoom
   )
+
+  // What the status bar shows, read again.
+  private def refreshStatus(wordsNow: Boolean): Unit =
+    if statusBar != null && shown != null && !disposed then
+      val pagesNow = shown.pages.map { paged =>
+        val page = session.selection
+          .collect { case range: RangeSelection => range.focus }
+          .map {
+            case Point.Text(id, _, _)     => id
+            case Point.Children(id, _, _) => id
+          }
+          .flatMap(paged.pageOfNode)
+        (page, paged.pageCount)
+      }
+      statusBar.show(pagesNow, zoomLevel, wordsNow)
+
+  refreshStatus(wordsNow = true)
+
+  /** The scale the pages are shown at, 1 for 100 %; it stays over a switch. */
+  def zoom: Double = zoomLevel
+
+  /** Shows the pages at a scale, from 10 % to 500 %: the slider of the status bar. Nothing happens
+    * while the editor shows the continuous surface, which follows the window's width.
+    */
+  def setZoom(value: Double): Unit =
+    shown.pages.foreach { paged =>
+      paged.setZoom(value)
+      zoomLevel = paged.zoom
+      refreshStatus(wordsNow = false)
+    }
 
   /** The view the editor shows now: the continuous surface, or the pages. */
   def view: ProjectedView = shown.view
@@ -257,11 +313,12 @@ final class DocumentEditor private (
       val focused = shown.selection.scope.focusWithin
       if focused then shown.selection.importNative(): Unit
       shown.dispose()
-      shown = new Shown(if on then pageSupport.map(_.mount(session, surface, profile)) else None)
+      shown = new Shown(if on then mountPages() else None)
       if focused then shown.selection.scope.focus()
       shown.selection.write(session.selection, WriteIntent.Explicit): Unit
       shown.toolbar.refresh()
       revealSelection()
+      refreshStatus(wordsNow = false)
       switched.foreach(_(on))
     showsPages
 
@@ -348,6 +405,7 @@ final class DocumentEditor private (
     if !commit.changes.isEmpty && changes.nonEmpty then
       val value = json
       changes.foreach(_(value))
+    refreshStatus(wordsNow = false)
   }
 
   private def available: Boolean =
@@ -384,12 +442,14 @@ final class DocumentEditor private (
     proofing.foreach(_.dispose())
     shown.dispose()
     columns.dispose()
+    statusBar.dispose()
     searching.dispose()
     find.dispose()
     decorations.dispose()
     session.dispose()
     container.removeChild(toolbarHost)
     container.removeChild(surface)
+    container.removeChild(statusHost)
     container.classList.remove("ember-document-editor")
 
 object DocumentEditor:

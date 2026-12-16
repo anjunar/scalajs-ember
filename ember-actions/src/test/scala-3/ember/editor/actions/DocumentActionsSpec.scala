@@ -383,3 +383,29 @@ final class DocumentActionsSpec extends AnyFunSuite:
     assert(fixture.item[ToolbarAction]("delete-table").activate() == Right(()))
     assert(fixture.session.document.inDocumentOrder.forall(!_.isInstanceOf[TableNode]))
     assert(fixture.item[ToolbarAction]("merge-cells").label == "Zellen verbinden")
+
+  test(
+    "The status counts the words of the body, follows edits and labels page, words and zoom (WL5)"
+  ):
+    val f      = Fixture("Ein  kurzer Satz.", "Noch zwei Wörter", "")
+    val status = new DocumentStatus(f.session, f.actions, ActionText.German)
+    assert(status.words == 6)
+    f.select(("t0", 3), ("t0", 3))
+    f.session.dispatch(RichText.InsertText, "e"): Unit
+    assert(status.words == 6)
+    f.session.dispatch(RichText.InsertText, " drei"): Unit
+    assert(status.words == 7)
+    assert(status.pageLabel(2, 12) == "Seite 3 von 12")
+    assert(status.wordsLabel(1) == "1 Wort")
+    assert(status.wordsLabel(7) == "7 Wörter")
+    assert(status.zoomLabel(1.25) == "125 %")
+    assert(DocumentStatus.count(Vector("zwei Hälf", "ten eines Wortes ")) == 4)
+
+  test("The zoom buttons go by Word's steps and stop at the ends"):
+    assert(DocumentStatus.nextZoom(1.0, up = true) == 1.25)
+    assert(DocumentStatus.nextZoom(1.0, up = false) == 0.9)
+    assert(DocumentStatus.nextZoom(1.33, up = true) == 1.5)
+    assert(DocumentStatus.nextZoom(1.33, up = false) == 1.25)
+    assert(DocumentStatus.nextZoom(2.0, up = true) == 2.5)
+    assert(DocumentStatus.nextZoom(5.0, up = true) == 5.0)
+    assert(DocumentStatus.nextZoom(0.1, up = false) == 0.1)

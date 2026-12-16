@@ -16,6 +16,12 @@ trait FxPagedView:
   /** The page a node's first part is on, from 0, once it is laid out. */
   def pageOfNode(nodeId: NodeId): Option[Int]
 
+  /** The scale the pages are shown at, 1 for 100 %. */
+  def zoom: Double
+
+  /** Shows the pages at a scale; the view keeps it within what it can show. */
+  def setZoom(value: Double): Unit
+
   /** Calls `listener` after the pages were laid out again: their count or a block's page may have
     * changed.
     */

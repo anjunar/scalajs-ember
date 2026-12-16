@@ -119,6 +119,8 @@ object FxPageViews:
       new FxPagedView:
         def pageCount: Int                               = root.fold(0)(_.pageCount)
         def pageOfNode(nodeId: NodeId): Option[Int]      = root.flatMap(_.pageOfNode(nodeId))
+        def zoom: Double                                 = view.zoom
+        def setZoom(value: Double): Unit                 = view.setZoom(value)
         def onLayout(listener: () => Unit): Subscription =
           root.fold(Subscription.cancelled)(_.onLayout(listener))
         def dispose(): Unit = following.dispose()

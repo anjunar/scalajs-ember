@@ -93,6 +93,9 @@ final class FxDocumentEditor private (
   private var holder: VBox                         = null
   private var paged: Option[FxPagedView]           = None
   private var switched                             = Vector.empty[Boolean => Unit]
+  private var statusBar: FxDocumentStatusBar       = null
+  private var zoomLevel                            = 1.0
+  private var laidOut: Subscription                = Subscription.cancelled
 
   /** The decorations over the document: the matches of a search (WL4). */
   val decorations: DecorationLayer = DecorationLayer.attach(session)
@@ -165,6 +168,40 @@ final class FxDocumentEditor private (
       Some(find)
     )
 
+  /** What the status bar shows: the page, the words, the language, the zoom (WL5). */
+  val documentStatus: DocumentStatus = new DocumentStatus(session, actions, options.text)
+
+  /** The status bar, once mounted. */
+  def statusBarComponent: FxDocumentStatusBar = statusBar
+
+  // What the status bar shows, read again.
+  private def refreshStatus(wordsNow: Boolean): Unit =
+    if statusBar != null then
+      val pagesNow = paged.map { view =>
+        val page = session.selection
+          .collect { case range: RangeSelection => range.focus }
+          .map {
+            case Point.Text(id, _, _)     => id
+            case Point.Children(id, _, _) => id
+          }
+          .flatMap(view.pageOfNode)
+        (page, view.pageCount)
+      }
+      statusBar.show(pagesNow, zoomLevel, wordsNow)
+
+  /** The scale the pages are shown at, 1 for 100 %; it stays over a switch. */
+  def zoom: Double = zoomLevel
+
+  /** Shows the pages at a scale, from 10 % to 500 %: the slider of the status bar. Nothing happens
+    * while the editor shows the continuous view, which follows the window's width.
+    */
+  def setZoom(value: Double): Unit =
+    paged.foreach { view =>
+      view.setZoom(value)
+      zoomLevel = view.zoom
+      refreshStatus(wordsNow = false)
+    }
+
   /** The editable view, once mounted. */
   def editor: FxEditableComponent = editorComponent
 
@@ -186,6 +223,15 @@ final class FxDocumentEditor private (
         error => report(error.message)
       )()
       holder = VBox.vbox()
+      statusBar = DslLayer.child(
+        new FxDocumentStatusBar(
+          documentStatus,
+          options.text,
+          pageSupport.isDefined,
+          on => showPages(on): Unit,
+          setZoom
+        )
+      )(())
       statusLabel = Label.label("")().node
       statusLabel.getStyleClass.add("ember-fx-editor-status")
       statusLabel.setWrapText(true)
@@ -199,7 +245,9 @@ final class FxDocumentEditor private (
         if changes.nonEmpty then
           val value = json
           changes.foreach(_(value))
+      refreshStatus(wordsNow = false)
     }
+    refreshStatus(wordsNow = true)
 
   private lazy val inputOptions: FxInputOptions = FxInputOptions(
     keys = DocumentInput.keys ++ DocumentInput.find(
@@ -241,6 +289,8 @@ final class FxDocumentEditor private (
     }
     javafx.scene.layout.VBox.setVgrow(editorComponent.node, Priority.ALWAYS)
     paged = if pages then pageSupport.map(_.attach(editorComponent.view)) else None
+    paged.foreach(view => if zoomLevel != 1.0 then view.setZoom(zoomLevel))
+    laidOut = paged.fold(Subscription.cancelled)(_.onLayout(() => refreshStatus(wordsNow = false)))
     columns = FxTableColumnResize.attach(editorComponent.view)
     painter = FxDecorations.attach(decorations, editorComponent.view)
     editorComponent.view.content.addEventHandler(
@@ -250,6 +300,7 @@ final class FxDocumentEditor private (
 
   private def unmountView(): Unit =
     menu.foreach(_.hide())
+    laidOut.dispose()
     paged.foreach(_.dispose())
     paged = None
     if columns != null then columns.dispose()
@@ -283,6 +334,7 @@ final class FxDocumentEditor private (
         editorComponent.view.content.requestFocus()
         if !hasFocus then Platform.runLater(() => if !isDisposed then focus())
       toolbarComponent.refresh()
+      refreshStatus(wordsNow = false)
       switched.foreach(_(on))
     showsPages
 
