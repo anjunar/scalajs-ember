@@ -471,7 +471,7 @@ lazy val emberSection = projectMatrix
 lazy val emberLayout = projectMatrix
   .in(file("ember-layout"))
   .withId("ember-layout")
-  .dependsOn(emberCore, emberRichText, emberFormat, emberSection, emberDocumentFormats % "test->compile")
+  .dependsOn(emberCore, emberRichText, emberFormat, emberSection, emberDocumentFormats)
   .settings(
     name        := "scala-ee-ui-ember-layout",
     moduleName  := "scala-ee-ui-ember-layout",
@@ -2265,6 +2265,58 @@ lazy val emberFxDocumentControl =
       )
     )
 
+// WL5: the page view on JavaFX, the twin of `ember-page`: `ember-layout`'s pages drawn with JavaFX's own layout, a
+// paragraph across a page edge as mirrored flows, printing through `PrinterJob`. The controls do not depend on it
+// (D-WL77): an application that wants pages hands its views to the editor.
+lazy val emberFxPage =
+  Project(id = "ember-fx-page", base = file("ember-fx-page"))
+    .dependsOn(
+      emberFx,
+      emberCore.jvm(scalaV),
+      emberRichText.jvm(scalaV),
+      emberFormat.jvm(scalaV),
+      emberSection.jvm(scalaV),
+      emberLayout.jvm(scalaV),
+      emberDocumentFormats.jvm(scalaV),
+      emberFxDocument            % "test->compile",
+      emberFxInput               % "test->compile",
+      emberHistory.jvm(scalaV)   % "test->compile",
+      emberClipboardCore.jvm(scalaV) % "test->compile",
+      emberList.jvm(scalaV)      % "test->compile",
+      emberTable.jvm(scalaV)     % "test->compile",
+      emberFxTestkit             % "test->compile"
+    )
+    .settings(
+      name        := "scala-ee-ui-ember-fx-page",
+      moduleName  := "scala-ee-ui-ember-fx-page",
+      description := "The page view of Ember's Word profile on JavaFX: pages, page edges across paragraphs, printing."
+    )
+    .settings(testSettings)
+    .settings(publishSettings)
+    .settings(fxSettings)
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "ember-fx",
+          "ember-coreJVM",
+          "ember-rich-textJVM",
+          "ember-formatJVM",
+          "ember-sectionJVM",
+          "ember-layoutJVM",
+          "ember-document-formatsJVM",
+          "ember-fx-document",
+          "ember-fx-input",
+          "ember-historyJVM",
+          "ember-clipboard-coreJVM",
+          "ember-listJVM",
+          "ember-tableJVM",
+          "ember-fx-testkit"
+        ),
+        forbiddenImports = fxForbiddenImports,
+        forbiddenModules = fxForbiddenModules
+      )
+    )
+
 /** The JavaFX modules, aggregated by the root and named by the JVM aliases. */
 // FX4 of docs/JAVAFX-PLAN.md: keyboard, mouse, input methods, clipboard and drag and drop for the JavaFX view, over
 // the same binding tables as the browser (`ember-input-support`) and the platform-neutral clipboard.
@@ -2453,6 +2505,7 @@ lazy val fxModules =
     emberFxControl,
     emberFxDocumentControl,
     emberFxSpelling,
+    emberFxPage,
     emberFxDemo
   )
 
@@ -2499,7 +2552,8 @@ lazy val root = Project(id = "ember-root", base = file("."))
         emberFxToolbar.id,
         emberFxControl.id,
         emberFxDocumentControl.id,
-        emberFxSpelling.id
+        emberFxSpelling.id,
+        emberFxPage.id
       ))
         .map(_ + "/publishLocal")
         .mkString(";", ";", "")

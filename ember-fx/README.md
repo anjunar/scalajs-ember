@@ -59,8 +59,11 @@ its tabs out itself, as spacers sized after a first layout, and draws the leader
 
 `FxPositionMap` translates between model points (`Point.Text`, `Point.Children`) and `FxLocation(block, index)`,
 an index into a text block's model text. A point between blocks goes to the start of the next text block or the
-end of the last one. `caretShape`, `rangeShape` and `hit` delegate to the block's fragments: today one per block,
-keyed by node and fragment so that a block split across pages later keeps the same API (XT-WL1).
+end of the last one. `caretShape`, `rangeShape` and `hit` delegate to the block's fragments, keyed by node and
+fragment (XT-WL1): one per block in the continuous view; in the page view of `ember-fx-page` a block across a page
+edge has one `FxTextFragment` per page, the first its own `TextFlow`, the others mirror flows with the same
+content, each in a frame of its own where the block has a border or shading. A root view that places fragments
+(`FxFragmentRoot`) finds the nearest one for a point between them.
 
 ### Large documents
 

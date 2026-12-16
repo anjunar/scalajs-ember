@@ -61,7 +61,10 @@ private[fx] final class FxProjectionBackend(
 
   override def ownsSubtrees: Boolean = true
 
-  override def ownsSubtree(view: FxView): Boolean = view.isInstanceOf[FxTextBlock]
+  // A text block shows its inline subtree itself; a leaf view of an element (a section break, an
+  // element without children to show) shows the element whole, so there is nothing to project.
+  override def ownsSubtree(view: FxView): Boolean =
+    view.isInstanceOf[FxTextBlock] || view.isInstanceOf[FxLeafView]
 
   override def refreshSubtree(view: FxView, element: ElementNode, document: DocumentRead): Unit =
     view match

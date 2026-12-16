@@ -10,7 +10,7 @@ Scala.js and the JVM; the platforms measure their views through the `BlockMeasur
 | Artifact | `com.anjunar:scala-ee-ui-ember-layout` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`) |
 | Scala package | `ember.editor.layout` |
-| Production dependencies | `scala-ee-ui-ember-core`, `-rich-text`, `-format`, `-section` (`-document-formats` for tests) |
+| Production dependencies | `scala-ee-ui-ember-core`, `-rich-text`, `-format`, `-section`, `-document-formats` |
 
 This is part of phase WL5 of [the Word-level plan](../docs/WORD-LEVEL-PLAN.md) (sections 5.7.2 and 5.7.3).
 
@@ -23,6 +23,7 @@ This is part of phase WL5 of [the Word-level plan](../docs/WORD-LEVEL-PLAN.md) (
 | `PageComposer`, `Composition` | Compose at once, or page by page from an earlier layout |
 | `PageLayout`, `Page`, `Region`, `Column`, `Fragment`, `PageStart` | The pages |
 | `Px` | Lengths in CSS pixels, as both platforms measure them |
+| `Pages` | The Word profile with sections: `Pages.profile()` adds `ember-section`'s nodes, JSON and HTML to a `DocumentProfile` |
 
 The composer breaks between lines and rows and where the text asks for a page or column break. It keeps a chain
 of keep-with-next blocks with the start of the block after it, unless the chain would not fit on an empty page;

@@ -190,7 +190,7 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-decoration`](ember-decoration/README.md) | JS + JVM | `decoration` | core | Decorations over the text, kept through edits; the spell check's SPI and source |
 | [`ember-search`](ember-search/README.md) | JS + JVM | `search` | core, rich-text, decoration | Find and replace over every story |
 | [`ember-section`](ember-section/README.md) | JS + JVM | `section` | core, rich-text, format, json, html | Sections, page setup and section breaks; an addition to the Word profile |
-| [`ember-layout`](ember-layout/README.md) | JS + JVM | `layout` | core, rich-text, format, section | The page composer: blocks and sections in, pages out |
+| [`ember-layout`](ember-layout/README.md) | JS + JVM | `layout` | core, rich-text, format, section, document-formats | The page composer: blocks and sections in, pages out |
 | [`ember-json`](ember-json/README.md) | JS + JVM | `json` | core | Versioned JSON wire format, schema migration |
 | [`ember-html`](ember-html/README.md) | JS + JVM | `html` | core | Semantic HTML contract, fragment import/export |
 | [`ember-markdown`](ember-markdown/README.md) | JS + JVM | `markdown` | core | CommonMark 0.31.2 parser, writer, source maps |
@@ -221,6 +221,7 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-fx-document`](ember-fx-document/README.md) | JVM | `fxdocument` | fx, fx-standard, format, document-formats | The Word profile on JavaFX: paragraphs, headings and cells with their resolved formatting, section 8's emulations |
 | [`ember-fx-decoration`](ember-fx-decoration/README.md) | JVM | `fxdecoration` | fx, decoration | Paints decorations on JavaFX: paths in the view's overlay |
 | [`ember-fx-spelling`](ember-fx-spelling/README.md) | JVM | `fxspelling` | decoration, Apache Lucene's Hunspell | Hunspell dictionaries for the spell check; the only module with a third-party dependency |
+| [`ember-fx-page`](ember-fx-page/README.md) | JVM | `fxpage` | fx, section, layout, document-formats | The page view on JavaFX: pages of the sections' size, a paragraph across an edge, printing |
 | [`ember-fx-input`](ember-fx-input/README.md) | JVM | `fxinput` | fx, input-support, clipboard-core, history | Keyboard, mouse, input methods, clipboard and drag and drop on JavaFX |
 | [`ember-fx-toolbar`](ember-fx-toolbar/README.md) | JVM | `fxtoolbar` | toolbar-core, `scala-ee-ui-javafx-controls` | The command toolbar, its fields and dialogs, the link and image dialogs on JavaFX |
 | [`ember-fx-control`](ember-fx-control/README.md) | JVM | `fxcontrol` | fx-input, fx-standard, fx-toolbar, control-core, `scala-ee-ui-forms` | The editor as a form control of Scala EE UI on JavaFX, Markdown as its value |
@@ -238,7 +239,7 @@ as a whole and reopens exactly the core, browser and server modules, so an accid
 `ember-control` fails the build.
 
 `ember-control-core` needs Scala EE UI's core (`scala-ee-ui-core`) for its translatable messages, and no browser module.
-`ember-fx`, `ember-fx-standard`, `ember-fx-document`, `ember-fx-decoration` and `ember-fx-input` (JVM only) depend on Scala EE UI's JavaFX module (`scala-ee-ui-javafx`)
+`ember-fx`, `ember-fx-standard`, `ember-fx-document`, `ember-fx-decoration`, `ember-fx-input` and `ember-fx-page` (JVM only) depend on Scala EE UI's JavaFX module (`scala-ee-ui-javafx`)
 instead, `ember-fx-toolbar` and `ember-fx-document-control` on its JavaFX controls and `ember-fx-control` also on its forms.
 `ember-fx-spelling` needs neither Scala EE UI nor JavaFX, only Apache Lucene, which the boundary lint keeps out of every
 other module.

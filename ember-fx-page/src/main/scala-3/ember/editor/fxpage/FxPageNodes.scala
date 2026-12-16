@@ -1,0 +1,204 @@
+package ember.editor.fxpage
+
+import ember.editor.core.NodeId
+import ember.editor.fx.FxTextFragment
+import ember.editor.layout.{Fragment, Page, PageGeometry}
+import javafx.geometry.Insets
+import javafx.scene.{Node, Scene}
+import javafx.scene.layout.{Background, BackgroundFill, Border, BorderStroke, BorderStrokeStyle, BorderWidths, CornerRadii, Region}
+import javafx.scene.shape.Rectangle
+
+/** The pages, one under the other, each centred in the column's width, on the desk's colour. */
+final class FxPagesPane(column: FxPageColumn) extends Region:
+
+  setBackground(new Background(new BackgroundFill(column.options.desk, null, null)))
+
+  // The column composes before the pulse's layout, and on demand where a layout runs without a
+  // pulse (a test's `layout()`).
+  private val prePulse: Runnable = () => column.paginate()
+
+  sceneProperty.addListener((_, previous: Scene, next: Scene) =>
+    if previous != null then previous.removePreLayoutPulseListener(prePulse)
+    if next != null then next.addPreLayoutPulseListener(prePulse)
+  )
+
+  def add(page: FxPageBox): Unit = getChildren.add(page): Unit
+
+  def remove(page: FxPageBox): Unit = getChildren.remove(page): Unit
+
+  override protected def computePrefWidth(height: Double): Double =
+    column.paginate()
+    column.widestPage + 2 * column.options.gap
+
+  override protected def computePrefHeight(width: Double): Double =
+    column.paginate()
+    column.height
+
+  override protected def layoutChildren(): Unit =
+    column.paginate()
+    (0 until column.pageCount).foreach { index =>
+      val page     = column.page(index)
+      val geometry = page.geometry
+      // On a whole pixel: a page at half a pixel draws every glyph resampled (F-WL3-7).
+      val left = math.floor(math.max(0.0, (getWidth - geometry.width) / 2))
+      page.resizeRelocate(left, column.pageTop(index), geometry.width, geometry.height)
+    }
+
+/** One page: a sheet of its section's size with the boxes of the fragments the composer placed on
+  * it. Headers and footers come with the stories on pages (WL6).
+  */
+final class FxPageBox(options: FxPageOptions) extends Region:
+
+  getStyleClass.add("ember-fx-page")
+  setBackground(new Background(new BackgroundFill(options.sheet, null, null)))
+  setBorder(
+    new Border(
+      new BorderStroke(
+        options.edge,
+        BorderStrokeStyle.SOLID,
+        CornerRadii.EMPTY,
+        new BorderWidths(1)
+      )
+    )
+  )
+
+  private var composed: Page               = null
+  private var boxes: Vector[FxFragmentBox] = Vector.empty
+
+  /** The page as the composer made it. */
+  def page: Page = composed
+
+  def geometry: PageGeometry = composed.geometry
+
+  /** The boxes shown, in order. */
+  def shown: Vector[FxFragmentBox] = boxes
+
+  /** Shows a page with these boxes, moving only those that are not where they belong. */
+  def show(page: Page, wanted: Vector[FxFragmentBox]): Unit =
+    composed = page
+    show(wanted)
+
+  private[fxpage] def show(wanted: Vector[FxFragmentBox]): Unit =
+    if wanted.length != boxes.length || wanted.indices.exists(i => wanted(i) ne boxes(i)) then
+      val list    = getChildren
+      val size    = list.size
+      val shorter = math.min(size, wanted.length)
+      var prefix  = 0
+      while prefix < shorter && (list.get(prefix) eq wanted(prefix)) do prefix += 1
+      var suffix = 0
+      while suffix < shorter - prefix &&
+        (list.get(size - 1 - suffix) eq wanted(wanted.length - 1 - suffix))
+      do suffix += 1
+      list.remove(prefix, size - suffix)
+      wanted
+        .slice(prefix, wanted.length - suffix)
+        .zipWithIndex
+        .foreach((box, i) => list.add(prefix + i, box))
+      boxes = wanted
+    requestLayout()
+
+  override protected def computePrefWidth(height: Double): Double =
+    if composed == null then 0 else composed.geometry.width
+
+  override protected def computePrefHeight(width: Double): Double =
+    if composed == null then 0 else composed.geometry.height
+
+  override protected def layoutChildren(): Unit =
+    boxes.foreach(box => box.resizeRelocate(box.left, box.top, box.boxWidth, box.boxHeight))
+
+/** One block, or one part of a block, on a page: a window of the fragment's size onto the node that
+  * shows it, the node shifted so that the fragment's part stands in the window. The window clips
+  * above and below; across, it reaches to the page's edges, so that a negative indent shows.
+  */
+final class FxFragmentBox(val block: NodeId, val part: Int) extends Region:
+
+  private val window = new Rectangle()
+  setClip(window)
+
+  private var content: Node                         = null
+  private var shownFragment: Option[FxTextFragment] = None
+  private var placedFragment: Fragment              = null
+  private var x                                     = 0.0
+  private var y                                     = 0.0
+  private var width                                 = 0.0
+  private var height                                = 0.0
+  private var margin                                = Insets.EMPTY
+  private var shift                                 = 0.0
+  private var pageWidth                             = 0.0
+
+  /** Where the box stands on its page, and its size. */
+  def left: Double      = x
+  def top: Double       = y
+  def boxWidth: Double  = width
+  def boxHeight: Double = height
+
+  /** How far the node is moved down in the box: negative for a later part. */
+  def nodeShift: Double = shift
+
+  /** The text fragment the box shows, if it shows text. */
+  def fragment: Option[FxTextFragment] = shownFragment
+
+  /** The composer's fragment the box shows. */
+  def composed: Fragment = placedFragment
+
+  /** The node the box shows. */
+  def node: Node = content
+
+  /** Whether a point of the page is in the box. */
+  def covers(px: Double, py: Double): Boolean =
+    px >= x && px < x + width && py >= y && py < y + height
+
+  def show(node: Node, fragment: Option[FxTextFragment], composed: Fragment): Unit =
+    if content ne node then
+      getChildren.setAll(node)
+      content = node
+    shownFragment = fragment
+    placedFragment = composed
+
+  /** Places the box on its page: at `(left, top)` in a column `columnWidth` wide, `boxHeight` high;
+    * the node inside the block's margins, moved down by `nodeShift`. On whole pixels (F-WL3-7).
+    */
+  def place(
+      left: Double,
+      top: Double,
+      columnWidth: Double,
+      boxHeight: Double,
+      blockMargin: Insets,
+      nodeShift: Double,
+      geometry: PageGeometry
+  ): Unit =
+    val snappedX = math.round(left).toDouble
+    val snappedY = math.round(top).toDouble
+    // The content's own top on a whole pixel, not box and shift each: else the two roundings add up.
+    val snappedShift = math.round(top + nodeShift).toDouble - snappedY
+    if x != snappedX || y != snappedY || width != columnWidth || height != boxHeight ||
+      margin != blockMargin || shift != snappedShift || pageWidth != geometry.width
+    then
+      x = snappedX
+      y = snappedY
+      width = columnWidth
+      height = boxHeight
+      margin = blockMargin
+      shift = snappedShift
+      pageWidth = geometry.width
+      requestLayout()
+
+  /** Lets go of the node, for a box no longer used. */
+  def release(): Unit =
+    if content != null && content.getParent == this then getChildren.clear()
+    content = null
+    shownFragment = None
+
+  override protected def computePrefHeight(width: Double): Double = height
+  override protected def computeMinHeight(width: Double): Double  = height
+  override protected def computeMaxHeight(width: Double): Double  = height
+  override protected def computePrefWidth(height: Double): Double = width
+
+  override protected def layoutChildren(): Unit =
+    if content != null then
+      val inner = math.max(0.0, width - margin.getLeft - margin.getRight)
+      content.resizeRelocate(margin.getLeft, shift, inner, content.prefHeight(inner))
+    window.setX(-x)
+    window.setY(0)
+    window.setWidth(pageWidth)
+    window.setHeight(getHeight)

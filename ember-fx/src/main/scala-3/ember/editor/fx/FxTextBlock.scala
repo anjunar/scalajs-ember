@@ -107,7 +107,8 @@ final case class FxComposition(at: Int, text: String, caret: Int)
   * docs/WORD-LEVEL-PLAN.md): a run's background as a path behind the text, from the flow's range
   * shape, and an underline of another kind or colour as paths over it, from the flow's underline
   * shape. The block's own background and border then belong to a frame around the flow, so that a
-  * run's background lies on the block's. A page view's mirrors do not draw them yet (WL5).
+  * run's background lies on the block's. Each further fragment of a split block has a frame of its
+  * own with copies of them, so that a page shows the block's look on every page it is on (WL5).
   */
 final class FxTextBlock(
     val nodeId: NodeId,
@@ -152,6 +153,7 @@ final class FxTextBlock(
 
   private var parts: Vector[FxTextFragment] = Vector(new FxTextFragment(this, flow, 0, 0, None))
   private var mirrors: Vector[TextFlow]     = Vector.empty
+  private var mirrorFrames                  = Vector.empty[FxMirrorFrame]
 
   /** The block's fragments, in order: one, unless a page view has split the block ([[split]]). */
   def fragments: Vector[FxTextFragment] = parts
@@ -166,9 +168,13 @@ final class FxTextBlock(
     */
   def split(starts: Vector[Int]): Vector[FxTextFragment] =
     if starts != parts.drop(1).map(_.fromLine) then
-      while mirrors.length < starts.length do mirrors :+= new TextFlow()
+      while mirrors.length < starts.length do
+        val mirror = new TextFlow()
+        mirrors :+= mirror
+        if decorated then mirrorFrames :+= new FxMirrorFrame(mirror)
       mirrors.drop(starts.length).foreach(_.getChildren.clear())
       mirrors = mirrors.take(starts.length)
+      mirrorFrames = mirrorFrames.take(starts.length)
       val bounds = 0 +: starts
       parts = bounds.indices.toVector.map { k =>
         new FxTextFragment(
@@ -182,9 +188,19 @@ final class FxTextBlock(
       syncMirrors()
     parts
 
-  /** The flows of the fragments after the first: copies of [[flow]]'s frame and children. */
+  /** The flows of the fragments after the first: copies of [[flow]]'s frame and children, and of a
+    * decorated block's frame.
+    */
   private def syncMirrors(): Unit =
     mirrors.foreach(mirror => FxTextBlock.mirror(flow, mirror))
+    mirrorFrames.foreach(_.copyFrame(framing))
+
+  /** The node that shows a fragment in a page: the block's own node for the first; for a further
+    * one, the frame of its mirror in a decorated block, the mirror itself in any other.
+    */
+  private[fx] def nodeOf(fragment: Int): Node =
+    if fragment == 0 then frame
+    else mirrorFrames.lift(fragment - 1).getOrElse(mirrors(fragment - 1))
 
   private var blockStyle: FxBlockStyle = null
   private var dirty                    = true
@@ -581,7 +597,16 @@ final class FxTextBlock(
           style.color.in(context.theme)
         )
     }
-    frame.draw(back.result(), front.result())
+    val behind = back.result()
+    val over   = front.result()
+    frame.draw(behind, over)
+    // The mirrors lay their lines out alike: copies of the same paths show the same decorations
+    // there, and a tab sized in this layout is sized in theirs.
+    if mirrors.nonEmpty then
+      syncMirrors()
+      mirrorFrames.foreach(mirror =>
+        mirror.draw(behind.flatMap(FxTextBlock.copyShape), over.flatMap(FxTextBlock.copyShape))
+      )
   }
 
   /** Sizes the tabs the block lays out itself, after a layout of the flow; `true` if a width
@@ -926,6 +951,20 @@ object FxTextBlock:
     if to.isStrikethrough != from.isStrikethrough then to.setStrikethrough(from.isStrikethrough)
     if to.getTranslateY != from.getTranslateY then to.setTranslateY(from.getTranslateY)
 
+  /** A copy of a drawn shape, for a mirror's frame: the decorations are paths. */
+  private[fx] def copyShape(node: Node): Option[Node] = node match
+    case path: Path =>
+      val twin = new Path(path.getElements)
+      twin.setFill(path.getFill)
+      twin.setStroke(path.getStroke)
+      twin.setStrokeWidth(path.getStrokeWidth)
+      twin.setStrokeLineCap(path.getStrokeLineCap)
+      twin.setStrokeLineJoin(path.getStrokeLineJoin)
+      twin.getStrokeDashArray.setAll(path.getStrokeDashArray)
+      twin.setOpacity(path.getOpacity)
+      Some(twin)
+    case _ => None
+
   /** Makes `list` hold `wanted`, touching only the middle that differs. */
   private[fx] def place(list: javafx.collections.ObservableList[Node], wanted: Vector[Node]): Unit =
     val size = list.size
@@ -1045,6 +1084,32 @@ final class FxTextFragment private[fx] (
     val line    = own.find(line => at >= line.top && at < line.bottom)
     (index, line.exists(line => index == line.end && index < block.length))
 
+  /** The node that shows this fragment in a page: for the first fragment the block's node, for a
+    * further one its mirror (in a frame of its own if the block is decorated). It lays out like the
+    * block's node and is as wide; a page view clips it to the fragment's lines.
+    */
+  def node: Node = block.nodeOf(index)
+
+  /** Where this fragment's flow stands in [[node]], as last laid out: the frame's insets, a code
+    * block's caption above the flow.
+    */
+  def flowOffset: Point2D =
+    var point   = new Point2D(0, 0)
+    var current = flow: Node
+    val top     = node
+    while current != null && (current ne top) do
+      point = current.localToParent(point)
+      current = current.getParent
+    point
+
+  /** How far from where the block's node stands this fragment's [[node]] must stand, so that its
+    * flow lies where the block's flow lies: nothing for the first fragment and for a mirror in a
+    * frame like the block's; a bare mirror stands where the block's flow stands in its node.
+    */
+  def nodeOffset: Point2D =
+    if index == 0 || !node.isInstanceOf[TextFlow] then Point2D.ZERO
+    else block.fragments.head.flowOffset
+
   /** The visual lines of this fragment, in model indexes. */
   def lines: Vector[FxLine] =
     val all = allLines
@@ -1126,6 +1191,54 @@ private[fx] final class FxDecoratedFrame(flow: TextFlow, redraw: () => Unit, set
       layer.setLayoutY(y)
     }
     redraw()
+
+  /** Shows these paths, in the flow's coordinates. */
+  def draw(behind: Vector[Node], over: Vector[Node]): Unit =
+    back.getChildren.setAll(behind*)
+    front.getChildren.setAll(over*)
+
+/** The frame of a further fragment of a decorated [[FxTextBlock]]: the block's background and
+  * border around a mirror flow, and copies of its run backgrounds and decorations (WL5). The mirror
+  * breaks the same lines as the block's flow, so the copied paths, in the flow's coordinates, fall
+  * on the same text.
+  */
+private[fx] final class FxMirrorFrame(flow: TextFlow) extends Region:
+
+  private val back  = new Group()
+  private val front = new Group()
+  Vector(back, front).foreach { layer =>
+    layer.setManaged(false)
+    layer.setMouseTransparent(true)
+  }
+  getChildren.setAll(back, flow, front)
+
+  /** Takes over the background and border of the block's frame. */
+  def copyFrame(source: Region): Unit =
+    if getBackground != source.getBackground then setBackground(source.getBackground)
+    if getBorder != source.getBorder then setBorder(source.getBorder)
+
+  override def getContentBias: Orientation = Orientation.HORIZONTAL
+
+  private def across: Double = snappedLeftInset + snappedRightInset
+
+  override protected def computeMinWidth(height: Double): Double = across + flow.minWidth(-1)
+
+  override protected def computePrefWidth(height: Double): Double = across + flow.prefWidth(-1)
+
+  override protected def computeMinHeight(width: Double): Double =
+    snappedTopInset + snappedBottomInset + flow.minHeight(if width < 0 then -1 else width - across)
+
+  override protected def computePrefHeight(width: Double): Double =
+    snappedTopInset + snappedBottomInset + flow.prefHeight(if width < 0 then -1 else width - across)
+
+  override protected def layoutChildren(): Unit =
+    val x = snappedLeftInset
+    val y = snappedTopInset
+    flow.resizeRelocate(x, y, getWidth - across, getHeight - y - snappedBottomInset)
+    Vector(back, front).foreach { layer =>
+      layer.setLayoutX(x)
+      layer.setLayoutY(y)
+    }
 
   /** Shows these paths, in the flow's coordinates. */
   def draw(behind: Vector[Node], over: Vector[Node]): Unit =
