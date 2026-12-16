@@ -87,13 +87,30 @@ final class ContainerElement(tagName: String, val editingTextBlock: Boolean = fa
     * gives an element without text its line, behind whatever it holds.
     */
   def showCaretPlaceholder(needed: Boolean): Unit =
-    if caretPlaceholder != null then
+    val owner = holder
+    if needed && isBound then
+      if caretPlaceholder == null then
+        caretPlaceholder = Runtime.mount(new CaretPlaceholder(), owner)
+      else if !owner.children.lastOption.exists(_ eq caretPlaceholder) then
+        Runtime.move(caretPlaceholder, owner, owner.children.length - 1)
+    else if caretPlaceholder != null then
       Runtime.unmount(caretPlaceholder)
       caretPlaceholder = null
-    if needed && isBound then caretPlaceholder = Runtime.mount(new CaretPlaceholder(), holder)
+
+  private var editable = true
+
+  /** Whether the user may edit inside the element: `false` writes `contenteditable="false"`, for a
+    * view the editor draws but nobody types in, as a section break's line in the flow view.
+    */
+  def setEditable(on: Boolean): Unit =
+    if on != editable then
+      editable = on
+      if isBound then
+        if on then removeAttribute("contenteditable") else setAttribute("contenteditable", "false")
 
   override def compose(): Unit =
     super.compose()
+    if !editable then setAttribute("contenteditable", "false")
     if outside && tags.nonEmpty then
       var nested: Vector[AbstractComponent] = Vector.empty
       tags.reverse.foreach { tag =>

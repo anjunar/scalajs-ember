@@ -1,0 +1,178 @@
+import { test, expect } from '@playwright/test'
+
+// The browser page view (WL5.4 of docs/WORD-LEVEL-PLAN.md): the pages of ember-page over the seeded
+// documents of the JavaFX page view's tests. Every test ends with the same check: the pages after
+// the edits equal the pages a new view lays out for the same document (`fresh()` is empty).
+
+async function open(page, kind, size, options = {}) {
+  await page.goto('/pages')
+  await page.waitForFunction(() => window.ready === true)
+  const error = await page.evaluate(
+    ([k, s, b, h]) => window.pages.mount(document.getElementById('root'), k, s, b, h),
+    [kind, size, options.breaks ?? false, options.header ?? 1]
+  )
+  expect(error).toBe('')
+}
+
+const fresh = (page) => page.evaluate(() => window.pages.fresh())
+const pageCount = (page) => page.evaluate(() => window.pages.pageCount())
+const texts = (page) => page.evaluate(() => window.pages.texts())
+const textParts = (page) => page.evaluate(() => window.pages.textParts())
+const selection = (page) => page.evaluate(() => window.pages.selection())
+const errors = (page) => page.evaluate(() => window.pages.errorList())
+
+async function select(page, paragraph, offset, toParagraph = -1, toOffset = -1) {
+  await page.evaluate(() => window.pages.focus())
+  const done = await page.evaluate(
+    ([p, o, q, r]) => window.pages.select(p, o, q, r),
+    [paragraph, offset, toParagraph, toOffset]
+  )
+  expect(done).toBe(true)
+}
+
+// The first text block that stands in two parts or more.
+async function divided(page) {
+  const parts = await textParts(page)
+  const found = parts.findIndex((count) => count > 1)
+  expect(found).toBeGreaterThanOrEqual(0)
+  return found
+}
+
+test.describe('The page view in the browser', () => {
+  test.afterEach(async ({ page }) => {
+    await page.evaluate(() => window.pages?.dispose()).catch(() => {})
+  })
+
+  test('lays prose out over pages as a fresh view does', async ({ page }) => {
+    await open(page, 'prose', 12)
+
+    expect(await pageCount(page)).toBeGreaterThanOrEqual(8)
+    expect((await textParts(page)).some((count) => count > 1)).toBe(true)
+    expect(await page.locator('#root .ember-page-surface:not(.ember-page-measure) .ember-page').count()).toBe(await pageCount(page))
+    expect(await fresh(page)).toBe('')
+    expect(await errors(page)).toEqual([])
+  })
+
+  test('typing on a page pushes its lines on to the next', async ({ page }) => {
+    await open(page, 'prose', 6)
+    const before = await texts(page)
+    await select(page, 3, 10)
+
+    await page.keyboard.type('Ember setzt Seiten. '.repeat(12))
+
+    const after = await texts(page)
+    expect(after[3]).toBe(
+      before[3].slice(0, 10) + 'Ember setzt Seiten. '.repeat(12) + before[3].slice(10)
+    )
+    expect(await selection(page)).toBe(`3:${10 + 'Ember setzt Seiten. '.length * 12}`)
+    expect(await fresh(page)).toBe('')
+    expect(await errors(page)).toEqual([])
+  })
+
+  test('typing in a paragraph that crosses a page edge keeps both parts right', async ({ page }) => {
+    await open(page, 'prose', 6)
+    const at = await divided(page)
+    const before = await texts(page)
+    const middle = Math.floor(before[at].length / 2)
+    await select(page, at, middle)
+
+    await page.keyboard.type('xyz ')
+
+    expect((await texts(page))[at]).toBe(before[at].slice(0, middle) + 'xyz ' + before[at].slice(middle))
+    expect(await selection(page)).toBe(`${at}:${middle + 4}`)
+    expect(await fresh(page)).toBe('')
+  })
+
+  test('Enter in a paragraph across an edge splits it there', async ({ page }) => {
+    await open(page, 'prose', 6)
+    const at = await divided(page)
+    const before = await texts(page)
+    const middle = Math.floor(before[at].length / 2)
+    await select(page, at, middle)
+
+    await page.keyboard.press('Enter')
+
+    const after = await texts(page)
+    expect(after[at]).toBe(before[at].slice(0, middle))
+    expect(after[at + 1]).toBe(before[at].slice(middle))
+    expect(await selection(page)).toBe(`${at + 1}:0`)
+    expect(await fresh(page)).toBe('')
+  })
+
+  test('deleting text across a page edge pulls the next pages back', async ({ page }) => {
+    await open(page, 'prose', 8)
+    const pages = await pageCount(page)
+    const at = await divided(page)
+    await select(page, at - 2, 0, at + 2, 0)
+
+    await page.keyboard.press('Backspace')
+
+    expect(await pageCount(page)).toBeLessThanOrEqual(pages)
+    expect(await fresh(page)).toBe('')
+    expect(await errors(page)).toEqual([])
+  })
+
+  test('undo brings the pages back as they were', async ({ page }) => {
+    await open(page, 'prose', 6)
+    const layout = await page.evaluate(() => window.pages.layoutText())
+    const before = await texts(page)
+    await select(page, 2, 5)
+    await page.keyboard.type('Neue Zeilen für die Seiten. '.repeat(6))
+    await page.keyboard.press('Enter')
+    expect(await fresh(page)).toBe('')
+
+    while ((await texts(page)).join('\n') !== before.join('\n')) {
+      expect(await page.evaluate(() => window.pages.undo())).toBe(true)
+    }
+
+    expect(await page.evaluate(() => window.pages.layoutText())).toEqual(layout)
+    expect(await fresh(page)).toBe('')
+  })
+
+  test('a list longer than a page goes on on the next', async ({ page }) => {
+    await open(page, 'list', 40)
+
+    expect(await pageCount(page)).toBeGreaterThanOrEqual(2)
+    expect(await page.locator('#root .ember-page-surface:not(.ember-page-measure) ol').count()).toBeGreaterThanOrEqual(2)
+    expect(await fresh(page)).toBe('')
+
+    await select(page, 12, 3)
+    await page.keyboard.type('Eintrag länger, damit die Liste weiter fließt. '.repeat(3))
+    expect(await fresh(page)).toBe('')
+  })
+
+  test('a table longer than a page repeats its header rows', async ({ page }) => {
+    await open(page, 'table', 60)
+
+    const pages = await pageCount(page)
+    expect(pages).toBeGreaterThanOrEqual(2)
+    expect(await page.locator('#root .ember-page-surface:not(.ember-page-measure) table').count()).toBeGreaterThanOrEqual(2)
+    expect(await page.locator('#root [data-ember-header-copy]').count()).toBeGreaterThanOrEqual(1)
+    expect(await fresh(page)).toBe('')
+
+    // A cell on the second page.
+    const parts = await textParts(page)
+    await select(page, parts.length - 10, 2)
+    await page.keyboard.type('Zelle wächst. '.repeat(8))
+    expect(await fresh(page)).toBe('')
+    expect(await errors(page)).toEqual([])
+  })
+
+  test('a quote longer than a page goes on on the next', async ({ page }) => {
+    await open(page, 'quote', 14)
+
+    expect(await page.locator('#root .ember-page-surface:not(.ember-page-measure) blockquote').count()).toBeGreaterThanOrEqual(2)
+    expect(await fresh(page)).toBe('')
+  })
+
+  test('a section that starts on a new page starts one', async ({ page }) => {
+    await open(page, 'prose', 9, { breaks: true })
+
+    expect(await page.locator('#root [data-ember-section]').count()).toBeGreaterThanOrEqual(2)
+    expect(await fresh(page)).toBe('')
+
+    await select(page, 4, 0)
+    await page.keyboard.type('Vor dem Abschnittswechsel. '.repeat(10))
+    expect(await fresh(page)).toBe('')
+  })
+})

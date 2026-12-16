@@ -73,6 +73,7 @@ CI runs under Linux against the bundled build, which stays the canonical target 
 | `nojs-form.spec.mjs` / `source-form.spec.mjs` | The form field with JavaScript disabled, and in source mode. |
 | `profiles.spec.mjs` | Three independently linked profile applications (text, markdown, standard) under `/profile?name=...`. |
 | `document.spec.mjs` | The Word profile (WL2): `DocumentSample` in `ember-document`'s views, every block's and run's computed style against `DocumentLook`, margins that add up, and a style change that reaches every paragraph and neighbour. |
+| `page-view.spec.mjs` | The page view of `ember-page` (WL5) at `/pages`: the seeded documents of the JavaFX page view's tests over pages, typing, Enter, deleting and undo across a page edge, a list, a table with repeated header rows and a quote over pages, sections that start a new page; every test ends with the pages equal to a fresh layout. |
 
 `text-splice` and `move` deliberately do not duplicate the neighbor UI project's own suite — that
 suite covers the same contracts JVM-side; what it cannot cover is **DOM node identity**, an `===`

@@ -1,0 +1,88 @@
+package ember.editor.page
+
+import ember.editor.document.DocumentLabels
+import org.scalajs.dom
+
+/** The style sheet of the browser page view (docs/WORD-LEVEL-PLAN.md, 5.7.4).
+  *
+  * The sizes of pages, bodies and columns are the composer's and stand in each element's own style;
+  * the rules here say what does not change from page to page.
+  *
+  * ==Pages==
+  *
+  * A page clips at its own edge, not at its body, so that a paragraph an input method composes in
+  * may overflow its page box into the bottom margin until the composition ends. Off-screen pages
+  * keep their DOM and skip their rendering (`content-visibility: auto`, F-WL2-9); the view never
+  * changes that property while it runs, and reads no rectangle in a page the engine skips. A column
+  * lays its blocks out as a flex column, so that the space after one block and the space before the
+  * next add up as the composer adds them, and do not collapse.
+  *
+  * ==Parts==
+  *
+  * The part of a block that a later page continues (`data-ember-continued`) has no space before, no
+  * first-line indent and no label; the part that continues on the next page
+  * (`data-ember-continues`) has no space after. A block that a natural page break put at the top of
+  * a page leaves its space before out (`data-ember-page-top`), as Word does. Text in a page never
+  * wraps other than in the flow view: `text-wrap-style: stable` keeps the lines before a page edge
+  * independent of the text behind it.
+  */
+object PageStyle:
+
+  /** The attribute of a part that a page before shows the beginning of. */
+  val Continued: String = "data-ember-continued"
+
+  /** The attribute of a part that the next page goes on with. */
+  val Continues: String = "data-ember-continues"
+
+  /** The attribute of a block whose space before a natural page break left out. */
+  val PageTop: String = "data-ember-page-top"
+
+  /** The attribute of a page box: its number, from 1. */
+  val PageAttribute: String = "data-ember-page"
+
+  /** The attribute of a copy of a table's header row on a later page: never edited, never a node.
+    */
+  val HeaderCopy: String = "data-ember-header-copy"
+
+  private val Owner = "data-ember-page-style"
+
+  /** The rules, without the sizes of pages. */
+  def rules(gap: Double, desk: String): String =
+    s""".ember-pages{background:$desk;padding:${gap}px 0 0.02px 0;min-height:100%}
+       |.ember-page{position:relative;box-sizing:border-box;margin:0 auto ${gap}px auto;
+       |background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);overflow:hidden;content-visibility:auto}
+       |.ember-page-body{position:absolute}
+       |.ember-page-column{position:absolute;display:flex;flex-direction:column;align-items:stretch}
+       |.ember-page-column>*{flex:none}
+       |.ember-page-column *{text-wrap-style:stable}
+       |[$Continued]{margin-top:0!important;padding-top:0!important;text-indent:0!important}
+       |[$Continues]{margin-bottom:0!important;padding-bottom:0!important}
+       |[$PageTop]{margin-top:0!important}
+       |[$Continued]::before{content:none!important}
+       |li[$Continued]{list-style:none}
+       |[$HeaderCopy]{user-select:none;-webkit-user-select:none}
+       |.ember-page-measure{position:absolute!important;left:-100000px;top:0;visibility:hidden;
+       |pointer-events:none;contain:layout style;padding:0!important;margin:0!important;border:0!important}
+       |.ember-page-measure .ember-pages{background:none;padding:0;min-height:0}
+       |.ember-page-measure .ember-page{content-visibility:visible;box-shadow:none;margin:0;
+       |overflow:visible;width:auto;height:auto}
+       |.ember-page-measure .ember-page-body,.ember-page-measure .ember-page-column{position:static}
+       |${DocumentLabels.rules}
+       |@media print{.ember-pages{background:none;padding:0}
+       |.ember-page{margin:0;box-shadow:none;content-visibility:visible;break-after:page}
+       |.ember-page:last-child{break-after:auto}}
+       |""".stripMargin.replace("\n", "")
+
+  /** Puts the rules into the page's head once: the first page view writes them, the others find
+    * them. A second view with another gap or desk colour sets its own on its root element.
+    */
+  def install(host: dom.Element, gap: Double, desk: String): Unit =
+    Option(host.ownerDocument).foreach { page =>
+      if page.querySelector(s"style[$Owner]") == null then
+        Option(page.asInstanceOf[dom.HTMLDocument].head).foreach { head =>
+          val created = page.createElement("style")
+          created.setAttribute(Owner, "")
+          created.textContent = rules(gap, desk)
+          head.appendChild(created): Unit
+        }
+    }

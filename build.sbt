@@ -1560,6 +1560,60 @@ lazy val emberDocument =
       )
     )
 
+// WL5: the page view of the Word profile in the browser (docs/WORD-LEVEL-PLAN.md, 5.7.4): page boxes in the one
+// editable host, a paragraph across a page edge in two elements with its text divided between them, laid out by
+// `ember-layout`'s composer. An application hands it to the editor; the mail profile does without it.
+lazy val emberPage =
+  Project(id = "ember-page", base = file("ember-page"))
+    .enablePlugins(ScalaJSPlugin)
+    .dependsOn(
+      emberCoreJS,
+      emberRichTextJS,
+      emberFormatJS,
+      emberSectionJS,
+      emberLayoutJS,
+      emberDocumentFormatsJS,
+      emberDocument,
+      emberUi,
+      emberListJS  % "test->compile",
+      emberTableJS % "test->compile"
+    )
+    .settings(
+      name        := "scala-ee-ui-ember-page",
+      moduleName  := "scala-ee-ui-ember-page",
+      description := "The page view of Ember's Word profile in the browser: pages, page edges across paragraphs, print."
+    )
+    .settings(testSettings)
+    .settings(domSettings)
+    .settings(commonJsSettings)
+    .settings(publishSettings)
+    .settings(uiCoreSettings)
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "ember-core",
+          "ember-rich-text",
+          "ember-format",
+          "ember-section",
+          "ember-layout",
+          "ember-list",
+          "ember-link",
+          "ember-code",
+          "ember-image",
+          "ember-table",
+          "ember-markdown",
+          "ember-json",
+          "ember-html",
+          "ember-standard-formats",
+          "ember-document-formats",
+          "ember-document",
+          "ember-ui"
+        ),
+        forbiddenImports = forbiddenUpwardImports.filterNot(_ == "ember.editor.ui"),
+        allowedModules = uiModules
+      )
+    )
+
 // WL2: the editor of the Word profile in the browser (docs/WORD-LEVEL-PLAN.md, 5.12): the toolbar of `ember-actions`
 // over the views of `ember-document`, with input, clipboard and history. Its value is Ember JSON. It does not depend
 // on a page module: pages are an addition an application hands it (FlowOnly costs nothing).
@@ -1731,6 +1785,7 @@ lazy val emberIntegration =
       emberDocument,
       emberDocumentControl,
       emberClipboard,
+      emberPage,
       emberCoreJS,
       emberRichTextJS,
       emberMarkdownJS,
@@ -1796,7 +1851,10 @@ lazy val emberIntegration =
           "ember-document-control",
           "ember-actions",
           "ember-toolbar-core",
-          "ember-decoration"
+          "ember-decoration",
+          "ember-section",
+          "ember-layout",
+          "ember-page"
         ),
         // Wie bei `standard` fehlt `ember.editor.ui` mit Absicht: der Harness haengt an der
         // Projektion, das ist seit P09 sein Zweck. Seit P19b faehrt er ausserdem das
@@ -2529,6 +2587,7 @@ lazy val root = Project(id = "ember-root", base = file("."))
       emberStandard,
       emberDocument,
       emberDocumentControl,
+      emberPage,
       emberIntegration,
       emberDemo
     ) ++ fxModules.map(m => m: ProjectReference))*

@@ -1,0 +1,329 @@
+package ember.editor.integration
+
+import ember.editor.browser.{BrowserInputController, SelectionPort}
+import ember.editor.browsersupport.{EditorBindings, HistoryBindings, TableBindings}
+import ember.editor.clipboard.ClipboardExtension
+import ember.editor.core.*
+import ember.editor.document.{DocumentLabels, DocumentProfile}
+import ember.editor.history.{History, HistoryConfig}
+import ember.editor.input.WriteIntent
+import ember.editor.layout.{PageLayout, Pages}
+import ember.editor.page.PageView
+import ember.editor.richtext.{Flow, HeadingNode, ParagraphNode}
+import ember.editor.section.SectionStart
+import org.scalajs.dom
+
+import scala.scalajs.js
+import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
+
+/** The browser page view (WL5.4 of docs/WORD-LEVEL-PLAN.md) for `page-view.spec.mjs`: a session of
+  * the Word profile with pages over one of the seeded documents of the JavaFX page view's tests,
+  * shown by [[PageView]] with the input on it, and what the tests read back. The check every test
+  * ends with is [[fresh]]: the pages after the edits equal the pages a new view lays out for the
+  * same document. Only for tests, never published.
+  */
+@JSExportTopLevel("pageFixtures")
+object PageFixtures:
+
+  private var session: EditorSession        = null
+  private var view: PageView                = null
+  private var port: SelectionPort           = null
+  private var input: BrowserInputController = null
+  private var labels: DocumentLabels        = null
+  private var history: History              = null
+  private var surface: dom.Element          = null
+  private var profile: DocumentProfile      = null
+  private var errors                        = Vector.empty[String]
+  private var groups                        = Subscription.cancelled
+
+  /** Mounts the page view in `container` over a document: `prose` with `size` sections of about a
+    * page, `list` with `size` items, `table` with `size` rows (`header` of them repeated), `quote`
+    * with `size` paragraphs, `empty`. `breaks` puts a section break before every third section of
+    * the prose, starting on a new page, and before every fifth, continuous.
+    */
+  @JSExport
+  def mount(
+      container: dom.Element,
+      kind: String,
+      size: Int,
+      breaks: Boolean = false,
+      header: Int = 1
+  ): String =
+    dispose()
+    errors = Vector.empty
+    profile = Pages.profile()
+    val generator = NodeIdGenerator.sequential("n")
+    history = new History(HistoryConfig.default)
+    val resolved = ExtensionResolver.resolve(
+      profile.extensions(generator) ++ Vector(history, new ClipboardExtension(generator))
+    ) match
+      case Right(value) => value
+      case Left(found)  => return found.map(_.render).mkString("; ")
+    val schema                         = resolved.schema
+    val starts: Map[Int, SectionStart] =
+      if !breaks then Map.empty
+      else
+        (1 until size).collect {
+          case at if at % 3 == 0 => at -> SectionStart.NextPage
+          case at if at % 5 == 0 => at -> SectionStart.Continuous
+        }.toMap
+    val document = kind match
+      case "prose" => PageDocument.generate(schema, generator, size, starts)
+      case "list"  => ContainerDocument.list(size)(schema, generator)
+      case "table" => ContainerDocument.table(size, header)(schema, generator)
+      case "quote" => ContainerDocument.quote(size)(schema, generator)
+      case _       =>
+        profile.emptyDocument(schema, generator) match
+          case Right(value) => value
+          case Left(found)  => return found.map(_.toString).mkString("; ")
+    session = EditorSession.create(
+      document,
+      resolved,
+      resolved.sessionConfig(errorSink = error => errors :+= error.render)
+    ) match
+      case Right(value) => value
+      case Left(found)  => return found.map(_.render).mkString("; ")
+    surface = container.ownerDocument.createElement("div")
+    surface.classList.add("ember-page-surface")
+    container.appendChild(surface)
+    view = PageView.mount(session, surface, profile)
+    labels = DocumentLabels.attach(view, session, profile, surface)
+    port = SelectionPort.attachTo(session, view, surface)
+    input = BrowserInputController.attachTo(
+      session,
+      view,
+      port,
+      EditorBindings.everything,
+      EditorBindings.everythingKeyboard ++ TableBindings.keyboard,
+      semantics = Some(profile.html)
+    )
+    groups = HistoryBindings.groupCompositions(input, history)
+    ""
+
+  @JSExport
+  def dispose(): Unit =
+    if view != null then
+      groups.dispose()
+      input.dispose()
+      port.dispose()
+      labels.dispose()
+      view.dispose()
+      session.dispose()
+      Option(surface.parentNode).foreach(_.removeChild(surface))
+    view = null
+    session = null
+
+  @JSExport
+  def errorList(): js.Array[String] = js.Array(errors*)
+
+  @JSExport
+  def focus(): Unit = surface.asInstanceOf[dom.html.Element].focus()
+
+  @JSExport
+  def pageCount(): Int = view.pageCount
+
+  /** The page the first part of the root's `index`th child stands on. */
+  @JSExport
+  def pageOfBlock(index: Int): Int =
+    blocks.lift(index).flatMap(view.pageOfNode).getOrElse(-1)
+
+  /** How many components the root's `index`th child has, one per part. */
+  @JSExport
+  def partsOf(index: Int): Int =
+    blocks.lift(index).map(id => view.componentsFor(id).length).getOrElse(0)
+
+  /** How many components each text block of the document has, in order: more than one where it
+    * crosses a page or column edge.
+    */
+  @JSExport
+  def textParts(): js.Array[Int] =
+    val document = session.document
+    js.Array(blocks.flatMap(textBlocks(document, _)).map(id => view.componentsFor(id).length)*)
+
+  /** The number of the root's children. */
+  @JSExport
+  def blockCount(): Int = blocks.length
+
+  private def blocks: Vector[NodeId] =
+    session.document.childrenOf(session.document.rootId).toVector
+
+  private def runsOf(document: DocumentRead, block: NodeId): Vector[TextNode] =
+    Flow.runs(document, block).flatMap(document.node).collect { case run: TextNode => run }.toVector
+
+  // The text blocks under a block, in order, the block itself if it is one.
+  private def textBlocks(document: DocumentRead, block: NodeId): Vector[NodeId] =
+    val text = document.node(block) match
+      case Some(_: ParagraphNode | _: HeadingNode) => true
+      case _                                       =>
+        document
+          .childrenOf(block)
+          .exists(child => document.node(child).exists(_.isInstanceOf[TextNode]))
+    if text || document.childrenOf(block).isEmpty then Vector(block)
+    else
+      document.childrenOf(block).toVector.flatMap { child =>
+        document.node(child) match
+          case Some(_: TextNode) => Vector.empty
+          case _                 => textBlocks(document, child)
+      }
+
+  /** The text of every text block of the document, in order. */
+  @JSExport
+  def texts(): js.Array[String] =
+    val document = session.document
+    js.Array(
+      blocks.flatMap(textBlocks(document, _)).map(id => runsOf(document, id).map(_.text).mkString)*
+    )
+
+  /** Selects a point in the `paragraph`th text block of the document, at an offset of its text. */
+  @JSExport
+  def select(paragraph: Int, offset: Int, toParagraph: Int = -1, toOffset: Int = -1): Boolean =
+    val document                                    = session.document
+    val all                                         = blocks.flatMap(textBlocks(document, _))
+    def pointAt(index: Int, at: Int): Option[Point] =
+      all.lift(index).flatMap { block =>
+        var left = at
+        val runs = runsOf(document, block)
+        runs
+          .find { run =>
+            if left <= run.text.length then true
+            else
+              left -= run.text.length
+              false
+          }
+          .orElse(runs.lastOption)
+          .map(run => Point.textBefore(run.id, math.min(left, run.text.length)))
+      }
+    (for
+      from <- pointAt(paragraph, offset)
+      to   <- if toParagraph < 0 then Some(from) else pointAt(toParagraph, toOffset)
+    yield session.update(_.select(RangeSelection(from, to)): Unit).isRight &&
+      port.write(session.selection, WriteIntent.Explicit) != null)
+      .getOrElse(false)
+
+  /** The selection of the session as `paragraph:offset`, or `paragraph:offset-paragraph:offset`. */
+  @JSExport
+  def selection(): String =
+    val document                    = session.document
+    val all                         = blocks.flatMap(textBlocks(document, _))
+    def place(point: Point): String =
+      val run = point match
+        case Point.Text(node, _, _)     => node
+        case Point.Children(node, _, _) => node
+      val block  = all.indexWhere(id => runsOf(document, id).exists(_.id == run))
+      val before =
+        if block < 0 then 0
+        else runsOf(document, all(block)).takeWhile(_.id != run).map(_.text.length).sum
+      val offset = point match
+        case Point.Text(_, at, _) => at
+        case _                    => 0
+      s"$block:${before + offset}"
+    session.selection match
+      case Some(RangeSelection(anchor, focus)) =>
+        if anchor == focus then place(anchor) else s"${place(anchor)}-${place(focus)}"
+      case Some(other) => other.toString
+      case None        => ""
+
+  @JSExport
+  def undo(): Boolean = history.undo().isRight
+
+  @JSExport
+  def redo(): Boolean = history.redo().isRight
+
+  /** What the last projection did: how often the view composed, the blocks it measured and how many
+    * of them in the measuring box, and the milliseconds it took.
+    */
+  @JSExport
+  def stats(): js.Dictionary[Double] =
+    js.Dictionary(
+      "compositions" -> view.compositions.toDouble,
+      "measured"     -> view.lastMeasured.toDouble,
+      "boxMeasured"  -> view.lastBoxMeasured.toDouble,
+      "millis"       -> view.lastProjectMillis
+    )
+
+  /** The layout as text: per page its number and its parts, `block.part[from,to)`. */
+  @JSExport
+  def layoutText(): js.Array[String] = js.Array(describe(view.layout)*)
+
+  private def describe(layout: PageLayout): Vector[String] =
+    val position = blocks.zipWithIndex.toMap
+    layout.pages.map { page =>
+      val parts = page.regions.flatMap(_.columns).zipWithIndex.map { (column, c) =>
+        column.fragments
+          .map(f =>
+            s"${position.getOrElse(f.block, -1)}.${f.part}[${f.from},${f.to.fold("")(_.toString)})"
+          )
+          .mkString(s"c$c:", " ", "")
+      }
+      s"${page.number}${if page.blank then " blank" else ""} ${parts.mkString(" | ")}"
+    }
+
+  /** The text each page shows, header copies left out, white space as one space. */
+  @JSExport
+  def pageTexts(): js.Array[String] = js.Array(textsOf(view)*)
+
+  private def textsOf(of: PageView): Vector[String] =
+    (0 until of.pageCount).toVector.map { at =>
+      of.pageElement(at).fold("")(element => shown(element).replaceAll("\\s+", " ").trim)
+    }
+
+  private def shown(node: dom.Node): String =
+    node match
+      case text: dom.Text => text.data
+      case element: dom.Element
+          if element.hasAttribute("data-ember-header-copy") || element.hasAttribute("hidden") =>
+        ""
+      case _ =>
+        val children = node.childNodes
+        (0 until children.length).map(i => shown(children(i))).mkString
+          + (node match
+            case element: dom.Element if element.tagName == "P" || element.tagName == "LI" => " "
+            case _                                                                         => "")
+
+  /** What this view and a new one measured of the root's `index`th child, for a failing test. */
+  @JSExport
+  def measures(index: Int): String =
+    val other = surface.ownerDocument.createElement("div")
+    other.classList.add("ember-page-surface")
+    other.setAttribute("style", "position:absolute;left:-20000px;top:0")
+    surface.parentNode.appendChild(other)
+    val twin = PageView.mount(session, other, profile)
+    try blocks.lift(index).fold("")(id => s"shown ${view.measured(id)} fresh ${twin.measured(id)}")
+    finally
+      twin.dispose()
+      other.parentNode.removeChild(other)
+
+  /** Whether the pages equal the pages a new view lays out for the same document: the same parts on
+    * the same pages, the same text on each. Empty when they do, else the first difference.
+    */
+  @JSExport
+  def fresh(): String =
+    val other = surface.ownerDocument.createElement("div")
+    other.classList.add("ember-page-surface")
+    other.setAttribute("style", "position:absolute;left:-20000px;top:0")
+    surface.parentNode.appendChild(other)
+    val twin = PageView.mount(session, other, profile)
+    try
+      val mine   = describe(view.layout)
+      val theirs = describe(twin.layout)
+      val first  = mine.zipAll(theirs, "-", "-").indexWhere(_ != _)
+      if first >= 0 then
+        val measures = blocks.zipWithIndex.flatMap { (id, at) =>
+          (view.measured(id), twin.measured(id)) match
+            case (Some(a), Some(b))
+                if math.abs(a._1 - b._1) > 0.01 || a._2.length != b._2.length ||
+                  a._2.zip(b._2).exists((x, y) => math.abs(x - y) > 0.01) =>
+              Some(s"block $at shown $a fresh $b")
+            case _ => None
+        }
+        s"layout, page ${first + 1}: shown ${mine.lift(first)}, fresh ${theirs.lift(first)}; measures differ: ${measures.take(4).mkString("; ")}"
+      else
+        val shownTexts = textsOf(view)
+        val freshTexts = textsOf(twin)
+        val differs    = shownTexts.zipAll(freshTexts, "-", "-").indexWhere(_ != _)
+        if differs >= 0 then
+          s"text, page ${differs + 1}: shown «${shownTexts.lift(differs).getOrElse("-")}», fresh «${freshTexts.lift(differs).getOrElse("-")}»"
+        else ""
+    finally
+      twin.dispose()
+      other.parentNode.removeChild(other)

@@ -1,0 +1,1348 @@
+package ember.editor.page
+
+import ember.editor.core.*
+import ember.editor.document.{DocumentLabels, DocumentProfile}
+import ember.editor.format.RepeatHeaderRow
+import ember.editor.html.RenderProfile
+import ember.editor.layout.*
+import ember.editor.richtext.{BreakKind, BreakNode, StructuralElementNode}
+import ember.editor.section.{SectionNode, Sections}
+import ember.editor.ui.{ContainerElement, ProjectedView, TextRunElement, ViewSupport}
+import com.anjunar.scalaee.ui.browser.{DomNodes, DomRoot, UiBrowser}
+import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime, UiEnvironment}
+import com.anjunar.scalaee.ui.html.ElementComponent
+import org.scalajs.dom
+
+import scala.collection.mutable
+import scala.scalajs.js
+
+/** How the page view looks around its pages.
+  *
+  * @param gap
+  *   the space between two pages, and above the first, in pixels
+  * @param desk
+  *   the colour behind the pages
+  */
+final case class PageOptions(gap: Double = 24, desk: String = "#e5e7eb")
+
+/** An element of the page view's own: the pages, a page, its body, a column. */
+private[page] final class PageElement(val tagName: String) extends ElementComponent
+
+/** The browser page view (docs/WORD-LEVEL-PLAN.md, 5.7.4, option P3; D-WL91).
+  *
+  * Page boxes are elements inside the one editable host, so that the native selection spans pages.
+  * Each column of a page holds the parts of the blocks the composer of `ember-layout` put there, in
+  * document order. A paragraph that crosses a page edge is two elements, its text divided between
+  * them at a line start; a run in it is a piece in each, with its range of the run's text
+  * ([[TextRunElement.showRange]]). A list, quote or table that crosses an edge is a shell on each
+  * page around the items, rows and paragraphs that page shows; a table's leading header rows repeat
+  * as copies nobody edits (D-WL90).
+  *
+  * ==Its own projection==
+  *
+  * The DOM of pages is not the document's tree, so the view does not use the flow view's
+  * projection. It builds every element through the profile's node views ([[ViewSupport]]), the same
+  * tags, attributes and presentation as the flow view, and places them with Scala EE UI's runtime,
+  * which moves an element in one step and keeps the selection in it. A node may have several
+  * components here, one per part; [[componentsFor]] and [[runPieces]] give them to the position map
+  * (C-WL10, C-WL11). A component is kept by its node and its place among the node's parts, so that
+  * a block that moves to the next page is moved, never rebuilt, and a paragraph that splits keeps
+  * its first part.
+  *
+  * ==A commit==
+  *
+  *   1. The blocks it touched that stand whole are brought to the document where they stand.
+  *   1. Blocks are measured (5.7.3): a block that stands whole on a page the engine does not skip,
+  *      in place; any other in a measuring box outside the editable host, as one piece. Its lines
+  *      and where each begins are read with range rectangles.
+  *   1. The composer composes again from the page before the first changed block.
+  *   1. The pages whose parts changed, and the pages of every block whose content changed, are
+  *      brought to the layout in order; a component that another page now holds is moved there.
+  *   1. Components no part needs any more are unmounted.
+  *
+  * All of it happens before [[onProjected]] is told, so a selection written then finds its places.
+  */
+final class PageView private (
+    val session: EditorSession,
+    surface: dom.Element,
+    documentProfile: DocumentProfile,
+    val options: PageOptions,
+    environment: UiEnvironment
+) extends ProjectedView:
+
+  private val profile  = RenderProfile.Editor
+  private val support  = PageViews.paged(documentProfile)
+  private val resolver = documentProfile.resolver
+
+  // -----------------------------------------------------------------------------------------
+  // State
+  // -----------------------------------------------------------------------------------------
+
+  private final class Piece(val node: NodeId, val ordinal: Int, val component: AbstractComponent):
+    var from: Int = 0
+    var to: Int   = 0
+    // The node the component was last built or brought up to date for.
+    var shows: EditorNode | Null = null
+
+  private final class PageBox(val element: PageElement, val body: PageElement):
+    val columns                        = mutable.ArrayBuffer.empty[PageElement]
+    var shown: Page | Null             = null
+    var geometry: Option[PageGeometry] = None
+
+  // A block whole in the measuring box, kept while it stands in parts.
+  private final class Twin(val column: PageElement):
+    val components = mutable.HashMap.empty[NodeId, (AbstractComponent, EditorNode)]
+    val used       = mutable.HashSet.empty[NodeId]
+    var width      = -1.0
+
+  private final class Measure(val width: Double, val extent: BlockExtent, val inPlace: Boolean):
+    var points: IndexedSeq[BreakPoint] | Null = null
+    var marks: Vector[(NodeId, Int)] | Null   = null
+    val starts                                = mutable.HashMap.empty[NodeId, Vector[Int]]
+
+  private val index    = mutable.HashMap.empty[NodeId, Vector[Piece]]
+  private val byTop    = mutable.HashMap.empty[NodeId, Set[(NodeId, Int)]]
+  private val pages    = mutable.ArrayBuffer.empty[PageBox]
+  private val pageOf   = mutable.HashMap.empty[AbstractComponent, PageBox]
+  private val widthOf  = mutable.HashMap.empty[AbstractComponent, Double]
+  private val placeOf  = mutable.HashMap.empty[AbstractComponent, (Double, Double)]
+  private val measures = mutable.HashMap.empty[NodeId, Measure]
+  private val twins    = mutable.HashMap.empty[NodeId, Twin]
+  private val headers  =
+    mutable.HashMap.empty[AbstractComponent, (Vector[EditorNode], Vector[AbstractComponent])]
+
+  private var rootComponent: PageElement    = null
+  private var measureHost: dom.html.Element = null
+  private var measureRoot: PageElement      = null
+  private var measureBody: PageElement      = null
+  private var current: PageLayout           = PageLayout(Vector.empty, Vector.empty, Vector.empty)
+  private var listeners                     = Vector.empty[(Long, Revision => Unit)]
+  private var nextHandle                    = 0L
+  private var commits                       = Subscription.cancelled
+  private var disposedFlag                  = false
+  private var shown: Revision               = Revision.initial
+  private var refreshing: Set[NodeId]       = Set.empty
+
+  /** How often the view composed, the blocks it measured and how many in the box, and the time the
+    * last projection took; for the tests and the bench.
+    */
+  var compositions: Int         = 0
+  var lastMeasured: Int         = 0
+  var lastBoxMeasured: Int      = 0
+  var lastProjectMillis: Double = 0
+
+  private def document: Document = session.document
+
+  // -----------------------------------------------------------------------------------------
+  // ProjectedView
+  // -----------------------------------------------------------------------------------------
+
+  def root: AbstractComponent = rootComponent
+
+  def isDisposed: Boolean = disposedFlag
+
+  def projectedRevision: Revision = shown
+
+  def onProjected(listener: Revision => Unit): Subscription =
+    if disposedFlag then Subscription.cancelled
+    else
+      nextHandle += 1
+      val handle = nextHandle
+      listeners = listeners :+ (handle, listener)
+      Subscription(() => listeners = listeners.filterNot(_._1 == handle))
+
+  def componentFor(nodeId: NodeId): Option[AbstractComponent] =
+    if nodeId == document.rootId then Option(rootComponent)
+    else index.get(nodeId).flatMap(_.headOption).map(_.component)
+
+  override def componentsFor(nodeId: NodeId): Vector[AbstractComponent] =
+    if nodeId == document.rootId then Option(rootComponent).toVector
+    else index.getOrElse(nodeId, Vector.empty).map(_.component)
+
+  override def runPieces(nodeId: NodeId): Vector[(TextRunElement, Int)] =
+    index.getOrElse(nodeId, Vector.empty).collect { piece =>
+      piece.component match
+        case run: TextRunElement => (run, piece.from)
+    }
+
+  /** Builds a node's block again from the document (§15.4): every component of it is unmounted and
+    * its parts are made anew where the layout puts them.
+    */
+  def rebuild(nodeId: NodeId): Boolean =
+    !disposedFlag && nodeId != document.rootId && topOf(nodeId).exists { top =>
+      byTop.getOrElse(top, Set.empty).foreach(key => lookup(key).foreach(unmount))
+      byTop.remove(top)
+      dropTwins(_ != top)
+      sweep()
+      place(current, Set(top))
+      true
+    }
+
+  def resetRun(nodeId: NodeId): Boolean =
+    (index.get(nodeId), document.node(nodeId)) match
+      case (Some(found), Some(text: TextNode)) =>
+        found.foreach(_.component match
+          case run: TextRunElement => run.resetText(text.text)
+          case _                   => ())
+        found.nonEmpty
+      case _ => false
+
+  // -----------------------------------------------------------------------------------------
+  // Reading the pages
+  // -----------------------------------------------------------------------------------------
+
+  /** The layout the pages show. */
+  def layout: PageLayout = current
+
+  def pageCount: Int = pages.length
+
+  /** The element of a page, from 0. */
+  def pageElement(index: Int): Option[dom.Element] =
+    pages.lift(index).flatMap(page => elementOf(page.element))
+
+  /** What the view measured of a block: its height with its space before and after, and the bottoms
+    * of its break points, for the tests.
+    */
+  def measured(nodeId: NodeId): Option[(Double, Vector[Double], Boolean)] =
+    measures
+      .get(nodeId)
+      .map(m =>
+        (
+          m.extent.height,
+          Option(m.points).fold(Vector.empty[Double])(_.map(_.bottom).toVector),
+          m.inPlace
+        )
+      )
+
+  /** The page a node's first part stands on, from 0. */
+  def pageOfNode(nodeId: NodeId): Option[Int] =
+    componentFor(nodeId).flatMap(boxOf).map(pages.indexOf).filter(_ >= 0)
+
+  def dispose(): Unit =
+    if !disposedFlag then
+      disposedFlag = true
+      commits.dispose()
+      sizes.disconnect()
+      watched.clear()
+      if frame != 0 then dom.window.cancelAnimationFrame(frame)
+      listeners = Vector.empty
+      if rootComponent != null && !rootComponent.isDisposed then Runtime.unmount(rootComponent)
+      if measureRoot != null && !measureRoot.isDisposed then Runtime.unmount(measureRoot)
+      if measureHost != null && measureHost.parentNode != null then
+        measureHost.parentNode.removeChild(measureHost): Unit
+      index.clear()
+      byTop.clear()
+      pages.clear()
+      measures.clear()
+      twins.clear()
+
+  // -----------------------------------------------------------------------------------------
+  // Mounting
+  // -----------------------------------------------------------------------------------------
+
+  private def mount(): Unit =
+    PageStyle.install(surface, options.gap, options.desk)
+    rootComponent = Runtime.mountRoot(new PageElement("div"), new DomRoot(surface), environment)
+    rootComponent.setAttribute("class", "ember-pages")
+
+    // The measuring box: beside the host, never inside it, so that nothing in it is ever a place of
+    // the document or a target of the input's observer.
+    measureHost = surface.ownerDocument.createElement("div").asInstanceOf[dom.html.Element]
+    measureHost.setAttribute("class", (surface.getAttribute("class") + " ember-page-measure").trim)
+    measureHost.setAttribute("aria-hidden", "true")
+    Option(surface.parentNode).foreach(_.insertBefore(measureHost, surface.nextSibling))
+    measureRoot = Runtime.mountRoot(new PageElement("div"), new DomRoot(measureHost), environment)
+    measureRoot.setAttribute("class", "ember-pages")
+    val sheet = Runtime.mount(new PageElement("div"), measureRoot)
+    sheet.setAttribute("class", "ember-page")
+    val body = Runtime.mount(new PageElement("div"), sheet)
+    body.setAttribute("class", "ember-page-body")
+    measureBody = body
+
+    // Every block whole in one column of the first page, measured there, then laid out.
+    val input = layoutInput()
+    val first = input.sections.headOption.map(_.geometry)
+    val page  = pageBox(0, first)
+    // A page the engine has not judged yet counts as skipped; the first one is laid out now, so that
+    // every block is measured where it stands and not built a second time in the box.
+    page.element.setStyle("content-visibility", "visible")
+    first.foreach { geometry =>
+      val box = input.sections.head.columns.headOption.getOrElse(ColumnBox(0, geometry.bodyWidth))
+      columns(page, Vector(box -> 0.0))
+    }
+    val tops    = document.childrenOf(document.rootId)
+    val loading = new Pass
+    tops.zipWithIndex.foreach { (top, at) =>
+      val spec = if layoutBlock(top) then PageSpecs.whole(document, top) else Spec.Leaf(top)
+      realizeTop(top, spec, page.columns.head, at, loading)
+    }
+    collect(loading)
+    compose(input, Set.empty, fresh = true)
+    page.element.removeStyle("content-visibility")
+    place(current, tops.toSet)
+    watch(tops)
+    shown = session.state.revision
+    commits = session.onCommit(commit => if !disposedFlag then follow(commit))
+
+  // -----------------------------------------------------------------------------------------
+  // A commit
+  // -----------------------------------------------------------------------------------------
+
+  private def follow(commit: Commit): Unit =
+    if !commit.isNoOp then
+      if commit.documentChanged || commit.invalidated.nonEmpty then project(commit)
+      shown = commit.current.revision
+      announce(shown)
+
+  private def project(commit: Commit): Unit =
+    val began                = dom.window.performance.now()
+    val changes              = commit.changes
+    val document             = this.document
+    val tops                 = document.childrenOf(document.rootId)
+    val present              = tops.toSet
+    val touched: Set[NodeId] =
+      if changes.documentReplaced then present
+      else
+        (changes.changedNodes ++ changes.touchedAncestors ++ commit.invalidated)
+          .filter(document.contains)
+          .flatMap(topOf)
+    // Blocks that are gone: their components go now.
+    byTop.keySet.filterNot(present).toVector.foreach { gone =>
+      byTop(gone).foreach(key => lookup(key).foreach(unmount))
+      byTop.remove(gone)
+      measures.remove(gone)
+      twins
+        .get(gone)
+        .foreach(twin =>
+          if twin.column.isBound && !twin.column.isDisposed then Runtime.unmount(twin.column)
+        )
+      twins.remove(gone)
+      watched.remove(gone).foreach { old =>
+        sizes.unobserve(old)
+        watchers.delete(old)
+      }
+    }
+    sweep()
+    touched.foreach(measures.remove)
+    // A style or label that changed shows in the block and in its runs.
+    refreshing = commit.invalidated
+      .filter(document.contains)
+      .flatMap(id => Iterator.single(id) ++ PageSpecs.leaves(document, id).iterator.map(_._1.id))
+
+    // Writes: what stands whole is brought to the document where it stands; a new block stands
+    // behind the block before it until the pages are placed.
+    val pass = new Pass
+    tops.zipWithIndex.foreach { (top, at) =>
+      if touched(top) then
+        val pieces = index.getOrElse(top, Vector.empty)
+        if pieces.isEmpty then
+          val (holder, position) = after(tops.take(at))
+          val spec = if layoutBlock(top) then PageSpecs.whole(document, top) else Spec.Leaf(top)
+          realizeTop(top, spec, holder, position, pass)
+        else if pieces.length == 1 && layoutBlock(top) && whole(top) then
+          val component = pieces.head.component
+          component.parent.foreach { holder =>
+            realizeTop(
+              top,
+              PageSpecs.whole(document, top),
+              holder,
+              holder.children.indexOf(component),
+              pass
+            )
+          }
+    }
+    collect(pass)
+
+    try
+      compose(layoutInput(), touched, fresh = false)
+      place(current, touched)
+    finally refreshing = Set.empty
+    lastProjectMillis = dom.window.performance.now() - began
+
+  // -----------------------------------------------------------------------------------------
+  // Sizes that change without a commit (D-WL92)
+  // -----------------------------------------------------------------------------------------
+
+  // The element each measured block is watched by: its one part where it stands whole, else its twin.
+  private val watched  = mutable.HashMap.empty[NodeId, dom.Element]
+  private val watchers = js.Map.empty[dom.Element, NodeId]
+  private val drifted  = mutable.LinkedHashSet.empty[NodeId]
+  private var frame    = 0
+
+  /** Tells the view of every block whose height the engine changed without a commit: a font that
+    * arrived, an image that loaded, a browser that lays text out again once its fonts are known (as
+    * Firefox does with its system fonts). Such a block is measured again and the pages composed
+    * again in the next frame.
+    */
+  private val sizes: dom.ResizeObserver = new dom.ResizeObserver((entries, _) =>
+    entries.foreach { entry =>
+      watchers.get(entry.target).foreach { block =>
+        measures.get(block).foreach { known =>
+          val expected = known.extent.height - known.extent.spaceBefore - known.extent.spaceAfter
+          val boxes    = entry.borderBoxSize
+          val height   = if boxes.length > 0 then boxes(0).blockSize
+          else entry.target.getBoundingClientRect().height
+          if math.abs(height - expected) > Px.Slack then drifted += block
+        }
+      }
+    }
+    if drifted.nonEmpty && frame == 0 && !disposedFlag then
+      frame = dom.window.requestAnimationFrame(_ => remeasure())
+  )
+
+  // Watches the blocks by the element they were measured by, or would be measured by next.
+  private def watch(blocks: Iterable[NodeId]): Unit =
+    blocks.foreach { block =>
+      val target =
+        twins
+          .get(block)
+          .flatMap(_.components.get(block))
+          .map(_._1)
+          .orElse(index.get(block).filter(_.length == 1).flatMap(_.headOption).map(_.component))
+          .filter(_.isBound)
+          .flatMap(elementOf)
+      if watched.get(block) != target then
+        watched.get(block).foreach { old =>
+          sizes.unobserve(old)
+          watchers.delete(old)
+        }
+        target match
+          case Some(element) =>
+            watched.update(block, element)
+            watchers.update(element, block)
+            sizes.observe(element)
+          case None => watched.remove(block)
+    }
+
+  private def remeasure(): Unit =
+    frame = 0
+    if !disposedFlag then
+      val blocks = drifted.toSet.filter(document.contains)
+      drifted.clear()
+      if blocks.nonEmpty then
+        blocks.foreach(measures.remove)
+        compose(layoutInput(), blocks, fresh = false)
+        place(current, blocks)
+        announce(shown)
+
+  // Whether every node of a block has one component: the block stands whole.
+  private def whole(top: NodeId): Boolean =
+    byTop.getOrElse(top, Set.empty).forall(_._2 == 0)
+
+  // Where a new block goes until the pages are placed: behind the last part of the nearest block
+  // before it that has one, else at the start of the first column.
+  private def after(before: Vector[NodeId]): (AbstractComponent, Int) =
+    before.reverseIterator
+      .flatMap(id => index.get(id).flatMap(_.lastOption))
+      .map(_.component)
+      .find(component => component.isBound && component.parent.isDefined)
+      .map(component =>
+        val holder = component.parent.get
+        (holder, holder.children.indexOf(component) + 1)
+      )
+      .getOrElse((pages.head.columns.head, 0))
+
+  private def topOf(id: NodeId): Option[NodeId] = Sections.topOf(document, id)
+
+  // Whether a root's child is a block the composer lays out: not a section break.
+  private def layoutBlock(top: NodeId): Boolean =
+    document.node(top).exists(node => !node.isInstanceOf[SectionNode])
+
+  private def layoutInput(): LayoutInput = LayoutInput.of(document, resolver.contextOf(document))
+
+  private def announce(revision: Revision): Unit =
+    listeners.foreach { (_, listener) =>
+      try listener(revision)
+      catch case _: Throwable => ()
+    }
+
+  // -----------------------------------------------------------------------------------------
+  // Components: realizing parts
+  // -----------------------------------------------------------------------------------------
+
+  /** One placement: the parts each block made in it, and what each node has had so far. */
+  private final class Pass:
+    val produced = mutable.HashMap.empty[NodeId, mutable.HashSet[(NodeId, Int)]]
+    val counters = mutable.HashMap.empty[NodeId, mutable.HashMap[NodeId, Int]]
+    val totals   = mutable.HashMap.empty[NodeId, Map[NodeId, Int]]
+    val specs    = mutable.HashMap.empty[NodeId, Vector[Spec]]
+    val all      = mutable.HashSet.empty[(NodeId, Int)]
+    val replaced = mutable.ArrayBuffer.empty[AbstractComponent]
+
+  private def lookup(key: (NodeId, Int)): Option[Piece] =
+    index.get(key._1).flatMap(_.find(_.ordinal == key._2)).filterNot(_.component.isDisposed)
+
+  private def register(piece: Piece): Unit =
+    val others = index.getOrElse(piece.node, Vector.empty).filterNot(_.ordinal == piece.ordinal)
+    index.update(piece.node, (others :+ piece).sortBy(_.ordinal))
+
+  private def unmount(piece: Piece): Unit =
+    if piece.component.isBound && !piece.component.isDisposed then Runtime.unmount(piece.component)
+
+  // Drops what is disposed from the index.
+  private def sweep(): Unit =
+    index.filterInPlace { (_, found) =>
+      found.exists(!_.component.isDisposed)
+    }
+    index.mapValuesInPlace((_, found) => found.filterNot(_.component.isDisposed))
+
+  /** Realizes one part of a top-level block at `at` in `holder`. */
+  private def realizeTop(
+      top: NodeId,
+      spec: Spec,
+      holder: AbstractComponent,
+      at: Int,
+      pass: Pass,
+      lead: Int = 0
+  ): AbstractComponent =
+    val counter  = pass.counters.getOrElseUpdate(top, mutable.HashMap.empty)
+    val totals   = pass.totals.getOrElse(top, Map.empty[NodeId, Int])
+    val produced = pass.produced.getOrElseUpdate(top, mutable.HashSet.empty)
+    realize(spec, holder, at, counter, totals, produced, pass, lead)
+
+  private def realize(
+      spec: Spec,
+      holder: AbstractComponent,
+      at: Int,
+      counter: mutable.HashMap[NodeId, Int],
+      totals: Map[NodeId, Int],
+      produced: mutable.HashSet[(NodeId, Int)],
+      pass: Pass,
+      lead: Int
+  ): AbstractComponent =
+    val id      = spec.node
+    val ordinal = counter.getOrElse(id, 0)
+    counter.update(id, ordinal + 1)
+    val key  = (id, ordinal)
+    val node = document
+      .node(id)
+      .getOrElse(
+        throw EditorContractViolation(s"The page view has no node `${id.value}` to show.")
+      )
+    // As the flow view: a component is brought up to date when its node changed, or when a derived
+    // index changed how it looks (Commit.invalidated); else it shows its node already.
+    val kept = lookup(key).filter(piece =>
+      ((piece.shows eq node) && !refreshing(id)) || support.update(
+        piece.component,
+        node,
+        document,
+        profile
+      )
+    )
+    val piece = kept.getOrElse {
+      lookup(key).foreach(old => pass.replaced += old.component)
+      val made = support.create(node, document, profile)
+      made match
+        case container: ContainerElement => container.holdChildren()
+        case _                           => ()
+      val fresh = new Piece(id, ordinal, made)
+      register(fresh)
+      fresh
+    }
+    val component = piece.component
+    piece.shows = node
+    put(component, holder, at)
+    label(component, id)
+    spec match
+      case Spec.Run(_, from, to) =>
+        component match
+          case run: TextRunElement => run.showRange(from, to)
+          case _                   => ()
+        piece.from = from
+        piece.to = to
+      case Spec.Element(_, children) =>
+        component match
+          case container: ContainerElement =>
+            children.zipWithIndex.foreach { (child, j) =>
+              realize(child, container.holder, lead + j, counter, totals, produced, pass, 0)
+            }
+            if container.editingTextBlock then
+              container.showCaretPlaceholder(PageSpecs.needsLine(document, spec))
+          case _ if children.isEmpty => ()
+          case _                     =>
+            throw EditorContractViolation(
+              s"`${id.value}` has children and its view is no container: the page view cannot hold them."
+            )
+        component match
+          case element: ElementComponent =>
+            val total = totals.getOrElse(id, 1)
+            mark(element, PageStyle.Continued, ordinal > 0)
+            mark(element, PageStyle.Continues, ordinal < total - 1)
+          case _ => ()
+      case Spec.Leaf(_) => ()
+    produced += key
+    pass.all += key
+    component
+
+  // The widths of the labels of the document the pages are brought to, read once per document.
+  private var labelWidths: (DocumentRead, NodeId => String) | Null = null
+
+  private def labelWidth(id: NodeId): String =
+    val document = this.document
+    val known    = labelWidths
+    val widths   = known match
+      case (read, widths) if read eq document => widths
+      case _                                  =>
+        val value                    = documentProfile.labels.of(document)
+        val context                  = resolver.contextOf(document)
+        val widths: NodeId => String = id =>
+          value.labels
+            .get(id)
+            .fold("")(label => DocumentLabels.width(label, context.block(document, id)))
+        labelWidths = (document, widths)
+        widths
+    widths(id)
+
+  /** Gives a block the width of its label ([[DocumentLabels]]) before it is measured: the label's
+    * width moves the text of the first line, and so where the lines break.
+    */
+  private def label(component: AbstractComponent, id: NodeId): Unit =
+    component match
+      case _: ElementComponent =>
+        elementOf(component).foreach { found =>
+          val style  = found.asInstanceOf[dom.html.Element].style
+          val wanted = labelWidth(id)
+          if style.getPropertyValue(DocumentLabels.WidthProperty) != wanted then
+            if wanted.isEmpty then style.removeProperty(DocumentLabels.WidthProperty): Unit
+            else style.setProperty(DocumentLabels.WidthProperty, wanted)
+        }
+      case _ => ()
+
+  private def mark(element: ElementComponent, attribute: String, on: Boolean): Unit =
+    if element.isBound then
+      val has = element.attribute(attribute).isDefined
+      if on && !has then element.setAttribute(attribute, "")
+      else if !on && has then element.removeAttribute(attribute)
+
+  // Puts a component at `at` in `holder`: moved in one step if it stands elsewhere, mounted if new.
+  private def put(component: AbstractComponent, holder: AbstractComponent, at: Int): Unit =
+    if component.isBound then
+      val there =
+        component.parent.exists(_ eq holder) && holder.children.lift(at).exists(_ eq component)
+      if !there then
+        val size = holder.children.length - (if component.parent.exists(_ eq holder) then 1 else 0)
+        Runtime.move(component, holder, math.min(at, size))
+    else Runtime.mount(component, holder, at)
+
+  /** After a placement: what each block no longer shows is unmounted, replaced views too. */
+  private def collect(pass: Pass): Unit =
+    pass.replaced.foreach(component =>
+      if component.isBound && !component.isDisposed then Runtime.unmount(component)
+    )
+    pass.produced.foreach { (top, made) =>
+      byTop.getOrElse(top, Set.empty).foreach { key =>
+        if !pass.all.contains(key) then
+          index.get(key._1).flatMap(_.find(_.ordinal == key._2)).foreach(unmount)
+      }
+      byTop.update(top, made.toSet)
+    }
+    // A node that moved to another block left its key in the old one's set.
+    byTop.mapValuesInPlace { (top, keys) =>
+      if pass.produced.contains(top) then keys else keys.filterNot(pass.all.contains)
+    }
+    sweep()
+
+  // -----------------------------------------------------------------------------------------
+  // Pages
+  // -----------------------------------------------------------------------------------------
+
+  private def elementOf(component: AbstractComponent): Option[dom.Element] =
+    if !component.isBound then None
+    else
+      component.hostNodeOption
+        .flatMap(DomNodes.option)
+        .collect { case element: dom.Element => element }
+
+  // The page a component stands on.
+  private def boxOf(component: AbstractComponent): Option[PageBox] =
+    var current: Option[AbstractComponent] = Some(component)
+    var found: Option[PageBox]             = None
+    while found.isEmpty && current.isDefined do
+      found = pageOf.get(current.get)
+      current = current.get.parent
+    found
+
+  private def px(value: Double): String = s"${value}px"
+
+  // The page box at `index`, made if missing, with the geometry of its page.
+  private def pageBox(index: Int, geometry: Option[PageGeometry]): PageBox =
+    while pages.length <= index do
+      val element = Runtime.mount(new PageElement("div"), rootComponent, pages.length)
+      element.setAttribute("class", "ember-page")
+      val body = Runtime.mount(new PageElement("div"), element)
+      body.setAttribute("class", "ember-page-body")
+      val page = new PageBox(element, body)
+      pageOf.update(element, page)
+      pages += page
+    val page = pages(index)
+    page.element.setAttribute(PageStyle.PageAttribute, (index + 1).toString)
+    geometry.filterNot(page.geometry.contains).foreach { value =>
+      page.geometry = Some(value)
+      page.element.setStyle("width", px(value.width))
+      page.element.setStyle("height", px(value.height))
+      page.body.setStyle("left", px(value.start))
+      page.body.setStyle("top", px(value.top))
+      page.body.setStyle("width", px(value.bodyWidth))
+      page.body.setStyle("height", px(value.bodyHeight))
+    }
+    page
+
+  // The columns of a page: one element per region and column, at its place.
+  private def columns(page: PageBox, wanted: Vector[(ColumnBox, Double)]): Unit =
+    while page.columns.length < wanted.length do
+      val column = Runtime.mount(new PageElement("div"), page.body)
+      column.setAttribute("class", "ember-page-column")
+      page.columns += column
+    wanted.zipWithIndex.foreach { case ((box, top), at) =>
+      val column = page.columns(at)
+      if !widthOf.get(column).contains(box.width) then
+        column.setStyle("width", px(box.width))
+        widthOf.update(column, box.width)
+      if !placeOf.get(column).contains((box.x, top)) then
+        column.setStyle("left", px(box.x))
+        column.setStyle("top", px(top))
+        placeOf.update(column, (box.x, top))
+    }
+
+  // Columns a page no longer has, once their parts have gone where the layout wants them.
+  private def trim(page: PageBox, keep: Int): Unit =
+    while page.columns.length > keep do
+      val column = page.columns.remove(page.columns.length - 1)
+      widthOf.remove(column)
+      placeOf.remove(column)
+      if column.isBound && !column.isDisposed then Runtime.unmount(column)
+
+  /** Brings the pages to a layout: the pages whose parts differ from what they show, and every page
+    * of a block in `dirty`, in order. A page beyond the layout goes.
+    */
+  private def place(layout: PageLayout, dirty: Set[NodeId]): Unit =
+    val fragmentsOf = mutable.HashMap.empty[NodeId, mutable.ArrayBuffer[(Int, Fragment)]]
+    layout.pages.foreach(page =>
+      page.fragments.foreach(f =>
+        fragmentsOf.getOrElseUpdate(f.block, mutable.ArrayBuffer.empty) += page.index -> f
+      )
+    )
+    val stale = mutable.SortedSet.empty[Int]
+    layout.pages.indices.foreach { at =>
+      if pages.lift(at).forall(page => page.shown == null || page.shown != layout.pages(at)) then
+        stale += at
+    }
+    dirty.foreach(block => fragmentsOf.get(block).foreach(_.foreach(stale += _._1)))
+    // The pages of a block that a stale page shows a part of: its parts are realized together.
+    var grown = true
+    while grown do
+      val before = stale.size
+      stale.toVector.foreach { at =>
+        layout.pages(at).fragments.foreach { fragment =>
+          if !fragment.isWhole then
+            fragmentsOf.get(fragment.block).foreach(_.foreach(stale += _._1))
+        }
+      }
+      grown = stale.size != before
+    // A section break stands behind the block before it; one that changed makes that page stale.
+    val tops      = document.childrenOf(document.rootId)
+    val sectionAt = mutable.HashMap.empty[NodeId, Vector[NodeId]]
+    var behind    = Option.empty[NodeId]
+    var leading   = Vector.empty[NodeId]
+    tops.foreach { top =>
+      if layoutBlock(top) then behind = Some(top)
+      else
+        behind match
+          case Some(block) =>
+            sectionAt.update(block, sectionAt.getOrElse(block, Vector.empty) :+ top)
+          case None => leading :+= top
+    }
+    dirty.filterNot(layoutBlock).foreach { section =>
+      val block = tops.takeWhile(_ != section).reverse.find(layoutBlock)
+      block.flatMap(fragmentsOf.get).flatMap(_.lastOption) match
+        case Some((page, _)) => stale += page
+        case None            => if layout.pages.nonEmpty then stale += 0
+    }
+
+    // Reads first: where the lines begin that the stale pages divide.
+    stale.foreach(at =>
+      layout.pages(at).fragments.foreach(fragment => if !fragment.isWhole then starts(fragment))
+    )
+
+    val pass                                 = new Pass
+    def specsOf(block: NodeId): Vector[Spec] =
+      pass.specs.getOrElseUpdate(
+        block, {
+          val made =
+            fragmentsOf.getOrElse(block, mutable.ArrayBuffer.empty).map(_._2).toVector.map(specOf)
+          val totals                  = mutable.HashMap.empty[NodeId, Int]
+          def count(spec: Spec): Unit =
+            totals.update(spec.node, totals.getOrElse(spec.node, 0) + 1)
+            spec match
+              case Spec.Element(_, children) => children.foreach(count)
+              case _                         => ()
+          made.foreach(count)
+          pass.totals.update(block, totals.toMap)
+          made
+        }
+      )
+
+    val trimmed = mutable.ArrayBuffer.empty[(PageBox, Int)]
+    stale.foreach { at =>
+      val target = layout.pages(at)
+      val page   = pageBox(at, Some(target.geometry))
+      val boxes  = target.regions.flatMap(region =>
+        region.columns.map(column =>
+          val first = column.fragments.headOption.fold(region.top)(_.top)
+          (column.box, first)
+        )
+      )
+      columns(page, boxes)
+      val columnsOf = target.regions.flatMap(_.columns)
+      if at == 0 then
+        leading.zipWithIndex.foreach((section, i) =>
+          realizeTop(section, Spec.Leaf(section), page.columns.head, i, pass)
+        )
+      columnsOf.zipWithIndex.foreach { (column, c) =>
+        val holder = page.columns(c)
+        var slot   = if at == 0 && c == 0 then leading.length else 0
+        column.fragments.foreach { fragment =>
+          val spec    = specsOf(fragment.block)(fragment.part)
+          val repeats = headerRows(fragment)
+          val made    = realizeTop(fragment.block, spec, holder, slot, pass, repeats.length)
+          made match
+            case element: ElementComponent =>
+              mark(element, PageStyle.PageTop, fragment.part == 0 && fragment.offset > 0)
+            case _ => ()
+          copies(made, repeats)
+          slot += 1
+          if fragment.to.isEmpty then
+            sectionAt.getOrElse(fragment.block, Vector.empty).foreach { section =>
+              realizeTop(section, Spec.Leaf(section), holder, slot, pass)
+              slot += 1
+            }
+        }
+      }
+      page.shown = target
+      trimmed += page -> boxes.length
+    }
+    trimmed.foreach((page, keep) => trim(page, keep))
+    collect(pass)
+    // Pages the layout no longer has: their parts were taken by the pages before.
+    while pages.length > math.max(1, layout.pages.length) do
+      val page = pages.remove(pages.length - 1)
+      pageOf.remove(page.element)
+      page.columns.foreach { column =>
+        widthOf.remove(column)
+        placeOf.remove(column)
+      }
+      if page.element.isBound && !page.element.isDisposed then Runtime.unmount(page.element)
+    sweep()
+    dropTwins(block => fragmentsOf.get(block).exists(_.length > 1))
+    watch(pass.produced.keySet ++ dirty)
+
+  // The spec of one part of a block.
+  private def specOf(fragment: Fragment): Spec =
+    val block = fragment.block
+    if fragment.isWhole then PageSpecs.whole(document, block)
+    else if PageSpecs.isTextBlock(document, block) then
+      val lines = lineStarts(block, block)
+      val total = PageSpecs.textLength(document, block)
+      val from  = lines.lift(fragment.from).getOrElse(total)
+      val to    = fragment.to.fold(total)(line => lines.lift(line).getOrElse(total))
+      PageSpecs.range(document, block, from, to, fragment.to.isEmpty)
+    else
+      val marks  = measures.get(block).flatMap(m => Option(m.marks)).getOrElse(Vector.empty)
+      val until  = fragment.to.getOrElse(marks.length)
+      val shown  = marks.slice(fragment.from, until)
+      val byLeaf = shown
+        .groupBy(_._1)
+        .view
+        .mapValues(lines => (lines.map(_._2).min, lines.map(_._2).max))
+        .toMap
+      val counts   = marks.groupBy(_._1).view.mapValues(_.length).toMap
+      val included = byLeaf.map { case (leaf, (first, last)) =>
+        val count = counts.getOrElse(leaf, 1)
+        if first == 0 && last == count - 1 then leaf -> None
+        else
+          val lines = lineStarts(block, leaf)
+          val total = PageSpecs.textLength(document, leaf)
+          val from  = lines.lift(first).getOrElse(total)
+          val to    = lines.lift(last + 1).getOrElse(total)
+          leaf -> Some((from, to, last == count - 1))
+      }
+      PageSpecs.container(document, block, included).getOrElse(Spec.Element(block, Vector.empty))
+
+  /** The leading header rows of a table that a later part repeats (D-WL90). */
+  private def headerRows(fragment: Fragment): Vector[EditorNode] =
+    if fragment.part == 0 || fragment.header <= 0 then Vector.empty
+    else
+      document.node(fragment.block) match
+        case Some(table: ElementNode) if table.isInstanceOf[StructuralElementNode] =>
+          table.children.flatMap(document.node).takeWhile(repeats)
+        case _ => Vector.empty
+
+  private def repeats(node: EditorNode): Boolean = node match
+    case row: FormattedNode => row.format.get(RepeatHeaderRow).exists(_.on)
+    case _                  => false
+
+  /** Copies of a table's header rows at the top of a later part: built like the rows, without node
+    * identity, and not editable.
+    */
+  private def copies(shell: AbstractComponent, rows: Vector[EditorNode]): Unit =
+    val known = headers.get(shell)
+    if !known.exists(_._1 == rows) then
+      known.foreach(
+        _._2.foreach(copy => if copy.isBound && !copy.isDisposed then Runtime.unmount(copy))
+      )
+      headers.remove(shell)
+      shell match
+        case container: ContainerElement if rows.nonEmpty =>
+          val made = rows.zipWithIndex.map { (row, at) =>
+            val built = scratch(PageSpecs.whole(document, row.id), container.holder, at)._1
+            elementOf(built).foreach { element =>
+              element.setAttribute("contenteditable", "false")
+              element.setAttribute(PageStyle.HeaderCopy, "")
+              element.removeAttribute("data-ember-node")
+              val named = element.querySelectorAll("[data-ember-node]")
+              (0 until named.length).foreach(i =>
+                named(i).asInstanceOf[dom.Element].removeAttribute("data-ember-node")
+              )
+            }
+            built
+          }
+          headers.update(shell, (rows, made))
+        case _ => ()
+    headers.filterInPlace((component, _) => !component.isDisposed)
+
+  /** Builds a spec as components nobody finds: a copy to measure or to repeat. Returns the top
+    * component and every node's component.
+    */
+  private def scratch(
+      spec: Spec,
+      holder: AbstractComponent,
+      at: Int
+  ): (AbstractComponent, Map[NodeId, AbstractComponent]) =
+    val found = mutable.HashMap.empty[NodeId, AbstractComponent]
+    def build(spec: Spec, holder: AbstractComponent, at: Int): AbstractComponent =
+      val node = document.node(spec.node).get
+      val made = support.create(node, document, profile)
+      made match
+        case container: ContainerElement => container.holdChildren()
+        case _                           => ()
+      Runtime.mount(made, holder, at)
+      found.update(spec.node, made)
+      spec match
+        case Spec.Run(_, from, to) =>
+          made match
+            case run: TextRunElement => run.showRange(from, to)
+            case _                   => ()
+        case Spec.Element(_, children) =>
+          made match
+            case container: ContainerElement =>
+              children.zipWithIndex.foreach((child, j) => build(child, container.holder, j))
+              if container.editingTextBlock then
+                container.showCaretPlaceholder(PageSpecs.needsLine(document, spec))
+            case _ => ()
+        case Spec.Leaf(_) => ()
+      made
+    val top = build(spec, holder, at)
+    (top, found.toMap)
+
+  // -----------------------------------------------------------------------------------------
+  // Measuring (5.7.3)
+  // -----------------------------------------------------------------------------------------
+
+  private def compose(input: LayoutInput, touched: Set[NodeId], fresh: Boolean): Unit =
+    lastMeasured = 0
+    lastBoxMeasured = 0
+    val composition =
+      if fresh then PageComposer.start(input, measurer)
+      else PageComposer.start(input, measurer, Some(current), touched.filter(input.order.contains))
+    composition.advance(Int.MaxValue): Unit
+    current = composition.layout
+    compositions += 1
+
+  private val measurer: BlockMeasurer = new BlockMeasurer:
+    def extent(block: NodeId, width: Double): BlockExtent = measure(block, width).extent
+
+    def breakPoints(block: NodeId, width: Double): IndexedSeq[BreakPoint] =
+      val known = measure(block, width)
+      if known.points == null then
+        inPlace(block, width) match
+          case Some(find) => read(block, find, known, withStarts = false)
+          case None       => box(block, width)(read(block, _, known, withStarts = true))
+      known.points.nn
+
+  private def measure(block: NodeId, width: Double): Measure =
+    measures.get(block).filter(_.width == width).getOrElse {
+      lastMeasured += 1
+      val made = inPlace(block, width) match
+        case Some(find) => new Measure(width, extentOf(block, find), inPlace = true)
+        case None       =>
+          box(block, width) { find =>
+            val value = new Measure(width, extentOf(block, find), inPlace = false)
+            read(block, find, value, withStarts = true)
+            value
+          }
+      measures.update(block, made)
+      made
+    }
+
+  /** The components of a block where it stands, if it can be measured there: whole, on a page the
+    * engine renders, in a column of the width asked for.
+    */
+  private def inPlace(block: NodeId, width: Double): Option[NodeId => Option[AbstractComponent]] =
+    index
+      .get(block)
+      .filter(_.length == 1)
+      .map(_.head.component)
+      .filter(_.isBound)
+      .filter { component =>
+        whole(block) && component.parent.exists(column => widthOf.get(column).contains(width)) &&
+        boxOf(component).exists(readable)
+      }
+      .map(_ => (id: NodeId) => componentFor(id))
+
+  // Whether the engine renders a page now: rectangles read in a skipped page are not to be relied on.
+  // Asked of the body: the page is the element with `content-visibility: auto`, which is never
+  // skipped itself; what it skips is its content.
+  private def readable(page: PageBox): Boolean =
+    elementOf(page.body).exists { element =>
+      val probe = element.asInstanceOf[js.Dynamic]
+      js.typeOf(probe.checkVisibility) == "function" &&
+      probe.checkVisibility(js.Dynamic.literal(contentVisibilityAuto = true)).asInstanceOf[Boolean]
+    }
+
+  /** Brings a block's twin in the measuring box to the document at a width, and reads it there.
+    *
+    * The twin is the block whole, in a column of its own, built by the same views as its parts and
+    * brought up to date the same way: a component whose node did not change is kept as it is. It
+    * stays while the block stands in more than one part, so that the next edit of a divided block
+    * changes one element of the twin and the engine lays out what that changed, not the block
+    * again; [[place]] takes the twins of blocks that stand whole again down.
+    */
+  private def box[A](block: NodeId, width: Double)(
+      read: (NodeId => Option[AbstractComponent]) => A
+  ): A =
+    lastBoxMeasured += 1
+    val twin = twins.getOrElseUpdate(
+      block, {
+        val column = Runtime.mount(new PageElement("div"), measureBody)
+        column.setAttribute("class", "ember-page-column")
+        new Twin(column)
+      }
+    )
+    if twin.width != width then
+      twin.column.setStyle("width", px(width))
+      twin.width = width
+    val spec = if layoutBlock(block) then PageSpecs.whole(document, block) else Spec.Leaf(block)
+    twin.used.clear()
+    build(spec, twin.column, 0, twin)
+    twin.components.filterInPlace { (id, made) =>
+      val keep = twin.used.contains(id)
+      if !keep && made._1.isBound && !made._1.isDisposed then Runtime.unmount(made._1)
+      keep
+    }
+    read(id => twin.components.get(id).map(_._1))
+
+  // One node of a twin, and what it holds.
+  private def build(spec: Spec, holder: AbstractComponent, at: Int, twin: Twin): AbstractComponent =
+    val id    = spec.node
+    val node  = document.node(id).get
+    val known = twin.components.get(id).filterNot(_._1.isDisposed)
+    val kept  = known.filter((component, shows) =>
+      ((shows eq node) && !refreshing(id)) || support.update(component, node, document, profile)
+    )
+    val component = kept.map(_._1).getOrElse {
+      known.foreach((old, _) => if old.isBound then Runtime.unmount(old))
+      val made = support.create(node, document, profile)
+      made match
+        case container: ContainerElement => container.holdChildren()
+        case _                           => ()
+      made
+    }
+    twin.components.update(id, (component, node))
+    twin.used += id
+    put(component, holder, at)
+    label(component, id)
+    spec match
+      case Spec.Element(_, children) =>
+        component match
+          case container: ContainerElement =>
+            children.zipWithIndex.foreach((child, j) => build(child, container.holder, j, twin))
+            if container.editingTextBlock then
+              container.showCaretPlaceholder(PageSpecs.needsLine(document, spec))
+          case _ => ()
+      case _ => ()
+    component
+
+  // Takes the twins down that no divided block needs.
+  private def dropTwins(keep: NodeId => Boolean): Unit =
+    twins.filterInPlace { (block, twin) =>
+      val stays = keep(block)
+      if !stays && twin.column.isBound && !twin.column.isDisposed then Runtime.unmount(twin.column)
+      stays
+    }
+
+  private def extentOf(block: NodeId, find: NodeId => Option[AbstractComponent]): BlockExtent =
+    find(block).flatMap(elementOf) match
+      case Some(element) =>
+        val style  = dom.window.getComputedStyle(element)
+        val before = number(style.marginTop)
+        val after  = number(style.marginBottom)
+        BlockExtent(before + element.getBoundingClientRect().height + after, before, after)
+      case None => BlockExtent(0)
+
+  private def number(value: String): Double =
+    val parsed = value.stripSuffix("px").toDoubleOption
+    parsed.getOrElse(0.0)
+
+  /** Reads a block's break points, and where the lines begin of the text blocks in it. */
+  private def read(
+      block: NodeId,
+      find: NodeId => Option[AbstractComponent],
+      into: Measure,
+      withStarts: Boolean
+  ): Unit =
+    find(block).flatMap(elementOf) match
+      case None =>
+        into.points = IndexedSeq(BreakPoint(0, into.extent.height))
+        into.marks = Vector(block -> 0)
+      case Some(element) =>
+        val origin = element.getBoundingClientRect().top - into.extent.spaceBefore
+        val points = mutable.ArrayBuffer.empty[BreakPoint]
+        val marks  = Vector.newBuilder[(NodeId, Int)]
+        def whole(id: NodeId, header: Boolean = false): Unit =
+          find(id).flatMap(elementOf).foreach { found =>
+            val rect = found.getBoundingClientRect()
+            points += BreakPoint(rect.top - origin, rect.bottom - origin, header = header)
+            marks += id -> 0
+          }
+        def text(id: NodeId): Unit =
+          find(id).flatMap(elementOf) match
+            case Some(found) =>
+              val boxes  = lineBoxes(id, found, find)
+              val starts =
+                if withStarts || hasForced(id) then Some(startsOf(id, find, boxes)) else None
+              starts.foreach(into.starts.update(id, _))
+              val forced = starts.fold(Map.empty[Int, ForcedBreak])(forcedLines(id, _))
+              boxes.zipWithIndex.foreach { case ((top, bottom), line) =>
+                points += BreakPoint(top - origin, bottom - origin, forced.get(line))
+                marks += id -> line
+              }
+            case None => ()
+        def rows(table: ElementNode, repeat: Boolean): Unit =
+          var leading = repeat
+          table.children.foreach { row =>
+            leading = leading && document.node(row).exists(repeats)
+            whole(row, leading)
+          }
+        def walk(id: NodeId): Unit =
+          if PageSpecs.isTextBlock(document, id) then text(id)
+          else
+            document.node(id) match
+              case Some(table: StructuralElementNode) => rows(table, repeat = false)
+              case Some(element: ElementNode) if element.children.nonEmpty =>
+                element.children.foreach(walk)
+              case _ => whole(id)
+        if PageSpecs.isTextBlock(document, block) then text(block)
+        else
+          document.node(block) match
+            case Some(table: StructuralElementNode) => rows(table, repeat = true)
+            case Some(element: ElementNode) if element.children.nonEmpty =>
+              element.children.foreach(walk)
+            case _ => ()
+        if points.isEmpty then
+          points += BreakPoint(into.extent.spaceBefore, into.extent.height - into.extent.spaceAfter)
+          marks += block -> 0
+        into.points = points.toIndexedSeq
+        into.marks = marks.result()
+
+  private def hasForced(block: NodeId): Boolean =
+    PageSpecs.leaves(document, block).exists {
+      case (BreakNode(_, BreakKind.Page | BreakKind.Column, _), _) => true
+      case _                                                       => false
+    }
+
+  // The lines a page or column break ends: the line its place is on.
+  private def forcedLines(block: NodeId, starts: Vector[Int]): Map[Int, ForcedBreak] =
+    PageSpecs
+      .leaves(document, block)
+      .collect {
+        case (BreakNode(_, BreakKind.Page, _), at)   => lineAt(starts, at) -> ForcedBreak.Page
+        case (BreakNode(_, BreakKind.Column, _), at) => lineAt(starts, at) -> ForcedBreak.Column
+      }
+      .toMap
+
+  private def lineAt(starts: Vector[Int], offset: Int): Int =
+    math.max(0, starts.lastIndexWhere(_ <= offset))
+
+  /** The text nodes of a text block's runs and the elements of its other leaves, each with where it
+    * begins in the block's text.
+    */
+  private def pieces(
+      block: NodeId,
+      find: NodeId => Option[AbstractComponent]
+  ): Vector[(Either[dom.Text, dom.Element], Int)] =
+    PageSpecs.leaves(document, block).flatMap { (node, at) =>
+      node match
+        case _: TextNode =>
+          find(node.id).toVector.flatMap {
+            case run: TextRunElement =>
+              val start = run.shownRange.fold(0)(_._1)
+              run.textHosts.flatMap((host, offset) =>
+                DomNodes.option(host).collect { case text: dom.Text =>
+                  (Left(text), at + start + offset)
+                }
+              )
+            case _ => Vector.empty
+          }
+        case _ => find(node.id).flatMap(elementOf).map(element => (Right(element), at)).toVector
+    }
+
+  /** The line boxes of a text block, top to bottom, in the viewport's coordinates: the bands its
+    * text covers, divided halfway between two bands, from the top of its content to its bottom.
+    */
+  private def lineBoxes(
+      block: NodeId,
+      element: dom.Element,
+      find: NodeId => Option[AbstractComponent]
+  ): Vector[(Double, Double)] =
+    val bands                                  = mutable.ArrayBuffer.empty[(Double, Double)]
+    def add(top: Double, bottom: Double): Unit =
+      if bottom > top then
+        val middle = (top + bottom) / 2
+        bands.indexWhere((from, to) => middle >= from && middle <= to) match
+          case -1 => bands += ((top, bottom))
+          case at =>
+            val (from, to) = bands(at)
+            bands(at) = (math.min(from, top), math.max(to, bottom))
+    val range = element.ownerDocument.createRange()
+    pieces(block, find).foreach {
+      case (Left(text), _) =>
+        if text.length > 0 then
+          range.selectNodeContents(text)
+          val rects = range.getClientRects()
+          (0 until rects.length).foreach(i => add(rects(i).top, rects(i).bottom))
+      case (Right(leaf), _) =>
+        val rect = leaf.getBoundingClientRect()
+        add(rect.top, rect.bottom)
+    }
+    val breaks = element.querySelectorAll("br")
+    (0 until breaks.length).foreach { i =>
+      val rect = breaks(i).asInstanceOf[dom.Element].getBoundingClientRect()
+      add(rect.top, rect.bottom)
+    }
+    val style  = dom.window.getComputedStyle(element)
+    val rect   = element.getBoundingClientRect()
+    val top    = rect.top + number(style.borderTopWidth) + number(style.paddingTop)
+    val bottom = rect.bottom - number(style.borderBottomWidth) - number(style.paddingBottom)
+    val sorted = bands.sortBy(_._1).toVector
+    if sorted.isEmpty then Vector((top, bottom))
+    else
+      val edges =
+        top +: sorted.sliding(2).collect { case Seq(a, b) => (a._2 + b._1) / 2 }.toVector :+ bottom
+      edges.sliding(2).collect { case Seq(a, b) => (a, b) }.toVector
+
+  /** Where each line of a text block begins in its text: the first offset whose character's
+    * rectangle lies in the line, found by halving, as lines come in order. A character without a
+    * rectangle counts for the line of the next one that has one.
+    */
+  private def startsOf(
+      block: NodeId,
+      find: NodeId => Option[AbstractComponent],
+      boxes: Vector[(Double, Double)]
+  ): Vector[Int] =
+    if boxes.length <= 1 then Vector(0)
+    else
+      val located                                       = pieces(block, find)
+      val total                                         = PageSpecs.textLength(document, block)
+      val range                                         = surface.ownerDocument.createRange()
+      def rectAt(offset: Int): Option[(Double, Double)] =
+        located.reverseIterator.find(_._2 <= offset).flatMap {
+          case (Left(text), at) =>
+            val local = offset - at
+            Option
+              .when(local < text.length) {
+                range.setStart(text, local)
+                range.setEnd(text, local + 1)
+                val rects = range.getClientRects()
+                Option.when(rects.length > 0)((rects(0).top, rects(0).bottom))
+              }
+              .flatten
+          case (Right(leaf), at) =>
+            Option.when(at == offset) {
+              val rect = leaf.getBoundingClientRect()
+              (rect.top, rect.bottom)
+            }
+        }
+      def lineOf(offset: Int): Int =
+        var at     = offset
+        var result = -1
+        while result < 0 && at < total do
+          rectAt(at) match
+            case Some((top, bottom)) =>
+              val middle = (top + bottom) / 2
+              result = boxes.indexWhere((from, to) => middle >= from - 0.5 && middle < to + 0.5)
+              if result < 0 then at += 1
+            case None => at += 1
+        if result < 0 then boxes.length else result
+      Vector.tabulate(boxes.length) { line =>
+        if line == 0 then 0
+        else
+          var low  = 0
+          var high = total
+          while low < high do
+            val middle = (low + high) / 2
+            if lineOf(middle) >= line then high = middle else low = middle + 1
+          low
+      }
+
+  /** Where the lines begin of a text block in a top-level block, read where they can be. */
+  private def lineStarts(top: NodeId, leaf: NodeId): Vector[Int] =
+    val known = measures.get(top)
+    known.flatMap(_.starts.get(leaf)).getOrElse {
+      val width = known.map(_.width).getOrElse(0.0)
+      val read  = inPlace(top, width) match
+        case Some(find) =>
+          find(leaf)
+            .flatMap(elementOf)
+            .map(element => startsOf(leaf, find, lineBoxes(leaf, element, find)))
+        case None =>
+          box(top, width)(find =>
+            find(leaf)
+              .flatMap(elementOf)
+              .map(element => startsOf(leaf, find, lineBoxes(leaf, element, find)))
+          )
+      val value = read.getOrElse(Vector(0))
+      known.foreach(_.starts.update(leaf, value))
+      value
+    }
+
+  // Makes sure the starts a divided part needs are read, before the placement writes.
+  private def starts(fragment: Fragment): Unit =
+    val block = fragment.block
+    if PageSpecs.isTextBlock(document, block) then lineStarts(block, block): Unit
+    else
+      measures.get(block).flatMap(m => Option(m.marks)).foreach { marks =>
+        val until = fragment.to.getOrElse(marks.length)
+        Vector(marks.lift(fragment.from), marks.lift(until - 1)).flatten
+          .map(_._1)
+          .distinct
+          .foreach { leaf =>
+            if PageSpecs.isTextBlock(document, leaf) then lineStarts(block, leaf): Unit
+          }
+      }
+
+object PageView:
+
+  /** Shows a session in pages, as the content of `surface`, which becomes the editable host: the
+    * profile's views of the page view ([[PageViews.paged]]), its rules of breaking, and the widths
+    * of its labels, which the view gives a block before it measures it.
+    */
+  def mount(
+      session: EditorSession,
+      surface: dom.Element,
+      profile: DocumentProfile,
+      options: PageOptions = PageOptions(),
+      environment: UiEnvironment = UiBrowser.environment()
+  ): PageView =
+    val view = new PageView(session, surface, profile, options, environment)
+    view.mount()
+    view

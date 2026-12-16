@@ -215,6 +215,7 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-standard`](ember-standard/README.md) | JS | `standard` | standard-formats and nearly everything | The one place node types and renderers meet |
 | [`ember-document`](ember-document/README.md) | JS | `document` | document-formats, format, ui | The Word profile in the browser: formatted text as typed CSS |
 | [`ember-document-control`](ember-document-control/README.md) | JS | `documentcontrol` | document, actions, toolbar, browser-support, clipboard, history, browser-decoration, search | The Word profile's editor in the browser: toolbar and document, find and replace, spelling, Ember JSON as its value |
+| [`ember-page`](ember-page/README.md) | JS | `page` | ui, document, section, layout, document-formats | The page view in the browser: pages of the sections' size in one editable host, a paragraph or table across an edge |
 | [`ember-control`](ember-control/README.md) | JS | `control` | control-core, browser-support, standard, toolbar, forms, table, code-highlighting, `scala-ee-ui-browser-forms`, `scala-ee-ui-browser-viewport` | The editor as a form control of Scala EE UI, Markdown as its value |
 | [`ember-fx`](ember-fx/README.md) | JVM | `fx` | core, view, `scala-ee-ui-javafx`, JavaFX 25 | The document view on JavaFX: text blocks, position map, caret and selection, viewport cull, accessibility |
 | [`ember-fx-standard`](ember-fx-standard/README.md) | JVM | `fxstandard` | fx and the standard node modules | JavaFX views of the standard nodes and marks |
@@ -231,7 +232,7 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-integration`](ember-integration/README.md) | JS | `integration` | every module | Real-browser test harness, not published |
 
 `ember-core`, `ember-rich-text`, `ember-history`, `ember-json`, `ember-html`, `ember-markdown`,
-`ember-format`, `ember-standard-formats`, `ember-document-formats`, `ember-actions`, `ember-decoration`, `ember-search`, `ember-section`, `ember-layout`, `ember-input`, `ember-input-support`, `ember-clipboard-core`, `ember-forms-core`, `ember-toolbar-core` and `ember-view` are headless – no DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`, `ember-document`,
+`ember-format`, `ember-standard-formats`, `ember-document-formats`, `ember-actions`, `ember-decoration`, `ember-search`, `ember-section`, `ember-layout`, `ember-input`, `ember-input-support`, `ember-clipboard-core`, `ember-forms-core`, `ember-toolbar-core` and `ember-view` are headless – no DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`, `ember-document`, `ember-page`,
 `ember-code-highlighting`, `ember-browser-decoration`, `ember-browser`, `ember-browser-support`, `ember-toolbar`, `ember-control`,
 `ember-document-control`, `ember-integration` and `ember-demo` depend on Scala EE UI (1.1: `scala-ee-ui-browser` and `scala-ee-ui-ssr`), the
 last three also on its forms or viewport modules. The boundary lint blocks `scala-ee-ui` (and the old `scalajs-ui`)

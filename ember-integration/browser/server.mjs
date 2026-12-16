@@ -45,6 +45,13 @@ window.documentEditor = documentEditorFixtures
 window.ready = true
 </script></body></html>`
 
+// WL5.4: the page view, alone on its page.
+const pagesHtml = `<!doctype html><html lang="de"><head><meta charset="utf-8"><style>body {font-family: Georgia, serif; font-size: 16px; line-height: 1.4; margin: 0} p {margin: 0 0 .5em}</style></head><body><div id="root"></div><script type="module">
+import { pageFixtures } from '/main.js'
+window.pages = pageFixtures
+window.ready = true
+</script></body></html>`
+
 // UI8: the editor control of ember-control on the page scalajs-ui 1.1.7's editor fixture had. Its stylesheets are in ui/:
 // the component CSS of that version, whose markup the control keeps; the icons are the application's font, as there.
 const editorHtml = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/ui-css/index.css"><style>@font-face {font-family: 'Material Icons'; src: url('/material.ttf')} .scalajs-ui-editor__surface {min-height: 6rem}</style></head><body><div id="root"></div><script type="module">
@@ -194,6 +201,11 @@ const server = createServer(async (request, response) => {
   if (path === '/document-editor') {
     response.setHeader('Content-Type', 'text/html; charset=utf-8')
     response.end(documentEditorHtml)
+    return
+  }
+  if (path === '/pages') {
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+    response.end(pagesHtml)
     return
   }
   if (path === '/editor') {
