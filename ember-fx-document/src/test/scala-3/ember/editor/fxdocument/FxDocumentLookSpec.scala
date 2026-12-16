@@ -31,10 +31,17 @@ final class FxDocumentLookSpec extends AnyFlatSpec with Matchers with BeforeAndA
 
   private def width(edge: Option[EdgeLook]): Double = edge.fold(0.0)(_.width)
 
-  private lazy val f   = new FxDocumentFixture(DocumentSample.body)
+  private var made: Option[FxDocumentFixture] = None
+
+  private lazy val f: FxDocumentFixture =
+    val fixture = new FxDocumentFixture(DocumentSample.body)
+    made = Some(fixture)
+    fixture
   private val resolver = FormatMarkResolver()
 
-  override def afterAll(): Unit = f.dispose()
+  // Only a fixture that was made: where there is no JavaFX toolkit (CI without a display) every
+  // test is cancelled, and making one here would abort the suite.
+  override def afterAll(): Unit = made.foreach(_.dispose())
 
   private def document: DocumentRead = f.session.document
 
