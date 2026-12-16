@@ -891,6 +891,28 @@ lazy val emberDecoration = projectMatrix
     )
   )
 
+// WL4: find and replace over every story (docs/WORD-LEVEL-PLAN.md, 5.8): queries with Word's options, matches that
+// follow the document, next and previous, replace and replace all through the rich-text commands, the matches as
+// decorations. No platform and no UI: the dialogs are the editors'.
+lazy val emberSearch = projectMatrix
+  .in(file("ember-search"))
+  .withId("ember-search")
+  .dependsOn(emberCore, emberRichText, emberDecoration, emberHistory % "test->compile")
+  .settings(
+    name        := "scala-ee-ui-ember-search",
+    moduleName  := "scala-ee-ui-ember-search",
+    description := "Find and replace for the Ember editor, over every story, with its matches as decorations."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq("ember-core", "ember-rich-text", "ember-decoration", "ember-history"),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
+        Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
+    )
+  )
+
 // FX3: the keyed projection's algorithm -- which views to build, move, splice, reorder, update,
 // replace and forget after a commit, in which order -- over a platform backend. `ui`'s
 // `DocumentProjection` is its browser backend, `fx`'s `FxDocumentView` its JavaFX one. It knows only
@@ -1282,6 +1304,7 @@ lazy val emberCodeJS            = emberCode.js(scalaV)
 lazy val emberTableJS           = emberTable.js(scalaV)
 lazy val emberHistoryJS         = emberHistory.js(scalaV)
 lazy val emberDecorationJS      = emberDecoration.js(scalaV)
+lazy val emberSearchJS          = emberSearch.js(scalaV)
 lazy val emberViewJS            = emberView.js(scalaV)
 lazy val emberHtmlJS            = emberHtml.js(scalaV)
 lazy val emberMarkdownJS        = emberMarkdown.js(scalaV)
@@ -1300,6 +1323,7 @@ lazy val emberControlCoreJS     = emberControlCore.js(scalaV)
 lazy val crossModules = Seq(
   emberCore,
   emberDecoration,
+  emberSearch,
   emberRichText,
   emberList,
   emberFormat,

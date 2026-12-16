@@ -5,7 +5,8 @@ import ember.editor.core.*
 /** The text of a block, read through the inline elements in it, with the runs it came from: what a
   * spell checker and a search read, and how their offsets find their way back to runs.
   *
-  * An atom in the block, such as an inline picture, stands as one `U+FFFC`; it belongs to no run.
+  * An atom in the block, such as an inline picture, and an opaque element, such as a note, stand as
+  * one `U+FFFC`; they belong to no run.
   *
   * @param runs
   *   each run with the offset in [[text]] it starts at, in order
@@ -57,8 +58,9 @@ object BlockText:
   /** The character an atom stands as. */
   val ObjectReplacement: Char = '\uFFFC'
 
-  /** The text of `block`: its runs, through inline elements, and an atom as `U+FFFC`. Blocks below
-    * it, such as the paragraphs of a cell inside it, are not read.
+  /** The text of `block`: its runs, through inline elements, and an atom or an opaque element, such
+    * as a note, as one `U+FFFC`. Blocks below it, such as the paragraphs of a cell inside it, are
+    * not read.
     */
   def of(document: DocumentRead, block: NodeId): BlockText =
     val text                    = new StringBuilder
@@ -67,9 +69,9 @@ object BlockText:
       case Some(run: TextNode) =>
         runs += run.id -> text.length
         text ++= run.text
-      case Some(inline: InlineElementNode) => inline.children.foreach(visit)
-      case Some(_: AtomNode)               => text += ObjectReplacement
-      case _                               => ()
+      case Some(_: AtomNode | _: OpaqueElementNode) => text += ObjectReplacement
+      case Some(inline: InlineElementNode)          => inline.children.foreach(visit)
+      case _                                        => ()
     document.childrenOf(block).foreach(visit)
     BlockText(block, text.result(), runs.result())
 
