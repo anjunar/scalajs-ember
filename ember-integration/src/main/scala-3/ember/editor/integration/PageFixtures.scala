@@ -1,16 +1,19 @@
 package ember.editor.integration
 
 import ember.editor.browser.{BrowserInputController, SelectionPort}
-import ember.editor.browsersupport.{EditorBindings, HistoryBindings, TableBindings}
-import ember.editor.clipboard.ClipboardExtension
+import ember.editor.browserdecoration.BrowserDecorations
+import ember.editor.browsersupport.{EditorBindings, HistoryBindings, TableBindings, TableSelectionView}
+import ember.editor.clipboard.{BrowserClipboardController, ClipboardCodec, ClipboardExtension}
 import ember.editor.core.*
+import ember.editor.decoration.DecorationLayer
 import ember.editor.document.{DocumentLabels, DocumentProfile}
 import ember.editor.format.{Align, Alignment, FormatCommands}
 import ember.editor.history.{History, HistoryConfig}
 import ember.editor.input.WriteIntent
 import ember.editor.layout.{PageLayout, Pages}
 import ember.editor.page.PageView
-import ember.editor.richtext.{Flow, HeadingNode, ParagraphNode}
+import ember.editor.richtext.{Flow, HeadingNode, ParagraphNode, RichText}
+import ember.editor.search.{FindReplace, SearchQuery}
 import ember.editor.section.SectionStart
 import org.scalajs.dom
 
@@ -26,16 +29,22 @@ import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
 @JSExportTopLevel("pageFixtures")
 object PageFixtures:
 
-  private var session: EditorSession        = null
-  private var view: PageView                = null
-  private var port: SelectionPort           = null
-  private var input: BrowserInputController = null
-  private var labels: DocumentLabels        = null
-  private var history: History              = null
-  private var surface: dom.Element          = null
-  private var profile: DocumentProfile      = null
-  private var errors                        = Vector.empty[String]
-  private var groups                        = Subscription.cancelled
+  private var session: EditorSession                = null
+  private var view: PageView                        = null
+  private var port: SelectionPort                   = null
+  private var input: BrowserInputController         = null
+  private var labels: DocumentLabels                = null
+  private var history: History                      = null
+  private var surface: dom.Element                  = null
+  private var profile: DocumentProfile              = null
+  private var errors                                = Vector.empty[String]
+  private var groups                                = Subscription.cancelled
+  private var clipboard: BrowserClipboardController = null
+  private var decorations: DecorationLayer          = null
+  private var painter: BrowserDecorations           = null
+  private var find: FindReplace                     = null
+  private var searching                             = Subscription.cancelled
+  private var cells: TableSelectionView             = null
 
   /** Mounts the page view in `container` over a document: `prose` with `size` sections of about a
     * page, `list` with `size` items, `table` with `size` rows (`header` of them repeated), `quote`
@@ -90,6 +99,11 @@ object PageFixtures:
     view = PageView.mount(session, surface, profile)
     labels = DocumentLabels.attach(view, session, profile, surface)
     port = SelectionPort.attachTo(session, view, surface)
+    decorations = DecorationLayer.attach(session)
+    painter = BrowserDecorations.attach(decorations, view, Some(surface))
+    find = new FindReplace(session)
+    searching = decorations.add(find)
+    cells = TableSelectionView.attach(session, view, port, Some(decorations))
     input = BrowserInputController.attachTo(
       session,
       view,
@@ -99,13 +113,33 @@ object PageFixtures:
       semantics = Some(profile.html)
     )
     groups = HistoryBindings.groupCompositions(input, history)
+    clipboard = new BrowserClipboardController(
+      session,
+      port,
+      input,
+      new ClipboardCodec(
+        "ember.document",
+        resolved.schema,
+        profile.json,
+        profile.html,
+        profile.htmlImport,
+        htmlPolicy = profile.htmlPolicy
+      ),
+      result => result.left.foreach(error => errors :+= s"clipboard: ${error.message}")
+    )
     ""
 
   @JSExport
   def dispose(): Unit =
     if view != null then
       groups.dispose()
+      clipboard.dispose()
       input.dispose()
+      cells.dispose()
+      searching.dispose()
+      find.dispose()
+      painter.dispose()
+      decorations.dispose()
       port.dispose()
       labels.dispose()
       view.dispose()
@@ -204,9 +238,25 @@ object PageFixtures:
   /** The selection of the session as `paragraph:offset`, or `paragraph:offset-paragraph:offset`. */
   @JSExport
   def selection(): String =
-    val document                    = session.document
-    val all                         = blocks.flatMap(textBlocks(document, _))
-    def place(point: Point): String =
+    val document = session.document
+    val all      = blocks.flatMap(textBlocks(document, _))
+    // A point between children is shown as the text place nearest behind it, or, at the end of its
+    // parent, the one before it: where a native select-all over the pages puts the selection.
+    def place(point: Point): String = point match
+      case Point.Children(node, at, _) if !all.contains(node) =>
+        val children = document.childrenOf(node).toVector
+        children.drop(at).flatMap(textBlocks(document, _)).headOption match
+          case Some(next) => s"${all.indexOf(next)}:0"
+          case None       =>
+            children
+              .take(at)
+              .flatMap(textBlocks(document, _))
+              .lastOption
+              .fold(s"-1:0")(last =>
+                s"${all.indexOf(last)}:${runsOf(document, last).map(_.text.length).sum}"
+              )
+      case _ => text(point)
+    def text(point: Point): String =
       val run = point match
         case Point.Text(node, _, _)     => node
         case Point.Children(node, _, _) => node
@@ -280,6 +330,23 @@ object PageFixtures:
     val document = session.document
     js.Array(textBlockAt(paragraph).toVector.flatMap(runsOf(document, _)).map(_.text.length)*)
 
+  /** Searches the document as the find dialog does: the number of matches, painted as decorations,
+    * or -1 for a query that is none.
+    */
+  @JSExport
+  def search(text: String): Int = find.search(SearchQuery(text)).getOrElse(-1)
+
+  /** The kind of the session's selection: `RangeSelection`, `TableSelection`, or empty. */
+  @JSExport
+  def selectionKind(): String = session.selection.fold("")(_.getClass.getSimpleName)
+
+  /** Inserts text at the selection through the command typing uses, a tab included. */
+  @JSExport
+  def insertText(text: String): Boolean =
+    val done = session.dispatch(RichText.InsertText, text).isRight
+    port.sync(WriteIntent.Explicit): Unit
+    done
+
   /** Justifies every text block of the document, through the command the toolbar uses. */
   @JSExport
   def justify(): Boolean =
@@ -313,6 +380,25 @@ object PageFixtures:
       "boxMeasured"  -> view.lastBoxMeasured.toDouble,
       "millis"       -> view.lastProjectMillis
     )
+
+  /** What ends each page: the kind of the block of the last part of its last column, and whether
+    * that part is the whole block, as `Heading:whole`.
+    */
+  @JSExport
+  def pageEnds(): js.Array[String] =
+    val document = session.document
+    js.Array(view.layout.pages.flatMap { page =>
+      page.regions
+        .flatMap(_.columns)
+        .filter(_.fragments.nonEmpty)
+        .lastOption
+        .flatMap(_.fragments.lastOption)
+        .map { fragment =>
+          val kind =
+            document.node(fragment.block).fold("?")(_.getClass.getSimpleName.stripSuffix("Node"))
+          s"$kind:${if fragment.isWhole then "whole" else "part"}"
+        }
+    }*)
 
   /** The layout as text: per page its number and its parts, `block.part[from,to)`. */
   @JSExport

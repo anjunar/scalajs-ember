@@ -1,7 +1,7 @@
 package ember.editor.page
 
 import ember.editor.core.*
-import ember.editor.document.{DocumentLabels, DocumentProfile}
+import ember.editor.document.{DocumentLabels, DocumentProfile, DocumentTabs, RunTab, TabbedRun}
 import ember.editor.format.{Align, FormatContext, RepeatHeaderRow}
 import ember.editor.html.RenderProfile
 import ember.editor.layout.*
@@ -261,6 +261,8 @@ final class PageView private (
       surface.removeEventListener("keydown", keyDown)
       surface.removeEventListener("focusout", focusOut)
       surface.removeEventListener("mousedown", mouseDown)
+      surface.removeEventListener("mousemove", mouseMove)
+      surface.ownerDocument.removeEventListener("mouseup", mouseUp)
       if writing != null then writing.disconnect()
       written.clear()
       listeners = Vector.empty
@@ -327,6 +329,8 @@ final class PageView private (
     surface.addEventListener("keydown", keyDown)
     surface.addEventListener("focusout", focusOut)
     surface.addEventListener("mousedown", mouseDown)
+    surface.addEventListener("mousemove", mouseMove)
+    surface.ownerDocument.addEventListener("mouseup", mouseUp)
 
   // -----------------------------------------------------------------------------------------
   // A commit
@@ -696,6 +700,7 @@ final class PageView private (
       target.filter(element => !measureHostContains(element)).foreach { element =>
         val inBody = element.closest(".ember-page-body") != null &&
           element.closest(s"[${PageStyle.HeaderCopy}]") == null
+        cellDrag = if inBody then cellOf(element).orNull else null
         if inBody && mouse.detail == 3 then
           paragraphAround(element).foreach { (from, to) =>
             event.preventDefault()
@@ -713,6 +718,51 @@ final class PageView private (
             else selection.collapse(node, offset)
           }
       }
+
+  // The cell a drag began in, while the button is down.
+  private var cellDrag: dom.Element | Null = null
+
+  /** A drag from a cell into a cell of the same table on another page: the range from the one to
+    * the other, which the table selection takes as its corners (D-WL106). Each part of a table is a
+    * table element of its own, and Firefox selects cells only within one; Chromium and WebKit get
+    * the same range they make themselves.
+    */
+  private val mouseMove: js.Function1[dom.Event, Unit] = event =>
+    val mouse = event.asInstanceOf[dom.MouseEvent]
+    val start = cellDrag
+    if start != null then
+      if (mouse.buttons & 1) == 0 || disposedFlag || composing then cellDrag = null
+      else
+        Option(surface.ownerDocument.elementFromPoint(mouse.clientX, mouse.clientY))
+          .filter(surface.contains)
+          .flatMap(cellOf)
+          .filter(cell => !(cell eq start) && apart(start, cell))
+          .foreach { cell =>
+            val selection = dom.window.getSelection().asInstanceOf[js.Dynamic]
+            if before(start, cell) then
+              selection.setBaseAndExtent(start, 0, cell, cell.childNodes.length)
+            else selection.setBaseAndExtent(start, start.childNodes.length, cell, 0)
+          }
+
+  private val mouseUp: js.Function1[dom.Event, Unit] = _ => cellDrag = null
+
+  // The cell of a body that holds `element`, not one of a copied header row.
+  private def cellOf(element: dom.Element): Option[dom.Element] =
+    Option(element.closest("td, th"))
+      .filter(cell => cell.closest(".ember-page-body") != null)
+      .filter(cell => cell.closest(s"[${PageStyle.HeaderCopy}]") == null)
+
+  // Two cells in different parts of one table: tables of different elements, labelled as one node.
+  private def apart(one: dom.Element, other: dom.Element): Boolean =
+    (Option(one.closest("table")), Option(other.closest("table"))) match
+      case (Some(a), Some(b)) =>
+        !(a eq b) && a.getAttribute("data-ember-node") != null &&
+        a.getAttribute("data-ember-node") == b.getAttribute("data-ember-node")
+      case _ => false
+
+  // Whether an element comes before another in the document.
+  private def before(one: dom.Node, other: dom.Node): Boolean =
+    (one.compareDocumentPosition(other) & dom.Node.DOCUMENT_POSITION_FOLLOWING) != 0
 
   private def measureHostContains(element: dom.Element): Boolean =
     measureHost != null && measureHost.contains(element)
@@ -984,20 +1034,90 @@ final class PageView private (
 
   // Whether a text block is justified, for the last line of a part that continues (PageStyle).
   private def justified(id: NodeId): Boolean =
+    PageSpecs.isTextBlock(document, id) && (formats.block(document, id).alignment match
+      case Align.Justify | Align.Distribute => true
+      case _                                => false)
+
+  // The formats of the document the pages are brought to, resolved once per document.
+  private def formats: FormatContext =
     val document = this.document
-    PageSpecs.isTextBlock(document, id) && {
-      val context = justifiedContext match
-        case (read, known) if read eq document => known
-        case _                                 =>
-          val made = resolver.contextOf(document)
-          justifiedContext = (document, made)
-          made
-      context.block(document, id).alignment match
-        case Align.Justify | Align.Distribute => true
-        case _                                => false
+    known match
+      case (read, context) if read eq document => context
+      case _                                   =>
+        val made = resolver.contextOf(document)
+        known = (document, made)
+        made
+
+  private var known: (DocumentRead, FormatContext) | Null = null
+
+  // -----------------------------------------------------------------------------------------
+  // Tabs (DocumentTabs.lay)
+  // -----------------------------------------------------------------------------------------
+
+  // The text blocks in a block, the block itself if it is one.
+  private def textBlocksIn(document: DocumentRead, block: NodeId): Vector[NodeId] =
+    if PageSpecs.isTextBlock(document, block) then Vector(block)
+    else document.childrenOf(block).toVector.flatMap(textBlocksIn(document, _))
+
+  // The runs of a text block, its own and those in its inline elements, in order.
+  private def runsUnder(document: DocumentRead, id: NodeId): Vector[NodeId] =
+    document.childrenOf(id).toVector.flatMap { child =>
+      document.node(child) match
+        case Some(_: TextNode) => Vector(child)
+        case _                 => runsUnder(document, child)
     }
 
-  private var justifiedContext: (DocumentRead, FormatContext) | Null = null
+  /** Lays out the tabs of a block's text blocks where `find` has their elements, in place or in the
+    * twin, before the block is read: a tab's size moves the text behind it, and so where its lines
+    * break.
+    */
+  private def layTabs(block: NodeId, find: NodeId => Option[AbstractComponent]): Unit =
+    val document = this.document
+    textBlocksIn(document, block).foreach { text =>
+      val tabs = runsUnder(document, text).flatMap(run =>
+        find(run)
+          .collect { case element: TextRunElement => TabbedRun.tabsOf(element) }
+          .getOrElse(Vector.empty)
+      )
+      if tabs.nonEmpty then
+        find(text).flatMap(elementOf).foreach(element => layIn(text, element, tabs))
+    }
+
+  /** After a placement, the tabs of every part of the blocks it wrote: a part's lines are lines of
+    * its paragraph, and its tabs end where the paragraph's would, against the column it stands in.
+    */
+  private def layPartTabs(tops: Iterable[NodeId]): Unit =
+    val document = this.document
+    tops.foreach { top =>
+      textBlocksIn(document, top).foreach { text =>
+        val tabbed = runsUnder(document, text)
+          .flatMap(run => index.getOrElse(run, Vector.empty))
+          .flatMap(piece =>
+            piece.component match
+              case element: TextRunElement if TabbedRun.tabsOf(element).nonEmpty =>
+                elementOf(element).map(_ -> element)
+              case _ => None
+          )
+        if tabbed.nonEmpty then
+          index.getOrElse(text, Vector.empty).flatMap(piece => elementOf(piece.component)).foreach {
+            part =>
+              val tabs = tabbed
+                .filter((element, _) => part.contains(element))
+                .flatMap((_, run) => TabbedRun.tabsOf(run))
+              if tabs.nonEmpty then layIn(text, part, tabs)
+          }
+      }
+    }
+
+  private def layIn(text: NodeId, element: dom.Element, tabs: Vector[RunTab]): Unit =
+    Option(element.closest(".ember-page-column")).foreach(column =>
+      DocumentTabs.lay(
+        element,
+        formats.block(document, text).tabStops,
+        tabs,
+        DocumentTabs.contentLeft(column)
+      )
+    )
 
   // The widths of the labels of the document the pages are brought to, read once per document.
   private var labelWidths: (DocumentRead, NodeId => String) | Null = null
@@ -1105,8 +1225,10 @@ final class PageView private (
       page.geometry = Some(value)
       page.element.setStyle("width", px(value.width))
       page.element.setStyle("height", px(value.height))
-      page.body.setStyle("left", px(value.start))
-      page.body.setStyle("top", px(value.top))
+      // The body in the page's flow, at its place through the page's padding: an engine moves a
+      // caret from line to line through the flow, and Firefox loses its way at a positioned body.
+      page.element.setStyle("padding-left", px(value.start))
+      page.element.setStyle("padding-top", px(value.top))
       page.body.setStyle("width", px(value.bodyWidth))
       page.body.setStyle("height", px(value.bodyHeight))
     }
@@ -1120,6 +1242,9 @@ final class PageView private (
       page.columns += column
     wanted.zipWithIndex.foreach { case ((box, top), at) =>
       val column = page.columns(at)
+      // The one column of a page that has one stands in the body's flow, as the body in the page's;
+      // columns side by side or under a continuous section break are placed.
+      mark(column, PageStyle.InFlow, wanted.length == 1 && box.x == 0 && top == 0)
       if !widthOf.get(column).contains(box.width) then
         column.setStyle("width", px(box.width))
         widthOf.update(column, box.width)
@@ -1259,6 +1384,7 @@ final class PageView private (
       if page.element.isBound && !page.element.isDisposed then Runtime.unmount(page.element)
     sweep()
     dropTwins(block => fragmentsOf.get(block).exists(_.length > 1))
+    layPartTabs(pass.produced.keySet)
     watch(pass.produced.keySet ++ dirty)
 
   // The spec of one part of a block.
@@ -1398,8 +1524,10 @@ final class PageView private (
     measures.get(block).filter(_.width == width).getOrElse {
       lastMeasured += 1
       val made = inPlace(block, width) match
-        case Some(find) => new Measure(width, extentOf(block, find), inPlace = true)
-        case None       =>
+        case Some(find) =>
+          layTabs(block, find)
+          new Measure(width, extentOf(block, find), inPlace = true)
+        case None =>
           box(block, width) { find =>
             val value = new Measure(width, extentOf(block, find), inPlace = false)
             read(block, find, value, withStarts = true)
@@ -1464,6 +1592,7 @@ final class PageView private (
       if !keep && made._1.isBound && !made._1.isDisposed then Runtime.unmount(made._1)
       keep
     }
+    layTabs(block, id => twin.components.get(id).map(_._1))
     read(id => twin.components.get(id).map(_._1))
 
   // One node of a twin, and what it holds.

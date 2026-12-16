@@ -101,7 +101,7 @@ final class DomPositionMap(view: ProjectedView, scope: BrowserScope):
     if !scope.contains(position.node) then Left(PositionProblem.OutsideHost)
     else
       nodeAt(position.node, document) match
-        case None     => Left(PositionProblem.Unowned)
+        case None     => aroundRoot(position, document).toRight(PositionProblem.Unowned)
         case Some(id) =>
           document.node(id) match
             case None => Left(PositionProblem.NoSuchNode(id))
@@ -348,6 +348,25 @@ final class DomPositionMap(view: ProjectedView, scope: BrowserScope):
         local.contains(host) || point.exists(before(host, _))
       )
     }
+
+  /** A position in the scope around the root's hosts rather than in them: before them it is the
+    * document's start, behind them its end. A view whose editing surface holds the root's host gets
+    * such positions from a native select-all; Firefox writes the surface's own bounds.
+    */
+  private def aroundRoot(position: DomPosition, document: DocumentRead): Option[Point] =
+    val roots = hostsOf(document.rootId)
+    val outer = roots.nonEmpty && roots.forall(root =>
+      !(root eq position.node) && position.node.contains(root)
+    )
+    if !outer then None
+    else
+      boundary(position.node, position.offset).flatMap { point =>
+        val count = childrenOf(document.rootId, document).length
+        if roots.forall(before(_, point)) then Some(Point.childrenBefore(document.rootId, count))
+        else if roots.forall(root => !before(root, point)) then
+          Some(Point.childrenBefore(document.rootId, 0))
+        else None
+      }
 
   // A collapsed range at a DOM position, to compare other nodes with.
   private def boundary(container: dom.Node, offset: Int): Option[dom.Range] =

@@ -112,35 +112,10 @@ final class DocumentTabs private (
       stops: Vector[TabStop],
       tabs: Vector[RunTab],
       column: Double
-  ) =
-    val style   = dom.window.getComputedStyle(block)
-    val content = block.getBoundingClientRect().left + DocumentTabs.px(style.borderLeftWidth) +
-      DocumentTabs.px(style.paddingLeft) - column
-    tabs.foreach { tab =>
-      hostElement(Some(tab)).foreach { element =>
-        val from   = element.getBoundingClientRect().left - column
-        val target = TabLayout.target(stops, from, DocumentLook.px, DocumentTabs.interval)
-        val (after, toDecimal) =
-          if target.align == TabAlign.Start || target.align == TabAlign.Number then (0.0, None)
-          else DocumentTabs.behind(element, block)
-        val end = from + TabLayout.advance(target, from, after, toDecimal)
-        // The size whose next multiple, counted from the content's edge, is the end; where the end
-        // lies before that edge no size reaches it, and the correction does.
-        val size = if end - content > 1 then end - content else DocumentTabs.Far
-        tab.setFill(DocumentTabs.fill(target.leader))
-        tab.setAdvance(Some(size), 0.0)
-        val reached = element.getBoundingClientRect().right - column
-        val missing = end - reached
-        if math.abs(missing) > 0.25 then tab.setAdvance(Some(size), missing)
-      }
-    }
+  ) = DocumentTabs.lay(block, stops, tabs, column)
 
   private def hostElement(component: Option[AbstractComponent]): Option[dom.Element] =
-    component
-      .filter(_.isBound)
-      .flatMap(_.hostNodeOption)
-      .flatMap(DomNodes.option)
-      .collect { case element: dom.Element => element }
+    DocumentTabs.hostElement(component)
 
 object DocumentTabs:
 
@@ -149,6 +124,53 @@ object DocumentTabs:
     val tabs = new DocumentTabs(view, session, profile)
     tabs.attach()
     tabs
+
+  /** Lays out the tabs of one element that shows a paragraph, or a part of one on a page: `tabs`
+    * are the tabs of its runs in order, `stops` the paragraph's, `column` the left edge of the
+    * content of the column it stands in, where a paragraph without indent starts. Tab by tab,
+    * because each moves the ones behind it on its line. The page view lays the tabs of each part
+    * and of each block it measures with it: a line of a part is a line of the paragraph, and its
+    * tabs end where the paragraph's would.
+    */
+  def lay(
+      block: dom.Element,
+      stops: Vector[TabStop],
+      tabs: Vector[RunTab],
+      column: Double
+  ): Unit =
+    val style   = dom.window.getComputedStyle(block)
+    val content = block.getBoundingClientRect().left + px(style.borderLeftWidth) +
+      px(style.paddingLeft) - column
+    tabs.foreach { tab =>
+      hostElement(Some(tab)).foreach { element =>
+        val from               = element.getBoundingClientRect().left - column
+        val target             = TabLayout.target(stops, from, DocumentLook.px, interval)
+        val (after, toDecimal) =
+          if target.align == TabAlign.Start || target.align == TabAlign.Number then (0.0, None)
+          else behind(element, block)
+        val end = from + TabLayout.advance(target, from, after, toDecimal)
+        // The size whose next multiple, counted from the content's edge, is the end; where the end
+        // lies before that edge no size reaches it, and the correction does.
+        val size = if end - content > 1 then end - content else Far
+        tab.setFill(fill(target.leader))
+        tab.setAdvance(Some(size), 0.0)
+        val reached = element.getBoundingClientRect().right - column
+        val missing = end - reached
+        if math.abs(missing) > 0.25 then tab.setAdvance(Some(size), missing)
+      }
+    }
+
+  /** The left edge of the content of an element: where its children start without indent. */
+  def contentLeft(element: dom.Element): Double =
+    val style = dom.window.getComputedStyle(element)
+    element.getBoundingClientRect().left + px(style.borderLeftWidth) + px(style.paddingLeft)
+
+  private def hostElement(component: Option[AbstractComponent]): Option[dom.Element] =
+    component
+      .filter(_.isBound)
+      .flatMap(_.hostNodeOption)
+      .flatMap(DomNodes.option)
+      .collect { case element: dom.Element => element }
 
   private val interval: Double = DocumentLook.px(TabLayout.DefaultInterval)
 

@@ -49,6 +49,12 @@ object PageStyle:
     */
   val Justified: String = "data-ember-justified"
 
+  /** On the one column of a page that has one: it stands in the body's flow rather than at a place.
+    * A caret moved by the keys goes from line to line through the flow, and Firefox misses a line
+    * in a positioned box at a page edge.
+    */
+  val InFlow: String = "data-ember-in-flow"
+
   /** The attribute of a block whose space before a natural page break left out. */
   val PageTop: String = "data-ember-page-top"
 
@@ -66,8 +72,9 @@ object PageStyle:
     s""".ember-pages{background:$desk;padding:${gap}px 0 0.02px 0;min-height:100%}
        |.ember-page{position:relative;box-sizing:border-box;margin:0 auto ${gap}px auto;
        |background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);overflow:hidden;content-visibility:auto}
-       |.ember-page-body{position:absolute}
+       |.ember-page-body{position:relative}
        |.ember-page-column{position:absolute;display:flex;flex-direction:column;align-items:stretch}
+       |.ember-page-column[$InFlow]{position:static}
        |.ember-page-column>*{flex:none}
        |.ember-page-column *{text-wrap-style:stable}
        |[$Continued]{margin-top:0!important;padding-top:0!important;text-indent:0!important}

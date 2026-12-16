@@ -1,0 +1,145 @@
+import { expect } from '@playwright/test'
+
+// What the page view's browser tests share (page-input.spec.mjs, page-keys.spec.mjs): the harness at
+// `/pages`, the search for a paragraph on two pages, and the check every edit ends with.
+
+export const SURFACE = '#root .ember-page-surface:not(.ember-page-measure)'
+
+export async function open(page, kind, size, options = {}) {
+  await page.goto('/pages')
+  await page.waitForFunction(() => window.ready === true)
+  const error = await page.evaluate(
+    ([k, s, b, h]) => window.pages.mount(document.getElementById('root'), k, s, b, h),
+    [kind, size, options.breaks ?? false, options.header ?? 1]
+  )
+  expect(error).toBe('')
+  await page.evaluate(() => window.pages.focus())
+}
+
+export const call = (page, name, ...args) =>
+  page.evaluate(([method, values]) => window.pages[method](...values), [name, args])
+
+export const nextFrame = (page) =>
+  page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+
+/** The two kinds of page edge in a paragraph: inside a run, where one run is shown by two
+  * elements, and at a run boundary, where each page has its own runs.
+  */
+export const EDGES = ['inside a run', 'at a run boundary']
+
+/** The first text block that stands on two pages, with the offset its second part begins at. */
+export async function divided(page, kind = 'any') {
+  const count = (await call(page, 'texts')).length
+  for (let at = 0; at < count; at++) {
+    const parts = await call(page, 'parts', at)
+    if (parts.length !== 2) continue
+    const edge = parts[0].length
+    const runs = await call(page, 'runLengths', at)
+    const boundaries = []
+    let sum = 0
+    for (const length of runs) boundaries.push((sum += length))
+    const atBoundary = boundaries.includes(edge)
+    if (kind === 'inside a run' && atBoundary) continue
+    if (kind === 'at a run boundary' && !atBoundary) continue
+    return { at, edge, first: parts[0].page, second: parts[1].page, length: edge + parts[1].length }
+  }
+  return null
+}
+
+/** Opens prose with a paragraph on two pages whose edge is of that kind. */
+export async function openAtEdge(page, kind = 'any') {
+  for (const size of [6, 12, 24, 48]) {
+    await open(page, 'prose', size)
+    const found = await divided(page, kind)
+    if (found) return found
+    await call(page, 'dispose')
+  }
+  return null
+}
+
+/** Everything that must hold after an edit: no error, and the pages a new view lays out. */
+export async function expectSound(page) {
+  await page.waitForFunction(() => !window.pages.composing())
+  await nextFrame(page)
+  expect(await call(page, 'errorList')).toEqual([])
+  expect(await call(page, 'fresh')).toBe('')
+}
+
+/** Where the DOM's selection focus is: the page it is on, whether it is in text, and the caret's
+  * place on screen.
+  */
+export const domFocus = (page) =>
+  page.evaluate((surface) => {
+    const selection = getSelection()
+    if (selection.rangeCount === 0 || selection.focusNode === null) return null
+    const node = selection.focusNode
+    const element = node.nodeType === Node.TEXT_NODE ? node.parentElement : node
+    const pages = [...document.querySelectorAll(`${surface} .ember-page`)]
+    const range = document.createRange()
+    range.setStart(node, selection.focusOffset)
+    range.collapse(true)
+    let rect = range.getBoundingClientRect()
+    if (rect.height === 0 && range.getClientRects().length > 0) rect = range.getClientRects()[0]
+    return {
+      page: pages.findIndex((box) => box.contains(element)),
+      inText: node.nodeType === Node.TEXT_NODE,
+      x: rect.left,
+      y: rect.top,
+    }
+  }, SURFACE)
+
+/** For every line of each part of a text block: how far its last visible character ends before the
+  * part's right edge.
+  */
+export const lineGaps = (page, at) =>
+  page.evaluate((index) => {
+    return [...window.pages.partElements(index)].map((element) => {
+      const right = element.getBoundingClientRect().right - parseFloat(getComputedStyle(element).paddingRight)
+      const range = document.createRange()
+      const lines = []
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        for (let i = 0; i < node.data.length; i++) {
+          if (node.data[i] === ' ') continue
+          range.setStart(node, i)
+          range.setEnd(node, i + 1)
+          const rect = range.getBoundingClientRect()
+          if (rect.height === 0) continue
+          const middle = (rect.top + rect.bottom) / 2
+          let line = lines.find((candidate) => middle >= candidate.top && middle <= candidate.bottom)
+          if (!line) lines.push((line = { top: rect.top, bottom: rect.bottom, right: rect.right }))
+          line.right = Math.max(line.right, rect.right)
+        }
+      }
+      return lines.sort((a, b) => a.top - b.top).map((line) => right - line.right)
+    })
+  }, at)
+
+/** The rectangles of the parts of a text block, with their line height. */
+export const partRects = (page, at) =>
+  page.evaluate((index) =>
+    [...window.pages.partElements(index)].map((element) => {
+      const rect = element.getBoundingClientRect()
+      const style = getComputedStyle(element)
+      const probe = document.createRange()
+      probe.selectNodeContents(element)
+      const lines = [...probe.getClientRects()].filter((r) => r.height > 0)
+      return {
+        left: rect.left,
+        top: rect.top,
+        right: rect.right,
+        bottom: rect.bottom,
+        lineHeight: lines.length > 0 ? lines[0].height : parseFloat(style.lineHeight) || 20,
+      }
+    }), at)
+
+/** Scrolls so that the edge between the two parts of a text block is in the middle of the view. */
+export async function showEdge(page, at) {
+  await page.evaluate((index) => {
+    const parts = window.pages.partElements(index)
+    const first = parts[0].getBoundingClientRect()
+    const second = parts[parts.length - 1].getBoundingClientRect()
+    window.scrollBy(0, (first.bottom + second.top) / 2 - window.innerHeight / 2)
+  }, at)
+  await nextFrame(page)
+}

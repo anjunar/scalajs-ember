@@ -79,8 +79,41 @@ final class SelectionPort private (
                 .orElse(positions.atomAround(focusNode, document))
 
               if foreign.isDefined then SelectionReading.Foreign(foreign.get)
+              else if native.rangeCount > 1 then cellRanges(native, document)
               else mapBoth(anchorNode, native.anchorOffset, focusNode, native.focusOffset, document)
           case _ => SelectionReading.Absent
+
+  /** Firefox selects table cells dragged over as one range a cell, each around its cell's element,
+    * in no promised order (D-WL105). Read as the range from the start of the cell that comes first
+    * in the document to the end of the one that comes last: the corners of the rectangle the cells
+    * fill, which a table selection takes.
+    */
+  private def cellRanges(native: dom.Selection, document: DocumentRead): SelectionReading =
+    def around(range: dom.Range): Option[dom.Node] =
+      Option
+        .when(
+          (range.startContainer eq range.endContainer) && range.endOffset == range.startOffset + 1 &&
+            range.startOffset < range.startContainer.childNodes.length
+        )(range.startContainer.childNodes(range.startOffset))
+        .filter(_.nodeType == dom.Node.ELEMENT_NODE)
+    // Whether a DOM position comes before another.
+    def before(a: (dom.Node, Int), b: (dom.Node, Int)): Boolean =
+      val at = b._1.ownerDocument.createRange()
+      at.setStart(b._1, b._2)
+      at.asInstanceOf[js.Dynamic].comparePoint(a._1, a._2).asInstanceOf[Int] < 0
+    val ranges = (0 until native.rangeCount).map(native.getRangeAt)
+    val starts = ranges.map(range =>
+      around(range).fold((range.startContainer, range.startOffset))(cell => (cell, 0))
+    )
+    val ends = ranges.map(range =>
+      around(range).fold((range.endContainer, range.endOffset))(cell =>
+        (cell, cell.childNodes.length)
+      )
+    )
+    val (anchorNode, anchorOffset) = starts.reduce((x, y) => if before(y, x) then y else x)
+    val (focusNode, focusOffset)   = ends.reduce((x, y) => if before(x, y) then y else x)
+    if !scope.contains(anchorNode) || !scope.contains(focusNode) then SelectionReading.Outside
+    else mapBoth(anchorNode, anchorOffset, focusNode, focusOffset, document)
 
   private def mapBoth(
       anchorNode: dom.Node,
