@@ -187,51 +187,55 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-code`](ember-code/README.md) | JS + JVM | `code` | core, rich-text | Code blocks with typed language metadata |
 | [`ember-table`](ember-table/README.md) | JS + JVM | `table` | core, rich-text | Tables with rectangular cell selection |
 | [`ember-history`](ember-history/README.md) | JS + JVM | `history` | core | Undo/redo with explicit grouping rules |
+| [`ember-decoration`](ember-decoration/README.md) | JS + JVM | `decoration` | core | Decorations over the text, kept through edits; the spell check's SPI and source |
+| [`ember-search`](ember-search/README.md) | JS + JVM | `search` | core, rich-text, decoration | Find and replace over every story |
 | [`ember-json`](ember-json/README.md) | JS + JVM | `json` | core | Versioned JSON wire format, schema migration |
 | [`ember-html`](ember-html/README.md) | JS + JVM | `html` | core | Semantic HTML contract, fragment import/export |
 | [`ember-markdown`](ember-markdown/README.md) | JS + JVM | `markdown` | core | CommonMark 0.31.2 parser, writer, source maps |
 | [`ember-standard-formats`](ember-standard-formats/README.md) | JS + JVM | `standard` | core, rich-text, list, link, code, image, table, markdown, json, html | Semantic HTML, HTML import, JSON codecs and Markdown rules of the standard node types and tables |
-| [`ember-document-formats`](ember-document-formats/README.md) | JS + JVM | `document` | format, standard-formats and what they depend on | The Word profile, headless: JSON of formats and styles, HTML with presentation, the import of `style` and of Word's HTML, the profile's extensions |
+| [`ember-document-formats`](ember-document-formats/README.md) | JS + JVM | `document` | format, standard-formats, decoration and what they depend on | The Word profile, headless: JSON of formats and styles, HTML with presentation, the import of `style` and of Word's HTML, the profile's extensions, its spell check |
 | [`ember-input`](ember-input/README.md) | JS + JVM | `input` | core, rich-text | Input intents and bindings, key chords, composition, deferred intents, focus, Tab and editability rules |
 | [`ember-input-support`](ember-input-support/README.md) | JS + JVM | `inputsupport` | input + feature modules | The feature bindings to intents and key chords for every surface; caret motion; selection shapes |
 | [`ember-clipboard-core`](ember-clipboard-core/README.md) | JS + JVM | `clipboard` | core, rich-text, json, html | Validated fragments, their codec, copy/cut/paste and moves as session operations |
 | [`ember-forms-core`](ember-forms-core/README.md) | JS + JVM | `forms` | core, markdown, json, image, clipboard-core | The editor as a form field's value: codecs, the commit rule, the source draft, the media coordinator |
 | [`ember-toolbar-core`](ember-toolbar-core/README.md) | JS + JVM | `toolbar` | core, rich-text, link, image, clipboard-core | The toolbar model: actions and the other items, groups, states, forms of dialogs, the dialogs' document side |
-| [`ember-actions`](ember-actions/README.md) | JS + JVM | `actions` | format, list, history, input, toolbar-core | The Word profile's toolbar actions, its dialogs' forms and keys, for both platforms |
+| [`ember-actions`](ember-actions/README.md) | JS + JVM | `actions` | format, list, history, input, toolbar-core, decoration, search | The Word profile's toolbar actions, its dialogs' forms and keys, for both platforms |
 | [`ember-control-core`](ember-control-core/README.md) | JS + JVM | `control` | the feature modules, markdown, forms-core, toolbar-core, standard-formats, `scala-ee-ui-core` | What the browser's and the JavaFX editor control share: the Markdown dialect, the messages, the session, toolbar and dialogs |
 | [`ember-view`](ember-view/README.md) | JS + JVM | `view` | core | The keyed projection engine shared by the browser and the JavaFX view |
 | [`ember-ui`](ember-ui/README.md) | JS | `ui` | core, html, view, `scala-ee-ui-browser`, `scala-ee-ui-ssr` | Keyed document projection onto the UI runtime |
 | [`ember-browser`](ember-browser/README.md) | JS | `browser` | core, rich-text, html, input, ui | Hydration, selection mapping, input pipeline |
+| [`ember-browser-decoration`](ember-browser-decoration/README.md) | JS | `browserdecoration` | core, decoration, ui | Paints decorations in the browser: the CSS Custom Highlight API, scoped stylesheets |
 | [`ember-browser-support`](ember-browser-support/README.md) | JS | `browsersupport` | browser, input-support + feature modules | Concrete keyboard/input bindings per feature, in the browser's types |
 | [`ember-clipboard`](ember-clipboard/README.md) | JS | `clipboard` | clipboard-core, browser | Copy/cut/paste and structured drag-and-drop in the browser |
-| [`ember-code-highlighting`](ember-code-highlighting/README.md) | JS | `codehighlighting` | core, code, ui | Syntax highlighting as a pure view decoration |
+| [`ember-code-highlighting`](ember-code-highlighting/README.md) | JS | `codehighlighting` | core, code, ui, decoration, browser-decoration | Syntax highlighting as a source on the decoration layer |
 | [`ember-forms`](ember-forms/README.md) | JS | `forms` | forms-core, core, markdown, json, html, ui, browser, image, clipboard | The editor as a form field, with a no-JS fallback |
 | [`ember-toolbar`](ember-toolbar/README.md) | JS | `toolbar` | toolbar-core, core, rich-text, history, link, image, clipboard, ui, browser | Optional accessible command toolbar and dialogs |
 | [`ember-standard`](ember-standard/README.md) | JS | `standard` | standard-formats and nearly everything | The one place node types and renderers meet |
 | [`ember-document`](ember-document/README.md) | JS | `document` | document-formats, format, ui | The Word profile in the browser: formatted text as typed CSS |
-| [`ember-document-control`](ember-document-control/README.md) | JS | `documentcontrol` | document, actions, toolbar, browser-support, clipboard, history | The Word profile's editor in the browser: toolbar and document, Ember JSON as its value |
+| [`ember-document-control`](ember-document-control/README.md) | JS | `documentcontrol` | document, actions, toolbar, browser-support, clipboard, history, browser-decoration, search | The Word profile's editor in the browser: toolbar and document, find and replace, spelling, Ember JSON as its value |
 | [`ember-control`](ember-control/README.md) | JS | `control` | control-core, browser-support, standard, toolbar, forms, table, code-highlighting, `scala-ee-ui-browser-forms`, `scala-ee-ui-browser-viewport` | The editor as a form control of Scala EE UI, Markdown as its value |
 | [`ember-fx`](ember-fx/README.md) | JVM | `fx` | core, view, `scala-ee-ui-javafx`, JavaFX 25 | The document view on JavaFX: text blocks, position map, caret and selection, viewport cull, accessibility |
 | [`ember-fx-standard`](ember-fx-standard/README.md) | JVM | `fxstandard` | fx and the standard node modules | JavaFX views of the standard nodes and marks |
 | [`ember-fx-document`](ember-fx-document/README.md) | JVM | `fxdocument` | fx, fx-standard, format, document-formats | The Word profile on JavaFX: paragraphs, headings and cells with their resolved formatting, section 8's emulations |
+| [`ember-fx-decoration`](ember-fx-decoration/README.md) | JVM | `fxdecoration` | fx, decoration | Paints decorations on JavaFX: paths in the view's overlay |
 | [`ember-fx-input`](ember-fx-input/README.md) | JVM | `fxinput` | fx, input-support, clipboard-core, history | Keyboard, mouse, input methods, clipboard and drag and drop on JavaFX |
 | [`ember-fx-toolbar`](ember-fx-toolbar/README.md) | JVM | `fxtoolbar` | toolbar-core, `scala-ee-ui-javafx-controls` | The command toolbar, its fields and dialogs, the link and image dialogs on JavaFX |
 | [`ember-fx-control`](ember-fx-control/README.md) | JVM | `fxcontrol` | fx-input, fx-standard, fx-toolbar, control-core, `scala-ee-ui-forms` | The editor as a form control of Scala EE UI on JavaFX, Markdown as its value |
-| [`ember-fx-document-control`](ember-fx-document-control/README.md) | JVM | `fxdocumentcontrol` | fx-document, fx-input, fx-toolbar, actions, `scala-ee-ui-javafx-controls` | The Word profile's editor on JavaFX, Ember JSON as its value |
+| [`ember-fx-document-control`](ember-fx-document-control/README.md) | JVM | `fxdocumentcontrol` | fx-document, fx-input, fx-toolbar, fx-decoration, actions, search, `scala-ee-ui-javafx-controls` | The Word profile's editor on JavaFX: find and replace, spelling with a dictionary, Ember JSON as its value |
 | [`ember-demo`](ember-demo/README.md) | JS | `demo` | most modules + `scala-ee-ui-browser-viewport` | Runnable showcase application, not published |
 | [`ember-fx-demo`](ember-fx-demo/README.md) | JVM | `fxdemo` | fx-control | The JavaFX demo (`sbt ember-fx-demo/run`), not published |
 | [`ember-integration`](ember-integration/README.md) | JS | `integration` | every module | Real-browser test harness, not published |
 
 `ember-core`, `ember-rich-text`, `ember-history`, `ember-json`, `ember-html`, `ember-markdown`,
-`ember-format`, `ember-standard-formats`, `ember-document-formats`, `ember-actions`, `ember-input`, `ember-input-support`, `ember-clipboard-core`, `ember-forms-core`, `ember-toolbar-core` and `ember-view` are headless – no DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`, `ember-document`,
-`ember-code-highlighting`, `ember-browser`, `ember-browser-support`, `ember-toolbar`, `ember-control`,
+`ember-format`, `ember-standard-formats`, `ember-document-formats`, `ember-actions`, `ember-decoration`, `ember-search`, `ember-input`, `ember-input-support`, `ember-clipboard-core`, `ember-forms-core`, `ember-toolbar-core` and `ember-view` are headless – no DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`, `ember-document`,
+`ember-code-highlighting`, `ember-browser-decoration`, `ember-browser`, `ember-browser-support`, `ember-toolbar`, `ember-control`,
 `ember-document-control`, `ember-integration` and `ember-demo` depend on Scala EE UI (1.1: `scala-ee-ui-browser` and `scala-ee-ui-ssr`), the
 last three also on its forms or viewport modules. The boundary lint blocks `scala-ee-ui` (and the old `scalajs-ui`)
 as a whole and reopens exactly the core, browser and server modules, so an accidental forms or viewport import below
 `ember-control` fails the build.
 
 `ember-control-core` needs Scala EE UI's core (`scala-ee-ui-core`) for its translatable messages, and no browser module.
-`ember-fx`, `ember-fx-standard`, `ember-fx-document` and `ember-fx-input` (JVM only) depend on Scala EE UI's JavaFX module (`scala-ee-ui-javafx`)
+`ember-fx`, `ember-fx-standard`, `ember-fx-document`, `ember-fx-decoration` and `ember-fx-input` (JVM only) depend on Scala EE UI's JavaFX module (`scala-ee-ui-javafx`)
 instead, `ember-fx-toolbar` and `ember-fx-document-control` on its JavaFX controls and `ember-fx-control` also on its forms.
 Their lint keeps out Scala.js, every browser module of Ember and Scala EE UI, and HTML; the cross modules below them
 keep out `javafx`. Their suites run on the JavaFX application thread in a forked JVM and are cancelled where there is

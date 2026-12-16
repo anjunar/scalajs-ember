@@ -10,7 +10,7 @@ Its value is Ember JSON. The Markdown control ([`ember-control`](../ember-contro
 | Artifact | `com.anjunar:scala-ee-ui-ember-document-control` |
 | Platforms | Scala.js (`_sjs1_3`) |
 | Scala package | `ember.editor.documentcontrol` |
-| Production dependencies | `scala-ee-ui-ember-document`, `-actions`, `-toolbar`, `-browser-support`, `-clipboard`, `-history` |
+| Production dependencies | `scala-ee-ui-ember-document`, `-actions`, `-toolbar`, `-browser-support`, `-clipboard`, `-history`, `-decoration`, `-browser-decoration`, `-search` |
 
 ## Overview
 
@@ -18,7 +18,7 @@ Its value is Ember JSON. The Markdown control ([`ember-control`](../ember-contro
 a toolbar of Word's Home tab (styles, font, paragraph, the font and paragraph dialogs) and the document surface,
 which shows what [`ember-format`](../ember-format/README.md) resolves, tab stops included. `document` is Ember JSON,
 or `None` for an empty document with the default template. `DocumentEditorOptions` hold the labels (`ActionText`), the
-view (`DocumentViewOption`), the surface's accessible name and the profile.
+view (`DocumentViewOption`), the surface's accessible name and the profile, and a dictionary (`spelling`).
 
 | Member | Role |
 | --- | --- |
@@ -27,10 +27,17 @@ view (`DocumentViewOption`), the surface's accessible name and the profile.
 | `editable`, `editable_=` | Read-only switches the surface and the toolbar off |
 | `focus()` | Puts the focus into the document |
 | `session`, `selection`, `history`, `actions` | The parts, for an application's own menus and commands |
+| `decorations`, `find`, `spelling` | The decoration layer, the search of the Find and Replace dialog, the spell check if the options give a dictionary |
 | `dispose()` | Takes everything out of the container and ends the session |
 
 Typing follows Word: Tab types a tab character, or moves a list item; Escape, then Tab, leaves the editor. Pasted
 HTML keeps Word's styles as the profile's import reads them (`ClipboardCodec` with the profile's `htmlPolicy`).
+
+Ctrl+F and Ctrl+H open the Find and Replace dialog beside the document ([`ember-search`](../ember-search/README.md));
+F3 and Shift+F3 find again. Without a dictionary the browser checks spelling itself, in the language that `lang` on
+the surface and its blocks says, and its corrections are taken into the document. With one
+(`DocumentEditorOptions(spelling = Some(checker))`) the browser's check is off: misspelt words get the
+`ember-spelling` line, and a right click on one opens a menu of suggestions and Ignore All.
 
 This is where the plan's `DocumentEditor` begins (section 5.12 of the
 [word-processor plan](../docs/WORD-LEVEL-PLAN.md)): in WL2 it is the toolbar and the continuous surface. Pages, the
@@ -56,9 +63,10 @@ Not released yet (WL2 of the word-processor plan).
 
 ## Tests
 
-`ember-integration/browser/test/document-editor.spec.mjs` (8 tests in Chromium, Firefox and WebKit, through
+`ember-integration/browser/test/document-editor.spec.mjs` (12 tests in Chromium, Firefox and WebKit, through
 `DocumentEditorFixtures`): the groups and their state, a tab and bold from the toolbar, the size and font boxes, the
-gallery, alignment and line spacing, both dialogs, Word's keys, undo and the JSON, read-only.
+gallery, alignment and line spacing, both dialogs, Word's keys, undo and the JSON, read-only, a table, Find and
+Replace, spelling with a dictionary and the browser's own correction.
 
 ## Related modules
 

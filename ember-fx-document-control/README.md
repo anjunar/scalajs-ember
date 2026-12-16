@@ -11,7 +11,7 @@ with the same actions ([`ember-actions`](../ember-actions/README.md)) drawn by
 | Artifact | `com.anjunar:scala-ee-ui-ember-fx-document-control` |
 | Platforms | JVM (`_3`), JavaFX 25 |
 | Scala package | `ember.editor.fxdocumentcontrol` |
-| Production dependencies | `scala-ee-ui-ember-fx`, `-fx-document`, `-fx-input`, `-fx-toolbar`, the JVM rows of `actions`, `input-support`, `document-formats`, and `com.anjunar:scala-ee-ui-javafx-controls` |
+| Production dependencies | `scala-ee-ui-ember-fx`, `-fx-document`, `-fx-input`, `-fx-toolbar`, `-fx-decoration`, the JVM rows of `actions`, `input-support`, `document-formats`, `decoration`, `search`, and `com.anjunar:scala-ee-ui-javafx-controls` |
 
 ## Overview
 
@@ -27,11 +27,17 @@ the default template.
 | `editable`, `editable_=` | Read-only switches the view's input and the toolbar off |
 | `focus()` | Puts the focus into the document |
 | `session`, `history`, `actions`, `toolbar`, `editor` | The parts, for an application's own menus and commands |
+| `decorations`, `find`, `spelling`, `spellingMenu` | The decoration layer, the search of the Find and Replace dialog, the spell check if the options give a dictionary, its menu while it shows |
 | `status` | The status line's text |
 
 The keys are the browser editor's: Word's keys of `DocumentInput`, Tab as a tab character or a list's indent with
 `TabPolicy.IndentsUntilEscape`, the standard and table keys. The clipboard codec uses the profile's HTML policy, the
 composition gate keeps the toolbar off while an input method composes. On the JavaFX application thread only.
+
+Ctrl+F and Ctrl+H open the Find and Replace dialog, which stays open beside the document; F3 and Shift+F3 find
+again. JavaFX has no spell checker of its own: with a dictionary (`FxDocumentEditorOptions(spelling = Some(checker))`,
+Hunspell's through `ember-fx-spelling`) misspelt words get a wavy line, and the context menu over one offers its
+suggestions and Ignore All.
 
 ## Example
 
@@ -54,9 +60,9 @@ Not released yet (WL2 of the word-processor plan).
 
 ## Tests
 
-`FxDocumentEditorSpec` (6, in a shown window): the toolbar's groups and fields with the state of the selection, a tab
+`FxDocumentEditorSpec` (9, in a shown window): the toolbar's groups and fields with the state of the selection, a tab
 and bold, the size box, the gallery and alignment, the font dialog applied and refused, the paragraph dialog with a
-hanging indent, Word's keys, undo, the JSON and read-only. Cancelled where there is no display.
+hanging indent, Word's keys, undo, the JSON and read-only, a table, Find and Replace, spelling with a word list. Cancelled where there is no display.
 
 ## Related modules
 

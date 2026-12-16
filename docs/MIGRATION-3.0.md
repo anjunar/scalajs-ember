@@ -234,6 +234,7 @@ library built against 2.x stops linking against 3.0 until it is compiled again; 
 | toolbar-core | `ToolbarGroup.apply`, `copy`, constructor, `actions` | `items` instead of `actions`, which is a `def` now (section 2.2) |
 | fx | `FxTextStyle` and `FxBlockStyle`: `apply`, `copy`, constructor | more fields (2.1) |
 | fx | the constructor of `FxTextBlock` | a last parameter `decorated: Boolean = false` |
+| browser-support | `TableSelectionView.attach` | a last parameter `layer: Option[DecorationLayer] = None`, the editor's decoration layer to paint the cells on (WL4) |
 
 TASTy-MiMa also reports package-private members: `Document.trusted` (`private[core]`), `JsonSupport.decode` and
 `MarkSupport.decode` (`private[json]`), `ViewSupport.create` and `update` (`private[ui]`), and in `ember-fx`
@@ -332,6 +333,26 @@ From WL3, numbering and tables:
 * browser-support: `TableColumnResize`; fx-standard: `FxCellSpan`, `FxTableGrid.setColumnWidths`, `setPlacement`
   and `drawnWidths`, `FxTableRowPane.setHeight`, `FxTableColumnResize`;
 * actions: the numbering items of the paragraph group and the table group, `DocumentActions.tableStyles`.
+
+From WL4, decorations, search and spelling:
+
+* new modules: `ember-decoration` (the layer, its sources and sets, `BlockText`, the spelling SPI `SpellChecker` and
+  `SpellingDecorations`), `ember-browser-decoration` and `ember-fx-decoration` (its painters), `ember-search`
+  (`SearchQuery`, `Search`, `FindReplace`);
+* code-highlighting: `CodeDecorations` and `HighlightScheduler` keep their API and highlight names, but stand on the
+  decoration layer and its browser painter now; the browser support's `TableSelectionView` can paint on an editor's
+  layer (section 3);
+* toolbar-core: `DialogForm.actions`, `modal` and `closed`, `FormAction`, for a modeless dialog with buttons of its
+  own; toolbar and fx-toolbar: `EditorToolbar.showDialog(id)` and `FxEditorToolbar.showDialog(id)`;
+* actions: the Editing group (Find and Replace) with `DocumentActions(…, find)`, `findNext`, `replaceNext`,
+  `replaceAll`, `findAgain`, `correct`, and `DocumentInput.find`;
+* document-formats: `DocumentSpelling`; `lang` on the editor's root and on blocks whose language is not the
+  document's;
+* document-control and fx-document-control: `decorations`, `find` and `spelling` on the editors, `spelling` in their
+  options;
+* fx: `FxDocumentView.addOverlay` and `onOverlay`, `FxTextFragment.underlineShape` and `strikeShape`,
+  `FxTextBlock.rectangles` and `stroke`.
+
 
 ## 7. How this list was checked
 

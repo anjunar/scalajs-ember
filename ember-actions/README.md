@@ -11,12 +11,12 @@ draw the same actions with the item kinds of [`ember-toolbar-core`](../ember-too
 | Artifact | `com.anjunar:scala-ee-ui-ember-actions` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`) |
 | Scala package | `ember.editor.actions` |
-| Production dependencies | `scala-ee-ui-ember-core`, `-rich-text`, `-format`, `-history`, `-input`, `-list`, `-table`, `-toolbar-core` |
+| Production dependencies | `scala-ee-ui-ember-core`, `-rich-text`, `-format`, `-history`, `-input`, `-list`, `-table`, `-toolbar-core`, `-decoration`, `-search` |
 
 ## Overview
 
-`DocumentActions(session, resolver, text, history, available)` gives the groups of Word's Home tab, as far as the
-word-processor plan's WL3 has them:
+`DocumentActions(session, resolver, text, history, available, find)` gives the groups of Word's Home tab, as far as
+the word-processor plan's WL4 has them:
 
 | Group | Items |
 | --- | --- |
@@ -25,6 +25,7 @@ word-processor plan's WL3 has them:
 | Font | Font family and size (values the user may type), bold, italic, underline, strikethrough, superscript, subscript, font colour, highlight, clear formatting, the font dialog |
 | Paragraph | Alignment and line spacing (choices), bullets, numbering, a multilevel list, numbered headings, restart and continue numbering, decrease and increase indent (half an inch, as Word's buttons), the paragraph dialog |
 | Table | A new table of three rows and three columns in Table Grid, insert rows above and below and columns left and right, delete rows, columns and the table, merge and split cells, the table style (a choice of the sheet's table styles) |
+| Editing | Find and Replace (only with a `FindReplace` of [`ember-search`](../ember-search/README.md)): a modeless dialog with Find Next, Replace and Replace All |
 
 A toggle is pressed `"true"`, `"false"` or `"mixed"` over the selection's runs; at a caret it shows what typing
 would get. A value or choice shows nothing where the selection holds more than one.
@@ -37,6 +38,10 @@ form: the fields Word's dialogs have as far as WL2 has their properties, the sel
 field or a mixed check box where the selection holds several. What the user leaves alone stays as it is; a value that
 cannot be read keeps the dialog open with the reason (`not-a-size`, `not-a-length`, ...).
 
+`findNext`, `replaceNext`, `replaceAll` and `findAgain` are the dialog's actions; the dialog opens with the last query,
+or the selection within one paragraph. `correct(misspelling, word)` puts a suggestion of the spell check in place of a
+misspelt word, as one step of the history.
+
 `ActionText` holds the labels by key, in English and German; an application lays its own words over them with `++`.
 
 `Measures` shows and reads lengths as the language does: German in centimetres with a decimal comma, English in
@@ -46,6 +51,8 @@ inches with a point, spacing in points. Typed values may name `cm`, `mm`, `in`, 
 `Ctrl+Shift+N` sets Normal, `Ctrl+Alt+1` to `3` the headings. Placed before the standard tables they win where both
 answer, so `Ctrl+E` centres and is no longer inline code. `DocumentInput.tab` is Word's Tab: in a list it moves the
 item (Shift+Tab back), elsewhere it types a tab character; use it with `TabPolicy.IndentsUntilEscape`.
+`DocumentInput.find(open, again, report)` are the search keys: `Ctrl+F` and `Ctrl+H` open the dialog, `F3` and
+`Shift+F4` find the next match, `Shift+F3` the one before.
 
 `DocumentViewOption` says how an editor shows the document: `Flow` and `Page` with a switch between them, or
 `FlowOnly`, the continuous surface of a mail composer without pages. Until the page view of WL5 every option shows

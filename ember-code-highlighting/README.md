@@ -7,7 +7,7 @@ Syntax highlighting for code blocks — a derived view state, not a document. Op
 | sbt ID | `ember-code-highlighting` |
 | Artifact | `com.anjunar:scala-ee-ui-ember-code-highlighting` |
 | Scala package | `ember.editor.codehighlighting` |
-| Production dependencies | `scala-ee-ui-ember-core`, `scala-ee-ui-ember-code`, `scala-ee-ui-ember-ui` |
+| Production dependencies | `scala-ee-ui-ember-core`, `scala-ee-ui-ember-code`, `scala-ee-ui-ember-ui`, `-decoration`, `-browser-decoration` |
 
 ## Overview
 

@@ -11,7 +11,7 @@ built from. The twin of `ember-standard-formats`; the views come with `ember-doc
 | Artifact | `com.anjunar:scala-ee-ui-ember-document-formats` |
 | Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`), from 3.0.0 |
 | Scala package | `ember.editor.document` |
-| Production dependencies | `scala-ee-ui-ember-format`, `scala-ee-ui-ember-standard-formats` |
+| Production dependencies | `scala-ee-ui-ember-format`, `scala-ee-ui-ember-standard-formats`, `scala-ee-ui-ember-decoration` |
 
 ## Overview
 
@@ -25,7 +25,8 @@ built from. The twin of `ember-standard-formats`; the views come with `ember-doc
 * **HTML**: `DocumentSemantics` gives paragraphs, headings and runs their resolved formatting as typed
   CSS through `HtmlSemantics.shapeIn` (`FormatCss`); `HtmlExport.render` writes it inline, as a mail body
   needs. Bold, italic, a plain underline, strike-through and code stay `strong`, `em`, `u`, `s` and
-  `code`.
+  `code`. `lang` says the language: on the editor's root the document's, on a block where it differs
+  from the document's, on a run where it differs from its block's.
 * **HTML import**: `DocumentHtmlImport` reads an element's `style` into marks and paragraph
   properties, and Word's dialect: its `Mso` classes as styles of the default template, its `o:p`
   elements unwrapped, its `mso-` declarations left out. What the export writes comes back with the same
@@ -35,6 +36,9 @@ built from. The twin of `ember-standard-formats`; the views come with `ember-doc
   capitals. Both views are tested against it, the browser's and JavaFX's, on `DocumentSample`, a document
   with a property or two per paragraph and fixed ids: so a document formatted on one platform shows the
   same formatting on the other (WL2).
+* **Spelling**: `DocumentSpelling.decorations(checker, resolver)` is the spell check of the profile on the
+  decoration layer of [`ember-decoration`](../ember-decoration/README.md): each run in the language its
+  formatting resolves to, the runs marked `NoProof` and code blocks left out (WL4).
 
 ## Installation
 

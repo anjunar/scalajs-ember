@@ -8,7 +8,7 @@ decides that it becomes one.
 | sbt ID | `ember-browser-support` |
 | Artifact | `com.anjunar:scala-ee-ui-ember-browser-support` |
 | Scala package | `ember.editor.browsersupport` |
-| Production dependencies | `scala-ee-ui-ember-core`, `-rich-text`, `-list`, `-link`, `-code`, `-table`, `-history`, `-ui`, `-browser` |
+| Production dependencies | `scala-ee-ui-ember-core`, `-rich-text`, `-list`, `-link`, `-code`, `-table`, `-history`, `-ui`, `-browser`, `-decoration`, `-browser-decoration` |
 
 ## Overview
 
