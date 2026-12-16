@@ -54,10 +54,19 @@ test('types a tab like Word and makes a selection bold from the toolbar', async 
   expect((await format(page, 0)).bold).toBe(true)
   await expect(page.locator('[data-command="bold"]')).toHaveAttribute('aria-pressed', 'true')
   expect(await inSurface(page)).toBe(true)
-  // Escape, then Tab, leaves the editor.
+  // Escape, then Tab, leaves the editor for the next control of the page. The page gets one:
+  // with nothing focusable behind the editor, CI's bundled Firefox (Juggler) keeps the focus
+  // where it is instead of falling back to the page, as Chromium, WebKit and an installed
+  // Firefox do (the same engine quirk table-editing.spec.mjs works around).
+  await page.evaluate(() => {
+    const after = document.createElement('button')
+    after.id = 'after-editor'
+    document.body.appendChild(after)
+  })
   await page.keyboard.press('Escape')
   await page.keyboard.press('Tab')
   expect(await inSurface(page)).toBe(false)
+  expect(await page.evaluate(() => document.activeElement.id)).toBe('after-editor')
 })
 
 test('sets the size and the font through their boxes and goes back to the text', async ({ page }) => {
