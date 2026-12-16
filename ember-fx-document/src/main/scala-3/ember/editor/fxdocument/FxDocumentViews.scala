@@ -332,7 +332,7 @@ final class FxDocumentViews(
   /** The Word profile's views ahead of the standard ones, which show everything else. */
   val support: FxViewSupport =
     FxViewSupport(blocks = Seq(root, paragraph, heading, list, item, table, row, cell)) ++
-      FxStandardViews.support
+      FxForeignViews.support ++ FxStandardViews.support
 
 object FxDocumentViews:
 

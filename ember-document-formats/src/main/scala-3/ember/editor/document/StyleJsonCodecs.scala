@@ -194,4 +194,29 @@ object StyleJsonCodecs:
         }
 
   /** The head, the sheet and the styles. */
-  val json: JsonSupport = JsonSupport.of(CoreJsonSupport.head, styleSheet, style)
+  /** The metadata: its set properties by name, `"title":"Report","creator":"Ada"`. */
+  val metadata: NodeJsonCodec[MetadataNode] = new NodeJsonCodec[MetadataNode]:
+    val nodeType: NodeType[MetadataNode] = MetadataNode
+
+    def encode(
+        node: MetadataNode,
+        context: EncodeContext
+    ): Either[EncodeError, Vector[(String, JsonValue)]] =
+      Right(node.values.map((name, value) => name -> JsonValue.Str(value)))
+
+    def decode(
+        id: NodeId,
+        payload: JsonValue.Obj,
+        context: DecodeContext
+    ): Either[DecodeError, MetadataNode] =
+      MetadataNode.names
+        .foldLeft[Either[DecodeError, Map[String, String]]](Right(Map.empty)) { (done, name) =>
+          done.flatMap(found =>
+            payload
+              .optionalString(name, context.path)
+              .map(_.fold(found)(value => found + (name -> value)))
+          )
+        }
+        .map(values => MetadataNode.of(values).copy(id = id))
+
+  val json: JsonSupport = JsonSupport.of(CoreJsonSupport.head, styleSheet, style, metadata)

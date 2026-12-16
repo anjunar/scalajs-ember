@@ -91,7 +91,10 @@ object DocumentLabels:
     s"[${DocumentSemantics.LabelAttribute}]::before{" +
       s"content:attr(${DocumentSemantics.LabelAttribute});display:inline-block;" +
       s"min-width:var($WidthProperty,0);text-indent:0;white-space:pre;" +
-      "user-select:none;-webkit-user-select:none}"
+      "user-select:none;-webkit-user-select:none}" +
+      // The name of a foreign object of an imported file, inside its frame.
+      s"[${ForeignObjects.LabelAttribute}]::before{content:attr(${ForeignObjects.LabelAttribute});" +
+      "font-size:0.85em;user-select:none;-webkit-user-select:none}"
 
   // One style element per page, written by the first editor and left there: it draws nothing
   // where no block has a label.

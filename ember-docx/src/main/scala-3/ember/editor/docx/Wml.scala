@@ -162,3 +162,88 @@ private[docx] object Wml:
   /** A relationship type in its transitional spelling: the strict one mapped over. */
   def relationshipKind(kind: String): String =
     if kind.startsWith(strictRel) then rel + kind.substring(strictRel.length) else kind
+
+  val ExtendedNs = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"
+
+  /** Relationships to parts of macros, which are neither run nor carried (5.10, security). */
+  val macroKinds: Set[String] = Set(
+    VbaRel,
+    "http://schemas.microsoft.com/office/2006/relationships/keyMapCustomizations",
+    "http://schemas.microsoft.com/office/2006/relationships/attachedToolbars",
+    "http://schemas.microsoft.com/office/2006/relationships/wordVbaData"
+  )
+
+  /** Relationships of the main part to what content names by its id: written back only while a
+    * fragment still names them, so that a deleted picture leaves the file with its carrier.
+    */
+  val contentKinds: Set[String] =
+    Set(
+      "image",
+      "header",
+      "footer",
+      "hyperlink",
+      "oleObject",
+      "package",
+      "chart",
+      "diagramData",
+      "diagramLayout",
+      "diagramQuickStyle",
+      "diagramColors",
+      "control",
+      "video",
+      "audio",
+      "subDocument",
+      "aFChunk"
+    ).map(rel + _) ++ Set(
+      "http://schemas.microsoft.com/office/2007/relationships/diagramDrawing",
+      "http://schemas.microsoft.com/office/2007/relationships/media",
+      "http://schemas.microsoft.com/office/2007/relationships/hdphoto"
+    )
+
+  /** A strict tree in transitional names: elements, attributes, declarations and the namespaces of
+    * markup compatibility's lists.
+    */
+  def normalise(element: XElem): XElem =
+    def name(value: XName): XName =
+      transitional.get(value.namespace).fold(value)(namespace => value.copy(namespace = namespace))
+    def tokens(value: String): String =
+      XmlTree
+        .tokens(value)
+        .map { token =>
+          val close = token.indexOf('}')
+          if token.startsWith("{") && close > 0 then
+            transitional
+              .get(token.substring(1, close))
+              .fold(token)(ns => s"{$ns}${token.substring(close + 1)}")
+          else token
+        }
+        .mkString(" ")
+    element.copy(
+      name = name(element.name),
+      attributes = element.attributes.map { attribute =>
+        val renamed = attribute.copy(name = name(attribute.name))
+        if XmlTree.isList(element.name, attribute.name) then
+          renamed.copy(value = tokens(attribute.value))
+        else renamed
+      },
+      children = element.children.map {
+        case child: XElem => normalise(child)
+        case text         => text
+      },
+      declared = element.declared.map((prefix, namespace) =>
+        prefix -> transitional.getOrElse(namespace, namespace)
+      )
+    )
+
+  /** Whether a tree is in the strict namespaces. */
+  def isStrict(element: XElem): Boolean = transitional.contains(element.name.namespace)
+
+  /** The first namespace a tree requires (`mc:MustUnderstand`) that Ember does not understand. */
+  def notUnderstood(element: XElem): Option[String] =
+    element.descendants
+      .flatMap { node =>
+        node.attr(XName(Mc, "MustUnderstand")).toVector.flatMap(XmlTree.namespacesOf)
+      }
+      .find(namespace =>
+        !understood(namespace) && !understood(transitional.getOrElse(namespace, namespace))
+      )

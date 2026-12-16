@@ -43,7 +43,8 @@ final class DocumentProfile(
   val labels: NumberingLabels = NumberingLabels()
 
   /** The extensions of a session: the rich text with styles, lists with their numbering, code,
-    * links, images and tables. History, the clipboard and the input are the editor's to add.
+    * links, images, tables and the foreign objects of imported files. History, the clipboard and
+    * the input are the editor's to add.
     */
   def extensions(generator: NodeIdGenerator): Vector[Extension] =
     FormatExtension.richText(generator, UnicodeTextBoundaries, resolver) ++ Vector(
@@ -53,7 +54,8 @@ final class DocumentProfile(
       LinkExtension(generator, links),
       ImageExtension(generator, media),
       TableExtension(generator),
-      TableFormatExtension()
+      TableFormatExtension(),
+      ForeignObjectExtension()
     ) ++ additions.flatMap(_.extensions(generator))
 
   /** A new document: one empty paragraph and the default template in the head. */
@@ -66,13 +68,16 @@ final class DocumentProfile(
 
   /** The JSON of every node, mark and property of the profile. */
   val json: JsonSupport =
-    additions.foldLeft(DocumentJsonSupport.everything(links, media))(_ ++ _.json)
+    additions.foldLeft(DocumentJsonSupport.everything(links, media) ++ ForeignObjects.json(media))(
+      _ ++ _.json
+    )
 
   /** The shapes of formatted text. */
   val semantics: DocumentSemantics = new DocumentSemantics(resolver, labels)
 
   /** The HTML of every node of the profile, formatted text first. */
-  val html: HtmlSupport = additions.foldLeft(semantics.everything)(_ ++ _.html)
+  val html: HtmlSupport =
+    additions.foldLeft(semantics.everything ++ ForeignObjects.html)(_ ++ _.html)
 
   /** The import of HTML, Word's dialect and presentation included. */
   val htmlImport: HtmlImportSupport = DocumentHtmlImport.everything(links, media)

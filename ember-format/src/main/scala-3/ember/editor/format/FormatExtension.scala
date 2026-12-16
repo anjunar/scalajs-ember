@@ -26,8 +26,14 @@ final class FormatExtension private (generator: NodeIdGenerator) extends Extensi
 
   override def contribute: ExtensionContributions =
     ExtensionContributions(
-      nodeTypes =
-        Vector(HeadNode, StyleSheetNode, StyleNode, NumberingSheetNode, NumberingDefinitionNode),
+      nodeTypes = Vector(
+        HeadNode,
+        StyleSheetNode,
+        StyleNode,
+        NumberingSheetNode,
+        NumberingDefinitionNode,
+        MetadataNode
+      ),
       fields = Vector(StyleUsage, BlockNeighbours, FormatPainter),
       commands = FormatCommands.registrations(generator),
       marks = FormatMarks.descriptors,

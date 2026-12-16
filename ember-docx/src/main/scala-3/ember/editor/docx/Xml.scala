@@ -58,6 +58,23 @@ private[docx] final case class XElem(
   def descendants: Iterator[XElem] =
     Iterator.single(this) ++ elements.iterator.flatMap(_.descendants)
 
+  /** Whether two elements say the same: names, attributes in any order, elements and text in order;
+    * text that is only whitespace between elements and the declarations do not count.
+    */
+  def same(other: XElem): Boolean =
+    def significant(node: XNode) = node match
+      case XText(value) => value.exists(c => c != ' ' && c != '\t' && c != '\n' && c != '\r')
+      case _            => true
+    name == other.name && attributes.toSet == other.attributes.toSet && {
+      val mine   = children.filter(significant)
+      val theirs = other.children.filter(significant)
+      mine.length == theirs.length && mine.lazyZip(theirs).forall {
+        case (a: XElem, b: XElem) => a.same(b)
+        case (XText(a), XText(b)) => a == b
+        case _                    => false
+      }
+    }
+
 private[docx] object XElem:
   def of(name: XName, attributes: (XName, String)*)(children: XNode*): XElem =
     XElem(name, attributes.map((key, value) => XAttr(key, value)).toVector, children.toVector)

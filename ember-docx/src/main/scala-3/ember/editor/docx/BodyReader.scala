@@ -1,0 +1,479 @@
+package ember.editor.docx
+
+import ember.editor.core.*
+import ember.editor.document.{ForeignBlockNode, ForeignDisplay, ForeignInlineNode, ForeignPayload}
+import ember.editor.format.*
+import ember.editor.link.{LinkNode, LinkTarget, LinkUrlPolicy}
+import ember.editor.richtext.{BreakKind, BreakNode}
+
+/** Node ids for the nodes of an import, each issued once. */
+private[docx] final class Ids(generator: NodeIdGenerator):
+  private val taken = scala.collection.mutable.HashSet.empty[NodeId]
+
+  def next(): NodeId =
+    val id = generator.next(taken.contains)
+    taken += id
+    id
+
+  def reserve(id: NodeId): Unit = taken += id
+
+/** Content of a line as the import reads it, before it has node ids. */
+private[docx] enum Inline:
+  case Text(text: String, marks: MarkSet)
+  case Break(kind: BreakKind, marks: MarkSet)
+
+  /** A foreign object; `tag` says what it is, for the passes over a paragraph (a field's parts). */
+  case Foreign(payload: String, display: ForeignDisplay, marks: MarkSet, tag: String = "")
+  case Link(target: LinkTarget, children: Vector[Inline])
+
+/** Blocks as the import reads them, before they have node ids. */
+private[docx] enum Block:
+  case Paragraph(
+      format: Vector[FormatProperty],
+      style: Option[StyleId],
+      inlines: Vector[Inline],
+      mark: MarkSet
+  )
+  case Foreign(payload: String, display: ForeignDisplay, format: Vector[FormatProperty])
+
+/** What the body reader needs of the rest of the import. */
+private[docx] final class ReadContext(
+    val props: Props,
+    val declared: Vector[(String, String)],
+    val relationships: Map[String, Relationship],
+    val links: LinkUrlPolicy,
+    val renamed: Map[String, String],
+    val losses: DocxLoss.Report
+):
+  private var groups = 0
+
+  /** A new wrapper group. */
+  def group(): String =
+    groups += 1
+    s"g$groups"
+
+  def style(id: StyleId): StyleId = renamed.get(id.value).flatMap(StyleId.parse).getOrElse(id)
+
+  /** An element as a preserved fragment, its namespaces with the prefixes the part gave them. */
+  def fragment(element: XElem): String =
+    XmlWriter.fragment(if declared.isEmpty then element
+    else element.copy(declared = declared ++ element.declared))
+
+/** The body of a WordprocessingML document to Ember's blocks (docs/WORD-LEVEL-PLAN.md, appendix B
+  * and G.5): paragraphs and runs mapped, what wraps them kept as wrappers, the rest kept where it
+  * stands as foreign objects (F-WL4-13).
+  */
+private[docx] final class BodyReader(context: ReadContext):
+
+  import BodyReader.*
+
+  private val props = context.props
+
+  // -------------------------------------------------------------------------------------------
+  // Blocks
+  // -------------------------------------------------------------------------------------------
+
+  /** The blocks of a story: the body, a cell, a content control. */
+  def blocks(children: Vector[XElem], wraps: Vector[DocxWrapper]): Vector[Block] =
+    val out     = Vector.newBuilder[Block]
+    var pending = Vector.empty[Inline] // markers between blocks, for the next paragraph
+    children.foreach { child =>
+      val local = if child.name.namespace == Wml.W then child.name.local else ""
+      local match
+        case "p" =>
+          out += paragraph(child, wraps, pending)
+          pending = Vector.empty
+        case "sdt" =>
+          val content = child.child(Wml.w("sdtContent")).toVector.flatMap(_.elements)
+          val inner   =
+            blocks(content, wraps :+ wrapper(child, keep = name => name.local != "sdtContent"))
+          if inner.isEmpty then
+            out += foreignBlock(child, ForeignDisplay.Box("Content control"), wraps)
+          else out ++= inner
+        case "customXml" =>
+          val content = child.elements.filterNot(_.name == Wml.w("customXmlPr"))
+          val inner   = blocks(content, wraps :+ wrapper(child, keep = _ == Wml.w("customXmlPr")))
+          if inner.isEmpty then out += foreignBlock(child, ForeignDisplay.Hidden, wraps)
+          else out ++= inner
+        case "proofErr" => ()
+        case "altChunk" =>
+          context.losses.add(DocxLossKind.DroppedContent, "w:altChunk")
+        case marker if markers(marker) =>
+          pending :+= Inline.Foreign(
+            context.fragment(child),
+            ForeignDisplay.Hidden,
+            wrapMarks(wraps)
+          )
+        case "tbl" =>
+          context.losses.add(DocxLossKind.PreservedOnly, "w:tbl")
+          out += foreignBlock(child, ForeignDisplay.Box("Table"), wraps)
+        case _ =>
+          context.losses.add(DocxLossKind.PreservedOnly, child.name.toString)
+          out += foreignBlock(child, ForeignDisplay.Box(label(child)), wraps)
+    }
+    val built = out.result()
+    if pending.isEmpty then built
+    else
+      // Markers after the last block go into the last paragraph, or into one of their own.
+      built.lastIndexWhere(_.isInstanceOf[Block.Paragraph]) match
+        case -1 => built :+ Block.Paragraph(Vector.empty, None, pending, MarkSet.empty)
+        case at =>
+          val last = built(at).asInstanceOf[Block.Paragraph]
+          built.updated(at, last.copy(inlines = last.inlines ++ pending))
+
+  private def foreignBlock(
+      element: XElem,
+      display: ForeignDisplay,
+      wraps: Vector[DocxWrapper]
+  ): Block =
+    Block.Foreign(context.fragment(element), display, blockWrap(wraps).toVector)
+
+  private def blockWrap(wraps: Vector[DocxWrapper]): Option[FormatProperty] =
+    Option.when(wraps.nonEmpty)(DocxBlockWrap(wraps))
+
+  /** A wrapper: the element with the children `keep` names and no others. */
+  private def wrapper(element: XElem, keep: XName => Boolean): DocxWrapper =
+    val shell = element.copy(children = element.elements.filter(child => keep(child.name)))
+    DocxWrapper(context.group(), context.fragment(shell))
+
+  private def wrapMarks(wraps: Vector[DocxWrapper]): MarkSet =
+    if wraps.isEmpty then MarkSet.empty else MarkSet.of(DocxWrap(wraps))
+
+  // -------------------------------------------------------------------------------------------
+  // Paragraphs
+  // -------------------------------------------------------------------------------------------
+
+  def paragraph(p: XElem, wraps: Vector[DocxWrapper], leading: Vector[Inline]): Block.Paragraph =
+    val pPr      = p.child(Wml.w("pPr"))
+    val read     = props.format(pPr)
+    val style    = read.collectFirst { case ParagraphStyle(id) => context.style(id) }
+    val format   = read.filterNot(_.propertyId == ParagraphStyle.propertyId)
+    val attrs    = kept(p.attributes)
+    val faithful = pPr.forall(props.paragraphFaithful)
+    val extras   =
+      Option.when(attrs.nonEmpty || !faithful)(
+        DocxParagraphExtras(context.fragment(p.copy(attributes = attrs, children = pPr.toVector)))
+      )
+    val markOfParagraph = pPr
+      .flatMap(_.child(Wml.w("rPr")))
+      .fold(MarkSet.empty)(rPr => MarkSet.from(props.marks(Some(rPr)).map(characterStyle)))
+    val content =
+      inlines(p.elements.filterNot(_.name == Wml.w("pPr")), Vector.empty, inLink = false)
+    Block.Paragraph(
+      format ++ extras ++ blockWrap(wraps),
+      style,
+      Fields.hyperlinks(leading ++ content, context),
+      markOfParagraph
+    )
+
+  private def characterStyle(mark: TextMark): TextMark = mark match
+    case CharacterStyle(id) => CharacterStyle(context.style(id))
+    case other              => other
+
+  // -------------------------------------------------------------------------------------------
+  // Lines
+  // -------------------------------------------------------------------------------------------
+
+  def inlines(
+      children: Vector[XElem],
+      wraps: Vector[DocxWrapper],
+      inLink: Boolean
+  ): Vector[Inline] =
+    children.flatMap { child =>
+      val local = if child.name.namespace == Wml.W then child.name.local else ""
+      local match
+        case "r"         => run(child, wraps)
+        case "hyperlink" => link(child, wraps, inLink)
+        case "sdt"       =>
+          wrapped(
+            child,
+            child.child(Wml.w("sdtContent")).toVector.flatMap(_.elements),
+            wraps,
+            inLink,
+            keep = _ != Wml.w("sdtContent"),
+            empty = ForeignDisplay.Box("Content control")
+          )
+        case "smartTag" =>
+          wrapped(
+            child,
+            child.elements.filterNot(_.name == Wml.w("smartTagPr")),
+            wraps,
+            inLink,
+            keep = _ == Wml.w("smartTagPr"),
+            empty = ForeignDisplay.Hidden
+          )
+        case "customXml" =>
+          wrapped(
+            child,
+            child.elements.filterNot(_.name == Wml.w("customXmlPr")),
+            wraps,
+            inLink,
+            keep = _ == Wml.w("customXmlPr"),
+            empty = ForeignDisplay.Hidden
+          )
+        case "fldSimple" =>
+          wrapped(
+            child,
+            child.elements.filterNot(_.name == Wml.w("fldData")),
+            wraps,
+            inLink,
+            keep = _ == Wml.w("fldData"),
+            empty = ForeignDisplay.Hidden
+          )
+        case "ins" | "moveTo" | "dir" | "bdo" =>
+          wrapped(
+            child,
+            child.elements,
+            wraps,
+            inLink,
+            keep = _ => false,
+            empty = ForeignDisplay.Hidden
+          )
+        case "del" | "moveFrom" =>
+          Vector(Inline.Foreign(context.fragment(child), ForeignDisplay.Hidden, wrapMarks(wraps)))
+        case "proofErr"                => Vector.empty
+        case marker if markers(marker) =>
+          Vector(Inline.Foreign(context.fragment(child), ForeignDisplay.Hidden, wrapMarks(wraps)))
+        case _ =>
+          context.losses.add(DocxLossKind.PreservedOnly, child.name.toString)
+          Vector(
+            Inline.Foreign(
+              context.fragment(child),
+              ForeignDisplay.Box(label(child)),
+              wrapMarks(wraps)
+            )
+          )
+    }
+
+  private def wrapped(
+      element: XElem,
+      content: Vector[XElem],
+      wraps: Vector[DocxWrapper],
+      inLink: Boolean,
+      keep: XName => Boolean,
+      empty: ForeignDisplay
+  ): Vector[Inline] =
+    val inner = inlines(content, wraps :+ wrapper(element, keep), inLink)
+    if inner.isEmpty then Vector(Inline.Foreign(context.fragment(element), empty, wrapMarks(wraps)))
+    else inner
+
+  private def link(h: XElem, wraps: Vector[DocxWrapper], inLink: Boolean): Vector[Inline] =
+    val external = h.attr(Wml.r("id")).flatMap(context.relationships.get).collect {
+      case relationship if relationship.external && relationship.kind == Wml.HyperlinkRel =>
+        relationship.raw
+    }
+    val anchor = h.attr(Wml.w("anchor")).filter(_.nonEmpty)
+    val raw    = (external, anchor) match
+      case (Some(url), Some(place)) => Some(s"$url#$place")
+      case (Some(url), None)        => Some(url)
+      case (None, Some(place))      => Some(s"#$place")
+      case (None, None)             => None
+    val target = raw.filterNot(_ => inLink).flatMap(text => context.links.parse(text).toOption)
+    target match
+      case Some(url) =>
+        val children = inlines(h.elements, wraps, inLink = true)
+        if children.isEmpty then Vector.empty
+        else
+          Vector(
+            Inline.Link(LinkTarget(url, h.attr(Wml.w("tooltip")).filter(_.nonEmpty)), children)
+          )
+      case None =>
+        if raw.isDefined && !inLink then
+          context.losses.add(DocxLossKind.PreservedOnly, "w:hyperlink")
+        wrapped(h, h.elements, wraps, inLink, keep = _ => false, empty = ForeignDisplay.Hidden)
+
+  // -------------------------------------------------------------------------------------------
+  // Runs
+  // -------------------------------------------------------------------------------------------
+
+  def run(r: XElem, wraps: Vector[DocxWrapper]): Vector[Inline] =
+    val rPr      = r.child(Wml.w("rPr"))
+    val attrs    = kept(r.attributes)
+    val faithful = rPr.forall(props.runFaithful)
+    val shell    = r.copy(attributes = attrs, children = rPr.toVector)
+    val extras   = Option.when(attrs.nonEmpty || !faithful)(DocxRunExtras(context.fragment(shell)))
+    val marks    =
+      MarkSet.from(props.marks(rPr).map(characterStyle) ++ extras ++ wrapMarks(wraps).marks)
+    def foreign(child: XElem, display: ForeignDisplay, tag: String = ""): Inline =
+      Inline.Foreign(
+        context.fragment(shell.copy(children = shell.children :+ child)),
+        display,
+        marks,
+        tag
+      )
+    r.elements.flatMap { child =>
+      val local = if child.name.namespace == Wml.W then child.name.local else ""
+      local match
+        case "rPr"                   => None
+        case "t"                     => Some(Inline.Text(text(child), marks))
+        case "tab"                   => Some(Inline.Text("\t", marks))
+        case "noBreakHyphen"         => Some(Inline.Text("‑", marks))
+        case "softHyphen"            => Some(Inline.Text("­", marks))
+        case "cr"                    => Some(Inline.Break(BreakKind.Hard, marks))
+        case "lastRenderedPageBreak" => None
+        case "br"                    =>
+          if child.attr(Wml.w("clear")).exists(_ != "none") then
+            context.losses.add(DocxLossKind.DroppedProperty, "w:br/@w:clear")
+          val kind = child.attr(Wml.w("type")) match
+            case Some("page")   => BreakKind.Page
+            case Some("column") => BreakKind.Column
+            case _              => BreakKind.Hard
+          Some(Inline.Break(kind, marks))
+        case "sym" =>
+          val char = child
+            .attr(Wml.w("char"))
+            .flatMap(code => scala.util.Try(Integer.parseInt(code, 16)).toOption)
+            .filter(code => Character.isValidCodePoint(code) && code > 0x1f)
+          val font = child.attr(Wml.w("font")).filter(FontName.isValid)
+          char match
+            case Some(code) =>
+              val withFont = font.fold(marks)(name => marks + FontFamily(FontName(name)))
+              Some(Inline.Text(String(Character.toChars(code)), withFont))
+            case None => Some(foreign(child, ForeignDisplay.Hidden))
+        case "fldChar" =>
+          Some(
+            foreign(
+              child,
+              ForeignDisplay.Hidden,
+              "fldChar:" + child.attr(Wml.w("fldCharType")).getOrElse("")
+            )
+          )
+        case "instrText" => Some(foreign(child, ForeignDisplay.Hidden, "instrText:" + child.text))
+        case "commentReference" | "annotationRef" | "delText" | "delInstrText" =>
+          Some(foreign(child, ForeignDisplay.Hidden))
+        case "footnoteReference" | "endnoteReference" | "footnoteRef" | "endnoteRef" =>
+          context.losses.add(DocxLossKind.PreservedOnly, child.name.toString)
+          Some(foreign(child, ForeignDisplay.Box("Note")))
+        case _ =>
+          context.losses.add(DocxLossKind.PreservedOnly, child.name.toString)
+          Some(foreign(child, ForeignDisplay.Box(label(child))))
+    }
+
+  private def text(t: XElem): String =
+    val raw       = t.text.map(c => if c == '\t' || c == '\n' || c == '\r' then ' ' else c)
+    val preserved = t.attr(XName(Wml.Xml, "space")).contains("preserve")
+    if preserved then raw else raw.dropWhile(_ == ' ').reverse.dropWhile(_ == ' ').reverse
+
+private[docx] object BodyReader:
+
+  /** The markers that stand between runs and have no content: one position wide, not shown. */
+  val markers: Set[String] = Set(
+    "bookmarkStart",
+    "bookmarkEnd",
+    "commentRangeStart",
+    "commentRangeEnd",
+    "permStart",
+    "permEnd",
+    "moveFromRangeStart",
+    "moveFromRangeEnd",
+    "moveToRangeStart",
+    "moveToRangeEnd",
+    "customXmlInsRangeStart",
+    "customXmlInsRangeEnd",
+    "customXmlDelRangeStart",
+    "customXmlDelRangeEnd",
+    "customXmlMoveFromRangeStart",
+    "customXmlMoveFromRangeEnd",
+    "customXmlMoveToRangeStart",
+    "customXmlMoveToRangeEnd"
+  )
+
+  /** Word's marks of its own sessions: wrong after the first edit, so dropped (appendix B). */
+  def kept(attributes: Vector[XAttr]): Vector[XAttr] =
+    attributes.filterNot { attribute =>
+      (attribute.name.namespace == Wml.W && attribute.name.local.startsWith("rsid")) ||
+      (attribute.name.namespace == Wml.W14 && (attribute.name.local == "paraId" || attribute.name.local == "textId"))
+    }
+
+  /** The name a frame shows for an element Ember keeps without mapping. */
+  def label(element: XElem): String =
+    element.name match
+      case XName(Wml.W, "tbl")                           => "Table"
+      case XName(Wml.W, "drawing")                       => "Drawing"
+      case XName(Wml.W, "pict") | XName(Wml.W, "object") => "Object"
+      case XName(Wml.M, _)                               => "Equation"
+      case XName(Wml.Mc, "AlternateContent")             => "Object"
+      case XName(Wml.W, "ptab")                          => "Tab"
+      case XName(_, local)                               => local
+
+/** The node ids of the blocks an import read, and the nodes. */
+private[docx] object Blocks:
+
+  /** The nodes of `blocks` under fresh ids, merging adjacent text of the same marks. Returns the
+    * ids of the blocks in order and every node.
+    */
+  def build(
+      blocks: Vector[Block],
+      ids: Ids,
+      sheet: StyleSheet
+  ): (Vector[NodeId], Vector[EditorNode]) =
+    val nodes                                          = Vector.newBuilder[EditorNode]
+    def inlines(items: Vector[Inline]): Vector[NodeId] =
+      merged(items).map {
+        case Inline.Text(text, marks) =>
+          val id = ids.next()
+          nodes += TextNode(id, text, marks)
+          id
+        case Inline.Break(kind, marks) =>
+          val id = ids.next()
+          nodes += BreakNode(id, kind, marks)
+          id
+        case Inline.Foreign(payload, display, marks, _) =>
+          val id = ids.next()
+          nodes += ForeignInlineNode(id, ForeignPayload("docx", payload), display, marks)
+          id
+        case Inline.Link(target, children) =>
+          val id    = ids.next()
+          val inner = inlines(children)
+          nodes += LinkNode(id, inner, target)
+          id
+      }
+    val top = blocks.map {
+      case Block.Paragraph(format, style, items, mark) =>
+        val id       = ids.next()
+        val children =
+          if items.exists(!_.isInstanceOf[Inline.Foreign]) || items.nonEmpty then inlines(items)
+          else Vector.empty
+        val withText =
+          if children.nonEmpty then children
+          else
+            val text = ids.next()
+            nodes += TextNode(text, "", mark)
+            Vector(text)
+        nodes += ParagraphStyles.block(id, withText, FormatSet.from(format), style, sheet)
+        id
+      case Block.Foreign(payload, display, format) =>
+        val id = ids.next()
+        nodes += ForeignBlockNode(
+          id,
+          ForeignPayload("docx", payload),
+          display,
+          FormatSet.from(format)
+        )
+        id
+    }
+    (top, nodes.result())
+
+  /** Adjacent text of the same marks as one text. */
+  def merged(items: Vector[Inline]): Vector[Inline] =
+    val out                       = Vector.newBuilder[Inline]
+    var open: Option[Inline.Text] = None
+    items.foreach {
+      case text: Inline.Text =>
+        open = open match
+          case Some(before) if before.marks == text.marks =>
+            Some(before.copy(text = before.text + text.text))
+          case Some(before) =>
+            out += before
+            Some(text)
+          case None => Some(text)
+      case other =>
+        open.foreach(out += _)
+        open = None
+        out += other
+    }
+    open.foreach(out += _)
+    out.result().filter {
+      case Inline.Text(text, _) => text.nonEmpty
+      case _                    => true
+    }

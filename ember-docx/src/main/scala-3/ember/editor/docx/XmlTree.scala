@@ -8,10 +8,11 @@ package ember.editor.docx
   *
   * '''Markup compatibility.''' Five attributes of ECMA-376 part 3 name namespaces by their prefixes
   * in their values: `mc:Ignorable` and `mc:MustUnderstand` hold prefixes, `mc:ProcessContent`,
-  * `mc:PreserveElements` and `mc:PreserveAttributes` qualified names. A prefix means something only
-  * where it was declared, so the tree holds these values resolved, each token as `{namespace}` or
-  * `{namespace}local`, and the writer turns them back into the prefixes it declares. A token whose
-  * prefix is not declared stays as it was.
+  * `mc:PreserveElements` and `mc:PreserveAttributes` qualified names; so does the `Requires` of an
+  * `mc:Choice`, with prefixes. A prefix means something only where it was declared, so the tree
+  * holds these values resolved, each token as `{namespace}` or `{namespace}local`, and the writer
+  * turns them back into the prefixes it declares. A token whose prefix is not declared stays as it
+  * was.
   */
 private[docx] object XmlTree:
 
@@ -21,6 +22,18 @@ private[docx] object XmlTree:
   /** The attributes of [[Mc]] whose values hold prefixes or qualified names. */
   val prefixLists: Set[String]    = Set("Ignorable", "MustUnderstand")
   val qualifiedLists: Set[String] = Set("ProcessContent", "PreserveElements", "PreserveAttributes")
+
+  /** `mc:Choice`, whose `Requires` names the prefixes of the namespaces it needs. */
+  val Choice: XName = XName(Mc, "Choice")
+
+  private val Requires = XName("", "Requires")
+
+  /** Whether an attribute of an element holds prefixes or qualified names. */
+  def isList(element: XName, attribute: XName): Boolean =
+    (attribute.namespace == Mc && (prefixLists(attribute.local) || qualifiedLists(
+      attribute.local
+    ))) ||
+      (attribute == Requires && element == Choice)
 
   def parse(text: String, limits: DocxLimits = DocxLimits.default): Either[DocxError, XElem] =
     final case class Open(
@@ -46,7 +59,7 @@ private[docx] object XmlTree:
           val scope = outer ++ declared
           stack = Open(
             name,
-            resolveCompatibility(attributes, scope),
+            resolveCompatibility(name, attributes, scope),
             declared,
             Vector.newBuilder,
             scope
@@ -63,15 +76,16 @@ private[docx] object XmlTree:
     error.toLeft(root.get)
 
   private def resolveCompatibility(
+      element: XName,
       attributes: Vector[XAttr],
       scope: Map[String, String]
   ): Vector[XAttr] =
-    if !attributes.exists(_.name.namespace == Mc) then attributes
+    if !attributes.exists(attribute => isList(element, attribute.name)) then attributes
     else
       attributes.map { attribute =>
         val local = attribute.name.local
-        if attribute.name.namespace != Mc then attribute
-        else if prefixLists(local) then
+        if !isList(element, attribute.name) then attribute
+        else if prefixLists(local) || attribute.name == Requires then
           attribute.copy(value =
             tokens(attribute.value)
               .map(prefix => scope.get(prefix).fold(prefix)(ns => s"{$ns}"))
@@ -147,7 +161,7 @@ private[docx] object XmlWriter:
         then
           used += attribute.name.namespace
           forAttr += attribute.name.namespace
-        if attribute.name.namespace == XmlTree.Mc then
+        if XmlTree.isList(element.name, attribute.name) then
           XmlTree.namespacesOf(attribute.value).foreach(used += _)
       }
     }
@@ -226,9 +240,8 @@ private[docx] object XmlWriter:
         attributeText(out, s"xmlns:$prefix", namespace)
       )
     node.attributes.foreach { attribute =>
-      val listed = attribute.name.namespace == XmlTree.Mc &&
-        (XmlTree.prefixLists(attribute.name.local) || XmlTree.qualifiedLists(attribute.name.local))
-      if !listed then attributeText(out, prefixes.attribute(attribute.name), attribute.value)
+      if !XmlTree.isList(node.name, attribute.name) then
+        attributeText(out, prefixes.attribute(attribute.name), attribute.value)
       else
         val tokens = XmlTree.tokens(attribute.value).flatMap(prefixes.token)
         if tokens.nonEmpty then
