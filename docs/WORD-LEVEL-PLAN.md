@@ -4480,6 +4480,16 @@ TASTy-MiMa 1.4.1 ran at `75fba11` as for MIGRATION-3.0 (its section 7), each 2.1
   reference node was no longer its parent's child. Every page test now leaves its evidence in the report when it
   fails: the fonts, the pages the engine renders, the DOM's and the session's selection, the layout, the errors, and
   the stack of every DOM insertion or move that failed.
+* **F-WL5P-12, a part the browser took out of its column** (found in the CI's evidence for `184fac1`, fixed in DX2).
+  In the run after the push of `184fac1` the same four tests failed; the Chromium one left the stack of its failed
+  move: a placement put a block's part before an element that was no longer its column's child.
+  Taking a part's element out of its column while an input method composes, as Chromium does with the second part
+  of a paragraph it joins over an edge, shows it: the view noted the change on the column, which names no block,
+  kept the part as it was, empty on its page, and the pages differed from a new view's. Now an element the browser
+  takes out of its place or puts into another names its own block, which is built again when the composition ends;
+  a test takes the part out in the three engines. Whether this was all of the CI's failure only its next run can
+  say. For the three Firefox tests the evidence now also names, per page, the text blocks whose parts its DOM holds
+  and the part that holds the DOM's focus, so that the next run tells a DOM off its layout from a reading off the DOM.
 
 ### O.9 Not done, not verified
 
@@ -4489,7 +4499,8 @@ TASTy-MiMa 1.4.1 ran at `75fba11` as for MIGRATION-3.0 (its section 7), each 2.1
 * Firefox's ArrowDown from the last line of a page in a section of several columns may land on the next page's box
   (D-WL101); a page of one column is tested. On the CI's Linux it went a page too far in one column as well, and a
   composition without its key, pages off screen, ended in a failed DOM move in Chromium (F-WL5P-11): open until a
-  run there leaves its evidence.
+  run there leaves its evidence; F-WL5P-12 closes one way to that move, and the next run tells whether it was the
+  only one.
 * Turning the page keeps the margins as they are; whether Word turns them is to be checked against Word with DX1
   (D-WL113). Word is not on this machine (Q-WL5).
 * The ruler has no tab-kind selector and no double click to the Tabs dialog; its markers are read by a screen reader

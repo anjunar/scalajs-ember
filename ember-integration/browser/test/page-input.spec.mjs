@@ -204,6 +204,22 @@ test.describe('Input over page edges', () => {
     await expectSound(page)
   })
 
+  test('a part the browser takes out of its column while it composes is built again', async ({ page }) => {
+    // F-WL5P-12: Chromium, joining a paragraph over an edge, takes the second part's element out of
+    // its column, which names no block. The view kept the part, which showed nothing, and a later
+    // placement before it failed in the DOM. No claim on the text, as in F-WL5P-10.
+    const split = await openAtEdge(page)
+    expect(await call(page, 'caret', split.at, split.edge - 3, false)).toBe(true)
+
+    await start(page)
+    await compose(page, 'ね')
+    await page.evaluate((index) => window.pages.partElements(index)[1].remove(), split.at)
+    await end(page, 'ね')
+
+    await expectSound(page)
+    expect(await call(page, 'inputState')).toBe('Ready')
+  })
+
   test('an input without beforeinput in the second part is read back over both parts', async ({ page }) => {
     const split = await openAtEdge(page)
     const before = (await call(page, 'texts'))[split.at]

@@ -769,12 +769,18 @@ final class PageView private (
 
   private def noted(record: dom.MutationRecord): Unit =
     written += record.target
-    def anElement(nodes: dom.NodeList[dom.Node]): Boolean =
-      (0 until nodes.length).exists(at => nodes(at).nodeType == dom.Node.ELEMENT_NODE)
-    if record.`type` == "childList" && (record.addedNodes.length > 0 || anElement(
-        record.removedNodes
-      ))
-    then reshaped += record.target
+    def elements(nodes: dom.NodeList[dom.Node]): Seq[dom.Node] =
+      (0 until nodes.length).map(nodes(_)).filter(_.nodeType == dom.Node.ELEMENT_NODE)
+    if record.`type` == "childList" then
+      val removed = elements(record.removedNodes)
+      if record.addedNodes.length > 0 || removed.nonEmpty then reshaped += record.target
+      // An element the browser took out of its place or put into another is a block's of its own:
+      // a part it removed from a column, as Chromium does with the second part of a paragraph it
+      // joins over an edge, belongs to no block the column would name (F-WL5P-12).
+      (removed ++ elements(record.addedNodes)).foreach { node =>
+        written += node
+        reshaped += node
+      }
 
   private val compositionEnded: js.Function1[dom.Event, Unit] = _ => ended()
 

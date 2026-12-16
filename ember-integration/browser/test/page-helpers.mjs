@@ -193,6 +193,25 @@ export async function leaveEvidence(page, testInfo) {
         active: describe(document.activeElement),
         session: pages ? read(() => pages.selection()) : null,
         layout: pages ? read(() => pages.layoutText()) : null,
+        // Per page: the text blocks whose part elements its DOM holds, numbered as `session` and the
+        // tests number them (not as `layout`, which counts the root's children), with the part's
+        // number; a part that stands in no page is on page 0. Then the text block and part whose
+        // element holds the DOM's focus. Firefox's caret went a page too far on the CI's Linux, and
+        // these tell whether the DOM or the reading of it was off (F-WL5P-11).
+        placed: pages ? read(() => {
+          const boxes = [...document.querySelectorAll(surface + ' .ember-page')]
+          const lines = boxes.map((_, n) => [n + 1])
+          const lost = [0]
+          let focus = null
+          const count = pages.texts().length
+          for (let block = 0; block < count; block++)
+            [...pages.partElements(block)].forEach((element, part) => {
+              const at = boxes.findIndex((box) => box.contains(element))
+              ;(at < 0 ? lost : lines[at]).push(`${block}.${part}`)
+              if (selection.focusNode && element.contains(selection.focusNode)) focus = `${block}.${part}`
+            })
+          return { pages: [...lines, lost].map((line) => line.join(' ')), focus }
+        }) : null,
         errors: pages ? read(() => pages.errorList()) : null,
         domErrors: window.domErrors ?? [],
       }
