@@ -126,6 +126,17 @@ final class FxEditorToolbar(
       )
     }
 
+  /** Opens the dialog of the [[ToolbarDialog]] item `id`, as its button does: for a key such as
+    * Ctrl+H. Refused while the item is disabled.
+    */
+  def showDialog(id: String): Either[EditorError, Unit] =
+    groups.iterator.flatMap(_.items).collectFirst {
+      case item: ToolbarDialog if item.id == id => item
+    } match
+      case None                                => Left(ToolbarFailure(id))
+      case Some(item) if !item.state().enabled => Left(ToolbarFailure(id))
+      case Some(item)                          => item.form().map(open)
+
   private def opener(item: ToolbarDialog): ToolbarAction =
     ToolbarAction(item.id, item.label, item.state, () => item.form().map(open), icon = item.icon)
 

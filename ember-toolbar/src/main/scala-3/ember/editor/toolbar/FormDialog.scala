@@ -43,7 +43,7 @@ final class FormDialog(form: DialogForm, closed: () => Unit) extends ElementComp
         val status = new ElementComponent:
           val tagName                  = "p"
           override def compose(): Unit =
-            setAttribute("role", "alert")
+            setAttribute("role", if form.actions.isEmpty then "alert" else "status")
             addClass("ember-dialog-error")
             Runtime.mount(TextComponent.bind(error), this)
         Runtime.mount(status, this)
@@ -51,11 +51,20 @@ final class FormDialog(form: DialogForm, closed: () => Unit) extends ElementComp
           val tagName                  = "div"
           override def compose(): Unit =
             addClass("ember-dialog-buttons")
-            val apply = new Button()
-            Runtime.mount(apply, this)
-            apply.label(form.apply)
-            apply.buttonType("submit")
-            apply.setAttribute("data-dialog", "apply")
+            if form.actions.isEmpty then
+              val apply = new Button()
+              Runtime.mount(apply, this)
+              apply.label(form.apply)
+              apply.buttonType("submit")
+              apply.setAttribute("data-dialog", "apply")
+            form.actions.foreach { action =>
+              val button = new Button()
+              Runtime.mount(button, this)
+              button.label(action.label)
+              button.buttonType(if action.default then "submit" else "button")
+              button.setAttribute("data-dialog", action.key)
+              if !action.default then button.onClickHandler(_ => run(action))
+            }
             val cancel = new Button()
             Runtime.mount(cancel, this)
             cancel.label(form.cancel)
@@ -65,14 +74,20 @@ final class FormDialog(form: DialogForm, closed: () => Unit) extends ElementComp
         Runtime.mount(buttons, this)
         onHandler("submit") { event =>
           event.preventDefault()
-          form.submit(values).fold(problem => error.set(problem.message), _ => finish())
+          form.defaultAction match
+            case Some(action) => run(action)
+            case None         =>
+              form.submit(values).fold(problem => error.set(problem.message), _ => finish())
         }
     Runtime.mount(body, this)
     onHandler("cancel") { event => event.preventDefault(); finish() }
     onHandler("close")(_ => finish())
     onHandler("keydown") { event =>
       val key = event.raw.asInstanceOf[dom.KeyboardEvent]
-      if key.key == "Tab" && !key.altKey && !key.ctrlKey && !key.metaKey then
+      if key.key == "Escape" && !form.modal then
+        event.preventDefault()
+        finish()
+      else if form.modal && key.key == "Tab" && !key.altKey && !key.ctrlKey && !key.metaKey then
         val element = DomNodes.raw(host).asInstanceOf[dom.HTMLElement]
         val stops   = element.querySelectorAll(
           "input:not([disabled]), select:not([disabled]), button:not([disabled])"
@@ -89,10 +104,13 @@ final class FormDialog(form: DialogForm, closed: () => Unit) extends ElementComp
             first.focus()
     }
 
-  /** Shows the dialog modally and puts the focus on its first field. */
+  /** Shows the dialog, modally unless the form says otherwise, and puts the focus on its first
+    * field.
+    */
   def show(): Unit =
     val element = DomNodes.raw(host)
-    element.asInstanceOf[scala.scalajs.js.Dynamic].showModal()
+    if form.modal then element.asInstanceOf[scala.scalajs.js.Dynamic].showModal()
+    else element.asInstanceOf[scala.scalajs.js.Dynamic].show()
     inputs.foreach {
       case (FormField.Check(_, _, ""), input) =>
         ToolbarField
@@ -200,6 +218,15 @@ final class FormDialog(form: DialogForm, closed: () => Unit) extends ElementComp
       field.key -> value
     }.toMap
 
+  // An action of a dialog that stays open: its answer, or its error, in the message line.
+  private def run(action: FormAction): Unit =
+    error.set(action.run(values).fold(_.message, identity))
+
+  /** The message the dialog shows: the error of the last Apply, or the answer of the last action.
+    */
+  def message: String = error.get
+
   private def finish(): Unit = if !closing then
     closing = true
+    form.closed()
     closed()

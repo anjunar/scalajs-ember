@@ -127,6 +127,18 @@ final class FindReplace(
         changed()
         Right(flat.length)
 
+  private var highlightedFlag = true
+
+  /** Whether the matches are shown as decorations. A closed find dialog hides them; finding again
+    * (F3) still finds.
+    */
+  def highlighted: Boolean = highlightedFlag
+
+  def highlighted_=(on: Boolean): Unit =
+    if on != highlightedFlag then
+      highlightedFlag = on
+      changed()
+
   /** Stops looking: no query, no matches, no decorations. */
   def clear(): Unit =
     queryRef = None
@@ -161,7 +173,9 @@ final class FindReplace(
       case (Some(found), Some(query)) =>
         val text = Search.expand(query, replacement, found)
         session
-          .update(tx => replaceIn(tx, found.block, found.start, found.end, text))
+          .update(FindReplace.step("replace"))(tx =>
+            replaceIn(tx, found.block, found.start, found.end, text)
+          )
           .map { _ =>
             currentAt = None
             currentIndex = None
@@ -179,7 +193,7 @@ final class FindReplace(
       case Some(_) if flat.isEmpty => Right(0)
       case Some(query)             =>
         val targets = flat
-        val result  = session.update { tx =>
+        val result  = session.update(FindReplace.step("replace-all")) { tx =>
           val keep = tx.selection.collect { case range: RangeSelection =>
             (tx.track(range.anchor), tx.track(range.focus))
           }
@@ -370,18 +384,20 @@ final class FindReplace(
   ): DecorationSet =
     commit.foreach(note)
     sync()
-    if publishedStale then
-      val current = currentIndex.map(flat)
-      published = perBlock.foldLeft(DecorationSet.empty) { case (set, (block, found)) =>
-        set.updated(
-          block,
-          found.map(one =>
-            one.decoration(if current.contains(one) then currentStyle else matchStyle)
+    if !highlightedFlag then DecorationSet.empty
+    else
+      if publishedStale then
+        val current = currentIndex.map(flat)
+        published = perBlock.foldLeft(DecorationSet.empty) { case (set, (block, found)) =>
+          set.updated(
+            block,
+            found.map(one =>
+              one.decoration(if current.contains(one) then currentStyle else matchStyle)
+            )
           )
-        )
-      }
-      publishedStale = false
-    published
+        }
+        publishedStale = false
+      published
 
   override def attached(layer: DecorationLayer): Unit = layers :+= layer
 
@@ -422,6 +438,10 @@ object FindReplace:
     */
   final case class NotReplaced(block: NodeId) extends EditorError:
     def message: String = s"The match in block ${block} could not be replaced"
+
+  /** A replacement is a step of the history of its own, never merged with typing. */
+  private[search] def step(label: String): TransactionMeta =
+    TransactionMeta.labelled(label).withHistory(HistoryPolicy.Push)
 
   /** A find-and-replace over `session`, its matches shown by `layer`. */
   def attach(

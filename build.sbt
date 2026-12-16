@@ -1200,7 +1200,18 @@ lazy val emberToolbarCore = projectMatrix
 lazy val emberActions = projectMatrix
   .in(file("ember-actions"))
   .withId("ember-actions")
-  .dependsOn(emberCore, emberRichText, emberFormat, emberHistory, emberToolbarCore, emberInput, emberList, emberTable)
+  .dependsOn(
+    emberCore,
+    emberRichText,
+    emberFormat,
+    emberHistory,
+    emberToolbarCore,
+    emberInput,
+    emberList,
+    emberTable,
+    emberDecoration,
+    emberSearch
+  )
   .settings(
     name        := "scala-ee-ui-ember-actions",
     moduleName  := "scala-ee-ui-ember-actions",
@@ -1221,7 +1232,9 @@ lazy val emberActions = projectMatrix
         "ember-list",
         "ember-link",
         "ember-image",
-        "ember-clipboard-core"
+        "ember-clipboard-core",
+        "ember-decoration",
+        "ember-search"
       ),
       forbiddenImports = forbiddenJfxImports ++
         forbiddenUpwardImports.filterNot(Set("ember.editor.toolbar", "ember.editor.input")) ++
@@ -1492,7 +1505,10 @@ lazy val emberDocumentControl =
       emberToolbar,
       emberBrowserSupport,
       emberClipboard,
-      emberHistoryJS
+      emberHistoryJS,
+      emberDecorationJS,
+      emberBrowserDecoration,
+      emberSearchJS
     )
     .settings(
       name        := "scala-ee-ui-ember-document-control",
@@ -1528,7 +1544,10 @@ lazy val emberDocumentControl =
           "ember-toolbar-core",
           "ember-actions",
           "ember-document-formats",
-          "ember-document"
+          "ember-document",
+          "ember-decoration",
+          "ember-browser-decoration",
+          "ember-search"
         ),
         forbiddenImports = Seq("ember.editor.forms", "ember.editor.control", "ui.forms", "ui.viewport"),
         allowedModules = uiModules
@@ -2098,6 +2117,9 @@ lazy val emberFxDocumentControl =
       emberActions.jvm(scalaV),
       emberInputSupport.jvm(scalaV),
       emberDocumentFormats.jvm(scalaV),
+      emberFxDecoration,
+      emberDecoration.jvm(scalaV),
+      emberSearch.jvm(scalaV),
       emberFxTestkit % "test->compile"
     )
     .settings(
@@ -2120,6 +2142,9 @@ lazy val emberFxDocumentControl =
           "ember-actionsJVM",
           "ember-input-supportJVM",
           "ember-document-formatsJVM",
+          "ember-fx-decoration",
+          "ember-decorationJVM",
+          "ember-searchJVM",
           "ember-fx-testkit"
         ),
         forbiddenImports = fxForbiddenImports.filterNot(name =>

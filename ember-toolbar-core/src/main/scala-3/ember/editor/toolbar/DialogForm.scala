@@ -9,20 +9,47 @@ import ember.editor.core.*
   * The values are the fields' texts by key: a text field's text, a choice's option value, a check's
   * `"true"` or `"false"`, or `""` for a check left undecided. `submit` checks them; on `Left` the
   * dialog shows the error and stays open, on `Right` it closes.
+  *
+  * A form with [[actions]] is a dialog that stays open, as Word's Find and Replace does: each
+  * action is a button that runs with the values and shows its answer, and the one marked `default`
+  * answers Enter. Such a form has no Apply button; `submit` is not used, and `cancel` names the
+  * button that closes it.
+  *
+  * @param modal
+  *   whether the dialog keeps the rest of the window from the user while it is open; a dialog with
+  *   actions is usually not, so that the user can edit the document beside it
+  * @param closed
+  *   called once when the dialog closes, however it closes
   */
 final case class DialogForm(
     title: String,
     sections: Vector[FormSection],
     submit: Map[String, String] => Either[EditorError, Unit],
     apply: String = "OK",
-    cancel: String = "Cancel"
+    cancel: String = "Cancel",
+    actions: Vector[FormAction] = Vector.empty,
+    modal: Boolean = true,
+    closed: () => Unit = () => ()
 ):
+
+  /** The action Enter runs, if the form has one. */
+  def defaultAction: Option[FormAction] = actions.find(_.default)
 
   /** Every field, in order. */
   def fields: Vector[FormField] = sections.flatMap(_.fields)
 
   /** The fields' first values by key. */
   def initial: Map[String, String] = fields.map(field => field.key -> field.value).toMap
+
+/** A button of a [[DialogForm]] that keeps the dialog open: `run` gets the values and answers a
+  * message for the dialog to show, such as how many matches there are, or the error.
+  */
+final case class FormAction(
+    key: String,
+    label: String,
+    run: Map[String, String] => Either[EditorError, String],
+    default: Boolean = false
+)
 
 /** A titled group of fields. */
 final case class FormSection(label: String, fields: Vector[FormField])

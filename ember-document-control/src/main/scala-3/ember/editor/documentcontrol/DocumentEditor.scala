@@ -4,12 +4,15 @@ import com.anjunar.scalaee.ui.browser.{DomRoot, UiBrowser}
 import com.anjunar.scalaee.ui.component.Runtime
 import ember.editor.actions.*
 import ember.editor.browser.*
+import ember.editor.browserdecoration.BrowserDecorations
 import ember.editor.browsersupport.{EditorBindings, HistoryBindings, TableBindings, TableColumnResize, TableSelectionView}
 import ember.editor.clipboard.*
 import ember.editor.core.*
+import ember.editor.decoration.DecorationLayer
 import ember.editor.document.*
 import ember.editor.history.*
 import ember.editor.html.RenderProfile
+import ember.editor.search.FindReplace
 import ember.editor.input.*
 import ember.editor.json.DocumentJson
 import ember.editor.toolbar.EditorToolbar
@@ -42,7 +45,9 @@ final case class DocumentEditorOptions(
   * The shell grows with each phase of the plan; in WL3 it is the toolbar and the continuous
   * surface, whose tables take a cell selection dragged across them and column edges dragged. Tab
   * types a tab character, or moves a list item; Escape, then Tab, leaves the editor. Pasted HTML
-  * keeps Word's styles, as the profile's import reads them.
+  * keeps Word's styles, as the profile's import reads them. Since WL4 it finds and replaces over
+  * every story (Ctrl+F or Ctrl+H for the dialog, F3 and Shift+F3 to find again), its matches
+  * painted as decorations; the browser's own spell check works in it, in the language of each run.
   *
   * `mount` puts it into a container, which it owns until `dispose`.
   */
@@ -93,9 +98,21 @@ final class DocumentEditor private (
   /** The selection between the session and the browser. */
   val selection: SelectionPort = SelectionPort.attachTo(session, view, surface)
 
-  // A cell rectangle dragged across a table, painted through a stylesheet in the head, and the
-  // columns' edges, dragged wider and narrower (WL3).
-  private val cells = TableSelectionView.attach(session, view, selection)
+  /** The decorations over the document: the matches of a search, the selected cells of a table
+    * (WL4).
+    */
+  val decorations: DecorationLayer = DecorationLayer.attach(session)
+
+  private val painter = BrowserDecorations.attach(decorations, view, Some(surface))
+
+  /** Find and replace over every story of the document (WL4). */
+  val find: FindReplace = new FindReplace(session)
+
+  private val searching = decorations.add(find)
+
+  // A cell rectangle dragged across a table, painted as decorations, and the columns' edges, dragged
+  // wider and narrower (WL3).
+  private val cells = TableSelectionView.attach(session, view, selection, Some(decorations))
 
   private val columns =
     TableColumnResize.attach(session, surface.asInstanceOf[dom.HTMLElement])
@@ -106,9 +123,14 @@ final class DocumentEditor private (
     view,
     selection,
     EditorBindings.everything,
-    KeyboardBindings.fromChords(DocumentInput.keys) ++ KeyboardBindings.fromChords(
-      DocumentInput.tab
-    ) ++ EditorBindings.everythingKeyboard ++ TableBindings.keyboard,
+    KeyboardBindings.fromChords(
+      DocumentInput.keys ++ DocumentInput.find(
+        () => toolbar.showDialog("find-replace"),
+        forward => actions.findAgain(forward),
+        message => toolbar.announce(message)
+      )
+    ) ++ KeyboardBindings.fromChords(DocumentInput.tab) ++ EditorBindings.everythingKeyboard ++
+      TableBindings.keyboard,
     tabPolicy = TabPolicy.IndentsUntilEscape,
     semantics = Some(profile.html)
   )
@@ -132,7 +154,14 @@ final class DocumentEditor private (
 
   /** The actions of the toolbar, and of an application's own menus. */
   val actions: DocumentActions =
-    new DocumentActions(session, profile.resolver, options.text, Some(history), () => available)
+    new DocumentActions(
+      session,
+      profile.resolver,
+      options.text,
+      Some(history),
+      () => available,
+      Some(find)
+    )
 
   /** The toolbar. */
   val toolbar: EditorToolbar = UiBrowser.render(toolbarHost)(
@@ -185,6 +214,10 @@ final class DocumentEditor private (
     input.dispose()
     columns.dispose()
     cells.dispose()
+    searching.dispose()
+    find.dispose()
+    painter.dispose()
+    decorations.dispose()
     selection.dispose()
     tabs.dispose()
     labels.dispose()

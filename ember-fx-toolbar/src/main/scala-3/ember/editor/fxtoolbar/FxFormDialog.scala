@@ -30,6 +30,14 @@ final class FxFormDialog private[fxtoolbar] (form: DialogForm, finished: () => U
   private val applyType  = new jfxc.ButtonType(form.apply, jfxc.ButtonBar.ButtonData.OK_DONE)
   private val cancelType = new jfxc.ButtonType(form.cancel, jfxc.ButtonBar.ButtonData.CANCEL_CLOSE)
 
+  // A form with actions has a button for each and none for Apply; the default action answers Enter.
+  private val actionTypes: Vector[(FormAction, jfxc.ButtonType)] = form.actions.map { action =>
+    action -> new jfxc.ButtonType(
+      action.label,
+      if action.default then jfxc.ButtonBar.ButtonData.OK_DONE else jfxc.ButtonBar.ButtonData.OTHER
+    )
+  }
+
   private var component: Dialog[jfxc.ButtonType]   = null
   private var dialog: jfxc.Dialog[jfxc.ButtonType] = null
   private var inputs                               = Vector.empty[(FormField, Node)]
@@ -55,11 +63,17 @@ final class FxFormDialog private[fxtoolbar] (form: DialogForm, finished: () => U
         case _                    => field.value)
     }.toMap
 
-  /** The error the dialog shows, empty while there is none. */
+  /** The message the dialog shows: the error of the last Apply, or the answer of the last action;
+    * empty while there is none.
+    */
   def error: String = if message == null then "" else message.getText
 
   /** Presses Apply. */
   def applyNow(): Unit = buttonOf(applyType).foreach(_.fire())
+
+  /** Presses the button of the action `key`. */
+  def press(key: String): Unit =
+    actionTypes.find(_._1.key == key).flatMap((_, kind) => buttonOf(kind)).foreach(_.fire())
 
   /** Presses Cancel. */
   def cancelNow(): Unit = buttonOf(cancelType).foreach(_.fire())
@@ -68,39 +82,43 @@ final class FxFormDialog private[fxtoolbar] (form: DialogForm, finished: () => U
   def native: jfxc.Dialog[jfxc.ButtonType] = dialog
 
   private[fxtoolbar] def show(owner: AbstractComponent): Unit =
-    component =
-      Dialog.dialog[jfxc.ButtonType, String](form.title, Modality.WINDOW_MODAL, show = false) {
-        DialogPane.dialogPane {
-          ControlDsl.content {
-            VBox.vbox {
-              summon[VBox].node.setSpacing(10.0)
-              form.sections.foreach { section =>
-                val caption = Label.label(section.label)().node
-                caption.getStyleClass.add("ember-form-section")
-                caption.setStyle("-fx-font-weight: bold")
-                val grid = new GridPane()
-                grid.setHgap(8.0)
-                grid.setVgap(6.0)
-                grid.setPadding(new Insets(0, 0, 0, 12))
-                section.fields.zipWithIndex.foreach { (field, row) =>
-                  val node = controlOf(field)
-                  inputs :+= field -> node
-                  field match
-                    case _: FormField.Check => grid.add(node, 0, row, 2, 1)
-                    case _                  =>
-                      val label = new jfxc.Label(field.label)
-                      label.setLabelFor(node)
-                      grid.add(label, 0, row)
-                      grid.add(node, 1, row)
-                }
-                summon[VBox].node.getChildren.add(grid)
+    component = Dialog.dialog[jfxc.ButtonType, String](
+      form.title,
+      if form.modal then Modality.WINDOW_MODAL else Modality.NONE,
+      show = false
+    ) {
+      DialogPane.dialogPane {
+        ControlDsl.content {
+          VBox.vbox {
+            summon[VBox].node.setSpacing(10.0)
+            form.sections.foreach { section =>
+              val caption = Label.label(section.label)().node
+              caption.getStyleClass.add("ember-form-section")
+              caption.setStyle("-fx-font-weight: bold")
+              val grid = new GridPane()
+              grid.setHgap(8.0)
+              grid.setVgap(6.0)
+              grid.setPadding(new Insets(0, 0, 0, 12))
+              section.fields.zipWithIndex.foreach { (field, row) =>
+                val node = controlOf(field)
+                inputs :+= field -> node
+                field match
+                  case _: FormField.Check => grid.add(node, 0, row, 2, 1)
+                  case _                  =>
+                    val label = new jfxc.Label(field.label)
+                    label.setLabelFor(node)
+                    grid.add(label, 0, row)
+                    grid.add(node, 1, row)
               }
-              message = Label.label("")().node
+              summon[VBox].node.getChildren.add(grid)
             }
+            message = Label.label("")().node
           }
-          DialogPane.buttonTypes(applyType, cancelType)
         }
-      }(using owner, summon)
+        if actionTypes.isEmpty then DialogPane.buttonTypes(applyType, cancelType)
+        else DialogPane.buttonTypes(actionTypes.map(_._2) :+ cancelType*)
+      }
+    }(using owner, summon)
     dialog = component.native
     message.getStyleClass.add("ember-dialog-error")
     message.setWrapText(true)
@@ -115,6 +133,17 @@ final class FxFormDialog private[fxtoolbar] (form: DialogForm, finished: () => U
             case Right(()) => message.setText("")
       )
     )
+    actionTypes.foreach { (action, kind) =>
+      buttonOf(kind).foreach(
+        _.addEventFilter(
+          ActionEvent.ACTION,
+          (event: ActionEvent) =>
+            // An action keeps the dialog open: its answer goes into the message line.
+            event.consume()
+            message.setText(action.run(values).fold(_.message, identity))
+        )
+      )
+    }
     // The showing state, not the component's `onResult`: Scala EE UI unmounts the component when it
     // is hidden, and unmounting its owner hides the window without a dialog event.
     dialog.showingProperty.addListener((_, _, showing) => if !showing then end())
@@ -167,6 +196,7 @@ final class FxFormDialog private[fxtoolbar] (form: DialogForm, finished: () => U
 
   private def end(): Unit = if !done then
     done = true
+    form.closed()
     if component != null && !component.isDisposed && component.isBound then
       Runtime.unmount(component)
     finished()

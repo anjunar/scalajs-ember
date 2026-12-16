@@ -1,10 +1,12 @@
 package ember.editor.actions
 
 import ember.editor.core.*
+import ember.editor.decoration.BlockText
 import ember.editor.format.*
 import ember.editor.history.{History, HistoryCommands}
 import ember.editor.list.{ListNumberings, NumberingCommands}
-import ember.editor.richtext.{RangeFormatting, RichText, StandardMarks, TypingMarks}
+import ember.editor.richtext.{Flow, RangeFormatting, RichText, StandardMarks, TypingMarks}
+import ember.editor.search.{FindReplace, SearchProblem, SearchQuery}
 import ember.editor.table.*
 import ember.editor.toolbar.*
 
@@ -16,7 +18,8 @@ import ember.editor.toolbar.*
   * the document marks for it), font (family, size, the toggles, script, colour, highlight, clear
   * formatting, the font dialog) and paragraph (alignment, line spacing, bullets, numbering, a
   * multilevel list, numbered headings, restart and continue, indent, the paragraph dialog) and
-  * table (a new table, rows and columns, merge and split, the table style).
+  * table (a new table, rows and columns, merge and split, the table style), and editing (find and
+  * replace, WL4).
   *
   * @param resolver
   *   the profile's resolver (`DocumentProfile.resolver`), shared with its views
@@ -24,13 +27,16 @@ import ember.editor.toolbar.*
   *   for undo and redo; without one the history group is left out
   * @param available
   *   whether the editor takes commands now: not while read-only or while an input method composes
+  * @param find
+  *   the editor's find and replace (`ember-search`); without one the Editing group is left out
   */
 final class DocumentActions(
     session: EditorSession,
     resolver: FormatMarkResolver,
     text: ActionText = ActionText.English,
     history: Option[History] = None,
-    available: () => Boolean = () => true
+    available: () => Boolean = () => true,
+    val find: Option[FindReplace] = None
 ):
 
   private def context: FormatContext = resolver.contextOf(session.document)
@@ -144,7 +150,13 @@ final class DocumentActions(
 
   /** The groups of the toolbar, in order. */
   def groups: Vector[ToolbarGroup] =
-    history.map(historyGroup).toVector ++ Vector(stylesGroup, fontGroup, paragraphGroup, tableGroup)
+    history.map(historyGroup).toVector ++ Vector(
+      stylesGroup,
+      fontGroup,
+      paragraphGroup,
+      tableGroup
+    ) ++
+      find.map(editingGroup)
 
   private def enabled: Boolean = available() && session.selection.isDefined
 
@@ -462,6 +474,133 @@ final class DocumentActions(
           () => CommandState(enabled),
           () => Right(DocumentForms.paragraph(this, text)),
           icon = Some("format_line_spacing")
+        )
+      )
+    )
+
+  // ---------------------------------------------------------------------------------------------
+  // Find and replace
+  // ---------------------------------------------------------------------------------------------
+
+  private var replacementText = ""
+
+  /** The text last put into the Replace with field. */
+  def replacement: String = replacementText
+
+  /** The query the find dialog's values make. */
+  def queryOf(values: Map[String, String]): SearchQuery =
+    SearchQuery(
+      values.getOrElse("find", ""),
+      matchCase = values.get("match-case").contains("true"),
+      wholeWord = values.get("whole-words").contains("true"),
+      regex = values.get("regex").contains("true")
+    )
+
+  /** The text a new find dialog starts with: the query searched for last, or the selected text if
+    * it lies in one block and is short, as Word takes it.
+    */
+  def findText: String =
+    find.flatMap(_.query).map(_.text).getOrElse {
+      session.selection match
+        case Some(range: RangeSelection) if !range.isCollapsed =>
+          (range.anchor, range.focus) match
+            case (a: Point.Text, f: Point.Text) =>
+              val document = session.document
+              val block    = Flow.blockOf(document, a.node)
+              if block.isEmpty || block != Flow.blockOf(document, f.node) then ""
+              else
+                val text = BlockText.of(document, block.get)
+                (text.offsetOf(a), text.offsetOf(f)) match
+                  case (Some(x), Some(y)) if math.abs(x - y) <= 255 =>
+                    text.text
+                      .slice(math.min(x, y), math.max(x, y))
+                      .filterNot(_ == BlockText.ObjectReplacement)
+                  case _ => ""
+            case _ => ""
+        case _ => ""
+    }
+
+  /** Searches for `query` unless it is what is searched for already. */
+  private def prepare(search: FindReplace, query: SearchQuery): Either[EditorError, Unit] =
+    if search.query.contains(query) && search.problem.isEmpty then Right(())
+    else
+      search.search(query).map(_ => ()).left.map {
+        case SearchProblem.Empty                  => ToolbarFailure(text("find-nothing"))
+        case SearchProblem.InvalidPattern(reason) => ToolbarFailure(text("not-a-pattern", reason))
+      }
+
+  /** Where the current match stands among all, for the dialog. */
+  private def position(search: FindReplace): String =
+    search.currentIndexOf
+      .map(index => text("match-position", s"${index + 1} / ${search.matches.length}"))
+      .getOrElse(text("match-count", search.matches.length.toString))
+
+  private def withFind[A](body: FindReplace => Either[EditorError, A]): Either[EditorError, A] =
+    find.fold[Either[EditorError, A]](Left(ToolbarFailure(text("find-replace"))))(body)
+
+  /** Selects the next match of `values`' query (`forward`) or the one before, and says where it
+    * stands.
+    */
+  def findNext(values: Map[String, String], forward: Boolean = true): Either[EditorError, String] =
+    withFind { search =>
+      prepare(search, queryOf(values)).flatMap { _ =>
+        (if forward then search.next() else search.previous())
+          .toRight(ToolbarFailure(text("not-found")))
+          .map(_ => position(search))
+      }
+    }
+
+  /** Finds again with the query searched for last: F3, Shift+F3. */
+  def findAgain(forward: Boolean): Either[EditorError, String] =
+    withFind { search =>
+      search.query match
+        case None    => Left(ToolbarFailure(text("find-nothing")))
+        case Some(_) =>
+          (if forward then search.next() else search.previous())
+            .toRight(ToolbarFailure(text("not-found")))
+            .map(_ => position(search))
+    }
+
+  /** Replaces the selected match of `values`' query and selects the next, as Word's Replace does.
+    */
+  def replaceNext(values: Map[String, String]): Either[EditorError, String] =
+    withFind { search =>
+      replacementText = values.getOrElse("replace", "")
+      if !available() then Left(ToolbarFailure(text("not-available")))
+      else
+        prepare(search, queryOf(values)).flatMap { _ =>
+          search.replace(replacementText) match
+            case Left(error)    => Left(error)
+            case Right(None)    => Left(ToolbarFailure(text("not-found")))
+            case Right(Some(_)) => Right(position(search))
+        }
+    }
+
+  /** Replaces every match of `values`' query, in one step of the history. */
+  def replaceAll(values: Map[String, String]): Either[EditorError, String] =
+    withFind { search =>
+      replacementText = values.getOrElse("replace", "")
+      if !available() then Left(ToolbarFailure(text("not-available")))
+      else
+        prepare(search, queryOf(values)).flatMap { _ =>
+          search.replaceAll(replacementText).map(count => text("replaced-count", count.toString))
+        }
+    }
+
+  /** Word's Editing group: Find and Replace. */
+  private def editingGroup(search: FindReplace): ToolbarGroup =
+    ToolbarGroup(
+      text("editing"),
+      Vector(
+        ToolbarDialog(
+          "find-replace",
+          text("find-replace"),
+          () => CommandState(!session.isDisposed && !search.isDisposed),
+          () =>
+            search.highlighted = true
+            Right(DocumentForms.find(this, search, text))
+          ,
+          icon = Some("find_replace")
         )
       )
     )

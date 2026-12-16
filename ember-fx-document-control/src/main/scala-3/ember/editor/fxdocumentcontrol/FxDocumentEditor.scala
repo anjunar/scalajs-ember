@@ -7,8 +7,10 @@ import com.anjunar.scalaee.ui.javafx.layout.VBox
 import ember.editor.actions.*
 import ember.editor.clipboard.{ClipboardCodec, ClipboardExtension}
 import ember.editor.core.*
+import ember.editor.decoration.DecorationLayer
 import ember.editor.document.DocumentProfile
 import ember.editor.fx.FxViewOptions
+import ember.editor.fxdecoration.FxDecorations
 import ember.editor.fxdocument.FxDocumentViews
 import ember.editor.fxstandard.FxTableColumnResize
 import ember.editor.fxinput.{FxCompositionGate, FxEditableComponent, FxInputOptions}
@@ -17,6 +19,7 @@ import ember.editor.history.History
 import ember.editor.input.{EditorMode, TabPolicy}
 import ember.editor.inputsupport.{StandardInput, TableInput}
 import ember.editor.json.DocumentJson
+import ember.editor.search.FindReplace
 import javafx.scene.control as jfxc
 import javafx.scene.layout.Priority
 
@@ -34,7 +37,9 @@ final case class FxDocumentEditorOptions(
   * over the editable view of `ember-fx-document`, and a status line for a refused action. Its value
   * is Ember JSON.
   *
-  * Tab types a tab character, or moves a list item; Escape, then Tab, leaves the editor.
+  * Tab types a tab character, or moves a list item; Escape, then Tab, leaves the editor. Since WL4
+  * it finds and replaces over every story (Ctrl+F or Ctrl+H for the dialog, F3 and Shift+F3 to find
+  * again), its matches painted over the text.
   *
   * Make one with [[FxDocumentEditor.create]] or [[FxDocumentEditor.documentEditor]]. On the JavaFX
   * application thread only.
@@ -69,9 +74,26 @@ final class FxDocumentEditor private (
   private var commits: Subscription                = null
   private var columns: FxTableColumnResize         = null
 
+  /** The decorations over the document: the matches of a search (WL4). */
+  val decorations: DecorationLayer = DecorationLayer.attach(session)
+
+  /** Find and replace over every story of the document (WL4). */
+  val find: FindReplace = new FindReplace(session)
+
+  private val searching = decorations.add(find)
+
+  private var painter: FxDecorations = null
+
   /** The actions of the toolbar, and of an application's own menus. */
   val actions: DocumentActions =
-    new DocumentActions(session, profile.resolver, options.text, Some(history), () => available)
+    new DocumentActions(
+      session,
+      profile.resolver,
+      options.text,
+      Some(history),
+      () => available,
+      Some(find)
+    )
 
   /** The editable view, once mounted. */
   def editor: FxEditableComponent = editorComponent
@@ -99,8 +121,11 @@ final class FxDocumentEditor private (
         FxDocumentViews.theme,
         FxViewOptions(),
         FxInputOptions(
-          keys = DocumentInput.keys ++ DocumentInput.tab ++ StandardInput.everythingKeys ++
-            TableInput.keys,
+          keys = DocumentInput.keys ++ DocumentInput.find(
+            () => toolbarComponent.showDialog("find-replace"),
+            forward => actions.findAgain(forward),
+            message => report(message)
+          ) ++ DocumentInput.tab ++ StandardInput.everythingKeys ++ TableInput.keys,
           tabPolicy = TabPolicy.IndentsUntilEscape,
           history = Some(history),
           clipboard = Some(
@@ -123,6 +148,7 @@ final class FxDocumentEditor private (
     }
     javafx.scene.layout.VBox.setVgrow(editorComponent.view.node, Priority.ALWAYS)
     columns = FxTableColumnResize.attach(editorComponent.view)
+    painter = FxDecorations.attach(decorations, editorComponent.view)
     report("")
     commits = session.onCommit { commit =>
       if !commit.changes.isEmpty then
@@ -170,6 +196,10 @@ final class FxDocumentEditor private (
   override protected def onDispose(): Unit =
     if commits != null then commits.dispose()
     if columns != null then columns.dispose()
+    if painter != null then painter.dispose()
+    searching.dispose()
+    find.dispose()
+    decorations.dispose()
     profile.labels.unfollow(session)
     super.onDispose()
 

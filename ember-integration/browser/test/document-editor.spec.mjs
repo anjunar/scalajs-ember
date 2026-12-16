@@ -31,7 +31,7 @@ async function caretInto(page, block, offset) {
 test('shows the groups of the Home tab in German and the state of an empty document', async ({ page }) => {
   await open(page)
   const groups = await page.locator('.ember-ribbon-group').evaluateAll(nodes => nodes.map(n => n.getAttribute('aria-label')))
-  expect(groups).toEqual(['Verlauf', 'Formatvorlagen', 'Schriftart', 'Absatz', 'Tabelle'])
+  expect(groups).toEqual(['Verlauf', 'Formatvorlagen', 'Schriftart', 'Absatz', 'Tabelle', 'Bearbeiten'])
   await caretInto(page, 0, 0)
   await expect(page.locator('[data-command="font-size"]')).toHaveValue('11')
   await expect(page.locator('select[data-command="style"] option:checked')).toHaveText('Normal')
@@ -228,4 +228,47 @@ test('inserts a table from the toolbar and drags a column edge (WL3)', async ({ 
   expect(await page.evaluate(() => window.documentEditor.undo())).toBe(true)
   const back = await firstCell.boundingBox()
   expect(Math.abs(back.width - box.width)).toBeLessThan(3)
+})
+
+test('finds and replaces through a dialog that stays open, the matches painted (WL4)', async ({ page }) => {
+  await open(page)
+  await caretInto(page, 0, 0)
+  await page.keyboard.type('Glut und Ember, ember und Glut.')
+  await caretInto(page, 0, 0)
+  await page.keyboard.press('Control+h')
+  const dialog = page.locator('dialog.ember-form-dialog')
+  await expect(dialog).toBeVisible()
+  await expect(dialog).toHaveAttribute('aria-label', 'Suchen und Ersetzen')
+  // Beside the document, not over it.
+  expect(await dialog.evaluate(d => d.matches(':modal'))).toBe(false)
+  await dialog.locator('input[name="find"]').fill('ember')
+  await dialog.locator('input[name="replace"]').fill('Funke')
+  await dialog.locator('input[name="find"]').press('Enter')
+  const message = dialog.locator('.ember-dialog-error')
+  await expect(message).toHaveText('Treffer 1 / 2')
+  // Both matches through the Custom Highlight API, the current one under its own name.
+  const highlighted = () =>
+    page.evaluate(() =>
+      ['ember-search-match', 'ember-search-current'].map(name =>
+        [...(CSS.highlights.get(name) ?? [])].map(range => range.toString())
+      )
+    )
+  await expect.poll(highlighted).toEqual([['ember'], ['Ember']])
+  await dialog.locator('[data-dialog="find-next"]').click()
+  await expect(message).toHaveText('Treffer 2 / 2')
+  await expect.poll(highlighted).toEqual([['Ember'], ['ember']])
+  await dialog.locator('[data-dialog="replace-all"]').click()
+  await expect(message).toHaveText('Fertig. 2 Ersetzungen vorgenommen.')
+  expect(await texts(page)).toEqual(['Glut und Funke, Funke und Glut.'])
+  await expect.poll(highlighted).toEqual([[], []])
+  // Closed, it goes; Replace All was one step of the history.
+  await dialog.locator('[data-dialog="cancel"]').click()
+  await expect(dialog).toHaveCount(0)
+  expect(await page.evaluate(() => window.documentEditor.undo())).toBe(true)
+  expect(await texts(page)).toEqual(['Glut und Ember, ember und Glut.'])
+  await expect.poll(highlighted).toEqual([[], []])
+  // F3 finds again with the last query, the dialog closed.
+  await caretInto(page, 0, 0)
+  await page.keyboard.press('F3')
+  expect(await page.evaluate(() => window.getSelection().toString())).toBe('Ember')
 })

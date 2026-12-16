@@ -2,6 +2,7 @@ package ember.editor.actions
 
 import ember.editor.core.*
 import ember.editor.format.*
+import ember.editor.search.{FindReplace, SearchQuery}
 import ember.editor.toolbar.*
 
 /** The font and the paragraph dialog of the Word profile as forms ([[DialogForm]]): their fields
@@ -353,3 +354,48 @@ object DocumentForms:
         )
         actions.applyParagraph(before, after)
     yield result
+
+  // ---------------------------------------------------------------------------------------------
+  // Find and replace
+  // ---------------------------------------------------------------------------------------------
+
+  /** Word's Find and Replace dialog: what to find, what to replace it with, the search options, and
+    * Find Next (Enter), Replace and Replace All. It stays open beside the document; its message
+    * says which match is selected, or how many were replaced. Closing it hides the matches.
+    */
+  def find(actions: DocumentActions, search: FindReplace, text: ActionText): DialogForm =
+    val query = search.query.getOrElse(SearchQuery(""))
+    DialogForm(
+      text("find-replace-title"),
+      Vector(
+        FormSection(
+          text("find-replace-title"),
+          Vector(
+            FormField.Text("find", text("find-what"), actions.findText, columns = 30),
+            FormField.Text("replace", text("replace-with"), actions.replacement, columns = 30)
+          )
+        ),
+        FormSection(
+          text("search-options"),
+          Vector(
+            FormField.Check("match-case", text("match-case"), query.matchCase.toString),
+            FormField.Check("whole-words", text("whole-words"), query.wholeWord.toString),
+            FormField.Check("regex", text("use-regex"), query.regex.toString)
+          )
+        )
+      ),
+      _ => Right(()),
+      cancel = text("close"),
+      actions = Vector(
+        FormAction("replace", text("replace"), actions.replaceNext),
+        FormAction("replace-all", text("replace-all"), actions.replaceAll),
+        FormAction(
+          "find-next",
+          text("find-next"),
+          values => actions.findNext(values),
+          default = true
+        )
+      ),
+      modal = false,
+      closed = () => search.highlighted = false
+    )

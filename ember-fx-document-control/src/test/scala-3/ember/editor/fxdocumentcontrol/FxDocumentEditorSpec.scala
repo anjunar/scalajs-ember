@@ -275,3 +275,47 @@ final class FxDocumentEditorSpec extends AnyFunSuite:
         !f.fx(ember.editor.table.Tables.grid(f.session.document, table.id).get.cells(0)(1).covered)
       )
     }
+
+  test("Find and replace: Ctrl+H opens the dialog, Find Next selects, Replace All replaces (WL4)"):
+    withFixture() { f =>
+      f.select(0, 0, 0)
+      f.typeText("Glut und Ember, ember und Glut.")
+      f.fx {
+        f.editor.focus()
+        Event.fireEvent(
+          f.editor.editor.view.content,
+          new KeyEvent(KeyEvent.KEY_PRESSED, "", "", KeyCode.H, false, true, false, false)
+        )
+      }
+      val dialog = f.fx(f.editor.toolbar.openDialog.get)
+      assert(f.fx(dialog.title) == "Suchen und Ersetzen")
+      assert(f.fx(dialog.native.getModality) == javafx.stage.Modality.NONE)
+      f.fx(dialog.control("find").get.asInstanceOf[jfxc.TextField].setText("ember"))
+      f.fx(dialog.control("replace").get.asInstanceOf[jfxc.TextField].setText("Funke"))
+      f.fx(dialog.press("find-next"))
+      assert(f.fx(dialog.error) == "Treffer 1 / 2")
+      assert(f.fx(f.editor.find.current.map(_.text)).contains("Ember"))
+      // The matches are painted, the current one apart.
+      f.settle()
+      val styles = f.fx(f.editor.decorations.current.inline.map(_.style.name).sorted)
+      assert(styles == Vector("ember-search-current", "ember-search-match"))
+      // F3 goes on, round the end.
+      f.key(KeyCode.F3)
+      assert(f.fx(f.editor.find.current.map(_.text)).contains("ember"))
+      f.key(KeyCode.F3)
+      assert(f.fx(f.editor.find.current.map(_.text)).contains("Ember"))
+      f.fx(dialog.press("replace-all"))
+      assert(f.fx(dialog.error) == "Fertig. 2 Ersetzungen vorgenommen.")
+      assert(f.textOf(0) == "Glut und Funke, Funke und Glut.")
+      f.fx(dialog.press("find-next"))
+      assert(f.fx(dialog.error) == "Das Suchelement wurde nicht gefunden.")
+      // One step of the history.
+      assert(f.fx(f.editor.history.undo()).exists(identity))
+      assert(f.textOf(0) == "Glut und Ember, ember und Glut.")
+      // Closed, the dialog takes the marks with it; F3 still finds.
+      f.fx(dialog.cancelNow())
+      assert(f.fx(f.editor.toolbar.openDialog).isEmpty)
+      assert(f.fx(f.editor.decorations.current.isEmpty))
+      f.key(KeyCode.F3, shift = true)
+      assert(f.fx(f.editor.find.current).isDefined)
+    }
