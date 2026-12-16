@@ -185,7 +185,9 @@ object DocxBlockWrap extends PropertyType[DocxBlockWrap]:
 // The extension, the JSON and the addition
 // ---------------------------------------------------------------------------------------------
 
-/** The DOCX carriers as an extension: the preserved part, the three extras and the two wrappers. */
+/** The DOCX carriers as an extension: the preserved part, the three extras, the two wrappers and a
+  * picture's drawing.
+  */
 final class DocxExtension extends Extension:
 
   val id: ExtensionId = DocxExtension.id
@@ -197,7 +199,7 @@ final class DocxExtension extends Extension:
     ExtensionContributions(
       nodeTypes = Vector(PreservedPartNode),
       marks = Vector(DocxRunExtras, DocxWrap),
-      properties = Vector(DocxParagraphExtras, DocxTableExtras, DocxBlockWrap)
+      properties = Vector(DocxParagraphExtras, DocxTableExtras, DocxBlockWrap, DocxDrawing)
     )
 
 object DocxExtension:
@@ -267,6 +269,13 @@ object DocxJson:
       def encode(property: DocxTableExtras) = Vector("xml" -> JsonValue.Str(property.xml))
       def decode(payload: JsonValue.Obj, at: DiagnosticPath) =
         payload.string("xml", at).map(DocxTableExtras(_))
+
+  val drawing: PropertyJsonCodec[DocxDrawing] = new PropertyJsonCodec[DocxDrawing]:
+    def propertyId: PropertyId                                 = DocxDrawing.propertyId
+    def project(property: FormatProperty): Option[DocxDrawing] = DocxDrawing.project(property)
+    def encode(property: DocxDrawing) = Vector("xml" -> JsonValue.Str(property.xml))
+    def decode(payload: JsonValue.Obj, at: DiagnosticPath) =
+      payload.string("xml", at).map(DocxDrawing(_))
 
   val blockWrap: PropertyJsonCodec[DocxBlockWrap] = new PropertyJsonCodec[DocxBlockWrap]:
     def propertyId: PropertyId                                   = DocxBlockWrap.propertyId
@@ -405,7 +414,7 @@ object DocxJson:
     JsonSupport
       .of(part(policy))
       .withMarks(MarkSupport.of(runExtras, wrap))
-      .withProperties(PropertySupport.of(paragraphExtras, tableExtras, blockWrap))
+      .withProperties(PropertySupport.of(paragraphExtras, tableExtras, blockWrap, drawing))
 
 /** DOCX as an addition of the Word profile (docs/WORD-LEVEL-PLAN.md, 5.12): what a document needs
   * that has come from a DOCX file and goes back to one. An application that imports or exports DOCX

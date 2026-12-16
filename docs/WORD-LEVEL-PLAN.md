@@ -549,9 +549,11 @@ page fragments of the table.
 - **Tab** stays the character U+0009 inside text, so plain-text copy stays natural. Views split runs at tabs and
   position them from the resolved tab stops.
 - **Breaks.** `BreakKind` gains `Page` and `Column`.
-- **Pictures.** `ImageNode` keeps its fields. Its `format` carries the size as `Length`, crop and rotation, and
-  later the anchor and wrap of a floating picture. Until floating objects exist (WL9), an imported floating
-  picture is shown inline at its anchor; the anchor data is carried and the loss reported.
+- **Pictures.** `ImageNode` keeps its fields: its source, alternative text, title and size in pixels. What a
+  DOCX picture has beyond them, crop, rotation, effects, borders and the anchor and wrap of a floating picture,
+  stays in its carrier `DocxDrawing` and is written back (D-WL153, D-WL155); a size as `Length` in the format
+  waits for a view that reads it. Until floating objects exist (WL9), an imported floating picture is shown
+  inline at its anchor; the anchor data is carried and the loss reported (D-WL154).
 - **Fields.** `FieldNode(id, field: FieldKind, marks, cached)` is an inline atom. Kinds: page number, page
   count, section pages, date and time with a format, document property, style reference (running titles),
   sequence (caption numbers), cross-reference (the target is a `NodeId`; it shows text, number or page), merge
@@ -1621,6 +1623,12 @@ S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-W
 | D-WL150 | an alternative content (`mc:AlternateContent`) among properties stands where the element it offers stands, the first of its choices and its fallback (Part 3, 10.2), when the export sorts the properties (F-DX2-5) | its own place at the end, which the schema refuses | 5.10 |
 | D-WL151 | numbered paragraphs become lists where they nest cleanly: a run of sibling paragraphs (no heading) in the body or a table cell, each with a numbering of its own of one definition at a level it has, beginning at the first level and going at most one level deeper from one paragraph to the next, with a restart only on a list's first paragraph. A list starts where its first paragraph restarts, otherwise at its level's start where the counter was not used yet; else it continues (`ListNumbering(definition, continues = true)`), and so does a list whose level starts below 1. The top list names the definition, a nested list only where it continues; the kind follows the level's format, bullets unordered. A run stays numbered paragraphs unless `NumberingIndex` gives every block the label it had: levels that skip, numbered headings, paragraphs their style numbers, and runs whose labels would change. The export writes a list's restart through the instance its first paragraph named, also where Word would count to the same value, so that the carriers stay the same (DX2) | lists only where nothing continues a count, as 5.4 had drafted, which leaves interrupted lists as paragraphs Ember's list commands do not reach; no lists from DOCX | 5.4 |
 | D-WL152 | two ordered lists side by side that name one definition and start again are two lists, as Word's restarted lists come in from a DOCX: neighbouring lists of one kind and format join only where the right one starts where the left one ends, so that no label changes. The numbering commands put a paragraph numbered right after such a list into it, as Word goes on with the list (DX2, F-DX2-7) | joining every such pair, which counted a restarted list on after its first edit | 5.4 |
+| D-WL153 | a picture in the line (`wp:inline` with a `pic:pic`) whose blip embeds a part of a type both engines show (PNG, JPEG, GIF, BMP) is an `ImageNode`: its source the part's reference in the `DocxMediaStore`, its alternative text `wp:docPr/@descr`, its title `@title`, its size the `wp:extent` in pixels at 9,525 EMU each. The run's properties are its marks; the `w:drawing` is its carrier `DocxDrawing`, with crop, rotation, effects and borders. EMF, WMF and TIFF, a picture linked and not embedded and a part that is missing stay foreign objects labelled "Picture" (DX2) | every picture an `ImageNode`, which shows a broken image in both engines for 17 of the corpus's pictures; the size as a `Length` in the format, which no view reads yet | 5.6 |
+| D-WL154 | a floating picture (`wp:anchor`) is the same `ImageNode`, in the line where its anchor stands; its position, wrapping and place behind or before the text stay in the carrier and are written back, and the loss report names `wp:anchor`. Floating objects come with WL9 (DX2) | a foreign object until WL9, which keeps 77 pictures of the corpus out of reach of the picture commands | 5.6 |
+| D-WL155 | the export writes a picture into its carrier: the blip names the file's own relationship while that names the part of the picture's source, else a relationship to another part of the same source, else a new part `/word/media/ember-imageN.<type>` with the store's bytes, whose type their signature says. It writes the size only where the pixels changed, in EMU (the file's EMU stay otherwise, so that a size does not drift), a missing side at the drawing's ratio; the text and the title only where they changed; and a new source drops the blip's extensions that name parts of the old picture (`asvg:svgBlip`). A picture without a carrier gets a drawing in the line of its own, at the size it gives or its bytes say. A source the store has no bytes of in one of the four types is left out and reported (DX2) | a new drawing for every picture, which loses crop, rotation, effects and anchors; failing the export for one picture | 5.10 |
+| D-WL156 | every drawing of the main part has an id of its own (`wp:docPr/@id`, which the standard wants unique in the document): the import gives a repeated or missing id the next number past the part's highest, the export does the same for a picture copied in Ember and a new one (DX2, F-DX2-9) | keeping the file's repeats, which every copy would multiply | 5.10 |
+| D-WL157 | an alternative content (`mc:AlternateContent`) in the text is one foreign object, written back whole. It is named after what its first choice is (a shape, a group, a canvas, a chart) and shown by the branch a reader takes: the first choice whose required namespaces Ember understands, otherwise the fallback, with that branch's picture where it has one of a type Ember shows. No choice in the corpus is one Ember maps (DX2) | mapping the branch it takes, which loses the others on the first edit | 5.10 |
+| D-WL158 | a foreign object shows the picture its file has for it: a VML picture (`w:pict`) or an embedded object (`w:object`) its `v:imagedata`, at the width and height of its shape's style, a drawing its blip; otherwise it is a box with its name: Picture, Chart, Diagram, Shape, Text box, Group, Canvas, Drawing, Object, Equation (DX2) | a box for every object, as DX1 had | 5.6 |
 
 ## 14. Questions and decisions
 
@@ -4732,7 +4740,7 @@ it was; and no numbering part for a document that numbers nothing. `DocxFuzzSpec
 parts changed element by element under a body and styles that name them. More than 150 are taken and written
 back as the same model, the rest refused as parts that are no XML document any more.
 
-What the standard leaves open, or Word may do otherwise, and Ember decided (to be checked in Word, Q.6): instances
+What the standard leaves open, or Word may do otherwise, and Ember decided (to be checked in Word, Q.7): instances
 of one abstract definition share its counters (64 paragraphs in 7 files name a plain instance after another
 restarted the definition, and Ember counts on from the restart); a `w:lvl` in a level override replaces the
 whole level (one file overrides a level in part); a level without `w:start` starts at 0 (809 levels).
@@ -4763,7 +4771,42 @@ restart a nested level, continue after body text and stand in a table cell, read
 same paragraphs and instances; the first and the fourth test now read lists where they read paragraphs.
 `NumberingSpec` has a test for D-WL152, which fails without it.
 
-### Q.5 Findings
+### Q.5 Pictures, drawings, alternative content and foreign objects
+
+`Drawings` reads a `w:drawing` whose graphic is a picture of a type both engines show as an `ImageNode`, in the
+line or floating (D-WL153, D-WL154), and gives every other drawing, VML picture, embedded object and alternative
+content the picture its file has for it, or a box with its name (D-WL157, D-WL158). The export writes a picture
+into its carrier and a new one into a part of its own (D-WL155), and every drawing keeps an id of its own
+(D-WL156). `DrawingCensus` counted what the corpus has, read with Ember's own reader, counts only; the owner's
+two documents have no drawing at all, so the shares are the public sets' and no frequencies (F-WL4-18).
+
+| | Count |
+| --- | --- |
+| pictures in runs of the main part, nested ones included: in the line; floating | 150 in 81 files; 85 in 62 |
+| their parts: PNG, JPEG, GIF; EMF, WMF, TIFF; no content type or no part | 129, 64, 19; 8, 4, 5; 3 |
+| pictures read as an `ImageNode`, in files; of them floating | 187 in 114; 77 in 56 |
+| drawings that stay foreign objects (charts, diagrams, shapes, groups, locked canvases, pictures of other types), in files | 114 in 80 |
+| alternative content in runs, in files; its choices: shapes, groups, canvases, chart extensions | 429 in 213; 358, 60, 9, 2 |
+| its fallbacks: VML (with a picture Ember shows), a drawing with a picture | 425 (4), 2 |
+| VML pictures with `v:imagedata`, nested ones included; of a type Ember shows | 42 in 21 files; 36 |
+| embedded objects (`w:object`), nested ones included; previews Ember shows, previews in EMF or WMF | 53 in 38 files; 2, 50 |
+| drawing ids repeated in the main part, in files (F-DX2-9) | 9 in 8 |
+| the same Ember model after one export, the same carriers from the second export on | 1,647, 1,647 |
+| exported parts valid (`SchemaCheck`); files with every checked part valid; a kind of error the original had not | 15,062 of 15,373; 1,366 of 1,647; 1 (F-DX2-6) |
+| a new document with a picture made in Ember: parts valid | 3 of 3 |
+| the owner's documents: drawings; the same model and carriers; parts valid | none; 2 of 2; 20 of 20 |
+
+The corpus takes 17.9 s on eight threads, a file 17 ms in the median, 129 ms at the 95th percentile and 10.6 s at
+most, as in Q.4. The export reports no loss over the corpus. `DocxPictureSpec` has ten tests on both rows: a
+picture in the line and a floating one read with source, size, text, title and marks; the boxes and fallback
+pictures of an EMF picture, a chart, a shape's alternative content, an embedded object and a text box; the round
+trip of all of them; a changed size, text and title written into the drawing the file had; a picture made in
+Ember in a part of its own at the size its bytes say; a copied picture with an id of its own; a changed source in
+a new part without the old SVG; a picture the store has no bytes of, left out and reported; a repeated id read;
+and a profile without pictures, which keeps them foreign objects showing their picture. `SchemaCheck` checks a new
+document with a picture made in Ember besides the corpus.
+
+### Q.6 Findings
 
 * **F-DX2-1, text in a property element.** The fuzz test put text into a `w:tcPr`; the carrier kept it, and the
   export, which writes elements alone, did not. The corpus had white space only, which the first export dropped
@@ -4793,10 +4836,21 @@ same paragraphs and instances; the first and the fourth test now read lists wher
   public file (180,193 nodes). Most of it was `StyleSheet.default`, a search through the styles that
   `ParagraphStyles.of` made for every text block, in `NumberingIndex` and the resolver too. The sheet now finds
   the default of each kind once; the corpus takes less than half the time (Q.4).
+* **F-DX2-9, drawing ids repeated.** Nine drawings in eight public files repeat a `wp:docPr/@id` of their part,
+  which the standard wants unique in the document; a picture copied in Ember repeated its id too, and a picture
+  made in Ember had none. *Decides:* D-WL156, on import and export alike, so that the model stays the same after
+  one export.
 
-### Q.6 Not done, not verified
+### Q.7 Not done, not verified
 
-* Pictures, floating drawings, the alternative content and foreign objects: the rest of DX2.
+* Floating pictures stand in the line until WL9. Text boxes, shapes, groups, canvases, charts, diagrams, equations
+  and embedded objects are kept and written back, and shown as their picture or a box; the text of a text box is
+  not shown (F-WL4-19).
+* No page of Ember imports DOCX yet. An application's `DocxMediaStore` must give addresses its views can load: the
+  in-memory store's `media/n.png` resolves against nothing in a browser.
+* The hand checks of pictures in Word: a picture made in Ember, a size, text and title changed in Ember, a copied
+  picture, a picture whose source changed (its SVG gone, Word showing the new PNG), a floating picture after a
+  round trip, and alternative content after one.
 * A `w:numPr` that names a level only takes the instance from the paragraph's style in Word; Ember keeps it and
   reports it as naming no definition (one public file).
 * The hand checks in Word and LibreOffice (Q-WL5): a table Ember made, with merged cells, a header row and aligned

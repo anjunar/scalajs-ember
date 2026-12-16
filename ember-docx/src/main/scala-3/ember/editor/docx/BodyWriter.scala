@@ -3,6 +3,7 @@ package ember.editor.docx
 import ember.editor.code.CodeBlockNode
 import ember.editor.core.*
 import ember.editor.document.{ForeignBlockNode, ForeignInlineNode}
+import ember.editor.image.ImageNode
 import ember.editor.format.*
 import ember.editor.link.LinkNode
 import ember.editor.list.{ListItemNode, ListKind, ListNode, ListNumbering, ListNumberings}
@@ -49,6 +50,12 @@ private[docx] final class LinkIds(existing: Vector[DocxRelationship]):
       }
     )
 
+  /** A new relationship to a part of the package, `target` relative to the main part. */
+  def internal(kind: String, target: String): String =
+    val id = fresh()
+    added += DocxRelationship(id, kind, target)
+    id
+
   /** The relationships this writing added. */
   def result: Vector[DocxRelationship] = added.result()
 
@@ -76,7 +83,8 @@ private[docx] final class BodyWriter(
     links: LinkIds,
     losses: DocxLoss.Report,
     limits: DocxLimits,
-    numbering: DocxNumbering.Writer
+    numbering: DocxNumbering.Writer,
+    pictures: Option[PictureWriter] = None
 ):
 
   private def fragment(text: String): Option[XElem] = XmlTree.parse(text, limits).toOption
@@ -525,6 +533,13 @@ private[docx] final class BodyWriter(
           losses.add(DocxLossKind.DroppedContent, s"a foreign object of ${foreign.payload.format}")
           Vector.empty
         else fragment(foreign.payload.content).map(Wrapped(_, wrapsOf(foreign.marks))).toVector
+      case image: ImageNode =>
+        pictures.flatMap(_.drawing(image)) match
+          case Some(drawing) =>
+            Vector(Wrapped(run(image.marks, Vector(drawing)), wrapsOf(image.marks)))
+          case None =>
+            if pictures.isEmpty then losses.add(DocxLossKind.DroppedContent, "ImageNode")
+            Vector.empty
       case link: LinkNode =>
         val children = items(link.children)
         if children.isEmpty then Vector.empty

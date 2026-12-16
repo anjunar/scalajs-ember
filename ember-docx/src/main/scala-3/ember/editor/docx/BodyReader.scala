@@ -3,6 +3,7 @@ package ember.editor.docx
 import ember.editor.core.*
 import ember.editor.document.{ForeignBlockNode, ForeignDisplay, ForeignInlineNode, ForeignPayload}
 import ember.editor.format.*
+import ember.editor.image.{ImageNode, MediaReference}
 import ember.editor.link.{LinkNode, LinkTarget, LinkUrlPolicy}
 import ember.editor.richtext.{BreakKind, BreakNode}
 import ember.editor.table.{ColumnAlignment, TableCellNode, TableNode, TableRowNode}
@@ -26,6 +27,9 @@ private[docx] enum Inline:
   /** A foreign object; `tag` says what it is, for the passes over a paragraph (a field's parts). */
   case Foreign(payload: String, display: ForeignDisplay, marks: MarkSet, tag: String = "")
   case Link(target: LinkTarget, children: Vector[Inline])
+
+  /** A picture Ember maps (D-WL153): what it reads of it, and the drawing as the file wrote it. */
+  case Picture(picture: PictureRead, drawing: String, marks: MarkSet)
 
 /** Blocks as the import reads them, before they have node ids. */
 private[docx] enum Block:
@@ -54,7 +58,9 @@ private[docx] final class ReadContext(
     val links: LinkUrlPolicy,
     val renamed: Map[String, String],
     val losses: DocxLoss.Report,
-    val numbering: Option[DocxNumbering.Uses] = None
+    val numbering: Option[DocxNumbering.Uses] = None,
+    val media: Map[String, (String, MediaReference)] = Map.empty,
+    val pictures: Boolean = false
 ):
   private var groups = 0
 
@@ -131,7 +137,7 @@ private[docx] final class BodyReader(context: ReadContext):
               out += foreignBlock(child, ForeignDisplay.Box("Table"), wraps)
         case _ =>
           context.losses.add(DocxLossKind.PreservedOnly, child.name.toString)
-          out += foreignBlock(child, ForeignDisplay.Box(label(child)), wraps)
+          out += foreignBlock(child, Drawings.display(child, context.media), wraps)
     }
     trailing(out.result(), pending, wraps)
 
@@ -285,7 +291,7 @@ private[docx] final class BodyReader(context: ReadContext):
           Vector(
             Inline.Foreign(
               context.fragment(child),
-              ForeignDisplay.Box(label(child)),
+              Drawings.display(child, context.media),
               wrapMarks(wraps)
             )
           )
@@ -398,12 +404,21 @@ private[docx] final class BodyReader(context: ReadContext):
         case "instrText" => Some(foreign(child, ForeignDisplay.Hidden, "instrText:" + child.text))
         case "commentReference" | "annotationRef" | "delText" | "delInstrText" =>
           Some(foreign(child, ForeignDisplay.Hidden))
+        case "drawing" if context.pictures =>
+          Drawings.picture(child, context.media) match
+            case Some(read) =>
+              // A floating picture stands in the line where its anchor is, until WL9 (D-WL154).
+              if read.anchored then context.losses.add(DocxLossKind.PreservedOnly, "wp:anchor")
+              Some(Inline.Picture(read, context.fragment(child), marks))
+            case None =>
+              context.losses.add(DocxLossKind.PreservedOnly, child.name.toString)
+              Some(foreign(child, Drawings.display(child, context.media)))
         case "footnoteReference" | "endnoteReference" | "footnoteRef" | "endnoteRef" =>
           context.losses.add(DocxLossKind.PreservedOnly, child.name.toString)
           Some(foreign(child, ForeignDisplay.Box("Note")))
         case _ =>
           context.losses.add(DocxLossKind.PreservedOnly, child.name.toString)
-          Some(foreign(child, ForeignDisplay.Box(label(child))))
+          Some(foreign(child, Drawings.display(child, context.media)))
     }
 
   private def text(t: XElem): String =
@@ -481,6 +496,19 @@ private[docx] object Blocks:
           val inner = inlines(children)
           nodes += LinkNode(id, inner, target)
           id
+        case Inline.Picture(read, drawing, marks) =>
+          val id = ids.next()
+          nodes += ImageNode(
+            id,
+            read.source,
+            read.alt,
+            read.title,
+            read.width,
+            read.height,
+            FormatSet.of(DocxDrawing(drawing)),
+            marks
+          )
+          id
       }
     def block(item: Block): NodeId = item match
       case Block.Paragraph(format, style, items, mark) =>
@@ -550,6 +578,7 @@ private[docx] object Blocks:
         case Inline.Text(_, marks)          => add(wrapsOf(marks))
         case Inline.Break(_, marks)         => add(wrapsOf(marks))
         case Inline.Foreign(_, _, marks, _) => add(wrapsOf(marks))
+        case Inline.Picture(_, _, marks)    => add(wrapsOf(marks))
         case Inline.Link(_, children)       => children.foreach(inline)
       def block(item: Block): Unit = item match
         case Block.Paragraph(format, _, items, _) =>
@@ -598,6 +627,7 @@ private[docx] object Blocks:
       case text: Inline.Text       => text.copy(marks = marks(text.marks))
       case break: Inline.Break     => break.copy(marks = marks(break.marks))
       case foreign: Inline.Foreign => foreign.copy(marks = marks(foreign.marks))
+      case picture: Inline.Picture => picture.copy(marks = marks(picture.marks))
       case link: Inline.Link       => link.copy(children = link.children.map(inline))
 
   /** Adjacent text of the same marks as one text. Empty text is none: a run with nothing in it

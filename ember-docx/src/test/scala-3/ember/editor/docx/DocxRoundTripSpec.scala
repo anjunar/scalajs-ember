@@ -64,7 +64,7 @@ final class DocxRoundTripSpec extends AsyncFlatSpec with Matchers:
         .get should include("w:sectPr")
       val third = children(document, paragraphs(2).id)
       third.collect { case foreign: ForeignInlineNode => foreign.display.name } shouldBe
-        Vector("Drawing", "Kundennummer")
+        Vector("Picture", "Kundennummer")
       third.collect { case break: BreakNode => break } should have length 1
       val inserted = third.collect { case text: TextNode if text.text == "eingefügt" => text }.head
       inserted.marks.contains(DocxWrap.markId) shouldBe true

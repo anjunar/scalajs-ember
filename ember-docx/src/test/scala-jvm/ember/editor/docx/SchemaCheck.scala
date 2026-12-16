@@ -315,6 +315,17 @@ object SchemaCheck:
       .fold(e => throw new IllegalStateException(e.toString), identity)
     val fresh = await(DocxExport.write(empty, DocxMediaStore.inMemory()))
       .fold(e => throw new IllegalStateException(e.kind), _.bytes)
+    // A picture made in Ember, in a drawing of the export's own (D-WL155).
+    val pictureMedia = DocxMediaStore.inMemory()
+    val stored       =
+      await(pictureMedia.store(DocxPictureSpec.png(32, 16), "image/png", "neu.png"))
+        .fold(e => throw new IllegalStateException(e.kind), identity)
+    val withPicture = DocxPictureSpec.added(
+      empty,
+      ember.editor.image.ImageNode(NodeId("picture"), stored, alt = "Neu", title = Some("Titel"))
+    )
+    val pictured = await(DocxExport.write(withPicture, pictureMedia))
+      .fold(e => throw new IllegalStateException(e.kind), _.bytes)
     val fixture = Fixtures.docx()
     val media   = DocxMediaStore.inMemory()
     val again   = await(
@@ -323,8 +334,9 @@ object SchemaCheck:
     val written = await(DocxExport.write(again.document, media))
       .fold(e => throw new IllegalStateException(e.kind), _.bytes)
     for (name, result) <- Vector(
-        "a new document" -> parts(schemas, None, fresh),
-        "the fixture"    -> parts(schemas, Some(fixture), written)
+        "a new document"                -> parts(schemas, None, fresh),
+        "a new document with a picture" -> parts(schemas, None, pictured),
+        "the fixture"                   -> parts(schemas, Some(fixture), written)
       )
     do
       println(s"$name: ${result.count(_.checked)} parts checked, ${result

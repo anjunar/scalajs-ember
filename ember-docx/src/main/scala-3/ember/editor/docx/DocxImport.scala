@@ -2,6 +2,7 @@ package ember.editor.docx
 
 import ember.editor.core.*
 import ember.editor.format.*
+import ember.editor.image.{ImageNode, MediaReference}
 import ember.editor.link.LinkUrlPolicy
 import ember.editor.list.{ListKind, ListNode}
 
@@ -209,8 +210,9 @@ object DocxImport:
         trees: Map[Role, (PartName, XElem)],
         others: Vector[(PartName, String, DocxPartContent)]
     ): Either[DocxError, Document] =
-      val ids          = new Ids(generator)
-      val documentTree = trees(Role.Main)._2
+      val ids = new Ids(generator)
+      // Every drawing under an id of its own (D-WL156).
+      val documentTree = Drawings.unique(trees(Role.Main)._2)
       if documentTree.name != Wml.w("document") then
         return Left(DocxError.NotAWordDocument("the main part has no w:document"))
       val theme   = Theme.read(trees.get(Role.Theme).map(_._2), trees.get(Role.Settings).map(_._2))
@@ -243,7 +245,19 @@ object DocxImport:
       val styleNodes = styles.fold(Vector.empty[StyleNode])(_.styles)
       val sheet      = StyleSheet(sheetNode.defaults, styleNodes)
       val mainRelationships = rels.getOrElse(main, Vector.empty).filterNot(dropped)
-      val context           = new ReadContext(
+      // The parts in the media store by the id of the relationship of the main part that names them,
+      // for the pictures of drawings and of foreign objects (D-WL153, D-WL158).
+      val stored = others.collect { case (part, contentType, DocxPartContent.Media(reference)) =>
+        part -> (contentType, reference)
+      }.toMap
+      val media: Map[String, (String, MediaReference)] = mainRelationships.flatMap { relationship =>
+        Option
+          .when(!relationship.external)(relationship.target.toOption)
+          .flatten
+          .flatMap(stored.get)
+          .map(relationship.id -> _)
+      }.toMap
+      val context = new ReadContext(
         props,
         documentTree.declared,
         mainRelationships
@@ -252,7 +266,9 @@ object DocxImport:
         links,
         styles.fold(Map.empty[String, String])(_.renamed),
         losses,
-        Some(uses)
+        Some(uses),
+        media,
+        pictures = schema.knows(ImageNode.typeId)
       )
       val body            = documentTree.child(Wml.w("body"))
       val bodyChildren    = body.toVector.flatMap(_.elements)

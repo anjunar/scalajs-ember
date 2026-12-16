@@ -2,6 +2,7 @@ package ember.editor.docx
 
 import ember.editor.core.*
 import ember.editor.format.*
+import ember.editor.image.{ImageNode, MediaReference}
 
 import scala.concurrent.{ExecutionContext, Future}
 
@@ -51,7 +52,29 @@ object DocxExport:
     private def find(test: PreservedPartNode => Boolean): Option[PreservedPartNode] =
       parts.find(test)
 
+    /** The bytes of the pictures the export needs from the store: of a source no preserved part
+      * holds, and of a picture made in Ember that does not give its whole size (D-WL155).
+      */
     def write: Step[DocxExported] =
+      val held = parts.collect {
+        case PreservedPartNode(_, _, _, DocxPartContent.Media(reference), _, _, _) => reference
+      }.toSet
+      val wanted = document.nodes
+        .collect {
+          case image: ImageNode
+              if !held(image.source) || (image.format.get(DocxDrawing.propertyId).isEmpty &&
+                (image.width.isEmpty || image.height.isEmpty)) =>
+            image.source
+        }
+        .toVector
+        .distinct
+      Step
+        .traverse(wanted)(source =>
+          Step.from(media.load(source).map(found => Right(found.map(source -> _))))
+        )
+        .flatMap(found => written(found.flatten.toMap))
+
+    private def written(loaded: Map[MediaReference, Array[Byte]]): Step[DocxExported] =
       val main        = find(part => part.merged && Wml.mainTypes(part.contentType))
       val styles      = find(part => part.merged && part.contentType == Wml.StylesType)
       val numbered    = find(part => part.merged && part.contentType == Wml.NumberingType)
@@ -73,7 +96,18 @@ object DocxExport:
         .collect { case found: NumberingDefinitionNode => found }
       val numbering =
         new DocxNumbering.Writer(numbered.flatMap(tree), definitions, props, losses)
-      val body = new BodyWriter(document, props, sheet, links, losses, limits, numbering).blocks(
+      val pictures =
+        new PictureWriter(mainName, parts, existing, loaded, links, losses, limits)
+      val body = new BodyWriter(
+        document,
+        props,
+        sheet,
+        links,
+        losses,
+        limits,
+        numbering,
+        Some(pictures)
+      ).blocks(
         document
           .node(document.rootId)
           .collect { case root: ElementNode => root.children }
@@ -88,11 +122,13 @@ object DocxExport:
             declared = Vector("w" -> Wml.W, "r" -> Wml.R)
           )
         )
-      val withBody = shell.copy(children = shell.children.map {
+      // Every drawing under an id of its own: a copy made in Ember and a new picture get one (D-WL156).
+      val withBody = Drawings.unique(shell.copy(children = shell.children.map {
         case element: XElem if element.name == Wml.w("body") =>
           element.copy(children = body ++ element.elements.filter(_.name == Wml.w("sectPr")))
         case other => other
-      })
+      }))
+      val newParts = pictures.newParts.map(part => part.name -> part).toMap
       // Every namespace beyond the standard is an extension, which a reader may pass by, as Word
       // declares its own (Wml.standard).
       val extensions = withBody.descendants
@@ -175,7 +211,7 @@ object DocxExport:
       def resolved(source: String, relationship: DocxRelationship): Option[PartName] =
         if relationship.external then None
         else PartName.resolve(Some(PartName.unsafe(source)), relationship.target).toOption
-      val generated = Set(mainName) ++ Option.when(wantStyles)(StylesName) ++
+      val generated = newParts.keySet ++ Set(mainName) ++ Option.when(wantStyles)(StylesName) ++
         Option.when(wantNumbering)(NumberingName) ++ Option.when(
           wantSettings
         )(SettingsName) ++
@@ -199,7 +235,9 @@ object DocxExport:
         Option.when(wantNumbering)(NumberingName) ++ Option.when(
           wantSettings
         )(SettingsName) ++
-        parts.map(_.name) ++ Option.when(wantCore)(CoreName) ++ Option.when(wantApp)(
+        parts.map(_.name) ++ pictures.newParts.map(_.name) ++ Option.when(wantCore)(
+          CoreName
+        ) ++ Option.when(wantApp)(
           AppName
         )).distinct.filter(seen)
       def xml(name: String, content: XElem): Array[Byte]     = Utf8.encode(XmlWriter.write(content))
@@ -223,6 +261,8 @@ object DocxExport:
               DocxMetadata.write(DocxExport.app, metadata, core = false)
             )
           )
+        else if newParts.contains(name) then
+          Step.pure(newParts(name).contentType -> newParts(name).bytes)
         else
           val part = byName(name)
           if styles.contains(part) then Step.pure(part.contentType -> xml(name, writtenStyles.get))
