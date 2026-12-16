@@ -31,8 +31,21 @@ object CorpusRun:
       modelEqual: Boolean = false,
       carriersEqual: Boolean = false,
       difference: String = "",
-      millis: Long = 0
+      millis: Long = 0,
+      mapped: Map[String, Int] = Map.empty
   )
+
+  /** What the first import mapped, by kind: node types, styles by their kind, and the regions of
+    * table styles. Counts only.
+    */
+  def mapped(document: DocumentRead): Map[String, Int] =
+    document.nodes.toVector
+      .flatMap {
+        case style: ember.editor.format.StyleNode =>
+          Vector(s"style ${style.kind}") ++ style.regions.keys.map(region => s"region $region")
+        case node => document.typeOf(node.id).map(_.typeId.value).toVector
+      }
+      .groupMapReduce(identity)(_ => 1)(_ + _)
 
   /** `--show <file> <folder>...`: the main part of a public file, and its model after the first
     * import and after one export, into `<folder>`, read with Ember's own reader.
@@ -244,7 +257,8 @@ object CorpusRun:
                       exported.losses,
                       modelOk,
                       carriers,
-                      difference
+                      difference,
+                      mapped = mapped(first.document)
                     )
                   )
     catch
@@ -291,6 +305,14 @@ object CorpusRun:
         .map((key, all) => (key, all.length, all.map(_._2).sum))
         .sortBy(entry => (-entry._2, entry._1.toString))
         .foreach { case ((kind, what), docs, count) => out += s"  $docs, $count: $kind $what" }
+    out += "mapped by the first import (documents, occurrences):"
+    outcomes
+      .flatMap(_.mapped.toVector)
+      .groupBy(_._1)
+      .toVector
+      .map((kind, all) => (kind, all.length, all.map(_._2).sum))
+      .sortBy(entry => (-entry._2, entry._1))
+      .foreach((kind, docs, count) => out += s"  $docs, $count: $kind")
     losses("import losses", _.losses)
     losses("export losses", _.exportLosses)
     out.result()

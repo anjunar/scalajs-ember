@@ -3,7 +3,7 @@ package ember.editor.docx
 import ember.editor.core.*
 import ember.editor.document.ForeignBlockNode
 import ember.editor.format.*
-import ember.editor.richtext.ParagraphNode
+import ember.editor.richtext.{ParagraphNode, StandardMarks}
 import ember.editor.table.*
 import org.scalatest.flatspec.AsyncFlatSpec
 import org.scalatest.matchers.should.Matchers
@@ -209,6 +209,68 @@ final class DocxTableSpec extends AsyncFlatSpec with Matchers:
       main should include("""<w:gridAfter w:val="1"/>""")
   }
 
+  it should "read a table style with its regions and band sizes, and write it back" in {
+    for
+      first  <- read(docx(simple, styles = Some(tableStyles)))
+      bytes  <- write(first.document)
+      sheet  <- part(bytes, "/word/styles.xml")
+      second <- read(bytes)
+    yield
+      val style = tableStyle(first.document, "Raster")
+      style.kind shouldBe StyleKind.Table
+      style.rowBand shouldBe Some(2)
+      style.columnBand shouldBe None
+      style.format.table.get(TableCellMargins).map(_.space.start) shouldBe Some(Length.twips(80))
+      style.format.cell.get(CellVerticalAlignment) shouldBe Some(
+        CellVerticalAlignment(VerticalAlign.Center)
+      )
+      style.format.block.get(SpaceAfter) shouldBe Some(SpaceAfter(Length.zero))
+      style.regions.keySet shouldBe Set(TableRegion.FirstRow, TableRegion.Band1Horizontal)
+      val firstRow = style.formatOf(TableRegion.FirstRow)
+      firstRow.marks.contains(StandardMarks.Strong.markId) shouldBe true
+      firstRow.cell.get(CellShading).map(_.fill) shouldBe Some(Color.Rgb(0x4472c4))
+      // A region fills a side of its cells' margins from the style's.
+      firstRow.cell.get(CellMargins).map(_.space) shouldBe Some(
+        CellSpace(Length.twips(20), Length.twips(80), Length.zero, Length.twips(80))
+      )
+      first.losses.map(loss => (loss.kind, loss.what)) should contain(
+        DocxLossKind.PreservedOnly -> "w:tblStylePr (wholeTable)"
+      )
+      withoutParts(second.document) shouldBe withoutParts(first.document)
+      sheet should include("""<w:tblStyleRowBandSize w:val="2"/>""")
+      sheet should include("""<w:tblStylePr w:type="wholeTable">""")
+      sheet should include("""<w:tblStylePr w:type="firstRow">""")
+      sheet should include("""<w:tblStylePr w:type="band1Horz">""")
+      sheet.indexOf("wholeTable") should be < sheet.indexOf("firstRow")
+  }
+
+  it should "write a changed table style's regions: a removed one left out, a new one added" in {
+    for
+      first <- read(docx(simple, styles = Some(tableStyles)))
+      edited = replaced(first.document) {
+        case style: StyleNode if style.styleId.value == "Raster" =>
+          style.copy(
+            regions = style.regions - TableRegion.Band1Horizontal +
+              (TableRegion.LastRow -> StyleFormat(marks =
+                MarkSet.from(Vector(StandardMarks.Emphasis))
+              )),
+            columnBand = Some(3)
+          )
+      }
+      bytes  <- write(edited)
+      sheet  <- part(bytes, "/word/styles.xml")
+      second <- read(bytes)
+    yield
+      sheet should not include ("band1Horz")
+      sheet should include(
+        """<w:tblStylePr w:type="lastRow"><w:rPr><w:i/></w:rPr></w:tblStylePr>"""
+      )
+      sheet should include("""<w:tblStyleColBandSize w:val="3"/>""")
+      val style = tableStyle(second.document, "Raster")
+      style.regions.keySet shouldBe Set(TableRegion.FirstRow, TableRegion.LastRow)
+      style.columnBand shouldBe Some(3)
+  }
+
 object DocxTableSpec:
 
   private val wordNs = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -218,6 +280,26 @@ object DocxTableSpec:
       .get(DocxTableExtras.propertyId)
       .collect { case extras: DocxTableExtras => extras.xml }
       .getOrElse("")
+
+  def tableStyle(document: DocumentRead, key: String): StyleNode =
+    document
+      .node(StyleNode.nodeIdOf(StyleId.parse(key).get))
+      .collect { case style: StyleNode => style }
+      .get
+
+  /** A table style with band sizes, properties for the whole table and three regions, one of the
+    * type Ember keeps and does not show.
+    */
+  val tableStyles: String =
+    """<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+      |<w:style w:type="table" w:styleId="Raster"><w:name w:val="Raster"/>
+      |<w:pPr><w:spacing w:after="0"/></w:pPr>
+      |<w:tblPr><w:tblStyleRowBandSize w:val="2"/><w:tblCellMar><w:left w:w="80" w:type="dxa"/><w:right w:w="80" w:type="dxa"/></w:tblCellMar></w:tblPr>
+      |<w:tcPr><w:vAlign w:val="center"/></w:tcPr>
+      |<w:tblStylePr w:type="wholeTable"><w:rPr><w:sz w:val="18"/></w:rPr></w:tblStylePr>
+      |<w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr><w:tcPr><w:tcMar><w:top w:w="20" w:type="dxa"/></w:tcMar><w:shd w:val="clear" w:color="auto" w:fill="4472C4"/></w:tcPr></w:tblStylePr>
+      |<w:tblStylePr w:type="band1Horz"><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="D9E2F3"/></w:tcPr></w:tblStylePr>
+      |</w:style></w:styles>""".stripMargin
 
   def fill(cell: TableCellNode): Boolean =
     cell.format.get(DocxTableExtras.propertyId).exists {

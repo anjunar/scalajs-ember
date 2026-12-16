@@ -1611,6 +1611,7 @@ S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-W
 | D-WL141 | what the table, row and cell properties map: the table's style, width, alignment, indent, borders, cell margins, layout and look (`w:tblLook` in both its forms, the attributes and the older hexadecimal `w:val`, and written in both); a row's height (no `w:hRule` is "at least"), "may not break" and "repeat as header row"; a cell's borders, shading, margins and vertical alignment. Sides Word has that Ember has not (`w:insideH`, `w:insideV`, the diagonals) stay in the element. A cell's margins are whole: a side the file leaves out comes from the table's, or from Word's 0 and 108 twips. Everything else of `w:tblPr`, `w:trPr`, `w:tcPr`, `w:tblPrEx` and the attributes stays in a carrier, `DocxTableExtras`, on the table, the row and the cell; the export writes them in the order of `CT_TblPr`, `CT_TrPr` and `CT_TcPr` by the merge rule of D-WL132, and `w:tblPr`, which `CT_Tbl` requires, as `<w:tblPr/>` when it is empty. A floating table (`w:tblpPr`) stands in the flow, its position kept and reported (DX2) | a carrier per property; floating tables as foreign blocks | 5.5, appendix B |
 | D-WL142 | white space and text inside a property element (`w:pPr`, `w:rPr`, `w:tblPr`, `w:tcPr` and the others) are no content: the carriers keep elements only, so that a carrier is the same after one export (F-DX2-1) | keeping text in the carriers, which the export cannot write where it was | 5.10 |
 | D-WL143 | the export of a table Ember made or changed: column widths from `ColumnWidths`, else the file's grid as the file had it (a missing grid stays missing, as `<w:tblGrid/>`), else equal shares of the table's fixed width or of the text of a Letter page with Word's margins, 9,360 twips; Ember's header row is Word's "repeat as header row" on the first row; a column's alignment is the alignment of its paragraphs that name none; a cell ends with a paragraph, which the import adds after a table at the end of a cell as Word shows it and the export writes (F-DX2-2, F-DX2-3). A table made in Ember therefore has `ColumnWidths`, a first row that repeats and aligned paragraphs after one round trip, not `header` and `alignments` (DX2) | `w:gridCol` without widths, which Word may draw as columns of no width; mapping Word's header row to `header`, which draws it as a header in Ember where Word does not | 5.5 |
+| D-WL144 | a table style is a `StyleNode` of kind table: its `w:pPr`, `w:rPr`, `w:tblPr`, `w:trPr` and `w:tcPr` are the five sets of its format, `w:tblStyleRowBandSize` and `w:tblStyleColBandSize` its bands; each `w:tblStylePr` of a type Ember knows is a region with the same five sets, the first of a type (a second is no content, D-WL136), its cells filling a side of their margins from the style's. A `w:tblStylePr` of the type `wholeTable`, which is the style's own format in Ember, and one of a type the schema does not name are kept as they stand and reported. The export writes the regions into the elements the file had, leaves out a region the style no longer has, and adds a new one in the order of `ST_TblStyleOverrideType`; numbering styles stay preserved until the numbering step (DX2) | `wholeTable` laid over the style's format, which the export could not give back; regions preserved as XML until the resolver needs them | 5.3.5, 5.5 |
 
 ## 14. Questions and decisions
 
@@ -4649,7 +4650,31 @@ table, a table kept as it stands, a table of another format with a header row an
 cell given content. `DocxFuzzSpec` has a fourth case: 200 tables changed element by element (deleted, put in,
 repeated, moved), every one taken and written back as the same model; 4,000 of another seed were, once.
 
-### Q.2 Findings
+### Q.2 Table styles
+
+`DocxStyles` maps table styles as D-WL144 says, with `TableProps` for their table, row and cell properties, so
+that the resolver of 5.3.5 applies their regions to the tables that name them.
+
+| | Count |
+| --- | --- |
+| table styles in the public files | 4,160 in 1,432 files |
+| their regions: first row, first column, last row, last column | 2,115, 1,683, 1,406, 1,296 |
+| their bands: first and second of rows, first and second of columns | 996, 243, 809, 199 |
+| their corners: north-west, north-east, south-west, south-east | 465, 442, 781, 110 |
+| regions of the type `wholeTable` or of no known type | 0 |
+| the same Ember model after one export, the same carriers from the second export on | 1,647, 1,647 |
+| exported parts valid (`SchemaCheck`), against Q.1 | 15,046 against 15,044 |
+| the owner's documents: table styles, regions | 200, 1,298 |
+| the owner's documents: the same model and carriers, parts valid in the export and the original | 2 of 2, 20 of 20 |
+
+The owner's 1,298 regions are the 1,298 `w:tblStylePr` the census of S-WL4 counted in their style sheets (appendix
+G.3), every one mapped. `DocxTableSpec` has two more tests: a style with band sizes, properties and three regions
+read and written back, and a style whose regions were changed in Ember written as changed. `DocxFuzzSpec` has a
+fifth case: 200 style parts with a table style changed element by element. Each one the import takes it writes
+back as the same model; the 21 it refuses are parts that are no XML document any more, the root deleted, repeated
+or a `w:` element moved out of it.
+
+### Q.3 Findings
 
 * **F-DX2-1, text in a property element.** The fuzz test put text into a `w:tcPr`; the carrier kept it, and the
   export, which writes elements alone, did not. The corpus had white space only, which the first export dropped
@@ -4661,10 +4686,11 @@ repeated, moved), every one taken and written back as the same model; 4,000 of a
   requires. The export gave them widths of its own, and the next import read them as `ColumnWidths`.
   *Decides:* D-WL143; the grid stays as the file had it.
 
-### Q.3 Not done, not verified
+### Q.4 Not done, not verified
 
-* Table styles with their regions (`w:tblStylePr`), numbering, pictures, floating drawings, the alternative
-  content and foreign objects: the rest of DX2.
+* Numbering, pictures, floating drawings, the alternative content and foreign objects: the rest of DX2.
 * The hand checks in Word and LibreOffice (Q-WL5): a table Ember made, with merged cells, a header row and aligned
   columns, opens without repair and looks as in Ember; a table of the corpus after a round trip; a cell whose
-  table ends it shows one paragraph mark, not two; an empty `w:tblGrid` written back where the file had none.
+  table ends it shows one paragraph mark, not two; an empty `w:tblGrid` written back where the file had none;
+  a table style changed in Ember, its regions in Word's look, which also tests the five of the nine points of
+  appendix H.2 that concern regions.

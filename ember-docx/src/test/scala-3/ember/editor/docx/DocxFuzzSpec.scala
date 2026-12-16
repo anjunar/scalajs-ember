@@ -155,7 +155,7 @@ final class DocxFuzzSpec extends AsyncFlatSpec with Matchers:
   private def changedElements(text: String, random: Random, pieces: Vector[String]): String =
     var out   = text
     val times = 1 + random.nextInt(3)
-    for _ <- 0 until times do
+    for _ <- 0 until times if elements(out).nonEmpty do
       val spans      = elements(out)
       val (from, to) = spans(random.nextInt(spans.length))
       val places     = spans.flatMap((a, b) => Vector(a, b))
@@ -228,6 +228,32 @@ final class DocxFuzzSpec extends AsyncFlatSpec with Matchers:
       // The changes keep the XML well formed: every case is taken (4000 cases of another seed
       // were, once).
       outcomes.distinct shouldBe Vector("taken")
+  }
+
+  it should "write back what it takes of a table style changed at random, as the same model" in {
+    val random = new Random(1217L)
+    val pieces = tablePieces ++ Vector(
+      "<w:tblStylePr w:type=\"lastCol\"><w:rPr><w:i/></w:rPr></w:tblStylePr>",
+      "<w:tblStylePr w:type=\"firstRow\"/>",
+      "<w:tblStylePr w:type=\"nonsense\"><w:pPr/></w:tblStylePr>",
+      "<w:tblStyleColBandSize w:val=\"0\"/>",
+      "<w:tblStyleRowBandSize w:val=\"3\"/>",
+      "<w:tcPr><w:vAlign w:val=\"bottom\"/></w:tcPr>",
+      "<w:trPr><w:cantSplit/></w:trPr>",
+      "<w:tblPr><w:jc w:val=\"center\"/></w:tblPr>"
+    )
+    val cases = Vector.fill(200)(
+      DocxRoundTripSpec.docx(
+        DocxTableSpec.simple,
+        styles = Some(changedElements(DocxTableSpec.tableStyles, random, pieces))
+      )
+    )
+    for outcomes <- all(cases)
+    yield
+      // A case that deletes the style part's root, repeats it or moves an element out of it leaves
+      // a part that is no XML document, which the import refuses as such (21 of the 200).
+      outcomes.filterNot(o => o.startsWith("refused: xml:") || o == "taken") shouldBe empty
+      outcomes.count(_ == "taken") should be > 150
   }
 
   it should "write back what it takes of a style part changed at random, as the same model" in {
