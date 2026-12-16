@@ -98,6 +98,26 @@ final class TableFormatSpec extends AnyFlatSpec with Matchers:
     TablePlaces.placeOf(fixture.session.document, NodeId("after")) shouldBe None
   }
 
+  "The places of a long table" should "come from one grid per document (F-WL3-15)" in {
+    val fixture  = Fixture(40, 5, Some(DefaultTemplate.GridTable4))
+    val document = fixture.session.document
+    val grid     = Tables.grid(document, NodeId("t")).get
+    for
+      row    <- 0 until 40
+      column <- 0 until 5
+    do
+      val place = TablePlaces.placeOf(document, NodeId(s"c$row$column-p")).get
+      (place.rows, place.columns, place.row, place.column) shouldBe (40, 5, row, column)
+    // Each block's place came from the grid built once, not from a grid of its own.
+    Tables.grid(document, NodeId("t")).get should be theSameInstanceAs grid
+    // Another document has grids of its own and replaces the kept ones.
+    val other = Fixture(2, 2, None).session.document
+    Tables.grid(other, NodeId("t")).get.rowCount shouldBe 2
+    val again = Tables.grid(document, NodeId("t")).get
+    again should not be theSameInstanceAs(grid)
+    again shouldBe grid
+  }
+
   "A table style" should "make its first row bold and shade it, and band the rows below" in {
     val fixture = Fixture(4, 2, Some(DefaultTemplate.GridTable4))
     fixture.bold("c00") shouldBe true

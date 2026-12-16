@@ -24,9 +24,7 @@ object TablePlaces extends TablePlaceLocator:
         context.column,
         format.get(TableStyle).map(_.style),
         format.get(TableStyleOptions).map(_.look),
-        grid.rows.zipWithIndex.collect {
-          case (row, index) if row.format.get(RepeatHeaderRow).exists(_.on) => index
-        }.toSet
+        grid.headerRows
       )
 
 /** What a format change of a table applies to. */

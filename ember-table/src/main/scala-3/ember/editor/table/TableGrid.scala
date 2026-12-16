@@ -1,12 +1,15 @@
 package ember.editor.table
 
 import ember.editor.core.*
+import ember.editor.format.*
 import ember.editor.richtext.*
 
 /** A table read as a grid.
   *
-  * Built fresh from the document every time it is needed and never stored: a stored grid would be a
-  * second description of the table, and the first edit would make the two disagree.
+  * Built from a document and never stored beside it: a stored grid would be a second description of
+  * the table, and the first edit would make the two disagree. [[Tables.grid]] keeps the grids of
+  * the last document a thread asked about, which no edit changes, as documents are values
+  * (F-WL3-15).
   */
 final case class TableGrid(
     table: TableNode,
@@ -14,15 +17,24 @@ final case class TableGrid(
     cells: Vector[Vector[TableCellNode]]
 ):
 
-  def columns: Int = cells.map(_.length).maxOption.getOrElse(0)
+  lazy val columns: Int = cells.map(_.length).maxOption.getOrElse(0)
 
   def rowCount: Int = rows.length
 
   /** Row and column of a cell of this table. */
-  def positionOf(cell: NodeId): Option[(Int, Int)] =
-    cells.zipWithIndex.collectFirst {
-      case (row, rowIndex) if row.exists(_.id == cell) => (rowIndex, row.indexWhere(_.id == cell))
-    }
+  def positionOf(cell: NodeId): Option[(Int, Int)] = positions.get(cell)
+
+  private lazy val positions: Map[NodeId, (Int, Int)] =
+    cells.zipWithIndex
+      .flatMap { (row, rowIndex) =>
+        row.zipWithIndex.map((cell, column) => cell.id -> (rowIndex, column))
+      }
+      .reverse
+      .toMap // a cell named twice stands where it first stands
+
+  /** The rows marked to repeat as header rows ([[RepeatHeaderRow]]), by index. */
+  lazy val headerRows: Set[Int] =
+    rows.indices.filter(row => rows(row).format.get(RepeatHeaderRow).exists(_.on)).toSet
 
   def cellAt(row: Int, column: Int): Option[TableCellNode] =
     cells.lift(row).flatMap(_.lift(column))

@@ -6,7 +6,36 @@ import ember.editor.richtext.*
 /** Reading and building tables. */
 object Tables:
 
+  /** The grid of a table. The grids of the last document a thread asked about are kept, by table:
+    * the resolution of a document asks for the place of every block in a table, and building the
+    * grid each time made drawing a table again cost the square of its cells (F-WL3-15). A document
+    * is a value, so the same document has the same grids; the next document replaces them.
+    */
   def grid(document: DocumentRead, table: NodeId): Option[TableGrid] =
+    val kept = memo.get()
+    if kept.document eq document then
+      kept.grids.get(table) match
+        case Some(found) => found
+        case None        =>
+          val built = build(document, table)
+          memo.set(GridMemo(document, kept.grids.updated(table, built)))
+          built
+    else
+      val built = build(document, table)
+      memo.set(GridMemo(document, Map(table -> built)))
+      built
+
+  private final case class GridMemo(
+      document: DocumentRead | Null,
+      grids: Map[NodeId, Option[TableGrid]]
+  )
+
+  // One per thread: a thread's memo is its own, so that two threads drawing two documents do not
+  // throw each other's grids away.
+  private val memo: ThreadLocal[GridMemo] = new ThreadLocal[GridMemo]:
+    override def initialValue(): GridMemo = GridMemo(null, Map.empty)
+
+  private def build(document: DocumentRead, table: NodeId): Option[TableGrid] =
     document.node(table).collect { case value: TableNode => value }.map { node =>
       val rows  = node.children.flatMap(document.node).collect { case row: TableRowNode => row }
       val cells = rows.map(row =>
