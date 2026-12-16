@@ -62,3 +62,61 @@ test('Ctrl+F finds a word over all pages', async ({ page }) => {
   await dialog.locator('input[name="find"]').press('Enter')
   await expect(dialog.locator('.ember-dialog-error')).toHaveText(/^Treffer 1 \/ \d+$/)
 })
+
+// The Word page wears the demo's theme, light and dark: the toolbar, the ruler and the status bar in
+// its colours, the pages on its desk, the sheets white with black ink (Word's colours are made for
+// paper), and the flow view a sheet as well. The icons come from Material Symbols, which has the
+// table icons the classic icon font lacks.
+for (const scheme of ['light', 'dark']) {
+  test(`the Word page wears the demo's ${scheme} theme`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme })
+    await open(page)
+    if ((await page.evaluate(() => document.documentElement.dataset.theme)) !== scheme) {
+      await page.getByRole('button', { name: 'Hell / Dunkel' }).click()
+    }
+    await expect(page.locator('html')).toHaveAttribute('data-theme', scheme)
+
+    const look = () => page.evaluate(() => {
+      const token = name => {
+        const probe = document.createElement('div')
+        probe.style.background = `var(${name})`
+        document.body.append(probe)
+        const value = getComputedStyle(probe).backgroundColor
+        probe.remove()
+        return value
+      }
+      const style = selector => getComputedStyle(document.querySelector(`.word-host ${selector}`))
+      const surface = document.querySelector('.word-host .ember-document-editor__surface:not(.ember-page-measure)')
+      return {
+        desk: token('--desk'), panel: token('--panel'), canvas: token('--canvas'),
+        pages: document.querySelector('.word-host .ember-pages') && style('.ember-pages').backgroundColor,
+        paper: document.querySelector('.word-host .ember-page') && style('.ember-page').backgroundColor,
+        ink: document.querySelector('.word-host .ember-page') && style('.ember-page').color,
+        surface: getComputedStyle(surface).backgroundColor,
+        surfaceInk: getComputedStyle(surface).color,
+        ruler: style('.ember-ruler__page').backgroundColor,
+        toolbar: style('.ember-toolbar').backgroundColor,
+        status: style('.ember-document-editor__status').backgroundColor,
+        icons: [...new Set([...document.querySelectorAll('.word-host .ember-toolbar__icon')].map(icon => getComputedStyle(icon).fontFamily))],
+      }
+    })
+    const brightness = color => color.match(/\d+/g).slice(0, 3).map(Number).reduce((sum, part) => sum + part, 0) / 3
+
+    const pages = await look()
+    expect(pages.pages).toBe(pages.desk)
+    expect(brightness(pages.desk)).toBeLessThan(scheme === 'dark' ? 60 : 250)
+    if (scheme === 'light') expect(brightness(pages.desk)).toBeGreaterThan(190)
+    expect(pages.paper).toBe('rgb(255, 255, 255)')
+    expect(pages.ink).toBe('rgb(0, 0, 0)')
+    expect(pages.ruler).toBe(pages.panel)
+    expect(pages.toolbar).toBe(pages.canvas)
+    expect(pages.status).toBe(pages.canvas)
+    expect(pages.icons).toEqual(['"Material Symbols Outlined"'])
+
+    await status(page).locator('[data-command="view-flow"]').click()
+    await expect(page.locator('.word-host .ember-page')).toHaveCount(0)
+    const flow = await look()
+    expect(flow.surface).toBe('rgb(255, 255, 255)')
+    expect(flow.surfaceInk).toBe('rgb(0, 0, 0)')
+  })
+}

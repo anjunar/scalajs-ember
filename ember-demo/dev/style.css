@@ -10,6 +10,7 @@
   --accent-soft: #f8e9dc;
   --code: #f0f1eb;
   --shadow: 0 5px 22px #28352208;
+  --desk: #e7e6df;
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -23,6 +24,7 @@
   --accent-soft: #423125;
   --code: #1b211d;
   --shadow: 0 5px 22px #0002;
+  --desk: #141815;
 }
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--canvas); color: var(--ink); font: 14px/1.6 "Segoe UI", system-ui, sans-serif; }
@@ -230,26 +232,36 @@ span.ember-toolbar-field { padding: 0; border: 0; background: none; height: auto
 .word-host .ember-document-editor__status [data-status="zoom"] input { width: 8rem; }
 .word-host .ember-document-editor__status [hidden] { display: none; }
 .word-host .ember-document-editor__surface { min-height: 10rem; padding: 1rem 1.5rem; }
+/* The pages lie on the desk from edge to edge of the card; the flow view stays on the card itself. */
+.word-host .ember-document-editor__surface:has(> .ember-pages) { padding: 0; }
+/* The flow view is paper too, framed by the desk: Word's colours (blue headings, grey subtitles,
+   highlights) are made for white, also in the dark theme. */
+.word-host .ember-document-editor__surface:not(:has(> .ember-pages)):not(.ember-page-measure) { background: #fff; color: #000; color-scheme: light; box-shadow: inset 0 0 0 14px var(--desk); padding: calc(1rem + 14px) calc(1.5rem + 14px); }
+.word-host .ember-pages { padding-bottom: 24px; }
+/* Word's icons for tables, and a few more, are newer than the classic icon font: the Word page draws
+   its icons from Material Symbols, which has the classic names too. */
+.word-host .material-icons { font-family: "Material Symbols Outlined"; font-weight: normal; font-style: normal; font-feature-settings: "liga"; }
+.word-host input[type="range"], .ember-dialog input[type="checkbox"], .ember-dialog input[type="radio"] { accent-color: var(--accent); }
 .word-host .ember-document-editor__ruler { position: relative; height: 22px; overflow: hidden; user-select: none; -webkit-user-select: none; background: var(--canvas); }
 .word-host .ember-document-editor__ruler[hidden] { display: none; }
-.ember-ruler__page { position: absolute; top: 0; bottom: 0; background: #fff; box-shadow: inset 0 0 0 1px #c4c4c4; touch-action: none; }
-.ember-ruler__margin { position: absolute; top: 1px; bottom: 1px; background: #d6d6d6; }
-.ember-ruler__tick { position: absolute; bottom: 8px; width: 1px; height: 3px; background: #666; }
+.ember-ruler__page { position: absolute; top: 0; bottom: 0; background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); touch-action: none; }
+.ember-ruler__margin { position: absolute; top: 1px; bottom: 1px; background: var(--line); }
+.ember-ruler__tick { position: absolute; bottom: 8px; width: 1px; height: 3px; background: var(--muted); }
 .ember-ruler__tick--half { bottom: 6px; height: 7px; }
-.ember-ruler__number { position: absolute; top: 4px; transform: translateX(-50%); font: 9px/1 system-ui, sans-serif; color: #333; pointer-events: none; }
-.ember-ruler__default { position: absolute; bottom: 1px; width: 1px; height: 3px; background: #999; pointer-events: none; }
-.ember-ruler__tab { position: absolute; bottom: 2px; width: 7px; height: 7px; box-sizing: border-box; border: 0 solid #000; }
+.ember-ruler__number { position: absolute; top: 4px; transform: translateX(-50%); font: 9px/1 system-ui, sans-serif; color: var(--ink); pointer-events: none; }
+.ember-ruler__default { position: absolute; bottom: 1px; width: 1px; height: 3px; background: var(--muted); pointer-events: none; }
+.ember-ruler__tab { position: absolute; bottom: 2px; width: 7px; height: 7px; box-sizing: border-box; border: 0 solid var(--ink); }
 .ember-ruler__tab[data-align="Start"] { margin-left: -1px; border-left-width: 2px; border-bottom-width: 2px; }
 .ember-ruler__tab[data-align="End"] { margin-left: -6px; border-right-width: 2px; border-bottom-width: 2px; }
-.ember-ruler__tab[data-align="Center"], .ember-ruler__tab[data-align="Decimal"] { margin-left: -4px; width: 9px; border-bottom-width: 2px; background: linear-gradient(#000, #000) center / 2px 100% no-repeat; }
-.ember-ruler__tab[data-align="Decimal"]::after { content: ""; position: absolute; right: -1px; top: 1px; width: 2px; height: 2px; background: #000; }
-.ember-ruler__tab[data-align="Bar"] { margin-left: -1px; width: 2px; background: #000; }
+.ember-ruler__tab[data-align="Center"], .ember-ruler__tab[data-align="Decimal"] { margin-left: -4px; width: 9px; border-bottom-width: 2px; background: linear-gradient(var(--ink), var(--ink)) center / 2px 100% no-repeat; }
+.ember-ruler__tab[data-align="Decimal"]::after { content: ""; position: absolute; right: -1px; top: 1px; width: 2px; height: 2px; background: var(--ink); }
+.ember-ruler__tab[data-align="Bar"] { margin-left: -1px; width: 2px; background: var(--ink); }
 .ember-ruler__tab--leaving { opacity: .35; }
 .ember-ruler__marker { position: absolute; width: 0; height: 0; margin-left: -5px; border: 5px solid transparent; }
-.ember-ruler__marker[data-marker="first-line"] { top: 0; border-top: 6px solid #555; border-bottom: 0; }
-.ember-ruler__marker[data-marker="hanging"] { bottom: 6px; border-bottom: 6px solid #555; border-top: 0; }
-.ember-ruler__marker[data-marker="start"] { bottom: 0; width: 10px; height: 6px; border: 0; background: #555; }
-.ember-ruler__marker[data-marker="end"] { bottom: 0; border-bottom: 6px solid #555; border-top: 0; }
+.ember-ruler__marker[data-marker="first-line"] { top: 0; border-top: 6px solid var(--muted); border-bottom: 0; }
+.ember-ruler__marker[data-marker="hanging"] { bottom: 6px; border-bottom: 6px solid var(--muted); border-top: 0; }
+.ember-ruler__marker[data-marker="start"] { bottom: 0; width: 10px; height: 6px; border: 0; background: var(--muted); }
+.ember-ruler__marker[data-marker="end"] { bottom: 0; border-bottom: 6px solid var(--muted); border-top: 0; }
 .ember-dialog { max-width: min(30rem, calc(100vw - 4rem)); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 30px #0004; padding: 1.5rem; }
 .ember-dialog::backdrop { background: rgb(0 0 0 / 40%); }
 .ember-dialog label { display: block; margin-block: 1rem; }

@@ -71,7 +71,8 @@ object PageStyle:
   def rules(gap: Double, desk: String): String =
     s""".ember-pages{background:$desk;padding:${gap}px 0 0.02px 0;min-height:100%}
        |.ember-page{position:relative;box-sizing:border-box;margin:0 auto ${gap}px auto;
-       |background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3);overflow:hidden;content-visibility:auto}
+       |background:#fff;color:#000;color-scheme:light;box-shadow:0 1px 4px rgba(0,0,0,.3);overflow:hidden;
+       |content-visibility:auto}
        |.ember-page-body{position:relative}
        |.ember-page-column{position:absolute;display:flex;flex-direction:column;align-items:stretch}
        |.ember-page-column[$InFlow]{position:static}

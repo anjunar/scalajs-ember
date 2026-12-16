@@ -10,7 +10,7 @@ import com.anjunar.scalaee.ui.html.{ElementComponent, TextComponent}
 import ember.editor.actions.{ActionText, DocumentViewOption}
 import ember.editor.demo.word.WordSample
 import ember.editor.documentcontrol.{DocumentEditor, DocumentEditorOptions}
-import ember.editor.page.PageViews
+import ember.editor.page.{PageOptions, PageViews}
 import ember.editor.pageactions.PageActions
 import org.scalajs.dom
 
@@ -95,6 +95,7 @@ object DemoWordPage:
     text = ActionText.German,
     view = DocumentViewOption.Page,
     name = "Word-Dokument",
-    pages = Some(PageViews.pages()),
+    // The desk around the sheets is the demo's, light or dark; the sheets stay paper.
+    pages = Some(PageViews.pages(PageOptions(desk = "var(--desk)"))),
     additions = Vector(PageActions)
   )
