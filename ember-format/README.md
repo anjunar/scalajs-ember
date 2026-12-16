@@ -30,7 +30,7 @@ does not link it.
 * **`FormatResolver`**: the pure resolution of 5.3.5 (ECMA-376 part 1, 17.7.2) over a `StyleSheet`, with
   toggle properties combined, tab stops that add up, table style regions and the two places of numbering.
   The nine points where the standard and Word part follow `Readings`; the default is
-  `Readings.recommended` (D-WL28). It returns `ResolvedBlockFormat`, `ResolvedRunFormat` and
+  `Readings.recommended` (D-WL28, D-WL160). It returns `ResolvedBlockFormat`, `ResolvedRunFormat` and
   `ResolvedCellFormat`, typed accessors over the open sets, and memoizes by value.
 
 * **`TabLayout`**: where a tab goes, as Word decides it: the next custom stop, then the default stops behind the

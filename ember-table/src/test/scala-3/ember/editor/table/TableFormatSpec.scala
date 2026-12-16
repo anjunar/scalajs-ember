@@ -124,10 +124,11 @@ final class TableFormatSpec extends AnyFlatSpec with Matchers:
     fixture.bold("c11") shouldBe false
     fixture.shading("c00") shouldBe Some(0x4472c4)
     // Word's look by default (LookDefault): first row and first column, bands of rows, none of
-    // columns; the bands count from the first row, as the standard reads it (BandStart).
-    fixture.shading("c11") shouldBe None
-    fixture.shading("c21") shouldBe Some(0xd9e2f3)
-    fixture.shading("c31") shouldBe None
+    // columns; the bands count from the row below the first, as LibreOffice does (BandStart,
+    // D-WL160).
+    fixture.shading("c11") shouldBe Some(0xd9e2f3)
+    fixture.shading("c21") shouldBe None
+    fixture.shading("c31") shouldBe Some(0xd9e2f3)
   }
 
   it should "give the table its borders and the default table style's margins" in {
@@ -180,10 +181,11 @@ final class TableFormatSpec extends AnyFlatSpec with Matchers:
       TableFormatCommands.FormatTable,
       TableFormatChange(TablePart.Cells, FormatSet.of(CellShading(Color.rgb(0xff0000))))
     )
+    // Row 1 is the first band (BandStart, D-WL160): the cell left out keeps the band's shade.
     Vector("c10", "c11", "c12").map(fixture.shading) shouldBe Vector(
       Some(0xff0000),
       Some(0xff0000),
-      None
+      Some(0xd9e2f3)
     )
   }
 

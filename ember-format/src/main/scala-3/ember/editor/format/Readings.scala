@@ -96,11 +96,14 @@ object Readings:
     */
   val ember: Readings = Readings(Set(Question.FirstLine, Question.MissingStyle))
 
-  /** The resolver's default (D-WL28, F-WL5-10): Microsoft's reading where Microsoft has written
-    * down what Word does (`Toggle`, `RegionOrder`, `LookDefault`, `Corners`), because the documents
-    * come from Word and Q-WL5 wants them to look as they do there; Ember's own where its model has
-    * decided (`FirstLine`, `MissingStyle`); literal where neither side says anything (`BandStart`,
-    * `TableInheritance`, `StyleNumbering`). To be confirmed in Word with DX1 and DX2.
+  /** The resolver's default (D-WL28, F-WL5-10, D-WL160): Microsoft's reading where Microsoft has
+    * written down what Word does (`Toggle`, `RegionOrder`, `LookDefault`, `Corners`), because the
+    * documents come from Word and Q-WL5 wants them to look as they do there; Ember's own where its
+    * model has decided (`FirstLine`, `MissingStyle`); LibreOffice's where Microsoft says nothing
+    * and LibreOffice decides (`BandStart`, `StyleNumbering`: appendix R of the plan, where
+    * LibreOffice takes Microsoft's reading at each of the four points above); literal where no one
+    * says anything (`TableInheritance`, which LibreOffice does not inherit at all). To be confirmed
+    * in Word.
     */
   val recommended: Readings = Readings(
     Set(
@@ -109,7 +112,9 @@ object Readings:
       Question.LookDefault,
       Question.Corners,
       Question.FirstLine,
-      Question.MissingStyle
+      Question.MissingStyle,
+      Question.BandStart,
+      Question.StyleNumbering
     )
   )
 
