@@ -23,9 +23,13 @@ import com.anjunar.scalaee.ui.html.ElementComponent
 final class DemoApp extends ElementComponent:
   val tagName         = "div"
   private val editors = DemoExample.all.map(example => example.id -> new DemoSession(example)).toMap
+  private val word    = new DemoWordState
   private val active  = Property("article")
   private val dark    = Property(false)
   private var browserActivated = false
+
+  // The pages of the navigation: the Markdown examples, then the Word editor (D-WL123).
+  private def known(id: String): Boolean = editors.contains(id) || id == DemoApp.Word
 
   override def compose(): Unit =
     addClass("demo-app")
@@ -60,6 +64,20 @@ final class DemoApp extends ElementComponent:
                 mark()
                 entry.own(active.observe(_ => mark()))
               }
+              val wordEntry = anchor() {
+                href = s"#${DemoApp.Word}"
+                classes = Seq("demo-nav-link")
+                classIf("is-active", active.map(_ == DemoApp.Word))
+                div {
+                  classes = Seq("demo-nav-number"); text(f"${DemoExample.all.length + 1}%02d") {}
+                }
+                text("Word-Dokument") {}
+              }
+              def markWord(): Unit = if active.get == DemoApp.Word then
+                wordEntry.setAttribute("aria-current", "page")
+              else wordEntry.removeAttribute("aria-current")
+              markWord()
+              wordEntry.own(active.observe(_ => markWord()))
             }
             div {
               classes = Seq("demo-sidebar-note")
@@ -87,6 +105,9 @@ final class DemoApp extends ElementComponent:
                 DslLayer.child(new DemoPage(editors(example.id))) {}
               }
             }
+            when(active.map(_ == DemoApp.Word)) {
+              DslLayer.child(new DemoWordPage(word)) {}
+            }
             div {
               classes = Seq("demo-footer")
               text("Mit Scala.js UI gebaut. Angetrieben von Ember.") {}
@@ -104,7 +125,7 @@ final class DemoApp extends ElementComponent:
     if !browserActivated then
       browserActivated = true
       val selected = dom.window.location.hash.stripPrefix("#")
-      if editors.contains(selected) then active.set(selected)
+      if known(selected) then active.set(selected)
       dark.set(dom.window.matchMedia("(prefers-color-scheme: dark)").matches)
       def theme(): Unit =
         dom.document.documentElement.setAttribute(
@@ -115,7 +136,7 @@ final class DemoApp extends ElementComponent:
       own(dark.observe(_ => theme()))
       val navigate: js.Function1[dom.Event, Unit] = _ =>
         val id = dom.window.location.hash.stripPrefix("#")
-        if editors.contains(id) then active.set(id)
+        if known(id) then active.set(id)
       dom.window.addEventListener("hashchange", navigate)
       own(
         Subscription.onClose(dom.window.removeEventListener("hashchange", navigate))
@@ -124,3 +145,8 @@ final class DemoApp extends ElementComponent:
   // Runs after the view/controller trees are disposed, before the long-lived sessions are (6.5).
   override protected def onDispose(): Unit =
     editors.values.foreach(_.dispose())
+
+object DemoApp:
+
+  /** The Word editor's page in the navigation and its fragment. */
+  val Word = "word"

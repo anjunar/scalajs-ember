@@ -7,6 +7,8 @@ test('Pages artifact contains the complete initial view before JavaScript runs',
   expect(html).toContain('data-rendering="ssr"')
   expect(html).toContain('class="demo-app"')
   expect(html).toContain('Raum für gute Gedanken.')
+  // The Word editor's page is in the navigation; it mounts in the browser only (D-WL123).
+  expect(html).toContain('Word-Dokument')
   expect(html).toContain('data-ember-node=')
 })
 

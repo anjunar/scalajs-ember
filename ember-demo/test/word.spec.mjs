@@ -1,0 +1,64 @@
+import { test, expect } from '@playwright/test'
+
+// The Word editor's page (D-WL123): DocumentEditor with pages over the demos' sample document.
+const host = page => page.locator('.word-host')
+const status = page => page.locator('.word-host .ember-document-editor__status')
+const pageStatus = page => status(page).locator('[data-status="page"]')
+const firstPage = page => page.locator('.word-host .ember-page').first()
+
+async function open(page) {
+  await page.goto('./#word')
+  await expect(host(page)).toHaveAttribute('data-word', 'ready')
+}
+
+test('the Word page shows the sample on pages, in German, and switches to the flow view and back', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await open(page)
+  await expect(page.getByRole('link', { name: 'Word-Dokument' })).toHaveAttribute('aria-current', 'page')
+  await expect(page.getByRole('heading', { name: 'Ein Dokument mit Seiten.' })).toBeVisible()
+  await expect(pageStatus(page)).toHaveText(/^Seite 1 von \d+$/)
+  const count = Number((await pageStatus(page).textContent()).match(/von (\d+)/)[1])
+  expect(count).toBeGreaterThanOrEqual(3)
+  await expect(status(page).locator('[data-status="language"]')).toHaveAttribute('lang', 'de-DE')
+  await expect(firstPage(page)).toContainText('Ember Word-Editor')
+  // The headings, the outline list, the table with its merged row.
+  await expect(host(page)).toContainText('Formatvorlagen und Zeichen')
+  await expect(host(page)).toContainText('Ziele sammeln')
+  await expect(host(page).locator('td[colspan="3"]')).toContainText('Gemeinsam')
+  // The caret is in the document, so the toolbar works.
+  await expect(page.locator('.word-host [data-command="bold"]')).toBeEnabled()
+
+  await status(page).locator('[data-command="view-flow"]').click()
+  await expect(pageStatus(page)).toBeHidden()
+  await expect(page.locator('.word-host .ember-page')).toHaveCount(0)
+  await expect(status(page).locator('[data-command="view-flow"]')).toHaveAttribute('aria-pressed', 'true')
+  await expect(host(page)).toContainText('Ember Word-Editor')
+  await status(page).locator('[data-command="view-pages"]').click()
+  await expect(pageStatus(page)).toHaveText(`Seite 1 von ${count}`)
+  expect(errors).toEqual([])
+})
+
+test('typing in the Word page, then another page and back, keeps the document', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await open(page)
+  await page.keyboard.type('Neu: ')
+  await expect(firstPage(page)).toContainText('Neu: Ember Word-Editor')
+  await page.getByRole('link', { name: 'Artikel schreiben' }).click()
+  await expect(host(page)).toHaveCount(0)
+  await page.getByRole('link', { name: 'Word-Dokument' }).click()
+  await expect(host(page)).toHaveAttribute('data-word', 'ready')
+  await expect(firstPage(page)).toContainText('Neu: Ember Word-Editor')
+  expect(errors).toEqual([])
+})
+
+test('Ctrl+F finds a word over all pages', async ({ page }) => {
+  await open(page)
+  await page.keyboard.press('Control+f')
+  const dialog = page.locator('dialog.ember-form-dialog')
+  await expect(dialog).toHaveAttribute('aria-label', 'Suchen und Ersetzen')
+  await dialog.locator('input[name="find"]').fill('Seite')
+  await dialog.locator('input[name="find"]').press('Enter')
+  await expect(dialog.locator('.ember-dialog-error')).toHaveText(/^Treffer 1 \/ \d+$/)
+})

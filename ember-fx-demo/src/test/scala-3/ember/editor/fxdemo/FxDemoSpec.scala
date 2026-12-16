@@ -3,12 +3,13 @@ package ember.editor.fxdemo
 import com.anjunar.scalaee.ui.component.Runtime
 import com.anjunar.scalaee.ui.javafx.component.FxRuntime
 import ember.editor.core.TextNode
+import ember.editor.demo.word.WordSample
 import ember.editor.fxtestkit.FxTestRuntime
 import javafx.stage.Stage
 import org.scalatest.funsuite.AnyFunSuite
 
-/** The demo's view in a window: it shows the sample, submits it, refuses an empty body and switches
-  * modes.
+/** The demo in a window: the Word editor's tab with the sample on pages (D-WL123), and the Markdown
+  * form, which shows its sample, submits it, refuses an empty body and switches modes.
   */
 final class FxDemoSpec extends AnyFunSuite:
 
@@ -43,5 +44,47 @@ final class FxDemoSpec extends AnyFunSuite:
       fx(view.readOnly.set(false))
       fx(view.editor.markdownModeProperty.set(true))
       assert(fx(view.editor.sourceView).isDefined)
+    finally fx { if root != null then Runtime.unmount(root); if stage != null then stage.close() }
+  }
+
+  test(
+    "the window opens on the Word editor with the sample on pages, which the flow view keeps (D-WL123)"
+  ) {
+    var stage: Stage                                             = null
+    var root: com.anjunar.scalaee.ui.component.AbstractComponent = null
+    val window                                                   = fx(new DemoWindow)
+    try
+      fx {
+        stage = new Stage()
+        root = FxRuntime.mountRootStage(stage, "Ember on JavaFX", 1280, 900)(window)
+      }
+      val editor = fx(window.word.editor)
+      val text   = fx(editor.session.document.inDocumentOrder.collect { case t: TextNode =>
+        t.text
+      }.mkString)
+      assert(text.startsWith("Ember Word-Editor"))
+      val pages = fx(editor.pages.map(_.pageCount))
+      assert(pages.exists(_ >= 3), s"pages: $pages")
+      val json = fx(editor.json)
+      // Bound first: ScalaTest's assert would evaluate the argument of `fx` off the FX thread.
+      // `showPages` answers whether the editor shows pages afterwards.
+      val onFlow   = fx(editor.showPages(false))
+      val onPages  = fx(editor.showPages(true))
+      val jsonBack = fx(editor.json)
+      assert(!onFlow && onPages)
+      assert(jsonBack == json)
+      // The demo ships no dictionary: its checker knows the sample's two typos.
+      assert(WordSample.spelling.check("Rechtschriebung", Some("de-DE")).contains(false))
+      assert(WordSample.spelling.check("Rechtschreibung", Some("de-DE")).contains(true))
+      assert(
+        WordSample.spelling.suggest("Dokumnet", Some("de-DE"), 8).headOption.contains("Dokument")
+      )
+      val before = fx(window.markdown)
+      assert(before == null)
+      fx(window.tabs.node.getSelectionModel.select(1))
+      val markdown = fx(window.markdown)
+      assert(markdown != null)
+      val buttons = fx(markdown.editor.toolbar.get.buttons.map(_._1))
+      assert(buttons.contains("table-insert"))
     finally fx { if root != null then Runtime.unmount(root); if stage != null then stage.close() }
   }

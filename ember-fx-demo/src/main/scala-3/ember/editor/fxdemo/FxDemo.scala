@@ -11,8 +11,8 @@ import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
 
-/** The JavaFX demo: a form with the Ember editor for an article's Markdown body. Start it with
-  * `sbt ember-fx-demo/run`.
+/** The JavaFX demo: the Word editor with pages, and a form with the Ember editor for an article's
+  * Markdown body, each in a tab. Start it with `sbt ember-fx-demo/run`.
   *
   * Given a PNG path, it writes a picture of the window once it is shown and closes: a check that it
   * starts, without a person at the screen.
@@ -22,15 +22,15 @@ object FxDemo {
   def main(args: Array[String]): Unit =
     Platform.startup { () =>
       val stage = new Stage()
-      val view  = new DemoView(new Article())
-      FxRuntime.mountRootStage(stage, "Ember on JavaFX", 960, 760, show = false)(view)
+      val view  = new DemoWindow
+      FxRuntime.mountRootStage(stage, "Ember on JavaFX", 1280, 900, show = false)(view)
       stage.show()
-      view.editor.editorView.foreach(_.view.content.requestFocus())
+      if view.word != null then view.word.editor.focus()
       args.headOption.foreach(path => snapshot(stage, new File(path)))
     }
 
   private def snapshot(stage: Stage, target: File): Unit = {
-    val later = new PauseTransition(Duration.seconds(1))
+    val later = new PauseTransition(Duration.seconds(2))
     later.setOnFinished { _ =>
       val image  = stage.getScene.snapshot(null: WritableImage)
       val width  = image.getWidth.toInt

@@ -1945,7 +1945,11 @@ lazy val emberDemo =
       emberToolbar,
       emberStandard,
       emberCodeHighlighting,
-      emberTableJS
+      emberTableJS,
+      // The Word editor's page (D-WL123).
+      emberDocumentControl,
+      emberPage,
+      emberPageActionsJS
     )
     .settings(
       name                                 := "scala-ee-ui-ember-demo",
@@ -1954,6 +1958,8 @@ lazy val emberDemo =
       scalaJSUseMainModuleInitializer      := false,
       publish / skip                       := true,
       libraryDependencies += "com.anjunar" %% "scala-ee-ui-browser-viewport" % scalaEeUiV,
+      // The Word sample, which the JavaFX demo compiles too (D-WL123).
+      Compile / unmanagedSourceDirectories += baseDirectory.value / "shared" / "scala-3",
       // Der Dev-Server liest genau hier. `fastLinkJS` fuer die Schleife, `fullLinkJS` fuer
       // einen Blick auf die tatsaechlich ausgelieferte Groesse.
       Compile / fastLinkJS / scalaJSLinkerOutputDirectory :=
@@ -1985,7 +1991,10 @@ lazy val emberDemo =
           "ember-toolbar",
           "ember-standard",
           "ember-code-highlighting",
-          "ember-table"
+          "ember-table",
+          "ember-document-control",
+          "ember-page",
+          "ember-page-actions"
         ),
         forbiddenImports = forbiddenUpwardImports
           .filterNot(name =>
@@ -2585,11 +2594,20 @@ lazy val emberFxDemo =
   Project(id = "ember-fx-demo", base = file("ember-fx-demo"))
     // The demo's model is marked @reflect; the plug-in describes it for the form.
     .enablePlugins(ScalaEeReflectionPlugin)
-    .dependsOn(emberFxControl, emberFxTestkit % "test->compile")
+    .dependsOn(
+      emberFxControl,
+      // The Word editor's tab (D-WL123).
+      emberFxDocumentControl,
+      emberFxPage,
+      emberPageActions.jvm(scalaV),
+      emberFxTestkit % "test->compile"
+    )
     .settings(
       name                      := "ember-fx-demo",
       publish / skip            := true,
       reflectionScope           := ReflectionScope.Annotated,
+      // The Word sample, which the browser demo compiles too (D-WL123).
+      Compile / unmanagedSourceDirectories += (LocalRootProject / baseDirectory).value / "ember-demo" / "shared" / "scala-3",
       Compile / run / mainClass := Some("ember.editor.fxdemo.FxDemo"),
       run / fork                := true,
       run / javaOptions += "--enable-native-access=ALL-UNNAMED",

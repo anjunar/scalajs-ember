@@ -43,6 +43,12 @@ Reload the page after a Scala build; CSS is served directly from the repository 
   and a divider. The "Code" ribbon entry opens language selection: create a block with a
   language, change the language, or lift a code block back to text.
 - **Empty document** — a genuinely editable blank page.
+- **Word-Dokument** — the Word editor (`ember-document-control`) with pages, over a short German sample document: styles
+  and character formatting, numbered headings and a multilevel list, a table with a table style and a merged row, Find
+  and Replace (Ctrl+F, Ctrl+H, F3), the browser's own spell check (two typos on purpose), the ruler, the status bar
+  with the switch to the flow view and the zoom, and the Layout group with Page Setup. The JavaFX demo shows the same
+  document (`shared/scala-3`, `WordSample`). It is mounted in the browser after hydration, so the Pages build renders
+  its heading and not the editor; leaving the page keeps its document and view, not its history.
 
 Navigation uses hash-route links, including browser back/forward. Each example keeps its
 document, selection and undo history across navigation. Reloading the page discards changes —
@@ -64,8 +70,9 @@ horizontally scrollable, and the source view moves below the editor.
 
 ## Format limits
 
-The demo uses the native CommonMark profile, not an extended Markdown dialect. Tables and raw HTML
-are not part of this example profile. Image widths are preserved in the document and in JSON.
+The Markdown examples use the native CommonMark profile, not an extended Markdown dialect. Tables and raw HTML
+are not part of this example profile. Image widths are preserved in the document and in JSON. The Word page uses
+the Word profile; its value is Ember JSON.
 
 ## Build and CI
 
@@ -81,7 +88,11 @@ The published showcase lives at
 and then publishes the Pages artifact. Pull requests build and check the same artifact without
 publishing it — a pre-rendered HTML page in Node, hydrated in the browser.
 
+With the Word page the optimized bundle is about 7.9 MB, 1.1 MB compressed. The demo is not one of the profiles
+whose sizes the build measures against a budget.
+
 ## Related modules
 
 - [`ember-standard`](../ember-standard/README.md), [`ember-toolbar`](../ember-toolbar/README.md), [`ember-code-highlighting`](../ember-code-highlighting/README.md) — the feature set this demo assembles.
+- [`ember-document-control`](../ember-document-control/README.md), [`ember-page`](../ember-page/README.md) — the Word editor and its pages.
 - [`ember-integration`](../ember-integration/README.md) — the separate, unpublished browser test harness (not a demo).
