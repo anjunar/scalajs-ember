@@ -235,6 +235,39 @@ private[docx] object Wml:
       )
     )
 
+  /** A part as the mapping reads it: without the whitespace that only lays out its markup, and
+    * without the marks of Word's own sessions, `w:rsid…`, `w14:paraId` and `w14:textId`, which are
+    * wrong after the first edit (appendix B). Whitespace is layout where it stands between
+    * elements: text of WordprocessingML, DrawingML and math stands in elements of its own (`w:t`,
+    * `a:t`, `m:t`), which hold no element. An element that says `xml:space="preserve"` keeps all of
+    * its text. So the fragments Ember keeps are the same whatever the file's indentation, and the
+    * same after a round trip (F-DX1-4).
+    */
+  def clean(element: XElem): XElem =
+    val keepSpace  = element.attr(XName(Xml, "space")).contains("preserve")
+    val elements   = element.children.exists(_.isInstanceOf[XElem])
+    val attributes =
+      if element.attributes.exists(session) then element.attributes.filterNot(session)
+      else element.attributes
+    element.copy(
+      attributes = attributes,
+      children = element.children.flatMap {
+        case child: XElem        => Some(clean(child))
+        case text @ XText(value) =>
+          if elements && !keepSpace && value.forall(c =>
+              c == ' ' || c == '\t' || c == '\n' || c == '\r'
+            )
+          then None
+          else Some(text)
+      }
+    )
+
+  /** Whether an attribute is a mark of one of Word's sessions. */
+  def session(attribute: XAttr): Boolean =
+    (attribute.name.namespace == W && attribute.name.local.startsWith("rsid")) ||
+      (attribute.name.namespace == W14 &&
+        (attribute.name.local == "paraId" || attribute.name.local == "textId"))
+
   /** Whether a tree is in the strict namespaces. */
   def isStrict(element: XElem): Boolean = transitional.contains(element.name.namespace)
 

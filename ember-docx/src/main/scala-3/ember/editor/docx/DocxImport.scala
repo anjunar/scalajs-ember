@@ -84,9 +84,16 @@ object DocxImport:
         }
         named  = trees.flatten.toMap
         strict = named.get(Role.Main).exists((_, tree) => Wml.isStrict(tree))
-        normal = named.view
-          .mapValues((part, tree) => (part, if strict then Wml.normalise(tree) else tree))
-          .toMap
+        normal = named.map { (role, found) =>
+          val (part, tree) = found
+          val transitional = if strict then Wml.normalise(tree) else tree
+          role -> (
+            part,
+            role match
+              case Role.Main | Role.Styles | Role.Settings => Wml.clean(transitional)
+              case _                                       => transitional
+          )
+        }
         _      <- Step.of(understood(normal.values.map(_._2).toVector))
         others <- Step.traverse(
           reachable.toVector.filterNot(part => roles.get(part).exists(_ != Role.Other))

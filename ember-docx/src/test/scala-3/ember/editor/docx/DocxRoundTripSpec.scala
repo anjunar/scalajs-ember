@@ -4,7 +4,7 @@ import ember.editor.core.*
 import ember.editor.document.*
 import ember.editor.format.*
 import ember.editor.json.{DocumentJson, JsonText, JsonValue}
-import ember.editor.link.LinkNode
+import ember.editor.link.{LinkNode, LinkTarget, LinkUrlPolicy}
 import ember.editor.richtext.{BreakNode, HeadingNode, ParagraphNode, StandardMarks}
 import org.scalatest.flatspec.AsyncFlatSpec
 import org.scalatest.matchers.should.Matchers
@@ -240,6 +240,231 @@ final class DocxRoundTripSpec extends AsyncFlatSpec with Matchers:
         .map(_.styleId)
   }
 
+  // F-DX1-3: what the first cut did not test.
+
+  it should "read the document's properties and write them back, keeping the ones Ember does not name" in {
+    val core =
+      """<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties"
+        | xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>Rahmenvertrag</dc:title><dc:creator>Muster AG</dc:creator>
+        |<cp:keywords>Vertrag, Muster</cp:keywords><cp:lastModifiedBy>Beispiel GmbH</cp:lastModifiedBy></cp:coreProperties>""".stripMargin
+    val app =
+      """<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties">
+        |<Application>Microsoft Office Word</Application><Company>Beispiel GmbH</Company></Properties>""".stripMargin
+    val bytes = docx(
+      "<w:p><w:r><w:t>Text</w:t></w:r></w:p>",
+      packageParts = Seq(
+        ("docProps/core.xml", core, Wml.CoreType, Wml.CoreRel),
+        ("docProps/app.xml", app, Wml.ExtendedType, Wml.ExtendedRel)
+      )
+    )
+    for
+      first <- read(bytes)
+      metadata = MetadataNode.of(first.document).get
+      renamed  = replaced(first.document) { case node: MetadataNode =>
+        node.copy(title = "Rahmenvertrag 2027")
+      }
+      written  <- write(renamed)
+      corePart <- part(written, "/docProps/core.xml")
+      appPart  <- part(written, "/docProps/app.xml")
+      second   <- read(written)
+    yield
+      metadata.title shouldBe "Rahmenvertrag"
+      metadata.creator shouldBe "Muster AG"
+      metadata.keywords shouldBe "Vertrag, Muster"
+      metadata.company shouldBe "Beispiel GmbH"
+      corePart should include("Rahmenvertrag 2027")
+      corePart should include("<cp:lastModifiedBy>Beispiel GmbH</cp:lastModifiedBy>")
+      appPart should include("<Application>Microsoft Office Word</Application>")
+      MetadataNode.of(second.document).map(_.title) shouldBe Some("Rahmenvertrag 2027")
+      MetadataNode.of(second.document).map(_.company) shouldBe Some("Beispiel GmbH")
+  }
+
+  it should "write several runs of one content control into that one control" in {
+    val body =
+      """<w:p><w:sdt><w:sdtPr><w:alias w:val="Feld"/><w:id w:val="7"/></w:sdtPr><w:sdtContent>
+        |<w:r><w:t xml:space="preserve">Eins </w:t></w:r><w:r><w:rPr><w:b/></w:rPr><w:t>zwei</w:t></w:r>
+        |</w:sdtContent></w:sdt><w:r><w:t xml:space="preserve"> danach</w:t></w:r></w:p>""".stripMargin
+    for
+      first   <- read(docx(body))
+      written <- write(first.document)
+      main    <- part(written, "/word/document.xml")
+      second  <- read(written)
+    yield
+      main.split("<w:sdt>").length - 1 shouldBe 1
+      main.split("w:id w:val=\"7\"").length - 1 shouldBe 1
+      val inside = main.substring(main.indexOf("<w:sdtContent>"), main.indexOf("</w:sdtContent>"))
+      inside should include("Eins ")
+      inside should include("zwei")
+      inside should not include "danach"
+      withoutParts(second.document) shouldBe withoutParts(first.document)
+  }
+
+  it should "keep the marks of an empty paragraph's mark" in {
+    val body = """<w:p><w:pPr><w:rPr><w:b/><w:sz w:val="28"/></w:rPr></w:pPr></w:p>"""
+    for
+      first   <- read(docx(body))
+      written <- write(first.document)
+      main    <- part(written, "/word/document.xml")
+    yield
+      val paragraph = blocks(first.document).head
+      val only      = children(first.document, paragraph.id).collect { case t: TextNode => t }
+      only.map(_.text) shouldBe Vector("")
+      only.head.marks.contains(StandardMarks.Strong.markId) shouldBe true
+      only.head.marks.get(FontSize.markId) shouldBe Some(FontSize.points(14))
+      main should include("<w:pPr><w:rPr><w:b/><w:sz w:val=\"28\"/></w:rPr></w:pPr>")
+  }
+
+  it should "report what it drops and what it only keeps, by kind" in {
+    val body =
+      """<w:p><w:r><w:t>Vor</w:t><w:br w:clear="all"/><w:t>nach</w:t></w:r>
+        |<w:r><w:object w:dxaOrig="10" w:dyaOrig="10"/></w:r></w:p>""".stripMargin
+    for imported <- read(docx(body))
+    yield
+      val losses = imported.losses.map(loss => (loss.kind, loss.what))
+      losses should contain(DocxLossKind.DroppedProperty -> "w:br/@w:clear")
+      losses should contain(DocxLossKind.PreservedOnly -> s"{$wordNs}object")
+  }
+
+  it should "leave a link the policy refuses as Word wrote it, and write it back" in {
+    val body =
+      """<w:p><w:hyperlink r:id="rId9"><w:r><w:t>Klick</w:t></w:r></w:hyperlink></w:p>"""
+    val bytes = docx(
+      body,
+      relationships =
+        """<Relationship Id="rId9" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="javascript:alert(1)" TargetMode="External"/>"""
+    )
+    for
+      first   <- read(bytes)
+      written <- write(first.document)
+      main    <- part(written, "/word/document.xml")
+      rels    <- part(written, "/word/_rels/document.xml.rels")
+    yield
+      val paragraph = blocks(first.document).head
+      children(first.document, paragraph.id).collect { case link: LinkNode => link } shouldBe empty
+      val text = children(first.document, paragraph.id).collect { case t: TextNode => t }.head
+      text.text shouldBe "Klick"
+      text.marks.contains(DocxWrap.markId) shouldBe true
+      first.losses.map(loss => (loss.kind, loss.what)) should contain(
+        DocxLossKind.PreservedOnly -> "w:hyperlink"
+      )
+      main should include("<w:hyperlink r:id=\"rId9\"")
+      rels should include("javascript:alert(1)")
+  }
+
+  it should "give a link made in Ember a relationship id of its own" in {
+    val styles =
+      """<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+        |<w:style w:type="paragraph" w:default="1" w:styleId="Standard"><w:name w:val="Normal"/></w:style></w:styles>""".stripMargin
+    for
+      first <- read(docx("<w:p><w:r><w:t>Ziel</w:t></w:r></w:p>", styles = Some(styles)))
+      document  = first.document
+      paragraph = blocks(document).head.asInstanceOf[ParagraphNode]
+      text      = children(document, paragraph.id).collect { case t: TextNode => t }.head
+      url       = LinkUrlPolicy.default
+        .parse("https://beispiel.invalid/neu")
+        .fold(e => fail(e.toString), identity)
+      linked = Document
+        .build(
+          schema,
+          document.rootId,
+          document.nodes.toVector.map {
+            case node if node.id == paragraph.id =>
+              paragraph.copy(children = Vector(NodeId("link")))
+            case node => node
+          } :+ LinkNode(NodeId("link"), Vector(text.id), LinkTarget(url)),
+          document.headId
+        )
+        .fold(errors => fail(errors.toString), identity)
+      written <- write(linked)
+      main    <- part(written, "/word/document.xml")
+      rels    <- part(written, "/word/_rels/document.xml.rels")
+      second  <- read(written)
+    yield
+      val id = "<w:hyperlink r:id=\"([^\"]+)\"".r.findFirstMatchIn(main).map(_.group(1)).get
+      id should not be "rId1"
+      rels should include(s"""Id="$id"""")
+      rels should include("https://beispiel.invalid/neu")
+      rels should include("styles.xml")
+      children(second.document, blocks(second.document).head.id).collect { case link: LinkNode =>
+        link.url.value
+      } shouldBe Vector("https://beispiel.invalid/neu")
+  }
+
+  it should "write a strict document back in the transitional names" in {
+    val main =
+      """<w:document xmlns:w="http://purl.oclc.org/ooxml/wordprocessingml/main"><w:body>
+        |<w:p><w:r><w:t>Streng</w:t></w:r></w:p></w:body></w:document>""".stripMargin
+    for
+      first   <- read(zipped(main))
+      written <- write(first.document)
+      again   <- part(written, "/word/document.xml")
+      second  <- read(written)
+    yield
+      again should include("http://schemas.openxmlformats.org/wordprocessingml/2006/main")
+      again should not include "purl.oclc.org"
+      withoutParts(second.document) shouldBe withoutParts(first.document)
+  }
+
+  // F-DX1-4: what the corpus run found between the first export and the second.
+
+  it should "be the same document after one export, whatever the file's layout of its XML" in {
+    val body =
+      """
+        |    <w:sdt>
+        |      <w:sdtPr><w:id w:val="3"/></w:sdtPr>
+        |      <w:sdtContent>
+        |        <w:bookmarkStart w:id="1" w:name="Marke"/>
+        |        <w:p w:rsidR="00A1B2C3" w:rsidRDefault="00A1B2C3" w14:paraId="1A2B3C4D" w14:textId="77777777">
+        |          <w:pPr>
+        |            <w:jc w:val="center"/>
+        |            <w:kinsoku w:val="0"/>
+        |            <w:spacing w:line="0" w:lineRule="atLeast"/>
+        |          </w:pPr>
+        |          <w:r><w:t>Im Block</w:t></w:r>
+        |          <w:r><w:rPr><w:rFonts w:cs="Arial"/></w:rPr><w:t xml:space="preserve"></w:t></w:r>
+        |          <w:r><w:t xml:space="preserve"> und weiter </w:t></w:r>
+        |          <w:r w:rsidRPr="00D4E5F6">
+        |            <w:rPr><w:highlight w:val="none"/><w:vertAlign w:val="baseline"/></w:rPr>
+        |            <w:t>ohne</w:t>
+        |          </w:r>
+        |          <w:r><w:rPr><w:rFonts w:cs="Arial"/><w:szCs w:val="18"/></w:rPr><w:sym w:font="Wingdings" w:char="F0FC"/></w:r>
+        |        </w:p>
+        |        <w:bookmarkEnd w:id="1"/>
+        |      </w:sdtContent>
+        |    </w:sdt>
+        |    <w:p><w:r><w:t>Danach</w:t></w:r></w:p>
+        |""".stripMargin
+    val main =
+      s"""<w:document xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml"
+         | xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"
+         | xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" mc:Ignorable="w14"
+         | xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>$body</w:body></w:document>""".stripMargin
+    for
+      first  <- read(zipped(main))
+      second <- write(first.document).flatMap(read)
+      third  <- write(second.document).flatMap(read)
+    yield
+      withoutParts(second.document) shouldBe withoutParts(first.document)
+      comparable(third.document) shouldBe comparable(second.document)
+      val document = first.document
+      val runs     = blocks(document)
+        .flatMap(block => children(document, block.id))
+        .collect { case text: TextNode => text }
+      // An empty run between two of the same marks parts them no more than no run does.
+      runs.map(_.text) should contain("Im Block und weiter ")
+      // A highlight or a position that is none is no mark: the run keeps it among its extras.
+      val plain = runs.find(_.text == "ohne").get
+      plain.marks.contains(Highlight.markId) shouldBe false
+      plain.marks.contains(VerticalPosition.markId) shouldBe false
+      extras(plain) should include("w:highlight")
+      // The symbol's font is the run's family; its extras keep what the family does not say.
+      val symbol = runs.find(_.text == "\uF0FC").get
+      symbol.marks.get(FontFamily.markId) shouldBe
+        Some(FontFamily(FontName("Wingdings", None, Some("Arial"))))
+      extras(symbol) should include("w:szCs")
+      extras(symbol) should not include "w:rFonts"
+  }
+
   it should "keep its content through the JSON of the profile" in {
     for imported <- read(Fixtures.docx())
     yield
@@ -306,6 +531,13 @@ object DocxRoundTripSpec:
   def texts(document: DocumentRead, id: NodeId): Vector[String] =
     children(document, id).collect { case text: TextNode => text.text }
 
+  /** The XML of a text's run extras, or nothing. */
+  def extras(text: TextNode): String =
+    text.marks
+      .get(DocxRunExtras.markId)
+      .collect { case extras: DocxRunExtras => extras.xml }
+      .getOrElse("")
+
   /** The document as JSON without its preserved parts: the Ember model. */
   def withoutParts(document: Document): String =
     val nodes = document.nodes.toVector.filterNot(_.isInstanceOf[PreservedPartNode]).map {
@@ -341,6 +573,17 @@ object DocxRoundTripSpec:
       .encodeToString(rebuilt, profile.json)
       .fold(e => throw new AssertionError(e.toString), identity)
 
+  /** The document with the nodes `change` takes changed. */
+  def replaced(document: Document)(change: PartialFunction[EditorNode, EditorNode]): Document =
+    Document
+      .build(
+        schema,
+        document.rootId,
+        document.nodes.toVector.map(node => change.applyOrElse(node, identity[EditorNode])),
+        document.headId
+      )
+      .fold(e => throw new AssertionError(e.toString), identity)
+
   private val wordNs = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 
   /** A package of one main part and nothing else. */
@@ -360,8 +603,17 @@ object DocxRoundTripSpec:
       )
     )
 
-  /** A package with this body, and a style part and a theme where given. */
-  def docx(body: String, styles: Option[String] = None, theme: Option[String] = None): Array[Byte] =
+  /** A package with this body, and a style part and a theme where given; `packageParts` (name,
+    * content, content type, relationship type) hang at the package, `relationships` are the main
+    * part's besides.
+    */
+  def docx(
+      body: String,
+      styles: Option[String] = None,
+      theme: Option[String] = None,
+      packageParts: Seq[(String, String, String, String)] = Seq.empty,
+      relationships: String = ""
+  ): Array[Byte] =
     val main =
       s"""<w:document xmlns:w="$wordNs" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>$body</w:body></w:document>"""
     val overrides =
@@ -374,7 +626,13 @@ object DocxRoundTripSpec:
           .map(_ =>
             """<Override PartName="/word/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>"""
           )
-          .getOrElse("")
+          .getOrElse("") +
+        packageParts
+          .map((name, _, kind, _) => s"""<Override PartName="/$name" ContentType="$kind"/>""")
+          .mkString
+    val packageRels = packageParts.zipWithIndex.map { case ((name, _, _, kind), at) =>
+      s"""<Relationship Id="rIdP$at" Type="$kind" Target="$name"/>"""
+    }.mkString
     val rels =
       styles
         .map(_ =>
@@ -385,7 +643,7 @@ object DocxRoundTripSpec:
           .map(_ =>
             """<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>"""
           )
-          .getOrElse("")
+          .getOrElse("") + relationships
     Fixtures.zip(
       Seq(
         Fixtures.deflated(
@@ -396,7 +654,11 @@ object DocxRoundTripSpec:
              |<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
              |$overrides</Types>""".stripMargin
         ),
-        Fixtures.deflated("_rels/.rels", Fixtures.packageRelationships),
+        Fixtures.deflated(
+          "_rels/.rels",
+          Fixtures.packageRelationships
+            .replace("</Relationships>", packageRels + "</Relationships>")
+        ),
         Fixtures.deflated("word/document.xml", main),
         Fixtures.deflated(
           "word/_rels/document.xml.rels",
@@ -404,5 +666,5 @@ object DocxRoundTripSpec:
         )
       ) ++ styles.map(Fixtures.deflated("word/styles.xml", _)) ++ theme.map(
         Fixtures.deflated("word/theme/theme1.xml", _)
-      )
+      ) ++ packageParts.map((name, content, _, _) => Fixtures.deflated(name, content))
     )

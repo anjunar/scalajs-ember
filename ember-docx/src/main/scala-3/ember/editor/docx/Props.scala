@@ -269,18 +269,48 @@ private[docx] final class Props(theme: Theme):
         .headOption
         .map(style => element(local, "val" -> style.style.value))
 
+  private def font(e: XElem, plain: String, themed: String): Option[String] =
+    e.attr(Wml.w(plain))
+      .filter(FontName.isValid)
+      .orElse(e.attr(Wml.w(themed)).flatMap(theme.font))
+
+  /** The font of a `w:sym` in a run with this `w:rFonts`: the symbol's font for the Latin text, the
+    * run's own for East Asian and complex script, as the run's font family would have them.
+    */
+  def symbolFont(name: String, rFonts: Option[XElem]): FontFamily =
+    FontFamily(
+      FontName(
+        name,
+        rFonts.flatMap(font(_, "eastAsia", "eastAsiaTheme")),
+        rFonts.flatMap(font(_, "cs", "cstheme"))
+      )
+    )
+
+  /** `rPr` as the export writes it for the text of a `w:sym` in `family`: its `w:rFonts` the
+    * family's, keeping what the run's own had besides, the other properties as they are.
+    */
+  def withSymbolFont(rPr: XElem, family: FontFamily): XElem =
+    val fonts  = Wml.w("rFonts")
+    val others = rPr.children.filter {
+      case child: XElem => child.name != fonts
+      case _            => true
+    }
+    val now = fontsField.write(
+      Vector(family),
+      rPr.children.collectFirst {
+        case child: XElem if child.name == fonts => child
+      }
+    )
+    rPr.copy(children = Props.sorted(others ++ now.toVector, Props.runOrder))
+
   private val fontsField: Field[TextMark] = new Field[TextMark]:
     val local                 = "rFonts"
     def owns(value: TextMark) = value.markId == FontFamily.markId
     def read(e: XElem)        =
-      def font(plain: String, themed: String) =
-        e.attr(Wml.w(plain))
-          .filter(FontName.isValid)
-          .orElse(e.attr(Wml.w(themed)).flatMap(theme.font))
-      val latin = font("ascii", "asciiTheme").orElse(font("hAnsi", "hAnsiTheme"))
+      val latin = font(e, "ascii", "asciiTheme").orElse(font(e, "hAnsi", "hAnsiTheme"))
       latin
         .map(name =>
-          FontFamily(FontName(name, font("eastAsia", "eastAsiaTheme"), font("cs", "cstheme")))
+          FontFamily(FontName(name, font(e, "eastAsia", "eastAsiaTheme"), font(e, "cs", "cstheme")))
         )
         .toVector
     def write(values: Vector[TextMark], original: Option[XElem]) =
@@ -340,8 +370,9 @@ private[docx] final class Props(theme: Theme):
     val local                 = "highlight"
     def owns(value: TextMark) =
       value.markId == Highlight.markId || value == MarkOff(Highlight.markId)
+    // A run cannot switch a valued mark off (F-WL5-12): "none" stays in the extras, as written.
     def read(e: XElem) = value(e) match
-      case Some("none") => Vector(MarkOff(Highlight.markId))
+      case Some("none") => Vector.empty
       case Some(name)   =>
         highlights.find(_._1 == name).map((_, rgb) => Highlight(Color.Rgb(rgb))).toVector
       case None => Vector.empty
@@ -395,7 +426,6 @@ private[docx] final class Props(theme: Theme):
     def read(e: XElem) = value(e) match
       case Some("superscript") => Vector(VerticalPosition(Script.Superscript))
       case Some("subscript")   => Vector(VerticalPosition(Script.Subscript))
-      case Some("baseline")    => Vector(MarkOff(VerticalPosition.markId))
       case _                   => Vector.empty
     def write(values: Vector[TextMark], original: Option[XElem]) =
       values.headOption.map {
@@ -434,15 +464,11 @@ private[docx] final class Props(theme: Theme):
     languageField
   )
 
-  /** The marks a `w:rPr` gives. */
-  def marks(rPr: Option[XElem]): Vector[TextMark] =
-    rPr.toVector.flatMap(_.elements).flatMap { child =>
-      if child.name.namespace != Wml.W then Vector.empty
-      else runFields.find(_.local == child.name.local).fold(Vector.empty)(_.read(child))
-    }
+  /** The marks a `w:rPr` gives; of two elements of one kind the first, as the export keeps it. */
+  def marks(rPr: Option[XElem]): Vector[TextMark] = Props.values(rPr, runFields)
 
-  /** Whether the marks of `w:rPr` write it again as it is: then the run keeps no copy. */
-  def runFaithful(rPr: XElem): Boolean = Props.faithful(rPr, runFields)
+  /** What a run's extras keep of its `w:rPr`: what the marks do not write again as it is. */
+  def runResidue(rPr: XElem): XElem = Props.residue(rPr, runFields, Props.runOrder)
 
   /** The `w:rPr` for `marks`, merged with the one the file had. Returns it, `None` when empty, and
     * the marks it cannot say.
@@ -666,8 +692,9 @@ private[docx] final class Props(theme: Theme):
         e.attr(Wml.w("lineRule")).getOrElse("auto") match
           case "auto" =>
             Values.int(text).filter(_ > 0).map(per => LineSpacing(LineRule.Multiple(per)))
+          // "At least nothing" is no rule Ember has: the element stays in the extras.
           case "atLeast" =>
-            Values.twips(text).filterNot(_.isNegative).map(h => LineSpacing(LineRule.AtLeast(h)))
+            Values.twips(text).filter(_.toEmu > 0).map(h => LineSpacing(LineRule.AtLeast(h)))
           case "exact" =>
             Values.twips(text).filter(_.toEmu > 0).map(h => LineSpacing(LineRule.Exactly(h)))
           case _ => None
@@ -815,15 +842,12 @@ private[docx] final class Props(theme: Theme):
     outlineField
   )
 
-  /** The properties a `w:pPr` gives. */
-  def format(pPr: Option[XElem]): Vector[FormatProperty] =
-    pPr.toVector.flatMap(_.elements).flatMap { child =>
-      if child.name.namespace != Wml.W then Vector.empty
-      else paragraphFields.find(_.local == child.name.local).fold(Vector.empty)(_.read(child))
-    }
+  /** The properties a `w:pPr` gives; of two elements of one kind the first. */
+  def format(pPr: Option[XElem]): Vector[FormatProperty] = Props.values(pPr, paragraphFields)
 
-  /** Whether the properties of `w:pPr` write it again as it is. */
-  def paragraphFaithful(pPr: XElem): Boolean = Props.faithful(pPr, paragraphFields)
+  /** What a paragraph's extras keep of its `w:pPr`. */
+  def paragraphResidue(pPr: XElem): XElem =
+    Props.residue(pPr, paragraphFields, Props.paragraphOrder)
 
   /** The `w:pPr` for `format`, merged with the one the file had. */
   def paragraphProperties(
@@ -845,18 +869,61 @@ private[docx] final class Props(theme: Theme):
 
 private[docx] object Props:
 
-  /** Whether every element of `container` is one a field maps and writes again as it is, each kind
-    * once.
+  private def fieldOf[V](child: XElem, fields: Vector[Field[V]]): Option[Field[V]] =
+    if child.name.namespace != Wml.W then None else fields.find(_.local == child.name.local)
+
+  /** The values the elements of `container` give, each kind read once: the first, which is the one
+    * the export keeps ([[Field.merge]]).
     */
-  def faithful[V](container: XElem, fields: Vector[Field[V]]): Boolean =
-    val children = container.elements
-    container.attributes.isEmpty && children.map(_.name).distinct.length == children.length &&
-    children.forall { child =>
-      child.name.namespace == Wml.W && fields.find(_.local == child.name.local).exists { field =>
-        val values = field.read(child)
-        values.nonEmpty && field.write(values, None).exists(_.same(child))
-      }
+  def values[V](container: Option[XElem], fields: Vector[Field[V]]): Vector[V] =
+    val seen = scala.collection.mutable.HashSet.empty[String]
+    container.toVector.flatMap(_.elements).flatMap { child =>
+      fieldOf(child, fields) match
+        case Some(field) if seen.add(field.local) => field.read(child)
+        case _                                    => Vector.empty
     }
+
+  /** `container` with what an extras carrier need not keep (F-DX1-4): an element a field writes
+    * again as it is from the values it gives, and a second element of a kind, which the mapping
+    * reads past and the export leaves out. What stays is what Ember does not model of the
+    * container, and the elements it models only in part; the export writes the rest from the
+    * values, so a carrier is the same text after a round trip.
+    */
+  def residue[V](container: XElem, fields: Vector[Field[V]], order: Map[String, Int]): XElem =
+    val seen = scala.collection.mutable.HashSet.empty[String]
+    val kept = container.children.filter {
+      case child: XElem =>
+        fieldOf(child, fields) match
+          case Some(field) if seen.add(field.local) =>
+            val values = field.read(child)
+            !(values.nonEmpty && field.write(values, None).exists(_.same(child)))
+          case Some(_) => false
+          case None    => true
+      case _ => true
+    }
+    // In the order the export writes them, the schema's: a file that had them in another order
+    // has them so after the first export too.
+    container.copy(children = sorted(kept, order))
+
+  /** Elements in the order of a schema's sequence, the ones it does not name last, each group in
+    * the order it had.
+    */
+  def sorted(children: Vector[XNode], order: Map[String, Int]): Vector[XNode] =
+    val last = order.size
+    children.zipWithIndex
+      .sortBy {
+        case (element: XElem, index) =>
+          val rank =
+            if element.name.namespace == Wml.W then order.getOrElse(element.name.local, last)
+            else last
+          (rank, index)
+        case (_, index) => (last, index)
+      }
+      .map(_._1)
+
+  /** Whether a container holds nothing: no attribute and no child. */
+  def isEmpty(container: XElem): Boolean =
+    container.attributes.isEmpty && container.children.isEmpty
 
   private def ranks(names: String): Map[String, Int] =
     names.split(" ").iterator.filter(_.nonEmpty).zipWithIndex.toMap

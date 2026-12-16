@@ -118,7 +118,7 @@ private[docx] object XmlTree:
     }
 
 /** Writes a tree as XML text: UTF-8, the declaration Word writes, every namespace declared on the
-  * root.
+  * root, in the order of first use.
   *
   * A namespace gets the prefix the tree declared for it where it was read, then the prefix the
   * standard uses ([[Wml.prefixes]]), then a made-up one. The default namespace is used only for an
@@ -185,9 +185,9 @@ private[docx] object XmlWriter:
     // The root's own default namespace stays the default where the tree had it so.
     if hints.get(root.name.namespace).contains("") && root.name.namespace.nonEmpty then
       default = Some(root.name.namespace)
-    // The order of the declarations where the tree was read, then the order of first use.
-    val ordering = hints.keys.filter(used).toVector ++ used.filterNot(hints.contains)
-    ordering.foreach { namespace =>
+    // The order of first use: a fragment declares the same whatever declared it where it was read,
+    // so that it is the same text after a round trip (F-DX1-4).
+    used.foreach { namespace =>
       if !default.contains(namespace) || forAttr(namespace) then
         val prefix = pick(namespace, hints.get(namespace))
         taken += prefix

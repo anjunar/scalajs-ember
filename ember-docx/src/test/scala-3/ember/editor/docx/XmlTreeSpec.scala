@@ -50,7 +50,16 @@ final class XmlTreeSpec extends AnyFlatSpec with Matchers:
       s"""<w:document xmlns:w="$W" xmlns:r="${Wml.R}" xmlns:mc="${XmlTree.Mc}" xmlns:w14="${Wml.W14}" mc:Ignorable="w14"><w:body><w:p w14:paraId="1A2B"><w:r><w:t xml:space="preserve">  Tab\there &lt;&amp;&gt; "quoted" </w:t></w:r><w:hyperlink r:id="rId4"/></w:p></w:body></w:document>"""
     val first = tree(text)
     val again = tree(XmlWriter.write(first))
-    again shouldBe first
+    // The declarations come in the order of first use (F-DX1-4); the text is a fixed point.
+    def sorted(element: XElem): XElem = element.copy(
+      declared = element.declared.sortBy(_._1),
+      children = element.children.map {
+        case child: XElem => sorted(child)
+        case text         => text
+      }
+    )
+    sorted(again) shouldBe sorted(first)
+    XmlWriter.write(again) shouldBe XmlWriter.write(first)
     XmlWriter.write(first) should startWith(XmlWriter.declaration + "<w:document xmlns:w=")
     XmlWriter.write(first) should include("mc:Ignorable=\"w14\"")
   }

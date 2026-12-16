@@ -98,12 +98,10 @@ private[docx] final class BodyReader(context: ReadContext):
         case "proofErr" => ()
         case "altChunk" =>
           context.losses.add(DocxLossKind.DroppedContent, "w:altChunk")
+        // A marker between blocks goes into the next paragraph of the same story, which stands in
+        // the same wrappers: it takes none of its own, or the export would wrap it a second time.
         case marker if markers(marker) =>
-          pending :+= Inline.Foreign(
-            context.fragment(child),
-            ForeignDisplay.Hidden,
-            wrapMarks(wraps)
-          )
+          pending :+= Inline.Foreign(context.fragment(child), ForeignDisplay.Hidden, MarkSet.empty)
         case "tbl" =>
           context.losses.add(DocxLossKind.PreservedOnly, "w:tbl")
           out += foreignBlock(child, ForeignDisplay.Box("Table"), wraps)
@@ -116,7 +114,7 @@ private[docx] final class BodyReader(context: ReadContext):
     else
       // Markers after the last block go into the last paragraph, or into one of their own.
       built.lastIndexWhere(_.isInstanceOf[Block.Paragraph]) match
-        case -1 => built :+ Block.Paragraph(Vector.empty, None, pending, MarkSet.empty)
+        case -1 => built :+ Block.Paragraph(blockWrap(wraps).toVector, None, pending, MarkSet.empty)
         case at =>
           val last = built(at).asInstanceOf[Block.Paragraph]
           built.updated(at, last.copy(inlines = last.inlines ++ pending))
@@ -144,15 +142,15 @@ private[docx] final class BodyReader(context: ReadContext):
   // -------------------------------------------------------------------------------------------
 
   def paragraph(p: XElem, wraps: Vector[DocxWrapper], leading: Vector[Inline]): Block.Paragraph =
-    val pPr      = p.child(Wml.w("pPr"))
-    val read     = props.format(pPr)
-    val style    = read.collectFirst { case ParagraphStyle(id) => context.style(id) }
-    val format   = read.filterNot(_.propertyId == ParagraphStyle.propertyId)
-    val attrs    = kept(p.attributes)
-    val faithful = pPr.forall(props.paragraphFaithful)
-    val extras   =
-      Option.when(attrs.nonEmpty || !faithful)(
-        DocxParagraphExtras(context.fragment(p.copy(attributes = attrs, children = pPr.toVector)))
+    val pPr    = p.child(Wml.w("pPr"))
+    val read   = props.format(pPr)
+    val style  = read.collectFirst { case ParagraphStyle(id) => context.style(id) }
+    val format = read.filterNot(_.propertyId == ParagraphStyle.propertyId)
+    val attrs  = kept(p.attributes)
+    val rest   = pPr.map(props.paragraphResidue).filterNot(Props.isEmpty)
+    val extras =
+      Option.when(attrs.nonEmpty || rest.nonEmpty)(
+        DocxParagraphExtras(context.fragment(p.copy(attributes = attrs, children = rest.toVector)))
       )
     val markOfParagraph = pPr
       .flatMap(_.child(Wml.w("rPr")))
@@ -287,13 +285,17 @@ private[docx] final class BodyReader(context: ReadContext):
   // -------------------------------------------------------------------------------------------
 
   def run(r: XElem, wraps: Vector[DocxWrapper]): Vector[Inline] =
-    val rPr      = r.child(Wml.w("rPr"))
-    val attrs    = kept(r.attributes)
-    val faithful = rPr.forall(props.runFaithful)
-    val shell    = r.copy(attributes = attrs, children = rPr.toVector)
-    val extras   = Option.when(attrs.nonEmpty || !faithful)(DocxRunExtras(context.fragment(shell)))
-    val marks    =
-      MarkSet.from(props.marks(rPr).map(characterStyle) ++ extras ++ wrapMarks(wraps).marks)
+    val rPr   = r.child(Wml.w("rPr"))
+    val attrs = kept(r.attributes)
+    val shell = r.copy(attributes = attrs, children = rPr.toVector)
+    // The marks of run properties, with the run's extras: what Ember does not model of them.
+    def carried(properties: Option[XElem]): MarkSet =
+      val rest   = properties.map(props.runResidue).filterNot(Props.isEmpty)
+      val extras = Option.when(attrs.nonEmpty || rest.nonEmpty)(
+        DocxRunExtras(context.fragment(r.copy(attributes = attrs, children = rest.toVector)))
+      )
+      MarkSet.from(props.marks(properties).map(characterStyle) ++ extras ++ wrapMarks(wraps).marks)
+    val marks                                                                    = carried(rPr)
     def foreign(child: XElem, display: ForeignDisplay, tag: String = ""): Inline =
       Inline.Foreign(
         context.fragment(shell.copy(children = shell.children :+ child)),
@@ -327,7 +329,14 @@ private[docx] final class BodyReader(context: ReadContext):
           val font = child.attr(Wml.w("font")).filter(FontName.isValid)
           char match
             case Some(code) =>
-              val withFont = font.fold(marks)(name => marks + FontFamily(FontName(name)))
+              val withFont = font.fold(marks) { name =>
+                val family = props.symbolFont(name, rPr.flatMap(_.child(Wml.w("rFonts"))))
+                // Read as the export writes the symbol's run, its `w:rFonts` the family's: the
+                // extras keep only what the family does not say (F-DX1-4).
+                rPr.fold(marks + family)(properties =>
+                  carried(Some(props.withSymbolFont(properties, family)))
+                )
+              }
               Some(Inline.Text(String(Character.toChars(code)), withFont))
             case None => Some(foreign(child, ForeignDisplay.Hidden))
         case "fldChar" =>
@@ -379,11 +388,7 @@ private[docx] object BodyReader:
   )
 
   /** Word's marks of its own sessions: wrong after the first edit, so dropped (appendix B). */
-  def kept(attributes: Vector[XAttr]): Vector[XAttr] =
-    attributes.filterNot { attribute =>
-      (attribute.name.namespace == Wml.W && attribute.name.local.startsWith("rsid")) ||
-      (attribute.name.namespace == Wml.W14 && (attribute.name.local == "paraId" || attribute.name.local == "textId"))
-    }
+  def kept(attributes: Vector[XAttr]): Vector[XAttr] = attributes.filterNot(Wml.session)
 
   /** The name a frame shows for an element Ember keeps without mapping. */
   def label(element: XElem): String =
@@ -408,6 +413,7 @@ private[docx] object Blocks:
       sheet: StyleSheet
   ): (Vector[NodeId], Vector[EditorNode]) =
     val nodes                                          = Vector.newBuilder[EditorNode]
+    val groups                                         = Groups(blocks)
     def inlines(items: Vector[Inline]): Vector[NodeId] =
       merged(items).map {
         case Inline.Text(text, marks) =>
@@ -432,15 +438,20 @@ private[docx] object Blocks:
       case Block.Paragraph(format, style, items, mark) =>
         val id       = ids.next()
         val children =
-          if items.exists(!_.isInstanceOf[Inline.Foreign]) || items.nonEmpty then inlines(items)
-          else Vector.empty
+          if items.nonEmpty then inlines(items.map(groups.inline)) else Vector.empty
         val withText =
           if children.nonEmpty then children
           else
             val text = ids.next()
             nodes += TextNode(text, "", mark)
             Vector(text)
-        nodes += ParagraphStyles.block(id, withText, FormatSet.from(format), style, sheet)
+        nodes += ParagraphStyles.block(
+          id,
+          withText,
+          FormatSet.from(groups.format(format)),
+          style,
+          sheet
+        )
         id
       case Block.Foreign(payload, display, format) =>
         val id = ids.next()
@@ -448,18 +459,77 @@ private[docx] object Blocks:
           id,
           ForeignPayload("docx", payload),
           display,
-          FormatSet.from(format)
+          FormatSet.from(groups.format(format))
         )
         id
     }
     (top, nodes.result())
 
-  /** Adjacent text of the same marks as one text. */
+  /** The wrapper groups of an import numbered in the order they first stand in the document. The
+    * reader takes a number for a wrapper before it knows whether the wrapper keeps any content, so
+    * its numbers have gaps that a second import of the exported file does not have; the numbers are
+    * names, and a document has the same names after a round trip (F-DX1-4).
+    */
+  private final class Groups(blocks: Vector[Block]):
+
+    private val names: Map[String, String] =
+      val order = scala.collection.mutable.LinkedHashSet.empty[String]
+      def add(wrappers: Vector[DocxWrapper]): Unit = wrappers.foreach(order += _.group)
+      def inline(item: Inline): Unit               = item match
+        case Inline.Text(_, marks)          => add(wrapsOf(marks))
+        case Inline.Break(_, marks)         => add(wrapsOf(marks))
+        case Inline.Foreign(_, _, marks, _) => add(wrapsOf(marks))
+        case Inline.Link(_, children)       => children.foreach(inline)
+      blocks.foreach {
+        case Block.Paragraph(format, _, items, _) =>
+          add(blockWrapsOf(format))
+          items.foreach(inline)
+        case Block.Foreign(_, _, format) => add(blockWrapsOf(format))
+      }
+      order.iterator.zipWithIndex.map((group, index) => group -> s"g${index + 1}").toMap
+
+    private def wrapsOf(marks: MarkSet): Vector[DocxWrapper] =
+      marks
+        .get(DocxWrap.markId)
+        .collect { case wrap: DocxWrap => wrap.wrappers }
+        .getOrElse(Vector.empty)
+
+    private def blockWrapsOf(format: Vector[FormatProperty]): Vector[DocxWrapper] =
+      format.collect { case wrap: DocxBlockWrap => wrap.wrappers }.flatten
+
+    private def renamed(wrappers: Vector[DocxWrapper]): Vector[DocxWrapper] =
+      wrappers.map(wrapper => wrapper.copy(group = names.getOrElse(wrapper.group, wrapper.group)))
+
+    private def marks(set: MarkSet): MarkSet =
+      if !set.contains(DocxWrap.markId) then set
+      else
+        MarkSet.from(set.marks.map {
+          case wrap: DocxWrap => DocxWrap(renamed(wrap.wrappers))
+          case other          => other
+        })
+
+    def format(properties: Vector[FormatProperty]): Vector[FormatProperty] =
+      properties.map {
+        case wrap: DocxBlockWrap => DocxBlockWrap(renamed(wrap.wrappers))
+        case other               => other
+      }
+
+    def inline(item: Inline): Inline = item match
+      case text: Inline.Text       => text.copy(marks = marks(text.marks))
+      case break: Inline.Break     => break.copy(marks = marks(break.marks))
+      case foreign: Inline.Foreign => foreign.copy(marks = marks(foreign.marks))
+      case link: Inline.Link       => link.copy(children = link.children.map(inline))
+
+  /** Adjacent text of the same marks as one text. Empty text is none: a run with nothing in it
+    * between two of the same marks parts them no more than its absence in the export does
+    * (F-DX1-4).
+    */
   def merged(items: Vector[Inline]): Vector[Inline] =
     val out                       = Vector.newBuilder[Inline]
     var open: Option[Inline.Text] = None
     items.foreach {
-      case text: Inline.Text =>
+      case Inline.Text("", _) => ()
+      case text: Inline.Text  =>
         open = open match
           case Some(before) if before.marks == text.marks =>
             Some(before.copy(text = before.text + text.text))
@@ -473,7 +543,4 @@ private[docx] object Blocks:
         out += other
     }
     open.foreach(out += _)
-    out.result().filter {
-      case Inline.Text(text, _) => text.nonEmpty
-      case _                    => true
-    }
+    out.result()
