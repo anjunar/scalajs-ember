@@ -2,7 +2,8 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.13 (2026-12-16). **WL3 is done on `master`** (section 9, appendix M): numbering definitions with their labels on both platforms, multilevel lists and numbered headings, merged cells with merge and split, table, row and cell formatting with table styles, column edges dragged on both platforms, and Word's lists and tables pasted; D-WL47 to D-WL57 were taken by recommendation on the way. Its gate passed in its second run, in a clean clone at `9e448ad`, after the first had run out of sbt's heap of 4 GiB in the tests; the CI's test step, replayed on four processors, ran out of it too, and the repository gives sbt 6 GiB since `be13237` (F-WL3-14). TASTy-MiMa against 2.1.0 shows exactly the lines of WL2. The content-profile bundles are nearly where WL2 left them (the standard profile 348 bytes more), the text profile at +5.75 % against 2.1.0, within the 10 % the owner allowed for the 3.0 line on 2026-12-15 (6.2). Local commits, not pushed. **WL2 is done on `master`** (section 9, appendix L): formatting and styles with their resolver, both flow views with one look, the toolbar with its dialogs, HTML with presentation and Word's paste, and the beginning of `DocumentEditor` on both platforms; D-WL28 to D-WL46 were taken by recommendation on the way. Its gate passed in its third run, in a clean clone at `a64b900`, after the tab elements had been taken out of the content profile's link path (F-WL2-1); the text profile then had 0.25 % of the budget of 6 % left. **WL1 is done on `master`** (section 9): on 2026-12-15 at 14:54 local time the owner wrote "Bitte WL1 starten, wir warten nicht auf den maven release". It was begun on the local branch `wl1` in a worktree, cut from `master` at `7114c2a` (the release commit of 2.1.0), as 3.0.0-SNAPSHOT; after the release the owner allowed the merge at 16:08 ("Ja, nach master übernehmen"), and `master` was fast-forwarded to it. Nothing is pushed. This file on `master` is the authoritative copy of the plan. C-WL1 to C-WL9, C-WL12, C-WL13, C-WL16 and XT-WL1 are built, with [MIGRATION-3.0.md](MIGRATION-3.0.md) and a TASTy-MiMa run against 2.1.0 that shows exactly its breaks (appendix K). The names of 3.0 are decided and applied: at 17:29 the owner wrote "mach mal die artefakte scala-ee-ui-ember-*" (Q-WL12); the artifacts are `com.anjunar:scala-ee-ui-ember-<module>`, `ember-input` is in `ember.editor.input` (C-WL15, 6.3). The gate passed on 2026-12-15 (appendix K.8): WL1 is done, on `master` and not pushed. WL0 is complete: the five spikes have run, and the owner did both hand tests, of S-WL2 and of S-WL3, and reported no fault (appendices F and I). What WL0 leaves open are the nine resolution questions that need Word (appendix H.2), which wait for WL2 and DX1. The results of the spikes, as draft 0.8 summed them up: **Spike S-WL1 is done (appendix E): the head as a second root and stories read through `Flow` hold in the code, D-WL4 and D-WL5 are confirmed, and the break list of the foundation is exact (6.1.1). Spike S-WL2 is done (appendix F): the page view of fragments, option P3, holds in Chromium, Firefox and WebKit; D-WL12 is confirmed for the browser, the fallback P2 is needed in no engine, and 5.7.3 and 5.7.4 carry the rules the spike found.** The owner's hand test of it (dead keys, a Japanese input method and the spell check at a paragraph on two pages) found no fault (appendix F). **Spike S-WL4 is done (appendix G): the container, package and XML readers of `ember-docx` work from one source on the JVM and on Scala.js and refuse every hostile file they were given, and a census over the owner's two documents and 1,648 public test documents of Apache POI and LibreOffice has set the order inside DX1 to DX4. The public sets show which constructs exist, not how often people use them (Q-WL11, decided).** **Spike S-WL5 is done as far as it can be without Word (appendix H): a prototype of `FormatResolver` over prototypes of `FormatSet` and `MarkOff` resolves 83 cases derived from ECMA-376 on Scala.js and on the JVM. D-WL1 and D-WL2 are confirmed with additions, the place of numbering in 5.3.5 is corrected, and nine points of resolution stay open with both readings written down, because the standard is silent or Word differs from it and neither Word nor LibreOffice is here to check.** **Spike S-WL3 is done, the owner's hand test included (appendix I): on JavaFX 25 a paragraph on two pages is two `TextFlow`s with the same content, clipped and shifted, and caret, hit, selection, typing, Enter, undo, the mouse, copy and a composition hold across the edge through FX4's input unchanged; after every edit the pages equal a fresh layout. D-WL12 is confirmed for JavaFX. Of the twelve features of section 8 it checked, two are native, five emulations hold, four hold with limits, and character spacing waits, as expected. One page and three pages were printed through `PrinterJob` to the PDF printer without a dialog, and a 300-page document types within a frame.** Patrick added a requirement on 2026-12-15: a mode without visible pages, one continuous surface, for a mail composer (5.7.1, 5.12, 5.3.6); S-WL3 shows that the flow view and the page view swap over one session on JavaFX without losing the selection or the history. No code of the main working tree was changed for the spikes: they live in a git worktree on the branch `wl-spikes`, which is never merged. Patrick decided all questions of section 14 on 2026-12-15 as recommended, ruled out co-editing, and doubled the bundle budget of the foundation to 6 % (6.2). All five spikes have run. The JavaFX track has made the release commit of 2.1.0 ([JAVAFX-PLAN.md](JAVAFX-PLAN.md)). Section 13 lists the design decisions this plan takes by recommendation. |
+| Status | Draft 0.14 (2026-12-16). **WL4 is done on `master`** (section 9, appendix N): a decoration layer with painters on both platforms (the Custom Highlight API in the browser, paths in the view's overlay on JavaFX), code highlighting and the table selection moved onto it, find and replace over every story in a modeless dialog on both platforms, and spelling: the browser's own check in the language `lang` says, or a `SpellChecker` with Ember's lines and menu on both platforms, Hunspell dictionaries through `ember-fx-spelling` over Apache Lucene 10.6.1 (loaded on the owner's "ja, laden"; the dictionaries are the application's); D-WL58 to D-WL76 were taken by recommendation on the way. Its gate passed in a clean clone at `10cb3bb`: 272 suites with 3,887 tests and 993 browser tests; in a first run at `e462b0c` three suites ran but were not counted (F-WL4-1). TASTy-MiMa against 2.1.0 shows the lines of WL3 and two more, `TableSelectionView.attach` with a new defaulted parameter and a package-private object that moved. The content-profile bundles have WL3's bytes, the text profile at +5.75 % against 2.1.0. F-WL3-15 is scheduled as the first item of DX2. Local commits, not pushed. **WL3 is done on `master`**
+ (section 9, appendix M): numbering definitions with their labels on both platforms, multilevel lists and numbered headings, merged cells with merge and split, table, row and cell formatting with table styles, column edges dragged on both platforms, and Word's lists and tables pasted; D-WL47 to D-WL57 were taken by recommendation on the way. Its gate passed in its second run, in a clean clone at `9e448ad`, after the first had run out of sbt's heap of 4 GiB in the tests; the CI's test step, replayed on four processors, ran out of it too, and the repository gives sbt 6 GiB since `be13237` (F-WL3-14). TASTy-MiMa against 2.1.0 shows exactly the lines of WL2. The content-profile bundles are nearly where WL2 left them (the standard profile 348 bytes more), the text profile at +5.75 % against 2.1.0, within the 10 % the owner allowed for the 3.0 line on 2026-12-15 (6.2). Local commits, not pushed. **WL2 is done on `master`** (section 9, appendix L): formatting and styles with their resolver, both flow views with one look, the toolbar with its dialogs, HTML with presentation and Word's paste, and the beginning of `DocumentEditor` on both platforms; D-WL28 to D-WL46 were taken by recommendation on the way. Its gate passed in its third run, in a clean clone at `a64b900`, after the tab elements had been taken out of the content profile's link path (F-WL2-1); the text profile then had 0.25 % of the budget of 6 % left. **WL1 is done on `master`** (section 9): on 2026-12-15 at 14:54 local time the owner wrote "Bitte WL1 starten, wir warten nicht auf den maven release". It was begun on the local branch `wl1` in a worktree, cut from `master` at `7114c2a` (the release commit of 2.1.0), as 3.0.0-SNAPSHOT; after the release the owner allowed the merge at 16:08 ("Ja, nach master übernehmen"), and `master` was fast-forwarded to it. Nothing is pushed. This file on `master` is the authoritative copy of the plan. C-WL1 to C-WL9, C-WL12, C-WL13, C-WL16 and XT-WL1 are built, with [MIGRATION-3.0.md](MIGRATION-3.0.md) and a TASTy-MiMa run against 2.1.0 that shows exactly its breaks (appendix K). The names of 3.0 are decided and applied: at 17:29 the owner wrote "mach mal die artefakte scala-ee-ui-ember-*" (Q-WL12); the artifacts are `com.anjunar:scala-ee-ui-ember-<module>`, `ember-input` is in `ember.editor.input` (C-WL15, 6.3). The gate passed on 2026-12-15 (appendix K.8): WL1 is done, on `master` and not pushed. WL0 is complete: the five spikes have run, and the owner did both hand tests, of S-WL2 and of S-WL3, and reported no fault (appendices F and I). What WL0 leaves open are the nine resolution questions that need Word (appendix H.2), which wait for WL2 and DX1. The results of the spikes, as draft 0.8 summed them up: **Spike S-WL1 is done (appendix E): the head as a second root and stories read through `Flow` hold in the code, D-WL4 and D-WL5 are confirmed, and the break list of the foundation is exact (6.1.1). Spike S-WL2 is done (appendix F): the page view of fragments, option P3, holds in Chromium, Firefox and WebKit; D-WL12 is confirmed for the browser, the fallback P2 is needed in no engine, and 5.7.3 and 5.7.4 carry the rules the spike found.** The owner's hand test of it (dead keys, a Japanese input method and the spell check at a paragraph on two pages) found no fault (appendix F). **Spike S-WL4 is done (appendix G): the container, package and XML readers of `ember-docx` work from one source on the JVM and on Scala.js and refuse every hostile file they were given, and a census over the owner's two documents and 1,648 public test documents of Apache POI and LibreOffice has set the order inside DX1 to DX4. The public sets show which constructs exist, not how often people use them (Q-WL11, decided).** **Spike S-WL5 is done as far as it can be without Word (appendix H): a prototype of `FormatResolver` over prototypes of `FormatSet` and `MarkOff` resolves 83 cases derived from ECMA-376 on Scala.js and on the JVM. D-WL1 and D-WL2 are confirmed with additions, the place of numbering in 5.3.5 is corrected, and nine points of resolution stay open with both readings written down, because the standard is silent or Word differs from it and neither Word nor LibreOffice is here to check.** **Spike S-WL3 is done, the owner's hand test included (appendix I): on JavaFX 25 a paragraph on two pages is two `TextFlow`s with the same content, clipped and shifted, and caret, hit, selection, typing, Enter, undo, the mouse, copy and a composition hold across the edge through FX4's input unchanged; after every edit the pages equal a fresh layout. D-WL12 is confirmed for JavaFX. Of the twelve features of section 8 it checked, two are native, five emulations hold, four hold with limits, and character spacing waits, as expected. One page and three pages were printed through `PrinterJob` to the PDF printer without a dialog, and a 300-page document types within a frame.** Patrick added a requirement on 2026-12-15: a mode without visible pages, one continuous surface, for a mail composer (5.7.1, 5.12, 5.3.6); S-WL3 shows that the flow view and the page view swap over one session on JavaFX without losing the selection or the history. No code of the main working tree was changed for the spikes: they live in a git worktree on the branch `wl-spikes`, which is never merged. Patrick decided all questions of section 14 on 2026-12-15 as recommended, ruled out co-editing, and doubled the bundle budget of the foundation to 6 % (6.2). All five spikes have run. The JavaFX track has made the release commit of 2.1.0 ([JAVAFX-PLAN.md](JAVAFX-PLAN.md)). Section 13 lists the design decisions this plan takes by recommendation. |
 | Subject | the repository `anjunar/scala-ee-ui-ember` (called `scalajs-ember` until 2026-12-15, 6.3), checked out in `scala-ee/scala-ee-ui-ember` (until then `scala-ee/scalajs-ember`). WL1: on `master` since the fast-forward to `ee37a1d`, begun on the branch `wl1` from `7114c2a` (2.1.0), version 3.0.0-SNAPSHOT. Before WL1: branch `master`, 2.1.0-SNAPSHOT. Code read at `ad2848d`; `30567b2` (a fix in the spike) followed the same day. FX0, FX1, FX2a and FX2 are done, FX3 is in progress in the working tree. S-WL3 read and merged `master` at `a32f549`, with FX0 to FX6 done (section 12 states the cross-track requests against that code) |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1: browser, server-side rendering and JavaFX (OpenJFX 25) |
 | Toolchain | Scala 3.9.0, sbt 2.1.2, Scala.js 1.23 |
@@ -867,6 +868,10 @@ trait DecorationSource:
   through the projection. JavaFX: `Path` overlays from `getRangeShape` and `getUnderlineShape`; widgets as nodes
   in an overlay pane.
 - Code highlighting and the table selection view move onto the layer (C-WL14). Nothing else changes for them.
+  Done in WL4 (appendix N): `TableSelectionView.attach` takes the editor's layer as a new last parameter.
+- WL4 built the layer with its painters for inline and block decorations (D-WL58 to D-WL67). Widgets and margin
+  items are in the model and are mapped through commits, but no painter draws them yet: comments and change bars
+  bring them (WL8).
 
 **Spelling.** In the browser the native spell checker keeps working, because the text stays in contenteditable
 and carries `lang` from the `Language` mark; a correction chosen in the native menu arrives as
@@ -875,11 +880,12 @@ checker. A `SpellChecker` SPI (check a word in a language, suggest) gets an impl
 dictionaries; the candidate is the pure-Java `Hunspell` class of Apache Lucene, in a module of its own so that
 only applications that want spelling pull the dependency (Q-WL7). Its results are decorations, its suggestions
 entries of the context menu. The same SPI can serve the browser when an application wants one dictionary on
-both platforms.
+both platforms. WL4 built the SPI, the source and the menus on both platforms (D-WL72 to D-WL74), and `ember-fx-spelling`
+over Lucene 10.6.1 (D-WL75, D-WL76).
 
 **Find and replace** (`ember-search`, headless) searches `Flow.stories`, shows matches as decorations and
 replaces through ordinary transactions. Options: case, whole word, regular expression; later by format or
-style.
+style. Built in WL4 (D-WL68 to D-WL71), with a modeless dialog in both editors (D-WL70).
 
 ### 5.9 Review
 
@@ -1203,8 +1209,8 @@ Names are proposals. "Cross" means built for JS and JVM, like the headless modul
 | `ember-section` | cross | sections, the page vocabulary, header and footer stories, settings | new |
 | `ember-note` | cross | notes, `NoteIndex` | new |
 | `ember-field` | cross | fields, table of contents, cross-references, captions, anchors, metadata | new |
-| `ember-decoration` | cross | `DecorationSet`, sources, the block-analysis scheduler | new |
-| `ember-search` | cross | find and replace | new |
+| `ember-decoration` | cross | `DecorationSet`, sources, the block-analysis scheduler, the `SpellChecker` SPI and the spelling source (D-WL58) | new (WL4) |
+| `ember-search` | cross | find and replace | new (WL4) |
 | `ember-review` | cross | comments, tracked changes | new |
 | `ember-layout` | cross | measurer SPI, page composer, `PageLayout` | new |
 | `ember-docx` | cross | container, XML, mapping, preservation, loss report | new |
@@ -1213,15 +1219,15 @@ Names are proposals. "Cross" means built for JS and JVM, like the headless modul
 | `ember-view` | cross | the platform-neutral projection that FX3 is building; + mount at a node, refresh for derived changes, fragments | extended |
 | `ember-document-formats` | cross | the Word profile, headless half: its extension set and format supports (the twin of `ember-standard-formats`) | new |
 | `ember-ui`, `ember-browser` | JS | story mounts, fragments, typed presentation | extended |
-| `ember-browser-decoration` | JS | painters: Highlight API, overlay layer | new |
+| `ember-browser-decoration` | JS | painters: Highlight API, scoped style sheets; the overlay layer for widgets comes with WL8 | new (WL4) |
 | `ember-page` | JS | the browser page view, print | new |
 | `ember-document` | JS | the Word profile for the browser: its node views (the twin of `ember-standard`) | new |
 | `ember-toolbar` | JS | renders `ember-actions`; new dialogs | extended |
 | `ember-document-control` | JS | `DocumentEditor` | new |
 | `ember-fx`, `ember-fx-standard`, `ember-fx-input`, `ember-fx-toolbar` | JVM | the same additions as their browser twins, once FX3 to FX6 have built the modules | extended |
-| `ember-fx-decoration` | JVM | painters: `Path` overlay | new |
+| `ember-fx-decoration` | JVM | painters: `Path` overlay | new (WL4) |
 | `ember-fx-page` | JVM | the JavaFX page view, print | new |
-| `ember-fx-spelling` | JVM | `SpellChecker` over Hunspell dictionaries; the only module with a third-party dependency | new |
+| `ember-fx-spelling` | JVM | `SpellChecker` over Hunspell dictionaries; the only module with a third-party dependency (D-WL76) | new (WL4) |
 | `ember-fx-document`, `ember-fx-document-control` | JVM | the Word profile and `DocumentEditor` on JavaFX | new |
 
 ```text
@@ -1264,8 +1270,8 @@ native rows are what the spike's page tests and its printed pages use.
 | Tables | native table layout with fixed column widths and `colspan`, `rowspan` for merged cells | FX3's table view, widths from Ember; since WL3 the grid places merged cells and hides covered ones itself. Divided across pages only with a view per fragment (5.7.5) | not checked across an edge |
 | Hit test, caret and range geometry | ranges; `caretPositionFromPoint` (Chrome 128, Firefox 20, Safari 26.2) with `caretRangeFromPoint` as the older twin | `getHitInfo`, `getCaretShape`, `getRangeShape`, per fragment and clipped to its lines | native |
 | Line boundaries for pagination | `Range.getClientRects()` | `LayoutInfo.getTextLines` | native |
-| Inline decorations | CSS Custom Highlight API | `Path` overlay | holds (the run background and underline rows are such overlays) |
-| Spelling | native | `SpellChecker` SPI with Hunspell dictionaries | not checked (WL4) |
+| Inline decorations | CSS Custom Highlight API | `Path` overlay | holds (the run background and underline rows are such overlays; WL4 draws search matches and spelling lines so) |
+| Spelling | native, in the language `lang` says (D-WL72); or the `SpellChecker` SPI with Ember's lines and menu | `SpellChecker` SPI: a wavy line drawn by the painter, suggestions in a `ContextMenu`; Hunspell dictionaries through `ember-fx-spelling` | emulated, holds: word lists and Hunspell dictionaries in the editor (WL4) |
 | Input methods | composition events (exists) | `InputMethodRequests` (FX4) | holds at both sides of an edge with JavaFX's own input-method events, and with a real input method in the owner's hand test (I.7) |
 | Hyphenation | native where the engine has a dictionary for the language | none | waits |
 | Bidirectional text | native | native | not checked |
@@ -1288,7 +1294,7 @@ done on one platform only, except where section 8 says "waits".
 | **WL4** Decorations, search, spelling | `ember-decoration` with painters on both platforms; code highlighting and table selection moved onto it; `ember-search`; spelling (native in the browser, `ember-fx-spelling` on JavaFX) | the code-highlighting suites pass unchanged on the new layer; decorations stay in place through edits (mapping test); find and replace over all stories; a misspelt word is underlined and corrected on both platforms | M |
 | **WL5** Pages | `ember-section` (page setup, section breaks), `ember-layout`, the page views, page and column breaks, keep rules, widow and orphan control, print, ruler, zoom | composer golden tests identical on JS and JVM; S-WL2's cases as a Playwright suite in three browsers (the spike has 63, appendix F) and S-WL3's as a JavaFX suite (the spike has 45, appendix I), each ending with "the pages equal a fresh layout of the same document" (on JavaFX laid out in a scene of its own, F-WL3-8); switching between the flow view and the page view keeps selection and history; an input-method hand test at a page edge on both platforms; 300 pages: typing within one frame on the visible page; printed pages equal the pages on screen | XL |
 | **WL6** Stories on pages | headers and footers with variants, fields, notes, table of contents, cross-references, captions, columns | page numbers and "page X of Y" correct after edits; a note moves with its reference across pages; the table of contents follows outline and layout; editing a header on any page updates all pages | L |
-| **WL7** DOCX | `ember-docx` in stages, each after the phase that provides its model: DX1 after WL2, DX2 after WL3, DX3 after WL6, DX4 after WL8 | corpus round trip without a difference in the Ember model; exported files valid against the ECMA-376 schemas and opened by Word and LibreOffice without repair (manual); every unmapped construct either preserved or in the loss report; limits and fuzz tests green | XL |
+| **WL7** DOCX | `ember-docx` in stages, each after the phase that provides its model: DX1 after WL2, DX2 after WL3, DX3 after WL6, DX4 after WL8. DX2 begins with F-WL3-15: the grid of a table kept per table, so that drawing a long table again is linear (appendix M.8) | corpus round trip without a difference in the Ember model; exported files valid against the ECMA-376 schemas and opened by Word and LibreOffice without repair (manual); every unmapped construct either preserved or in the loss report; limits and fuzz tests green | XL |
 | **WL8** Review | `ember-review`: comments, tracked changes, display modes, accept and reject, panes | a tracked twin test for every editing command; accepting all changes yields the document that editing without tracking yields, rejecting all yields the original (property test); DOCX round trip of comments and revisions | L |
 | **WL9** Advanced layout | floating pictures with wrap, text boxes, table rows that split across pages, balanced columns, hyphenation, line numbers | per feature, with composer golden tests | L to XL |
 | **WL10** Long tail | mail merge, compare documents, autocorrect, document protection, ODT, template gallery | per feature | per feature |
@@ -1438,7 +1444,7 @@ records; a word overturns any of them. The ones marked ◆ shape the 3.0 break; 
 2026-12-15, subject to what spike S-WL1 finds in the code. S-WL1 has run (appendix E) and confirms the two it
 could test, D-WL4 and D-WL5; D-WL1 and D-WL2 were not part of it. S-WL2 has run (appendix F) and confirms the
 browser's half of D-WL12. S-WL5 has run (appendix H) and confirms D-WL1 and D-WL2, on prototypes of its own.
-S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-WL46 were taken while WL2 was built (appendix L), D-WL47 to D-WL57 while WL3 was (appendix M).
+S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-WL46 were taken while WL2 was built (appendix L), D-WL47 to D-WL57 while WL3 was (appendix M), D-WL58 to D-WL76 while WL4 was (appendix N).
 
 | ID | Decision | Instead of | Section |
 | --- | --- | --- | --- |
@@ -1499,6 +1505,25 @@ S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-W
 | D-WL55 | a paste of Word's tables reads Word's default cell margins (0 and 5.4 pt, which every cell of its HTML and of Ember's states) as no margins of the cell, the column widths from the cells that span one column, the alignment from `align` or automatic margins, and `valign` (WL3) | margins on every pasted cell | 5.3.6, 5.10 |
 | D-WL56 | "insert table" makes three rows of three columns in Table Grid without header cells, as Word does; the toolbar's table group holds what WL3 has: rows and columns, delete, merge, split, and the table style as a list. A table properties dialog and Word's Table Design and Layout tabs wait for the ribbon; `FormatTable` sets any table, row or cell property already (WL3) | a properties dialog in WL3 | 5.12 |
 | D-WL57 | a dragged column edge moves between its two columns, the one before growing by what the next loses, neither below 12 px; the last edge widens the table. The widths start from the table's own or from those drawn and are set at the end in one step (`SetColumnWidths`); both platforms share `TableResize` (WL3) | a drag that scales every column | 5.5, 5.12 |
+| D-WL58 | the layer, its sets and sources, `BlockText`, the spelling SPI and `SpellingDecorations` live in `ember-decoration`, cross-built and headless, so both painters, `ember-search` and the Word profile share one of each; a module only for spelling would hold one class (WL4) | a module `ember-spelling` beside it | 5.8, 7 |
+| D-WL59 | `SpellChecker` is synchronous: a Hunspell lookup takes microseconds, and the block scheduler of the layer checks at most a budget of blocks per flush (200 by default) and throws away answers to a revision that has passed (WL4) | a checker that answers with futures | 5.8 |
+| D-WL60 | the spell check leaves alone what Word leaves alone by default: words in capitals, words with digits, internet and file addresses (`SpellingOptions`); Ignore All holds for the session and does not write into the document or a dictionary (WL4) | checking every word; an ignore list in the document | 5.8 |
+| D-WL61 | the browser painter writes no DOM of the editor: inline decorations are ranges of the Custom Highlight API, their typed styles `::highlight` rules in a style sheet put first in the head, every value behind a custom property named after the style; node decorations are rules addressed by `data-ember-node` in a style sheet scoped to the editor (WL4) | wrapper elements or classes written through the projection | 5.8, 5.3.6 |
+| D-WL62 | a `DecorationSet` groups decorations under a node id, the block of a block analysis, so that a source replaces the decorations of one block without touching the rest; a commit maps every group (WL4) | one flat vector per source | 5.8 |
+| D-WL63 | a source that hears of a commit before the layer and asks for a refresh makes the layer catch every set up through `EditorSession.mappingSince` first; the layer then skips that commit's mapping, and a set whose mapping has left the session's retention is asked for again (WL4) | an order of listeners that the layer enforces | 5.8 |
+| D-WL64 | the browser's cell selection keeps its rule that hides the native selection in selected cells and paints the cells as node decorations, on the editor's layer when it is given one; on JavaFX the cell selection stays in `FxSelectionView`, which draws it with the text selection (WL4) | the cell selection as a source on both platforms | 5.8, 5.5 |
+| D-WL65 | code highlighting stays in the browser: its tokens are a source on a layer of its own, painted by the browser painter, with its API and highlight names of 2.1.0; JavaFX gets it when a profile wants it (WL4) | a JavaFX code highlighter in WL4 | 5.8 |
+| D-WL66 | a replacement and a spelling correction select the range and type the new text through `RichText.InsertText` (or delete with `DeleteBackward`), so the new text takes the marks of the first replaced character, as in Word, and the history's rules apply (WL4) | a splice of the run's text | 5.8, 5.11 |
+| D-WL67 | the JavaFX painter draws `Path`s in an unmanaged group at the bottom of the view's overlay, under the selection, each time the view draws its overlay and when the layer changes; a decoration's text colour is not drawn there, since the text is the projection's (WL4) | colouring the `Text` nodes | 5.8, 8 |
+| D-WL68 | a search walks the stories in `Flow.stories`' order; a match stays inside one block and is skipped where it would start or end at an atom or a note (`U+FFFC`); a whole word has no letter, digit or `_` next to it; `$0` to `$9` and `$$` are expanded in regular-expression mode only; at most 10,000 matches, with a flag that there were more (WL4) | matches across blocks; an unlimited search | 5.8 |
+| D-WL69 | Replace replaces the selected match only, as Word does, and goes on to the next; Replace All is one transaction and one step of the history and keeps the selection where it was; Find Next starts from the selection unless the selection is the current match (WL4) | Replace All as one step per match | 5.8, 5.11 |
+| D-WL70 | Find and Replace is a form of the toolbar's dialog service with buttons of its own and without modality (`DialogForm.actions`, `modal`), not a new kind of dialog; Ctrl+F and Ctrl+H open it, since Word's navigation pane waits for the shell; F3 and Shift+F4 find the next match, Shift+F3 the one before; it opens with the last query, or the selection within one paragraph, and closing it takes the highlights away (WL4) | a find bar of its own on each platform | 5.12 |
+| D-WL71 | `BlockText` reads an opaque element, a note, as `U+FFFC` like an atom, so that the offsets of the text after it stay true and no search or check joins the words on both sides of it (WL4) | leaving the note out of the block's text | 5.8, 5.2.4 |
+| D-WL72 | in the browser the native spell check runs unless the application gives a dictionary: `lang` on the editor's root is the document's language, on a block where its language differs, on a run where it differs from its block's, and a correction from the browser's menu arrives as `insertReplacementText` and is read back from the DOM. With a dictionary `spellcheck` is off and Ember draws its own lines and menu, so the user sees one checker, not two (WL4) | both checkers at once | 5.8, 8 |
+| D-WL73 | the browser's spelling menu for an application's dictionary is a small menu of Ember's beside the surface (`role="menu"`, the arrows, Enter, Escape), since a page cannot add entries to the browser's context menu; over a word that is not misspelt the browser's own menu opens (WL4) | a menu in the toolbar | 5.8, 5.12 |
+| D-WL74 | suggestions come in the case of the misspelt word: capitalised for a capitalised word, in capitals for one in capitals, as Word offers them; Hunspell does this itself, the word lists of `SpellChecker.ofWords` do it after the lookup (WL4) | the dictionary's case | 5.8 |
+| D-WL75 | `ember-fx-spelling` reads a dictionary into memory (Lucene's in-memory sorting, no temporary files) and finds a run's dictionary by its whole language tag, else its primary language, else another dictionary of the same primary language, so that a German dictionary checks Austrian German rather than nothing; a suggestion stops after 250 ms with what it has found (WL4) | sorting in a temporary directory; checking only exact tags | 5.8, Q-WL7 |
+| D-WL76 | Apache Lucene is `ember-fx-spelling`'s alone: the boundary lint forbids it in every other module (`forbiddenArtifacts`, `fxForbiddenModules`) and this module allows it; the module needs neither JavaFX nor Scala EE UI, which are test dependencies of its editor test (WL4) | relying on nobody adding the dependency | 7, Q-WL7 |
 
 ## 14. Questions and decisions
 
@@ -3937,7 +3962,8 @@ sealed type of 2.1.0 gained a case. `ember-list` and `ember-table` depend on `em
   so drawing a table again after its shape changed (D-WL52) visits its cells once per block in it. Typing in a cell
   draws no table again. Not measured: the tables of the suites and the sample are small, and no case was slow. A grid
   kept per table, in `TableLooksIndex` or keyed by the document, makes it linear; it is to be done before DX2 brings
-  Word's long tables.
+  Word's long tables. *Scheduled* as the first item of DX2 (section 9, WL7), on the coordinator's brief of
+  2026-12-16.
 * **F-WL3-16, JavaFX lays out a pane again only when its size changes.** A dragged column edge changed the widths of
   a table's cells but not the size of its rows, so the rows did not lay out their cells again. The grid places the
   cells of every row in its own layout pass (`FxTableGrid.layoutChildren`, `6f8ed93`).
@@ -3965,3 +3991,165 @@ sealed type of 2.1.0 gained a case. `ember-list` and `ember-table` depend on `em
 * A screen-reader check of the labels and of merged cells; the keyboard paths are tested, the reading is not.
 
 WL3 is done. Nothing is pushed, tagged or published.
+
+## Appendix N. WL4: evidence
+
+WL4 began on 2026-12-16 on the coordinator's brief to start it as this plan describes it, locally on `master`, with
+the rules of WL3: ordinary design questions decided by recommendation and recorded, from D-WL58 on (section 13). It
+was built on `master` after the end of WL3 (`860ef87`). Nothing of WL4 is pushed. This appendix collects the evidence
+of the phase and of its gate (section 9). Its findings are numbered from F-WL4-1 on; WL4 had no spike, so they collide
+with nothing.
+
+### N.1 The commits
+
+| Commit | What |
+| --- | --- |
+| `7122e6b` | `ember-decoration`: `Decoration`, `DecorationStyle`, `DecorationSet` with its mapping, `DecorationSource`, `DecorationLayer`, the block scheduler made generic from `HighlightScheduler` (`BlockScheduler`, `BlockDecorations`), `BlockText`, the spelling SPI `SpellChecker`, `Words` and `SpellingDecorations` (D-WL58 to D-WL60, D-WL62, D-WL63) |
+| `aaa000f` | `ember-browser-decoration`, the browser painter (D-WL61); code highlighting and the table selection on the layer, C-WL14 (D-WL64, D-WL65) |
+| `fa3c643` | `ember-fx-decoration`, the JavaFX painter, with the overlay hooks of `FxDocumentView` and the underline and strike shapes of `FxTextFragment` (D-WL67) |
+| `bd0c79a` | `ember-search`: `SearchQuery`, `Search`, `FindReplace`; `BlockText` reads a note as `U+FFFC` (D-WL68, D-WL69, D-WL71) |
+| `3bb0fd3` | Find and Replace in both editors: `DialogForm` with actions and without modality, `showDialog(id)` on both toolbars, the Editing group, Ctrl+F, Ctrl+H, F3 (D-WL66, D-WL70) |
+| `e64dd40` | spelling in both editors: `DocumentSpelling`, `lang` on the root and on blocks, the `spelling` option, the menus, `DocumentActions.correct`, Ignore All (D-WL72 to D-WL74) |
+| `e462b0c` | the READMEs of the four new modules, [MIGRATION-3.0.md](MIGRATION-3.0.md) |
+| `10cb3bb` | `ember-fx-spelling`: `HunspellDictionary` and `HunspellSpellChecker` over Apache Lucene 10.6.1, its README; Lucene forbidden in every other module (D-WL75, D-WL76) |
+| this commit | D-WL58 to D-WL76, sections 5.8, 7, 8 and 9, this appendix |
+
+### N.2 New modules and suites
+
+Five modules are new: `ember-decoration` and `ember-search`, cross-built, `ember-browser-decoration` in the browser,
+`ember-fx-decoration` on JavaFX, and `ember-fx-spelling` on the JVM, the only module with a third-party dependency
+(Apache Lucene's `lucene-analysis-common` and `lucene-core` 10.6.1, nothing else; loaded on the owner's "ja, laden"
+of 2026-12-16 02:46 local). `ember-code-highlighting` and `ember-browser-support` depend on the decoration
+modules now, `ember-actions` on `ember-decoration` and `ember-search`, `ember-document-formats` on `ember-decoration`,
+and both editors on the painters and on `ember-search` (MIGRATION-3.0, section 6); the boundary check knows each.
+
+Eight suites are new: `DecorationLayerSpec` (7 tests), `DecorationMappingSpec` (10), `SpellingDecorationsSpec` (14),
+`WordsSpec` (6) and `FindReplaceSpec` (12), each on both rows, `FxDecorationsSpec` (5) on JavaFX,
+`HunspellSpellCheckerSpec` (7) on the JVM over two dictionaries written for it, and `FxHunspellEditorSpec` (1) on
+JavaFX: thirteen by row, as the gate counts them. Two gained tests: `DocumentHtmlSpec` on both rows (the languages,
+one test) and `FxDocumentEditorSpec` (7 → 9: Find and Replace, spelling). In the browser, `document-editor.spec.mjs`
+gained three tests (9 → 12): Find and Replace through its dialog, spelling with a dictionary and its menu, and the
+browser's own check in the document's language with its correction taken, in each of the three engines.
+
+### N.3 The acceptance of WL4
+
+| Acceptance (section 9) | Result |
+| --- | --- |
+| the code-highlighting suites pass unchanged on the new layer | WL4 changes no line of `HighlightSchedulerSpec` or of `code-highlighting.spec.mjs`; both pass, the browser spec in the three engines, with the tokens painted by `ember-browser-decoration` and scheduled by the generic `BlockScheduler`. The table selection's tests (`table-editing.spec.mjs`) are unchanged too and pass |
+| decorations stay in place through edits (mapping test) | `DecorationMappingSpec`, on both rows: text typed before, after and inside a decoration, part or all of it deleted, its run split and merged, its run and its node removed, a decoration across runs, and random edits that keep every decoration on exactly the text it covered. `FxDecorationsSpec` checks that the drawn background moves with typed text, `FindReplaceSpec` that the matches follow the document |
+| find and replace over all stories | `FindReplaceSpec`, on both rows: the body, then a note's story inside it, then the head's stories, in that order; Replace All replaces in every story in one step of the history. Both editors open the dialog and replace (`FxDocumentEditorSpec`, `document-editor.spec.mjs`) |
+| a misspelt word is underlined and corrected on both platforms | `FxDocumentEditorSpec` and `document-editor.spec.mjs` (three engines) with a word list: the misspelt words underlined (on JavaFX a wavy line drawn, in the browser the `ember-spelling` highlight), corrected from the menu in one step of the history, undone, and ignored with Ignore All. On JavaFX with Hunspell (`FxHunspellEditorSpec`): an English and a German sentence, each checked with its dictionary once the German one carries its `Language` mark, and a German noun corrected from the context menu. In the browser without a dictionary the native check runs in the document's language, and a correction it makes is read back into the document |
+
+### N.4 The gate
+
+Two runs in the clean clone of the earlier gates, made clean again before each (LF line endings, no build output, an
+empty sbt disk cache of its own), with the repository's 6 GiB for sbt, published only into the private Ivy home of
+L.7. `LOADRUN.lock` was absent at every start; the browser suite and the CI's benchmark steps held it, on the P-cores.
+
+* **Run 1**, at `e462b0c` (everything but `ember-fx-spelling`), passed every step: 267 suites with 3,857 tests, the
+  browser suite and the rest of the CI as in run 2. Three suites of `ember-fx-standard` ran and passed but reached
+  neither sbt's count nor its JUnit reports (F-WL4-1); that project alone, run again in the clone, wrote all six.
+* **Run 2**, at `10cb3bb`, with `ember-fx-spelling`, is the gate's result:
+
+| Step | Result |
+| --- | --- |
+| `compile`, `Test/compile`, `ember-fx-spike/compile`, `scalafmtCheckAll` | no error: 144 compile runs over 1,555 source files, all 77 projects |
+| `test` | 272 suites with 3,887 tests, all passed, "cached 0": Scala.js 135 suites and 1,981 tests, JVM 137 and 1,906, the JavaFX suites among them |
+| ... against WL3 | each of WL3's 259 suites is there: 256 with the same number of tests, 3 with more (`DocumentHtmlSpec` on both rows, `FxDocumentEditorSpec`), none with fewer. 13 suites are new (N.2) |
+| `fullLinkJS` of the integration and the three profiles, `editorMetadata`, `publishLocal` | no error; 69 artifacts into the private Ivy home, none into `~/.ivy2` |
+| the browser suite, with the CI's JSON report | 993 tests in 29 files in Chromium, Firefox and WebKit: WL3's 984 and the three new tests of `document-editor.spec.mjs` (Find and Replace, the spelling with a dictionary, the native spelling) in each engine. 991 passed; the other two are the `test.fail` of WebKit on Windows (clipboard), as since 2.1.0. No flaky test |
+| the other steps of `verify.yml` | the tests of the tools (8), the boundaries (77 projects without cycles or forbidden dependencies and imports), the versioned corpora (11 cases), the server import, `benchmarks/run.mjs`, `test:bench` (15), `test:bench:stress` (3: a block of 100,001 nodes moved in 97.5 to 121 ms in the three engines), the evidence summary, and the demo's GitHub Pages build with its test (`verify:pages`, 11 of 11) |
+| the benchmarks | core and history within the spread of K.8 to M.4. The string form at 100,001 paragraphs took 226 ms in run 1 and 257 ms in run 2, where it is the same code; M.4 had 235 ms and K.8 225 to 241 ms. WL4 changes nothing it measures, so this is the spread of the machine's cores (the benchmarks run on the P-cores, the sbt server beside them was on the E-cores), not a regression |
+| bundles, TASTy-MiMa | N.6, N.7 |
+
+The CI does not run `scalafmtSbtCheck`, which fails on `build.sbt` and `project/plugins.sbt` since 2.1.0 (K.8).
+
+### N.5 What the phase built
+
+* **The layer.** A decoration is a range of text, a whole node, a widget at a point or an item in the margin, with a
+  typed style. A source answers a set at every commit; the layer carries each set through the commit's mapping
+  first, so a slow source's decorations stay on their text until it answers again. A block analysis (the spell
+  check, the code tokens) runs on `BlockScheduler`, the generic form of 2.1.0's `HighlightScheduler`: work per changed
+  block, a budget per flush, answers to a passed revision thrown away.
+* **The painters.** In the browser, ranges of the Custom Highlight API for text and scoped rules for nodes, without
+  a write to the editor's DOM (D-WL61); a page restyles a decoration through custom properties named after its style.
+  On JavaFX, paths in the view's overlay over the shapes `TextFlow` gives for ranges, underlines and strikes (D-WL67).
+  Code highlighting and the table selection now paint through them (C-WL14).
+* **Search.** A query is text or a regular expression, with match case and whole words; the search walks every story
+  and keeps its matches per block, searching again only the blocks a commit touched. Replace and Replace All are steps
+  of the history. Both editors open it as a modeless dialog beside the document, which highlights every match and the
+  current one apart while it is open (D-WL68 to D-WL71).
+* **Spelling.** A dictionary is a `SpellChecker`. The Word profile's source checks each run in the language its
+  formatting resolves to, leaves out runs marked `NoProof` and code blocks, and leaves alone what Word leaves alone by
+  default. JavaFX underlines and offers suggestions and Ignore All in a context menu; the browser either lets its own
+  checker run in the language that `lang` says or, given a dictionary, does what JavaFX does with a menu of its own
+  (D-WL72, D-WL73). Hunspell dictionaries come through `ember-fx-spelling` over Apache Lucene, a dictionary per
+  language found by its tag or its primary language (D-WL75); Lucene stays in that module (D-WL76).
+
+### N.6 Bundles
+
+The three content-profile bundles (`fullLinkJS`, as `tools/measure-editor-bundles.mjs` counts them) against release
+2.1.0 (K.7), in the gate's clone. The budget of 6.2 is 10 % for the 3.0 line.
+
+| Profile | Bytes | gzip | Brotli |
+| --- | --- | --- | --- |
+| text | 2,160,274 → 2,284,560 (+5.75 %) | 303,283 → 320,613 (+5.71 %) | 214,240 → 225,928 (+5.46 %) |
+| markdown | 2,779,316 → 2,905,912 (+4.55 %) | 388,191 → 406,311 (+4.67 %) | 274,437 → 286,409 (+4.36 %) |
+| standard | 3,156,531 → 3,297,957 (+4.48 %) | 435,900 → 455,652 (+4.53 %) | 303,211 → 316,955 (+4.53 %) |
+
+The bytes are WL3's (M.6) to the byte in all three profiles: none of them registers a decoration source, search or
+spelling, and none of the names WL4 brings (`ember-spelling`, `ember-search`, `find-replace`) occurs in the three
+bundles. The compressed sizes differ from M.6 by up to 170 bytes; they differ as much between the two runs of this
+gate, with the same bytes, so a link orders the same output differently from run to run. The text profile has 4.25 %
+of the budget left, as after WL3. Code highlighting is in no content profile; it paints through
+`ember-browser-decoration` now, which only the demo and the integration bundle link.
+
+### N.7 API: TASTy-MiMa against 2.1.0
+
+TASTy-MiMa 1.4.1 with tasty-query 1.10.0, from the scratch harness of K.5: each 2.1.0 artifact against its
+counterpart published from the gate's clone (`10cb3bb`) into the private Ivy home of L.7, never into `~/.ivy2`.
+
+| Row | Artifacts | Without problems | With problems |
+| --- | --- | --- | --- |
+| Scala.js (`_sjs1_3`) | 28 | 12 | 16 (216) |
+| JVM (`_3`) | 24 | 10 | 14 (187) |
+
+The 403 lines are the 401 of WL3 (M.7), line for line, and two new ones, both on the Scala.js row:
+
+* `ember-browser-support`: `TableSelectionView.attach` with its 2.1.0 signature is gone; it has a last parameter
+  `layer: Option[DecorationLayer] = None` (D-WL64). Source-compatible, not binary-compatible; MIGRATION-3.0,
+  section 3, says so.
+* `ember-code-highlighting`: `HighlightApi` moved to `ember-browser-decoration`. It was a top-level `private object`
+  in 2.1.0, visible only inside its package, so no user could call it; TASTy-MiMa counts package-private members.
+
+What TASTy-MiMa does not see was read from the diff since `860ef87`: no open type of 2.1.0 gained an abstract member
+(the new members of `FxDocumentView` and `FxTextBlock` are concrete, and both are final), and no enum or sealed type
+of 2.1.0 gained a case. The five new modules are new artifacts and have nothing to be compared with.
+
+### N.8 Findings
+
+* **F-WL4-1, three suites ran but were not counted.** In run 1 of the gate (N.4) `ember-fx-standard`, which runs its
+  tests in a forked JVM, printed ScalaTest's summary of all six suites, 46 tests, all passed; but sbt counted only 267
+  suites, and three of the project's six JUnit reports (`FxFragmentSpec`, `FxProjectionSpec`, `FxStoriesSpec`) were
+  not written. The results of three suites did not reach sbt from the fork. The project run again in the clone, and
+  run 2 of the gate, counted and wrote all six. Not reproduced, cause not found. A lost suite shows as a suite gone
+  in the comparison against the last gate, which is how it was seen; whether a failure in a lost suite would also be
+  missed by sbt is not known. The gate therefore keeps comparing suites and their tests against the last phase.
+* **Numbers of findings.** WL4 had no spike, so its findings begin at F-WL4-1.
+
+### N.9 Not done, not verified
+
+* Real dictionaries: `ember-fx-spelling` is tested with two small dictionaries written for its tests. LibreOffice's
+  German and English dictionaries, which an application would use, were not downloaded; their size, the time to read
+  them and the time of a suggestion on them are not measured.
+* Widgets and margin items have no painter yet; comments and change bars bring them (WL8). The JavaFX composition
+  underline is still drawn by `ember-fx-input`, not by the layer.
+* Code highlighting stays in the browser (D-WL65).
+* Search by format or style, Word's "Go To", its navigation pane and special characters (`^p`, `^t`) in a query wait
+  for the shell and for DX1's fields.
+* Word itself is not on this machine (Q-WL5): its default ignore rules (D-WL60), its whole-word rule (D-WL68) and the
+  case of its suggestions (D-WL74) are taken from its documentation and behaviour as described, not compared.
+* A screen-reader check of the Find and Replace dialog and of the spelling menus; their keyboard paths are tested,
+  the reading is not.
+
+WL4 is done. Nothing is pushed, tagged or published.
