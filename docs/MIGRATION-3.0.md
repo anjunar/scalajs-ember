@@ -363,8 +363,8 @@ From WL4, decorations, search and spelling:
 * fx: `FxDocumentView.addOverlay` and `onOverlay`, `FxTextFragment.underlineShape` and `strikeShape`,
   `FxTextBlock.rectangles` and `stroke`.
 
-From WL5, pages. They are on `master` with 3.0.0-SNAPSHOT, although the plan names them for 3.1 (its section 9);
-what they change in types that 2.x had is in section 3, so that 3.x after 3.0 stays additive:
+From WL5, pages. They ship with 3.0 (the owner's decision Q-WL13 of 2026-12-16; the plan had first named them for
+3.1); what they change in types that 2.x had is in section 3:
 
 * new modules: `ember-section` (sections and the page vocabulary: `SectionNode`, `FirstSectionNode`, `PageSetup`,
   `Section`, `Sections`, `PageSize`, `PageMargins`, `SectionColumns`, `SectionStart`, `PageNumbering`,

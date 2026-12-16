@@ -1,7 +1,7 @@
 # scala-ee-ui-ember 3.0.0: release checklist
 
 Prepared 2026-12-16 with DX2 of the [Word-level plan](WORD-LEVEL-PLAN.md). The release is the owner's: nothing of it
-is tagged, signed or published, and `master` is pushed up to `184fac1` only. The owner's steps below start with three
+is tagged, signed or published, and `master` is pushed up to `184fac1` only. The owner's steps below start with two
 decisions.
 
 ## What 3.0.0 is
@@ -29,25 +29,27 @@ What is in it, by phase of the plan (section 9 and its appendices):
 * WL3, numbering, multilevel lists and numbered headings, merged cells, table formatting and table styles (M).
 * WL4, the decoration layer, find and replace, spelling with Hunspell dictionaries on JavaFX (N).
 * WL5, sections, the page composer, the page views on both platforms with zoom and print, the Layout group, the
-  Page Setup dialog, a ruler and a status bar (O). The plan named WL5 for 3.1; see decision 1.
+  Page Setup dialog, a ruler and a status bar (O). The plan had named WL5 for 3.1; the owner decided that it ships
+  with 3.0 (Q-WL13, below).
 * DX1 and DX2, `ember-docx`: DOCX import and export on both platforms, everything Ember does not map kept where it
   stands; text, run and paragraph formatting, styles with the theme, links, document properties, tables with table
   styles, numbering and lists, pictures, and foreign objects with their pictures (P, Q).
 
+## Decided
+
+* **WL5 ships with 3.0** (Q-WL13 of the plan, decided 2026-12-16 at 18:43 local time on a decision card: "Ja, master
+  wie er ist als 3.0"). 3.0 is `master` as it is: formatting, DOCX and the page view. 3.1 gets the rest of the page
+  functions as the plan has them, WL6 with DX3; 3.2 stays WL8 with DX4.
+
 ## Decide before the release
 
-1. **WL5 in 3.0.** Section 9 of the plan puts WL5 into 3.1 with WL6 and DX3; it was built before DX1 and DX2 and
-   is on `master` now. Recommended: release `master` as it is, with the pages. Taking WL5 out would mean a branch
-   without its commits and the DX commits rebuilt without them, for a release that then has less; what WL5 changes
-   in types of 2.x is in MIGRATION-3.0's section 3, so 3.x after 3.0 stays additive either way. 3.1 would then be
-   WL6 with DX3.
-2. **The four page tests on the CI's Linux** (F-WL5P-11, F-WL5P-12). After the pushes of `55f25eb` and `184fac1`
+1. **The four page tests on the CI's Linux** (F-WL5P-11, F-WL5P-12). After the pushes of `55f25eb` and `184fac1`
    the same four page tests failed on `ubuntu-latest`: three of Firefox's ArrowDown at the last line of a page and
    one of Chromium's input method over an edge with the pages off screen. On Windows they pass, in the gate too.
    `dd0ad0b` fixes one way to the Chromium failure; the next CI run tells whether it was the only one, and leaves
    the evidence for the three Firefox tests. Recommended: push, read the run, and release when it is green or when
    what is left is understood and written into the plan as a known limit of the page view.
-3. **Word and LibreOffice.** Neither is on this machine, so no export was opened in them (Q-WL5); the hand checks
+2. **Word and LibreOffice.** Neither is on this machine, so no export was opened in them (Q-WL5); the hand checks
    are listed in appendices P.6 and Q.8 of the plan. Every export passes the schemas of ECMA-376 as far as
    its original did. Recommended: do the checks that need only opening a file (a table, a list and a picture made
    in Ember; a round trip of one of your own documents) before the release, the rest after it.
@@ -73,7 +75,7 @@ The gate ran in a clean clone with an empty sbt cache, published into a private 
   (`12094fa`, test sources only) with a table of merged cells and with lists.
 * The boundary lint, the versioned corpora, the server import, `editorMetadata`.
 
-Not checked: the CI on Linux since `184fac1` (decision 2), Word and LibreOffice (decision 3), and the editors by
+Not checked: the CI on Linux since `184fac1` (decision 1), Word and LibreOffice (decision 2), and the editors by
 hand since WL5's tests.
 
 ## The owner's steps
@@ -81,7 +83,7 @@ hand since WL5's tests.
 In order. PowerShell, not Git Bash: in Git Bash sbt finds the MSYS `gpg` without the key.
 
 1. **Push and watch the CI.** `master` holds DX2 after `184fac1`, not pushed. After the push every job of `verify`
-   should be green on Java 25 (decision 2). A push to `master` also deploys the browser demo to GitHub Pages.
+   should be green on Java 25 (decision 1). A push to `master` also deploys the browser demo to GitHub Pages.
 2. **Version.** In `build.sbt`, line 6: `version := "3.0.0-SNAPSHOT"` becomes `version := "3.0.0"`. The READMEs
    already name `3.0.0`; `git grep -n '"3.0.0"' -- '*README.md'` lists them. Commit it
    ("Release scala-ee-ui-ember 3.0.0").
