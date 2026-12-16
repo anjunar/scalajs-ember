@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.15 (2026-12-16). **WL5 is done on `master`** (section 9, appendix O): sections and the page vocabulary (`ember-section`), the page composer with keep rules, widow and orphan control, columns and sections (`ember-layout`), the page views on both platforms (`ember-page`, `ember-fx-page`) with input over page edges, zoom and print, and the shell: both editors switch between pages and the flow without losing selection or history, with a status bar, Word's Layout group and Page Setup dialog (`ember-page-actions`) and a ruler. Typing in 300 pages stays within a frame: Chromium 6.9 to 9.5 ms a key, Firefox 9 ms, WebKit 15 ms of the key's task, JavaFX 2.2 to 2.7 ms of work (5.7.9). Both demos open the Word editor with pages (D-WL123), the browser demo's in its own light and dark theme with the pages as white paper (D-WL127). D-WL77 to D-WL129 were taken by recommendation on the way. The case spike S-WL2 left open, an input method over a selection on pages off screen in Chromium, is closed (D-WL128). The gate is green at `0cbbbae`: 4,096 sbt tests in 293 suites, 1,182 browser tests in three engines with none skipped, and the demos' and the Pages build's tests (appendix O). The owner did the input-method hand test at a page edge on 2026-12-16 and reported no fault (O.3). WL5 was built before DX1 and DX2, which 3.0 needs (section 9), so `master` holds a phase of 3.1; when to release what is the owner's decision. On the owner's word `master` was pushed up to `55f25eb` on 2026-12-16, WL1 to WL5; the CI's Linux then found F-WL5P-11 (O.8). **WL4 is done on `master`** (section 9, appendix N): a decoration layer with painters on both platforms (the Custom Highlight API in the browser, paths in the view's overlay on JavaFX), code highlighting and the table selection moved onto it, find and replace over every story in a modeless dialog on both platforms, and spelling: the browser's own check in the language `lang` says, or a `SpellChecker` with Ember's lines and menu on both platforms, Hunspell dictionaries through `ember-fx-spelling` over Apache Lucene 10.6.1 (loaded on the owner's "ja, laden"; the dictionaries are the application's); D-WL58 to D-WL76 were taken by recommendation on the way. Its gate passed in a clean clone at `10cb3bb`: 272 suites with 3,887 tests and 993 browser tests; in a first run at `e462b0c` three suites ran but were not counted (F-WL4-1). TASTy-MiMa against 2.1.0 shows the lines of WL3 and two more, `TableSelectionView.attach` with a new defaulted parameter and a package-private object that moved. The content-profile bundles have WL3's bytes, the text profile at +5.75 % against 2.1.0. F-WL3-15 is scheduled as the first item of DX2. Pushed with WL5. **WL3 is done on `master`**
+| Status | Draft 0.16 (2026-12-16). **DX1 is done on `master` as far as it can be without Word** (appendix P): `ember-docx` imports and exports DOCX on both platforms, maps text, run and paragraph formatting, styles with the theme, links and document properties, and keeps everything else where it stands. Over 1,647 public test files and the owner's two documents, the Ember model is the same after one export and the carriers from the second on; no export has a kind of schema error its original had not; fuzz tests on both platforms end in a document or a named error. D-WL130 to D-WL138 were taken by recommendation on the way. Opening the exports in Word and LibreOffice is still to do (Q-WL5); DX2 comes next. DX1 and the page tests that F-WL5P-11 changed are local commits, not pushed. **WL5 is done on `master`** (section 9, appendix O): sections and the page vocabulary (`ember-section`), the page composer with keep rules, widow and orphan control, columns and sections (`ember-layout`), the page views on both platforms (`ember-page`, `ember-fx-page`) with input over page edges, zoom and print, and the shell: both editors switch between pages and the flow without losing selection or history, with a status bar, Word's Layout group and Page Setup dialog (`ember-page-actions`) and a ruler. Typing in 300 pages stays within a frame: Chromium 6.9 to 9.5 ms a key, Firefox 9 ms, WebKit 15 ms of the key's task, JavaFX 2.2 to 2.7 ms of work (5.7.9). Both demos open the Word editor with pages (D-WL123), the browser demo's in its own light and dark theme with the pages as white paper (D-WL127). D-WL77 to D-WL129 were taken by recommendation on the way. The case spike S-WL2 left open, an input method over a selection on pages off screen in Chromium, is closed (D-WL128). The gate is green at `0cbbbae`: 4,096 sbt tests in 293 suites, 1,182 browser tests in three engines with none skipped, and the demos' and the Pages build's tests (appendix O). The owner did the input-method hand test at a page edge on 2026-12-16 and reported no fault (O.3). WL5 was built before DX1 and DX2, which 3.0 needs (section 9), so `master` holds a phase of 3.1; when to release what is the owner's decision. On the owner's word `master` was pushed up to `55f25eb` on 2026-12-16, WL1 to WL5; the CI's Linux then found F-WL5P-11 (O.8). **WL4 is done on `master`** (section 9, appendix N): a decoration layer with painters on both platforms (the Custom Highlight API in the browser, paths in the view's overlay on JavaFX), code highlighting and the table selection moved onto it, find and replace over every story in a modeless dialog on both platforms, and spelling: the browser's own check in the language `lang` says, or a `SpellChecker` with Ember's lines and menu on both platforms, Hunspell dictionaries through `ember-fx-spelling` over Apache Lucene 10.6.1 (loaded on the owner's "ja, laden"; the dictionaries are the application's); D-WL58 to D-WL76 were taken by recommendation on the way. Its gate passed in a clean clone at `10cb3bb`: 272 suites with 3,887 tests and 993 browser tests; in a first run at `e462b0c` three suites ran but were not counted (F-WL4-1). TASTy-MiMa against 2.1.0 shows the lines of WL3 and two more, `TableSelectionView.attach` with a new defaulted parameter and a package-private object that moved. The content-profile bundles have WL3's bytes, the text profile at +5.75 % against 2.1.0. F-WL3-15 is scheduled as the first item of DX2. Pushed with WL5. **WL3 is done on `master`**
  (section 9, appendix M): numbering definitions with their labels on both platforms, multilevel lists and numbered headings, merged cells with merge and split, table, row and cell formatting with table styles, column edges dragged on both platforms, and Word's lists and tables pasted; D-WL47 to D-WL57 were taken by recommendation on the way. Its gate passed in its second run, in a clean clone at `9e448ad`, after the first had run out of sbt's heap of 4 GiB in the tests; the CI's test step, replayed on four processors, ran out of it too, and the repository gives sbt 6 GiB since `be13237` (F-WL3-14). TASTy-MiMa against 2.1.0 shows exactly the lines of WL2. The content-profile bundles are nearly where WL2 left them (the standard profile 348 bytes more), the text profile at +5.75 % against 2.1.0, within the 10 % the owner allowed for the 3.0 line on 2026-12-15 (6.2). Pushed with WL5. **WL2 is done on `master`** (section 9, appendix L): formatting and styles with their resolver, both flow views with one look, the toolbar with its dialogs, HTML with presentation and Word's paste, and the beginning of `DocumentEditor` on both platforms; D-WL28 to D-WL46 were taken by recommendation on the way. Its gate passed in its third run, in a clean clone at `a64b900`, after the tab elements had been taken out of the content profile's link path (F-WL2-1); the text profile then had 0.25 % of the budget of 6 % left. **WL1 is done on `master`** (section 9): on 2026-12-15 at 14:54 local time the owner wrote "Bitte WL1 starten, wir warten nicht auf den maven release". It was begun on the local branch `wl1` in a worktree, cut from `master` at `7114c2a` (the release commit of 2.1.0), as 3.0.0-SNAPSHOT; after the release the owner allowed the merge at 16:08 ("Ja, nach master übernehmen"), and `master` was fast-forwarded to it. This file on `master` is the authoritative copy of the plan. C-WL1 to C-WL9, C-WL12, C-WL13, C-WL16 and XT-WL1 are built, with [MIGRATION-3.0.md](MIGRATION-3.0.md) and a TASTy-MiMa run against 2.1.0 that shows exactly its breaks (appendix K). The names of 3.0 are decided and applied: at 17:29 the owner wrote "mach mal die artefakte scala-ee-ui-ember-*" (Q-WL12); the artifacts are `com.anjunar:scala-ee-ui-ember-<module>`, `ember-input` is in `ember.editor.input` (C-WL15, 6.3). The gate passed on 2026-12-15 (appendix K.8): WL1 is done, on `master`. WL0 is complete: the five spikes have run, and the owner did both hand tests, of S-WL2 and of S-WL3, and reported no fault (appendices F and I). What WL0 leaves open are the nine resolution questions that need Word (appendix H.2), which wait for WL2 and DX1. The results of the spikes, as draft 0.8 summed them up: **Spike S-WL1 is done (appendix E): the head as a second root and stories read through `Flow` hold in the code, D-WL4 and D-WL5 are confirmed, and the break list of the foundation is exact (6.1.1). Spike S-WL2 is done (appendix F): the page view of fragments, option P3, holds in Chromium, Firefox and WebKit; D-WL12 is confirmed for the browser, the fallback P2 is needed in no engine, and 5.7.3 and 5.7.4 carry the rules the spike found.** The owner's hand test of it (dead keys, a Japanese input method and the spell check at a paragraph on two pages) found no fault (appendix F). **Spike S-WL4 is done (appendix G): the container, package and XML readers of `ember-docx` work from one source on the JVM and on Scala.js and refuse every hostile file they were given, and a census over the owner's two documents and 1,648 public test documents of Apache POI and LibreOffice has set the order inside DX1 to DX4. The public sets show which constructs exist, not how often people use them (Q-WL11, decided).** **Spike S-WL5 is done as far as it can be without Word (appendix H): a prototype of `FormatResolver` over prototypes of `FormatSet` and `MarkOff` resolves 83 cases derived from ECMA-376 on Scala.js and on the JVM. D-WL1 and D-WL2 are confirmed with additions, the place of numbering in 5.3.5 is corrected, and nine points of resolution stay open with both readings written down, because the standard is silent or Word differs from it and neither Word nor LibreOffice is here to check.** **Spike S-WL3 is done, the owner's hand test included (appendix I): on JavaFX 25 a paragraph on two pages is two `TextFlow`s with the same content, clipped and shifted, and caret, hit, selection, typing, Enter, undo, the mouse, copy and a composition hold across the edge through FX4's input unchanged; after every edit the pages equal a fresh layout. D-WL12 is confirmed for JavaFX. Of the twelve features of section 8 it checked, two are native, five emulations hold, four hold with limits, and character spacing waits, as expected. One page and three pages were printed through `PrinterJob` to the PDF printer without a dialog, and a 300-page document types within a frame.** Patrick added a requirement on 2026-12-15: a mode without visible pages, one continuous surface, for a mail composer (5.7.1, 5.12, 5.3.6); S-WL3 shows that the flow view and the page view swap over one session on JavaFX without losing the selection or the history. No code of the main working tree was changed for the spikes: they live in a git worktree on the branch `wl-spikes`, which is never merged. Patrick decided all questions of section 14 on 2026-12-15 as recommended, ruled out co-editing, and doubled the bundle budget of the foundation to 6 % (6.2). All five spikes have run. The JavaFX track has made the release commit of 2.1.0 ([JAVAFX-PLAN.md](JAVAFX-PLAN.md)). Section 13 lists the design decisions this plan takes by recommendation. |
 | Subject | the repository `anjunar/scala-ee-ui-ember` (called `scalajs-ember` until 2026-12-15, 6.3), checked out in `scala-ee/scala-ee-ui-ember` (until then `scala-ee/scalajs-ember`). WL1: on `master` since the fast-forward to `ee37a1d`, begun on the branch `wl1` from `7114c2a` (2.1.0), version 3.0.0-SNAPSHOT. Before WL1: branch `master`, 2.1.0-SNAPSHOT. Code read at `ad2848d`; `30567b2` (a fix in the spike) followed the same day. FX0, FX1, FX2a and FX2 are done, FX3 is in progress in the working tree. S-WL3 read and merged `master` at `a32f549`, with FX0 to FX6 done (section 12 states the cross-track requests against that code) |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1: browser, server-side rendering and JavaFX (OpenJFX 25) |
@@ -993,8 +993,9 @@ read within these limits, and the 25 others were refused by a kind with a name.
 **Tests.** A corpus round trip (import, export, import again: equal documents). The corpus has two halves
 (Q-WL11): the owner's documents, and the public test documents of Apache POI and LibreOffice at the commits
 appendix G names, which stay outside the repository. Fixtures in the repository are written by hand. Exported
-files are validated against the ECMA-376 schemas in the JVM test suite. Opening exported files in Word and
-LibreOffice is a manual acceptance step (Q-WL5).
+files are validated against the transitional schemas of ECMA-376 by a program of the JVM test sources, which
+reads them from a folder outside the repository, as the corpus round trip reads its files (D-WL135). Opening
+exported files in Word and LibreOffice is a manual acceptance step (Q-WL5). Appendix P has DX1's results.
 
 | Stage | Content | Needs |
 | --- | --- | --- |
@@ -1427,7 +1428,7 @@ worktree and branch of their own, never in the working tree of the JavaFX track.
 | The 3.0 break | applications on 2.x have to migrate | one break, a migration note, byte-identical JSON, unchanged Markdown and HTML, a bundle budget of 10 % (6.2; 6 % up to WL2) |
 | Derived state drifts | labels, resolved formats and page numbers are computed incrementally | every index has a from-scratch twin and a property test that holds the two equal |
 | Tracked changes multiply cases | every editing command gets a tracked behaviour; tables and structure are hard | text and paragraph marks first; the strict safety net; the accept-all and reject-all property tests |
-| Own ZIP and XML code | they parse untrusted files | no DTD and no entities by construction; limits; fuzz tests; part names are never file paths. S-WL4 built both readers with the limits and with hostile fixtures made by hand, and ran them over 1,673 public test files: 25 refused, each by a kind with a name, no exception and no hang (appendix G). The fuzz tests are still to come |
+| Own ZIP and XML code | they parse untrusted files | no DTD and no entities by construction; limits; fuzz tests; part names are never file paths. S-WL4 built both readers with the limits and with hostile fixtures made by hand, and ran them over 1,673 public test files: 25 refused, each by a kind with a name, no exception and no hang (appendix G). DX1's import refuses 26 of them and takes the rest through a round trip without a difference in the model, and its fuzz tests run on both platforms (appendix P) |
 | Fonts | a missing font changes every line; licences | substitution table; an optional font pack (Q-WL7); layout again when a font has loaded |
 | Two tracks in one repository | WL1 breaks what FX3 to FX6 build on | nothing is built in the main tree before 2.1.0; spikes in their own worktree; the requests of section 12, so that less has to be redone |
 | Accessibility of the page view | fragments and copies could confuse assistive technology | document order kept in the DOM; copies hidden; a screen-reader check in WL5, and on JavaFX on top of FX4's support |
@@ -1596,6 +1597,15 @@ S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-W
 | D-WL127 | a page is paper: white, with black ink and a light colour scheme of its own in `ember-page`'s rules, whatever the host's theme; the host chooses the desk around the pages (`PageOptions.desk`). In the demo's dark theme the sheets took the host's light ink and their text was nearly white on white (WL5, the demo's Word page) | the host's ink on the page; a dark sheet in a dark theme, which Word does not do | 5.7.4 |
 | D-WL128 | the pages the DOM selection stands on at an input method's key (229) are kept rendered (`content-visibility: visible`) until the composition has ended and its blocks are laid out, and are given back a frame later, or a frame after a key that is not the input method's when no composition began. Chromium lost a composition over a selection on pages off screen: once the document had made the selection a caret (D-WL93), the page was no longer relevant to the engine, and the input method wrote into a block near the view and left a stray character behind (the open case of F-WL2-9, closed in WL5) | patching only text and moving no element until the composition ends, which cannot express the document's removal over two parts; scrolling the selection into view at the key, which comes too late for the engine | 5.7.4 |
 | D-WL129 | a composition whose end left a structure that the import could not read, and that the repair or the view built again from the document, leaves the controller ready: at once where the repair mended it, or after the view's own write that made the view sound. The composed text the import could not read is not in the document, and the outcome said so. Outside a composition an unreadable structure still waits for `resume()` (`native-input.spec.mjs`). Without the input method's key, Chromium joined the two parts of a paragraph over a page edge, and the editor stayed deaf to every later key (F-WL5P-10, WL5) | staying in recovery until the host resumes, which no host of the document editor does | 5.7.4, 15.4 |
+| D-WL130 | a construct of a file that Ember does not map is a node of the Word profile where it stands: `ForeignBlockNode` and `ForeignInlineNode` hold its XML, shown hidden, as a box with a label, or as a picture; the HTML, JSON and JavaFX views know them (DX1) | inert XML in a mark or a property only; dropping and reporting it | 5.10 |
+| D-WL131 | a paragraph style whose `w:name` is "heading N" gets the key `HeadingN` where that key is free, and the references to it are renamed with it, so that its paragraphs are headings; German Word keys it `berschrift1` (DX1) | keeping the file's key and recognising headings by name | appendix B |
+| D-WL132 | the merge rule of the export: a mapped element is written back as the file had it while the values it owns are unchanged; otherwise it is written from the values, keeping the attributes it does not own; children Ember does not know are always kept; the output follows the order of `CT_RPr` and `CT_PPr` (DX1) | writing every property from the model; keeping only the original | 5.10 |
+| D-WL133 | settings, the font table and the theme are preserved parts in DX1, the settings without `w:rsids`; `MetadataNode` maps title, subject, creator, keywords, description, category, status, company and manager and keeps the other properties where they are; a new document gets a settings part with Word's tab stop and the compatibility of Word 2013 and later (DX1) | a `SettingsNode` at once; a new document without settings, which Word opens in compatibility mode | appendix B |
+| D-WL134 | bookmarks, comment ranges, `w:fldChar` and `w:instrText` are hidden inline atoms where they stand; markers between blocks move into the next paragraph, trailing ones into the last (DX1) | markers as block nodes; dropping them until DX3 and DX4 | appendix B |
+| D-WL135 | the corpus round trip and the schema check are programs in the JVM test sources (`CorpusRun`, `SchemaCheck`), run over folders outside the repository; they print counts and kinds only, and a file's name only where asked for a public corpus. The corpus and the schemas are downloads that stay out of the repository (Q-WL11), and a test that passes for want of its input proves nothing (D-WL125) | tests that cancel without their folders; the schemas in the repository | 5.10 |
+| D-WL136 | what one export changes is not content, and the test says so: the model after one export equals the model before, the carriers equal from the second export on (F-DX1-2). Whitespace between elements, the order of declarations, a property element Ember models written as Ember writes it, a second element of one kind in run or paragraph properties, an empty run between two texts of the same marks, and values that are none (no highlight, the baseline, a line of "at least nothing") are no content (F-DX1-4) | equal carriers after the first export, which would mean writing parts and properties byte for byte | 5.10 |
+| D-WL137 | the text of a `w:sym` is its character in a family of the symbol's font for Latin text and the run's own East Asian and complex-script fonts; the run's extras keep only what that family does not say (F-DX1-4) | a symbol as a foreign atom, which search, spelling and copy do not see | appendix B |
+| D-WL138 | a link inside a revision (`w:ins`, `w:moveTo`) is written as the `HYPERLINK` field Word writes there, as a revision holds runs and no `w:hyperlink` (F-DX1-5) | the revision split around a `w:hyperlink`, which gives two revisions one `w:id` | appendix B |
 
 ## 14. Questions and decisions
 
@@ -4477,3 +4487,122 @@ TASTy-MiMa 1.4.1 ran at `75fba11` as for MIGRATION-3.0 (its section 7), each 2.1
   comparison to a key.
 
 WL5 is done and pushed (`55f25eb`); nothing of it is tagged or published.
+
+## Appendix P. DX1: evidence
+
+DX1 began on 2026-12-16 on the coordinator's brief to finish the 3.0 scope with DX1 and DX2 as section 5.10,
+appendix B and G.5 describe them, locally on `master`, with the rules of WL5: ordinary design questions decided by
+recommendation and recorded, from D-WL130 on (section 13). The public corpus of appendix G (1,673 files of
+LibreOffice and Apache POI at the commits G names) and the transitional schemas of ECMA-376 Part 4 (fifth edition,
+December 2016) were downloaded on the owner's word ("ja, laden", 2026-12-16) into ignored folders under `target/`.
+Nothing of them is in a commit or a fixture, and their files are read with Ember's own bounded reader alone. The
+owner's two documents were read in place, and only counts of them are written down. Findings are numbered
+F-DX1-n.
+
+### P.1 The commits
+
+| Commit | What |
+| --- | --- |
+| `30a1b62` | `ember-docx` with the container (ZIP read and write), the XML (reader, tree, writer, markup compatibility) and the package (parts, content types, relationships), on both rows |
+| `5d5dcfb` | the import and the export, first cut: paragraphs, headings, runs and their properties, styles and the theme, links and `HYPERLINK` fields, document properties, wrappers kept around what they wrap, everything else preserved where it stands, and the loss report (D-WL130 to D-WL134, F-DX1-1, F-DX1-2) |
+| `69cf05c` | the corpus round trip (`CorpusRun`), what it found between the first export and the second, and the tests the first cut lacked (D-WL135 to D-WL137, F-DX1-3, F-DX1-4) |
+| `9b5f144` | the exports against the schemas (`SchemaCheck`), and a link inside a revision written as a field (D-WL138, F-DX1-5, F-DX1-6) |
+| `9a186bb` | fuzz tests of the import and the export on both rows |
+
+### P.2 The corpus round trip
+
+`CorpusRun` takes every file through import, export, import, export and import, and compares the Ember model
+after one export and the carriers from the second export on (D-WL136). The last run, at `9b5f144`, on the JVM
+with eight threads:
+
+| | Files |
+| --- | --- |
+| public files | 1,673 |
+| refused by the import, each by a kind with a name | 26 |
+| taken | 1,647 |
+| the same Ember model after one export | 1,647 |
+| the same carriers from the second export on | 1,647 |
+| the owner's documents: taken, the same model, the same carriers | 2 of 2 |
+
+The 26 refused are S-WL4's 25 (appendix G.1) and one more: a POI fuzz file whose damaged entry the census never
+opened. The import reads every part, so it meets the entry's wrong checksum and names it. A file takes 21 ms in the
+median, 122 ms at the 95th percentile and 6.4 s at most, which is one of LibreOffice's large test documents on a
+busy machine; the 1,673 take 15 s. The first run, over the first cut, ended five files in an exception (a line of
+"at least nothing", which `LineSpacing` rightly refuses), refused four more than now, and had another model
+after one export in 753 of the 1,638 it took; the runs after each round of changes had 29, 2 and none (F-DX1-4).
+
+### P.3 The schemas
+
+`SchemaCheck` checks every XML part of an export whose root a transitional schema declares (WordprocessingML,
+DrawingML main, chart and diagram, the extended and custom properties, custom XML properties and bibliography),
+and the part of the same name in the file it came from. Markup compatibility is applied first, as Part 3 has a
+consumer of these schemas do it: a namespace the schemas do not define and the part declares ignorable is taken
+out, and an alternative content gives its first choice the schemas understand, or else its fallback. The schemas
+come from their folder alone; an import of anything else would stop the check, so nothing is fetched. The validator
+sees Ember's serialization only.
+
+| | Count |
+| --- | --- |
+| a new document of the profile: parts checked, valid | 3, 3 |
+| the hand-made fixture after a round trip: parts with errors | 1, whose two errors the fixture has itself |
+| public exports: parts checked | 15,373 |
+| valid exports of them | 15,038 |
+| valid originals of them | 14,985 |
+| exported files with every checked part valid | 1,354 of 1,647 |
+| exports with a kind of error the original part had not | 0 |
+| the owner's documents: parts checked, valid in the export, valid in the original | 20, 20, 20 |
+
+Every error of an export is one its original had: LibreOffice's test files hold invalid markup on purpose
+(`w:qFormat` inside paragraph properties, `w:numId` outside `w:numPr`, out-of-range values), which Ember keeps as it
+found it. Exports are valid more often than their originals because the export drops Word's session marks
+(appendix B). Not checked: the core properties, relationships and content types, whose schemas are in Part 2 and
+were not downloaded, and parts in Microsoft's own namespaces (chart styles, 34 parts).
+
+### P.4 Findings
+
+* **F-DX1-1, shared code must not use `java.util.Locale`.** `String.toUpperCase(Locale.ROOT)` does not link on
+  Scala.js; hex digits are written without a locale.
+* **F-DX1-2, the first export is not a fixed point of the carriers.** It drops parts and relationships nothing
+  names (the fixture's picture that no drawing names) and declares extension namespaces ignorable. *Decides:*
+  D-WL136.
+* **F-DX1-3, the first cut's tests were thin.** Nine tests were added in `69cf05c` and `9b5f144`: document
+  properties read and written back with the ones Ember does not name kept, several runs of one content control
+  written into one control, the marks of an empty paragraph's mark, the loss report's kinds, a link the policy
+  refuses kept as Word wrote it, a link made in Ember with a relationship id of its own, a strict document written
+  in the transitional names, a link inside a revision, and one document with everything the corpus found.
+* **F-DX1-4, what the corpus found between the first export and the second.** Whitespace between elements was read
+  as content; namespace declarations came back in another order; properties Ember models stayed in the run's
+  extras beside the value, or a second element of one kind beside the first; "none" and the baseline were read as
+  marks that switch something off; an East Asian or complex-script font without a Latin one was lost; a symbol's
+  run kept its fonts twice; an empty run parted two texts of the same marks; markers between blocks and inside
+  content controls moved; and the numbers of wrapper groups had gaps that a second import closed. *Decides:*
+  D-WL136 and D-WL137; the reader takes each in the form the export writes.
+* **F-DX1-5, a link inside a revision.** A `HYPERLINK` field inside `w:ins` became a `w:hyperlink` inside `w:ins`
+  on export, which the schema does not allow: a revision of a run holds runs. Two public files had it. *Decides:*
+  D-WL138.
+* **F-DX1-6, the JDK's validator is not safe for threads in a bounded repetition.** It keeps the counts of a
+  `maxOccurs="3"` (the separators of `w:footnotePr`) in the grammar it shares, and eight threads gave errors neither
+  file has. The check loads its schemas once per thread. This concerns the check, not Ember.
+
+### P.5 Fuzz tests
+
+`DocxFuzzSpec` changes the hand-made fixture at random with fixed seeds, on both rows: 150 packages with bytes
+changed, cut or repeated, 150 main parts and 200 style parts with ranges deleted, markup put in (entities, a
+document type, CDATA, broken tags, content controls, revisions, fields, symbols) and ranges repeated. Every case
+ends in a document or in an error with a kind, never in an exception, and every file the import takes the export
+writes and the import takes again as the same model.
+
+### P.6 Not done, not verified
+
+* Neither Word nor LibreOffice is on this machine (Q-WL5), so no export was opened in either. The coordinator
+  allowed NeatOffice's `soffice.exe` as a partial stand-in for exported files only. NeatOffice is a derivative of
+  LibreOffice, not LibreOffice itself, and would not replace the hand checks; and it could not be started: it is a
+  Store package, Windows refuses to start a program of a package from its folder, and the package has no execution
+  alias. Nothing was changed to get around that.
+* The hand checks that need Word and LibreOffice: exported files open without a repair prompt (a new document, the
+  fixture, and a sample of the corpus, which `CorpusRun --write` writes); the nine points of resolution of
+  appendix H.2; whether `stylesWithEffects.xml`, which the export drops, is missed by an older Word; the look of
+  styles, the theme and headings after a round trip; a link inside a revision shown as a link (D-WL138); and
+  D-WL113's margins of a turned page.
+* DX2: tables, numbering and lists, inline pictures, floating drawings and the alternative content around them
+  are preserved where they stand, not mapped (appendix B).
