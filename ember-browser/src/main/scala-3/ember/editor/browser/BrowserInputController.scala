@@ -115,6 +115,7 @@ final class BrowserInputController private (
 
       mutations.onChildList = repairOwnership
       mutations.start()
+      viewWrites = view.onOwnWrite(before => if !before then viewRewrote())
       currentState = ControllerState.Ready
       applyEditingAttributes()
 
@@ -131,6 +132,7 @@ final class BrowserInputController private (
       if focusOut != null then host.removeEventListener("focusout", focusOut)
       // §15.3: "Dispose raeumt auf und meldet ggf. nicht abgeschlossene Eingabe an den Host."
       discardComposition("dispose")
+      viewWrites.dispose()
       mutations.stop()
       mutations.onChildList = _ => ()
       host.removeAttribute("contenteditable")
@@ -354,8 +356,20 @@ final class BrowserInputController private (
   private def enterRecovery(): Unit =
     if currentState == ControllerState.Ready then currentState = ControllerState.Recovering
 
+  // A composition's end that left damage the repair could not mend: a view may still build it
+  // again itself once nobody types into it, as the page view does with what Chromium joined over
+  // a page edge (F-WL5P-10). When its own write has made the view sound, the editor goes on.
+  private var awaitingView             = false
+  private var viewWrites: Subscription = Subscription.cancelled
+
+  private def viewRewrote(): Unit =
+    if awaitingView && currentState == ControllerState.Recovering && recovery.check().isEmpty then
+      recovery.reset()
+      resume()
+
   /** Leaves recovery. P23 owns the repair; this is what a caller uses once it has done it. */
   def resume(): Unit =
+    awaitingView = false
     if currentState == ControllerState.Recovering then currentState = ControllerState.Ready
 
   // -----------------------------------------------------------------------------------------
@@ -498,14 +512,25 @@ final class BrowserInputController private (
         val started = open.selection.collect { case range: RangeSelection => range.focus.owner }
         val taken   = importNative(NativeInput, started)
         mutations.drain()
+        // The caret is where the input method left it. Chromium ends a composition in the task of
+        // its last input, so that input's selectionchange is still queued here; and an import that
+        // found the text taken already during the composition read no selection at all. Without
+        // this the sync below put the caret back before the composed text (F-WL5P-9).
+        if scope.focusWithin then port.importPendingNative()
 
         // A last chance for the view to be wrong: an IME can leave structure behind that no
         // splice describes. Repairing here, while the guard is down, is the only moment it can
         // be done without fighting the composition.
         val repaired = recovery.repair()
         repaired match
-          case RecoveryOutcome.Exhausted(_) => enterRecovery()
-          case _                            => ()
+          case RecoveryOutcome.Exhausted(_) =>
+            enterRecovery()
+            awaitingView = currentState == ControllerState.Recovering
+          // What the input method left could not be read, and the repair built it again from the
+          // document: the view shows the document, so the editor goes on. The composed text is not
+          // in the document, and the outcome of the import said so (F-WL5P-10).
+          case RecoveryOutcome.Repaired(_, _) => resume()
+          case _                              => ()
 
         if scope.focusWithin then port.sync(): Unit
 

@@ -368,6 +368,7 @@ final class PageView private (
       dom.window.removeEventListener("afterprint", afterPrint)
       if writing != null then writing.disconnect()
       written.clear()
+      reshaped.clear()
       listeners = Vector.empty
       writers = Vector.empty
       layouts = Vector.empty
@@ -746,15 +747,16 @@ final class PageView private (
 
   // What the browser writes while an input method composes, wherever it writes it: the blocks the
   // document did not change there are put back from it when the composition ends (plan 5.7.4).
-  private val written                       = mutable.LinkedHashSet.empty[dom.Node]
+  private val written = mutable.LinkedHashSet.empty[dom.Node]
+  // Where it added a node or removed an element: a block it gave another shape (F-WL5P-10), or a
+  // stray character it left beside the runs.
+  private val reshaped                      = mutable.LinkedHashSet.empty[dom.Node]
   private var writing: dom.MutationObserver = null
 
   private def started(): Unit =
     composing = true
     if writing == null then
-      writing = new dom.MutationObserver((records, _) =>
-        records.foreach(record => written += record.target)
-      )
+      writing = new dom.MutationObserver((records, _) => records.foreach(noted))
     elementOf(rootComponent).foreach(element =>
       writing.observe(
         element,
@@ -764,6 +766,15 @@ final class PageView private (
           characterData = true
       )
     )
+
+  private def noted(record: dom.MutationRecord): Unit =
+    written += record.target
+    def anElement(nodes: dom.NodeList[dom.Node]): Boolean =
+      (0 until nodes.length).exists(at => nodes(at).nodeType == dom.Node.ELEMENT_NODE)
+    if record.`type` == "childList" && (record.addedNodes.length > 0 || anElement(
+        record.removedNodes
+      ))
+    then reshaped += record.target
 
   private val compositionEnded: js.Function1[dom.Event, Unit] = _ => ended()
 
@@ -775,6 +786,7 @@ final class PageView private (
     val key    = event.asInstanceOf[dom.KeyboardEvent]
     val itsOwn =
       key.asInstanceOf[js.Dynamic].isComposing.asInstanceOf[js.UndefOr[Boolean]].getOrElse(false)
+    if !composing then if key.keyCode == 229 then pinSelection() else unpinSoon()
     if composing && !itsOwn && key.keyCode != 229 then
       ended()
       val init = js.Dynamic.literal(bubbles = true, data = "")
@@ -789,7 +801,7 @@ final class PageView private (
   private def ended(): Unit =
     composing = false
     if writing != null then
-      writing.takeRecords().foreach(record => written += record.target)
+      writing.takeRecords().foreach(noted)
       writing.disconnect()
     // After every listener of the event, the input's last import of the composed text included.
     if catchUp == 0 && !disposedFlag then
@@ -813,10 +825,47 @@ final class PageView private (
           if deferred.nonEmpty then project(Set.empty, invalid)
         }
         announce(shown)
+      unpinSoon()
 
-  // The blocks the browser wrote into while it composed and the document did not change: rebuilt
+  // The pages the DOM selection stood on when an input method's key came, kept rendered until its
+  // composition has ended and its blocks are laid out (D-WL128). Chromium loses a composition that
+  // starts on a page it skips: over a selection that the document has just removed at the key
+  // (D-WL93), the page that held it is no longer relevant to the engine once the selection is a
+  // caret, and an input method that starts there writes its text into another block and leaves a
+  // stray character behind (the open case of F-WL2-9).
+  private val pinned    = mutable.ArrayBuffer.empty[PageElement]
+  private var unpinning = 0
+
+  private def pinSelection(): Unit =
+    val selection = dom.window.getSelection()
+    if selection != null && selection.rangeCount > 0 then
+      Vector(selection.anchorNode, selection.focusNode).filter(_ != null).foreach { node =>
+        pages.find(page => elementOf(page.element).exists(_.contains(node))).foreach { page =>
+          if !pinned.exists(_ eq page.element) then
+            page.element.setStyle("content-visibility", "visible")
+            pinned += page.element
+        }
+      }
+
+  // Gives the pages back to the engine a frame later, when nothing composes: a key that was an
+  // input method's and began no composition, or a composition that has been laid out.
+  private def unpinSoon(): Unit =
+    if pinned.nonEmpty && unpinning == 0 && !disposedFlag then
+      unpinning = dom.window.requestAnimationFrame(_ =>
+        unpinning = 0
+        if !composing && !disposedFlag then
+          pinned.foreach(element =>
+            if element.isBound && !element.isDisposed then element.removeStyle("content-visibility")
+          )
+          pinned.clear()
+      )
+
+  // The blocks the browser wrote into while it composed and that do not show the document: rebuilt
   // from it, the text its runs show compared first, so that a block whose text the browser only
-  // touched and left as it was is not.
+  // touched and left as it was is not. A block the composition changed is among them when the
+  // browser wrote it into another shape than its parts: Chromium, left to itself over a selection
+  // across an edge, joins the two elements (F-WL2-8), and the parts cannot take the text the way
+  // they show it, so the layout would keep what Chromium left (F-WL5P-10).
   private def putBack(): Vector[NodeId] =
     if written.isEmpty then Vector.empty
     else
@@ -834,17 +883,21 @@ final class PageView private (
           at = at.parentNode
         found
       val touched = written.iterator.flatMap(topAround).toSet
+      val other   = reshaped.iterator.flatMap(topAround).toSet
       written.clear()
+      reshaped.clear()
       val document = this.document
       touched.iterator
-        .filterNot(deferred.contains)
         .filter(document.contains)
-        .filter(top => !shownAsDocument(top))
+        .filter(top => other(top) || !shownAsDocument(top))
         .toVector
 
   // Whether every run of a block shows the run's text, and no element of it holds a stranger.
   private def shownAsDocument(top: NodeId): Boolean =
     val document = this.document
+    val parts    = index.getOrElse(top, Vector.empty).flatMap(piece => elementOf(piece.component))
+    def inItsPart(element: dom.Element): Boolean =
+      element.isConnected && parts.exists(_.contains(element))
     PageSpecs.leaves(document, top).forall { (leaf, _) =>
       leaf match
         case run: TextNode =>
@@ -855,7 +908,9 @@ final class PageView private (
                 case element: TextRunElement => element
             )
           pieces.map(domText).mkString == run.text &&
-          pieces.forall(element => elementOf(element).forall(onlyItsOwn(element, _)))
+          pieces.forall(element =>
+            elementOf(element).forall(shown => inItsPart(shown) && onlyItsOwn(element, shown))
+          )
         case _ => true
     }
 

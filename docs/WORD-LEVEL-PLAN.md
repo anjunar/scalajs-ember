@@ -706,7 +706,10 @@ How P3 works:
   begins, because what the engines do themselves over a selection across two elements is not usable; nothing is
   written to the DOM or to its selection from within `compositionstart`; a composition whose end was never told
   is ended by the next key that is not the input method's; and whatever the browser wrote into other blocks
-  while it composed is put back from the document.
+  while it composed is put back from the document. WL5 adds two: a block the browser gave another shape while
+  it composed (an element added or removed, a stray character beside the runs) is built again from the document
+  even where the composition changed it, and a composition whose end the view or the repair had to build again
+  leaves the editor ready for the next key (D-WL128, D-WL129).
 - **Tables and containers.** A table that crosses a page is one `<table>` per fragment with the same fixed
   column widths; repeated header rows are non-editable copies. Lists and quotes repeat their container chain per
   fragment; labels are drawn by Ember, so nothing depends on the browser counting list items.
@@ -730,11 +733,14 @@ How P3 works:
   85, Firefox 125, Safari 26). S-WL2 measured what it is worth and what it costs (F-WL2-9). Worth: in Chromium
   a change of the selection costs 0.5 ms with it and 6 to 7 ms without at 300 pages, which is most of a
   keystroke; in Firefox and WebKit it makes no difference. Cost: three rules. The property is **never changed
-  while the editor runs**, not to measure and not to keep the caret's page awake: Chromium skips a page for a
+  while the editor runs**, but around a composition (below), not to measure and not to keep the caret's page awake: Chromium skips a page for a
   moment when it gets `auto` back, and an input method that starts then, or an ArrowUp into that page, goes
-  astray. Rectangles are not read in skipped pages (5.7.3). And one case stays open for WL5: an input method
-  that starts over a selection on pages that are off screen loses its text in Chromium, with the property and
-  not without it. Removing off-screen pages from the DOM is held back for measured need, because it costs the
+  astray. Rectangles are not read in skipped pages (5.7.3). The case S-WL2 left open is closed in WL5: an input
+  method that starts over a selection on pages that are off screen lost its text in Chromium, with the property
+  and not without it, because the page that held the selection stops being relevant to the engine once the
+  document has made the selection a caret. The pages the selection stands on at the input method's key are
+  kept rendered until the composition has ended and is laid out, and given back a frame later (D-WL128): the
+  property changes before the composition and after it, never within. Removing off-screen pages from the DOM is held back for measured need, because it costs the
   browser's find-in-page and far selections. Where `Element.moveBefore` exists (Chrome 133, Firefox 144, not
   Safari) a fragment moves to another page without losing its state; it is used where present and never
   required.
@@ -1457,7 +1463,7 @@ records; a word overturns any of them. The ones marked ◆ shape the 3.0 break; 
 2026-12-15, subject to what spike S-WL1 finds in the code. S-WL1 has run (appendix E) and confirms the two it
 could test, D-WL4 and D-WL5; D-WL1 and D-WL2 were not part of it. S-WL2 has run (appendix F) and confirms the
 browser's half of D-WL12. S-WL5 has run (appendix H) and confirms D-WL1 and D-WL2, on prototypes of its own.
-S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-WL46 were taken while WL2 was built (appendix L), D-WL47 to D-WL57 while WL3 was (appendix M), D-WL58 to D-WL76 while WL4 was (appendix N), D-WL77 to D-WL126 while WL5 was (appendix O).
+S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-WL46 were taken while WL2 was built (appendix L), D-WL47 to D-WL57 while WL3 was (appendix M), D-WL58 to D-WL76 while WL4 was (appendix N), D-WL77 to D-WL129 while WL5 was (appendix O).
 
 | ID | Decision | Instead of | Section |
 | --- | --- | --- | --- |
@@ -1585,8 +1591,11 @@ S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-W
 | D-WL122 | what the editor's listeners read is kept per state: the runs and blocks of the actions per session state, the style gallery per format context, a style sheet while its nodes are the same; the toolbar reads a choice's state once per refresh; buttons, the status bar and tab stops write only what changed; the flow view's tabs are laid out in the children of the root a commit changed (WL5) | reading the whole document in each listener at each key | 5.7.9, 5.12 |
 | D-WL123 | both demos show the Word editor: `ember-fx-demo` opens on a tab with `FxDocumentEditor` and pages beside the Markdown form, `ember-demo` has a page "Word-Dokument" (`#word`) with `DocumentEditor` and pages, mounted in the browser after hydration; one German sample document (`ember-demo/shared`, `WordSample`) is compiled into both; spelling is the browser's own, on JavaFX a checker of the sample's two typos (the demos ship no dictionary); the demos stay outside the bundle budgets (WL5, Patrick's wish via the coordinator) | the Word editor in the test harness only | 5.12 |
 | D-WL124 | the JavaFX timing judges the key's work: the handler of its event, what it left in the event queue and the layout of the pulse that shows it; the wait for the toolkit's next pulse, which runs on its own clock and locked to a phase made the same build measure 11 or 19.5 ms, is recorded as the total and not judged, as the browsers count the key's task and its frame's rendering (F-WL5P-6, WL5) | judging the time to the end of the pulse | 5.7.9 |
-| D-WL125 | the browser suite skips no test, as the CI's evidence summary refuses a run with a skipped one: a test whose engine or driver cannot do a step checks there what it can. Where the driver counts no second or third press (Playwright's Firefox over WebDriver BiDi) the test sends the press the engine sends for a third click, or selects the word a double click selects; where print media is not emulated it reads the print rules and the named sheets from the style sheets; every engine prints from a zoom at 100 % and comes back, and Chromium alone makes the PDF (F-WL5P-7, WL5) | skipping in those engines; a project per engine for engine-only tests | 5.7.7, 5.7.9 |
+| D-WL125 | the browser suite skips no test, as the CI's evidence summary refuses a run with a skipped one: a test whose engine or driver cannot do a step checks there what it can. Where the driver counts no second or third press (Playwright's Firefox over WebDriver BiDi) the test sends the press the engine sends for a third click, or selects the word a double click selects; where print media is not emulated it reads the print rules and the named sheets from the style sheets; every engine prints from a zoom at 100 % and comes back, and Chromium alone makes the PDF. A test only Chromium can run at all (its own input method, driven through the DevTools protocol, as S-WL2 drove it) carries the tag `@chromium`, and the projects of Firefox and WebKit leave it out by `grepInvert` (F-WL5P-7, WL5) | skipping in those engines; a project per engine for engine-only tests; a file per engine | 5.7.7, 5.7.9 |
 | D-WL126 | a twin of a divided block that the view changed is laid out from nothing before its lines are read: its column leaves the layout and comes back. Firefox keeps a line's old break when text is added at the end of a run that another run follows, so a letter typed before a word at a page edge stayed on the page above, where a fresh layout puts it with its word on the next (F-WL5P-8, WL5) | reading the twin as the engine left it; a Firefox-only path | 5.7.3 |
+| D-WL127 | a page is paper: white, with black ink and a light colour scheme of its own in `ember-page`'s rules, whatever the host's theme; the host chooses the desk around the pages (`PageOptions.desk`). In the demo's dark theme the sheets took the host's light ink and their text was nearly white on white (WL5, the demo's Word page) | the host's ink on the page; a dark sheet in a dark theme, which Word does not do | 5.7.4 |
+| D-WL128 | the pages the DOM selection stands on at an input method's key (229) are kept rendered (`content-visibility: visible`) until the composition has ended and its blocks are laid out, and are given back a frame later, or a frame after a key that is not the input method's when no composition began. Chromium lost a composition over a selection on pages off screen: once the document had made the selection a caret (D-WL93), the page was no longer relevant to the engine, and the input method wrote into a block near the view and left a stray character behind (the open case of F-WL2-9, closed in WL5) | patching only text and moving no element until the composition ends, which cannot express the document's removal over two parts; scrolling the selection into view at the key, which comes too late for the engine | 5.7.4 |
+| D-WL129 | a composition whose end left a structure that the import could not read, and that the repair or the view built again from the document, leaves the controller ready: at once where the repair mended it, or after the view's own write that made the view sound. The composed text the import could not read is not in the document, and the outcome said so. Outside a composition an unreadable structure still waits for `resume()` (`native-input.spec.mjs`). Without the input method's key, Chromium joined the two parts of a paragraph over a page edge, and the editor stayed deaf to every later key (F-WL5P-10, WL5) | staying in recovery until the host resumes, which no host of the document editor does | 5.7.4, 15.4 |
 
 ## 14. Questions and decisions
 

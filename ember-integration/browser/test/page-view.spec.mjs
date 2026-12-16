@@ -20,6 +20,7 @@ const texts = (page) => page.evaluate(() => window.pages.texts())
 const textParts = (page) => page.evaluate(() => window.pages.textParts())
 const selection = (page) => page.evaluate(() => window.pages.selection())
 const errors = (page) => page.evaluate(() => window.pages.errorList())
+const nextFrame = (page) => page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
 
 async function select(page, paragraph, offset, toParagraph = -1, toOffset = -1) {
   await page.evaluate(() => window.pages.focus())
@@ -75,6 +76,32 @@ test.describe('The page view in the browser', () => {
     const before = await texts(page)
     const middle = Math.floor(before[at].length / 2)
     await select(page, at, middle)
+
+    // A key moves no element of the paragraph and replaces none of its text nodes: what the browser
+    // hangs on them (its spelling marks, the selection) stays (S-WL2, F-WL2-10).
+    const marked = await page.evaluate((index) => {
+      let count = 0
+      window.pages.partElements(index).forEach((element, n) => {
+        element.pageMark = `part${n}`
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) node.pageMark = `text${count++}`
+      })
+      return count
+    }, at)
+    const kept = () => page.evaluate((index) => {
+      const marks = []
+      const parts = [...window.pages.partElements(index)].map((element) => {
+        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) marks.push(node.pageMark ?? 'new')
+        return element.pageMark ?? 'new'
+      })
+      return { parts, marks }
+    }, at)
+    await page.keyboard.type('x')
+    await nextFrame(page)
+    expect(await kept()).toEqual({ parts: ['part0', 'part1'], marks: [...Array(marked)].map((_, i) => `text${i}`) })
+    await page.keyboard.press('Backspace')
+    expect(await texts(page)).toEqual(before)
 
     await page.keyboard.type('xyz ')
 

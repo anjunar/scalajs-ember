@@ -235,11 +235,13 @@ library built against 2.x stops linking against 3.0 until it is compiled again; 
 | fx | `FxTextStyle` and `FxBlockStyle`: `apply`, `copy`, constructor | more fields (2.1) |
 | fx | the constructor of `FxTextBlock` | a last parameter `decorated: Boolean = false` |
 | browser-support | `TableSelectionView.attach` | a last parameter `layer: Option[DecorationLayer] = None`, the editor's decoration layer to paint the cells on (WL4) |
+| browser | `SelectionPort.attachTo` and `detached`, `FocusController.attachTo` and `detached`, the constructors of `RecoveryController`, `DomPositionMap` and `ProjectionWriteGuard` | the view they take is a `ProjectedView`, which `DocumentView` is, so that a page view can stand there too (WL5) |
 
 TASTy-MiMa also reports package-private members: `Document.trusted` (`private[core]`), `JsonSupport.decode` and
 `MarkSupport.decode` (`private[json]`), `ViewSupport.create` and `update` (`private[ui]`), and in `ember-fx`
 `FxViewSupport.create` and `update`, the constructor of `FxTextFragment` and that of the class `FxProjectionBackend`
-(`private[fx]`). They are not API.
+(`private[fx]`), and the object `HighlightApi` of `ember-code-highlighting`, private to its package, which
+moved to `ember-browser-decoration` (WL4). They are not API.
 
 ## 4. Behaviour that changed for 2.x documents
 
@@ -261,6 +263,13 @@ Each of these was a fault in 2.x or follows from a fault that was fixed.
   (C-WL7); a 2.x document has none.
 * **Undo and redo compare the nodes of their history entry** (C-WL13), not the whole document. The result is the
   same; the time no longer grows with the document.
+* **An input method ends where its text ends** (F-WL5P-9). In Chromium, after a composition the caret stood before
+  the composed text in 2.x, as Chromium ends a composition before the selection of its last input is told.
+* **A composition that left a structure the editor built again leaves the controller ready** (D-WL129). In 2.x a
+  composition whose last state could not be read put `BrowserInputController` into `Recovering` even when the
+  repair at its end had built the damage again from the document, and every later key was refused until the host
+  called `resume()`. Now the controller is `Ready` again; the outcome of the import still reports what was not
+  read. Outside a composition an unreadable native structure still waits for `resume()`.
 
 Unchanged for 2.x documents: `StandardMarks.add` and the toggle give the same results as in 2.x (inline code still
 displaces the other standard marks), the HTML and Markdown output of an unformatted document, and the JSON (section
@@ -354,17 +363,41 @@ From WL4, decorations, search and spelling:
 * fx: `FxDocumentView.addOverlay` and `onOverlay`, `FxTextFragment.underlineShape` and `strikeShape`,
   `FxTextBlock.rectangles` and `stroke`.
 
+From WL5, pages. They are on `master` with 3.0.0-SNAPSHOT, although the plan names them for 3.1 (its section 9);
+what they change in types that 2.x had is in section 3, so that 3.x after 3.0 stays additive:
+
+* new modules: `ember-section` (sections and the page vocabulary: `SectionNode`, `FirstSectionNode`, `PageSetup`,
+  `Section`, `Sections`, `PageSize`, `PageMargins`, `SectionColumns`, `SectionStart`, `PageNumbering`,
+  `PageVerticalAlignment`, `SectionCommands`, `SectionExtension` with its JSON and HTML), `ember-layout` (the measurer
+  SPI `BlockMeasurer`, `PageComposer`, `PageLayout`, `LayoutInputs`, and `Pages`, the Word profile with sections),
+  `ember-page` (`PageView`, `PageViews`, `PageStyle`: the page view in the browser, with zoom and print),
+  `ember-fx-page` (`FxPageViews`, `FxPagePrinter`: the page view on JavaFX, with print), `ember-page-actions`
+  (`PageActions`: the Layout group and the Page Setup dialog);
+* document-formats: `ProfileAddition`, and `DocumentProfile(additions = …)`, through which a page module adds its
+  extension, JSON and HTML to the Word profile;
+* ui: `ProjectedView`, which `DocumentView` and the page view implement, with `onOwnWrite` and `mirrorsDocument`;
+  `ViewSupport.create` and `update` are public; `TextRunElement.showRange`, `shownRange`, `runText` and `resetText`;
+  `ContainerElement.holdChildren`, `holder`, `showCaretPlaceholder` and `setEditable`;
+* document and fx-document: `DocumentPages` with `PagedDocumentView`, `FxDocumentPages` with `FxPagedView`, the seams
+  through which an application hands an editor a page view; `DocumentTabs.lay` and `contentLeft`;
+* actions: `DocumentStatus` (the words, the language and the labels of a status bar), `EditorAddition` (toolbar groups
+  and a ruler from another module), and the ruler's model (`RulerState`, `RulerMarker`, `RulerTab`, `RulerPage`,
+  `ParagraphRuler`);
+* document-control and fx-document-control: `pages` and `additions` in the options, `showPages`, `zoom` and
+  `setZoom`, `documentStatus`, `flushChanges`; a status bar, and a ruler over the pages; `onChange` tells its
+  listeners 300 ms after the last change (D-WL116);
+* fx: `FxDocumentView.setZoom`, `FxTextBlock.copy()`.
 
 ## 7. How this list was checked
 
 TASTy-MiMa 1.4.1 (with tasty-query 1.10.0), run from a scratch harness outside the repository: each 2.1.0 artifact
 (`scalajs-ember-<module>`) against its 3.0.0-SNAPSHOT counterpart (`scala-ee-ui-ember-<module>`), both published from
 scratch clones into a private Ivy home; the modules that are new in 3.0 have nothing to be compared with. Of the 28
-Scala.js artifacts, 13 report no problem and 15 report 214; of the 24 JVM artifacts, 10 report none and 14 report 187.
+Scala.js artifacts, 12 report no problem and 16 report 223; of the 24 JVM artifacts, 10 report none and 14 report 187.
 Every problem is one of these:
 
-- a member of section 2.2 or 3, one of the package-private members named there, or a `val` that became a `def` (72
-  on Scala.js in eleven artifacts, 84 on the JVM in eleven);
+- a member of section 2.2 or 3, one of the package-private members named there, or a `val` that became a `def` (81
+  on Scala.js, 84 on the JVM);
 - the package move of section 1 (142 on Scala.js, 103 on the JVM). In `ember-input` the 31 classes and the type
   alias `ChordBinding` are missing from `ember.editor.browser`. In `ember-browser`, `ember-browser-support`,
   `ember-input-support` and `ember-fx-input` it is every member whose signature names one of them: TASTy-MiMa reports
@@ -374,4 +407,4 @@ Every problem is one of these:
 TASTy-MiMa does not report new enum cases, new cases of sealed types or new concrete members, which is why sections
 2.3 and 2.4 come from reading the diff.
 
-The evidence is in appendix K of the plan.
+The evidence is in appendices K, N and O of the plan.

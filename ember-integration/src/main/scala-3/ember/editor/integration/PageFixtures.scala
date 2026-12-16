@@ -373,6 +373,10 @@ object PageFixtures:
     session.dispatch(FormatCommands.SetBlockFormat, Alignment(Align.Justify)).isRight &&
     select(0, 0)
 
+  /** The input controller's state: Ready, Composing or Recovering. */
+  @JSExport
+  def inputState(): String = input.state.toString
+
   /** Whether the view holds still for a composition. */
   @JSExport
   def composing(): Boolean = view.isComposing

@@ -31,14 +31,18 @@ export default defineConfig({
   use: { baseURL: 'http://127.0.0.1:4188' },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
+    // Tests tagged @chromium drive Chromium itself through the DevTools protocol (its own input
+    // method pipeline). The other engines have no such door: their projects leave those tests out
+    // rather than skip them, since the evidence summary refuses a skipped test (D-WL125).
     {
       name: 'firefox',
+      grepInvert: /@chromium/,
       use: {
         browserName: 'firefox',
         ...(firefoxChannel ? { channel: firefoxChannel } : {}),
       },
     },
-    { name: 'webkit', use: { browserName: 'webkit' } },
+    { name: 'webkit', grepInvert: /@chromium/, use: { browserName: 'webkit' } },
   ],
   webServer: {
     command: 'node server.mjs',

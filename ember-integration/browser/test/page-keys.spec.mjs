@@ -365,6 +365,13 @@ test.describe('Keys, clipboard and mouse at page edges', () => {
       await expectSound(page)
       await page.keyboard.press('ControlOrMeta+z')
       expect(await texts(page)).toEqual(before)
+      // Redo by the keyboard brings it back, and undo takes it out again.
+      await page.keyboard.press('ControlOrMeta+Shift+z')
+      expect(await block()).toBe(text.slice(0, edge) + text.slice(edge + 1))
+      await expectSound(page)
+      await page.keyboard.press('ControlOrMeta+z')
+      expect(await texts(page)).toEqual(before)
+      await expectSound(page)
 
       // Enter at the edge splits the paragraph there; Backspace joins it back.
       expect(await call(page, 'caret', split.at, edge, false)).toBe(true)

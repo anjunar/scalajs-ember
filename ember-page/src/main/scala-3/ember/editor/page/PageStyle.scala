@@ -12,10 +12,11 @@ import org.scalajs.dom
   *
   * A page clips at its own edge, not at its body, so that a paragraph an input method composes in
   * may overflow its page box into the bottom margin until the composition ends. Off-screen pages
-  * keep their DOM and skip their rendering (`content-visibility: auto`, F-WL2-9); the view never
-  * changes that property while it runs, and reads no rectangle in a page the engine skips. A column
-  * lays its blocks out as a flex column, so that the space after one block and the space before the
-  * next add up as the composer adds them, and do not collapse.
+  * keep their DOM and skip their rendering (`content-visibility: auto`, F-WL2-9); the view changes
+  * that property only around a composition, for the pages an input method's key finds the selection
+  * on (D-WL128), and reads no rectangle in a page the engine skips. A column lays its blocks out as
+  * a flex column, so that the space after one block and the space before the next add up as the
+  * composer adds them, and do not collapse.
   *
   * ==Parts==
   *

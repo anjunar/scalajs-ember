@@ -223,6 +223,127 @@ test.describe('Input over page edges', () => {
   })
 
   // -------------------------------------------------------------------------------------------
+  // Chromium's own input method pipeline
+  // -------------------------------------------------------------------------------------------
+  //
+  // S-WL2 drove Chromium's input method through the DevTools protocol besides the protocol above:
+  // the engine writes the composition itself, as it does for a real input method. The other engines
+  // have no such door. These tests carry the tag @chromium, and the projects of the other engines
+  // leave them out instead of skipping them (D-WL125, playwright.config.mjs).
+
+  const pipeline = (page) => page.context().newCDPSession(page)
+
+  for (const kind of EDGES) for (const second of [false, true]) {
+    test(`Chromium's own input method at the ${second ? 'start of the second part' : 'end of the first part'} (edge ${kind})`, { tag: '@chromium' }, async ({ page }) => {
+      const split = await openAtEdge(page, kind)
+      await showEdge(page, split.at)
+      const before = (await call(page, 'texts'))[split.at]
+      expect(await call(page, 'caret', split.at, split.edge, second)).toBe(true)
+      expect((await domFocus(page)).page).toBe(second ? split.second : split.first)
+      await nextFrame(page)
+      await mark(page, split.at)
+      const quiet = await call(page, 'stats')
+      const held = await marks(page, split.at)
+
+      const client = await pipeline(page)
+      await client.send('Input.imeSetComposition', { text: 'n', selectionStart: 1, selectionEnd: 1 })
+      await client.send('Input.imeSetComposition', { text: 'に', selectionStart: 1, selectionEnd: 1 })
+      await client.send('Input.imeSetComposition', { text: 'にほん', selectionStart: 3, selectionEnd: 3 })
+      await nextFrame(page)
+
+      // While it runs nothing is composed again, the elements are the same, and the composed text
+      // stands in the part where the caret was.
+      expect(await call(page, 'composing')).toBe(true)
+      expect((await call(page, 'stats')).compositions).toBe(quiet.compositions)
+      const during = await marks(page, split.at)
+      expect(during.parts).toEqual(held.parts)
+      expect(during.runs).toEqual(held.runs)
+      expect(during.lengths[second ? 1 : 0]).toBe(held.lengths[second ? 1 : 0] + 3)
+      expect(during.lengths[second ? 0 : 1]).toBe(held.lengths[second ? 0 : 1])
+
+      // The candidate is chosen: the composition is replaced by the final text, one step of history.
+      await client.send('Input.insertText', { text: '日本' })
+      await page.waitForFunction(() => !window.pages.composing())
+      expect((await call(page, 'texts'))[split.at]).toBe(before.slice(0, split.edge) + '日本' + before.slice(split.edge))
+      expect(await call(page, 'selection')).toBe(`${split.at}:${split.edge + 2}`)
+      await expectSound(page)
+      await page.keyboard.press('ControlOrMeta+z')
+      expect((await call(page, 'texts'))[split.at]).toBe(before)
+      await expectSound(page)
+      await page.keyboard.type('weiter')
+      expect((await call(page, 'texts'))[split.at].includes('weiter')).toBe(true)
+      await expectSound(page)
+    })
+  }
+
+  // Over a selection across the edge, begun with the input method's key as a keyboard's input
+  // method begins it (D-WL93), with the paragraph on screen and with its pages scrolled away and
+  // skipped by the engine (content-visibility).
+  for (const kind of EDGES) for (const shown of [true, false]) {
+    test(`Chromium's own input method over a selection across the edge, begun with its key (edge ${kind}, pages ${shown ? 'on screen' : 'off screen'})`, { tag: '@chromium' }, async ({ page }) => {
+      const split = await openAtEdge(page, kind)
+      const before = (await call(page, 'texts'))[split.at]
+      const count = (await call(page, 'texts')).length
+      const from = split.edge - 6
+      const to = split.edge + 6
+      if (shown) await showEdge(page, split.at)
+      expect(await call(page, 'select', split.at, from, split.at, to)).toBe(true)
+      if (!shown) await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      await nextFrame(page)
+      const onScreen = await page.evaluate((index) => {
+        const rect = window.pages.partElements(index)[0].getBoundingClientRect()
+        return rect.bottom > 0 && rect.top < window.innerHeight
+      }, split.at)
+      expect(onScreen).toBe(shown)
+
+      const client = await pipeline(page)
+      await processKey(page)
+      await client.send('Input.imeSetComposition', { text: 'に', selectionStart: 1, selectionEnd: 1 })
+      await client.send('Input.imeSetComposition', { text: 'にほん', selectionStart: 3, selectionEnd: 3 })
+      await client.send('Input.insertText', { text: '日本' })
+      await page.waitForTimeout(250)
+      // An end that never came is told by the next key that is not the input method's (D-WL94).
+      if (await call(page, 'composing')) await page.keyboard.press('End')
+      await page.waitForFunction(() => !window.pages.composing())
+      expect((await call(page, 'texts'))[split.at]).toBe(before.slice(0, from) + '日本' + before.slice(to))
+      expect((await call(page, 'texts')).length).toBe(count)
+      await expectSound(page)
+    })
+  }
+
+  // Without the key, the engine is left to itself over two elements (F-WL2-8). No claim on the text:
+  // what must hold is that the editor hears the next key and that the pages are the document's.
+  for (const kind of EDGES) for (const shown of [true, false]) {
+    test(`Chromium's own input method over a selection across the edge without its key leaves the editor sound (edge ${kind}, pages ${shown ? 'on screen' : 'off screen'})`, { tag: '@chromium' }, async ({ page }) => {
+      const split = await openAtEdge(page, kind)
+      if (shown) await showEdge(page, split.at)
+      expect(await call(page, 'select', split.at, split.edge - 6, split.at, split.edge + 6)).toBe(true)
+      if (!shown) await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+      await nextFrame(page)
+
+      const client = await pipeline(page)
+      await client.send('Input.imeSetComposition', { text: 'にほん', selectionStart: 3, selectionEnd: 3 })
+      await nextFrame(page)
+      await client.send('Input.insertText', { text: '日本' })
+      await page.waitForTimeout(250)
+      await page.keyboard.press('End')
+      await page.waitForFunction(() => !window.pages.composing())
+      await expectSound(page)
+      // The editor hears the next key: it lands once, in the paragraph where the pages are on
+      // screen. Off screen, Chromium writes the composition into a block near the view, and the
+      // caret is there (F-WL5P-10).
+      expect(await call(page, 'inputState')).toBe('Ready')
+      const text = async () => shown ? (await call(page, 'texts'))[split.at] : (await call(page, 'texts')).join('\n')
+      const ready = await text()
+      await page.keyboard.type('x')
+      const typed = await text()
+      expect(typed.length).toBe(ready.length + 1)
+      expect(typed.split('x').length).toBe(ready.split('x').length + 1)
+      await expectSound(page)
+    })
+  }
+
+  // -------------------------------------------------------------------------------------------
   // Justified text
   // -------------------------------------------------------------------------------------------
 
