@@ -36,19 +36,26 @@ final class DecorationLayer private (val session: EditorSession):
 
   def isDisposed: Boolean = disposedFlag
 
-  /** The revision [[current]] belongs to. */
+  /** The revision [[current]] belongs to: the session's, once [[current]] has been read. */
   def revision: Revision = at
 
-  /** Every source's decorations together. */
-  def current: DecorationSet = merged match
-    case Some(set) => set
-    case None      =>
-      val set = entries.foldLeft(DecorationSet.empty)(_ ++ _.set)
-      merged = Some(set)
-      set
+  /** Every source's decorations together, at the session's revision.
+    *
+    * A painter that reads this after the view showed a commit the layer has not heard of yet gets
+    * the sets carried there: in place, though the sources have not been asked about the commit.
+    */
+  def current: DecorationSet =
+    if !disposedFlag then catchUp()
+    merged match
+      case Some(set) => set
+      case None      =>
+        val set = entries.foldLeft(DecorationSet.empty)(_ ++ _.set)
+        merged = Some(set)
+        set
 
-  /** The current decorations of one source. */
+  /** The current decorations of one source, at the session's revision. */
   def setOf(source: DecorationSource): DecorationSet =
+    if !disposedFlag then catchUp()
     entries.find(_.source eq source).map(_.set).getOrElse(DecorationSet.empty)
 
   /** The sources, in the order they were added. */

@@ -1,7 +1,9 @@
 package ember.editor.codehighlighting
 
+import ember.editor.browserdecoration.{BrowserDecorations, HighlightApi}
 import ember.editor.code.CodeBlockNode
 import ember.editor.core.*
+import ember.editor.decoration.*
 import ember.editor.ui.{DocumentView, TextRunElement}
 import org.scalajs.dom
 import com.anjunar.scalaee.ui.browser.DomNodes
@@ -11,22 +13,25 @@ import scala.scalajs.js
 
 /** Colours code blocks in the editor without touching the document DOM.
   *
+  * ==On the decoration layer==
+  *
+  * Since WL4 the tokens are decorations (C-WL14): each current result becomes the inline
+  * decorations of its block, styled `ember-tok-<kind>`, on a [[DecorationLayer]] of its own, and
+  * `ember-browser-decoration`'s painter draws them. Between an edit and the next result the layer
+  * carries the old tokens through the commit, so the colours move along with the text rather than
+  * land on the wrong characters.
+  *
   * ==Why the CSS Custom Highlight API==
   *
   * A code block is one text node (§8.2, P15), and the rest of the editor stands on that: the
   * position map counts UTF-16 offsets into it (§11), recovery compares it with the document
   * (§15.4), and a composition must not have the DOM around it rebuilt (§15.3). Token spans would
   * split that node on every keystroke. X02 names the risk in one line: "Mehrere Textspans
-  * veraendern DOM-Offsets."
-  *
-  * A `Highlight` is a set of `Range`s the browser paints over text that is already there. No
-  * element is created, no text node is split, and a `MutationObserver` sees nothing. Live ranges
-  * also move with the text they cover, so between an edit and the next result the old colours shift
-  * along rather than land on the wrong characters.
+  * veraendern DOM-Offsets." The painter's highlights create no element and split no text node.
   *
   * ==What is painted, and when==
   *
-  * A result is painted only while the DOM text is exactly the text it was computed for. During a
+  * A result is taken only while the DOM text is exactly the text it was computed for. During a
   * composition it is not -- the browser is ahead of the model -- and the block simply waits: the
   * old ranges keep moving with the composed text, and the next commit brings a new result.
   *
@@ -45,15 +50,32 @@ final class CodeDecorations private (
     timing: DecorationTiming
 ):
 
-  private final case class Painted(registry: js.Dynamic, ranges: Vector[(String, dom.Range)])
+  private val painted = mutable.HashSet.empty[NodeId]
 
-  private val painted = mutable.HashMap.empty[NodeId, Painted]
+  /** The tokens of the shown blocks, as decorations: one group per block. */
+  private object Tokens extends DecorationSource:
+    val patches = mutable.LinkedHashMap.empty[NodeId, Vector[Decoration]]
+    def decorations(
+        state: EditorState,
+        previous: DecorationSet,
+        commit: Option[Commit]
+    ): DecorationSet =
+      val next = patches.foldLeft(previous) { case (set, (block, decorations)) =>
+        set.updated(block, decorations)
+      }
+      patches.clear()
+      next
+
+  private val layer = DecorationLayer.attach(session)
+  layer.add(Tokens): Unit
+
+  private val painter = BrowserDecorations.attach(layer, view)
 
   private val scheduler = new HighlightScheduler(
     session,
     highlighter,
     new HighlightSink:
-      def show(result: HighlightResult): Boolean = paint(result)
+      def show(result: HighlightResult): Boolean = take(result)
       def clear(block: NodeId): Unit             = erase(block)
     ,
     () => request()
@@ -67,7 +89,7 @@ final class CodeDecorations private (
   def isDisposed: Boolean = disposedFlag
 
   /** The blocks that currently carry colours. */
-  def paintedBlocks: Set[NodeId] = painted.keySet.toSet
+  def paintedBlocks: Set[NodeId] = painted.toSet
 
   /** Answers that arrived for a revision nobody was waiting for any more. */
   def staleResults: Int = scheduler.staleResults
@@ -79,7 +101,9 @@ final class CodeDecorations private (
       scheduler.flush()
 
   /** Asks for every block again. For a caller that repaired the view outside a commit (§15.4). */
-  def refresh(): Unit = scheduler.invalidateAll()
+  def refresh(): Unit =
+    painter.repaint()
+    scheduler.invalidateAll()
 
   /** Removes every range this instance added. The document is untouched, as it always was. */
   def dispose(): Unit =
@@ -88,7 +112,9 @@ final class CodeDecorations private (
       projections.dispose()
       cancelFrame()
       scheduler.dispose()
-      painted.keys.toVector.foreach(erase)
+      painter.dispose()
+      layer.dispose()
+      painted.clear()
 
   private def attach(): Unit =
     projections = view.onProjected(_ => request())
@@ -124,47 +150,52 @@ final class CodeDecorations private (
       .flatMap(HighlightApi.windowOf)
 
   // ---------------------------------------------------------------------------------------
-  // Painting
+  // Results as decorations
   // ---------------------------------------------------------------------------------------
 
-  private def paint(result: HighlightResult): Boolean =
+  /** Takes a current result while the DOM shows its text: its tokens become the block's
+    * decorations, which the painter draws at once.
+    */
+  private def take(result: HighlightResult): Boolean =
     textNodeOf(result.block) match
-      case Some(text) if text.data == result.text =>
+      case Some((run, text)) if text.data == result.text =>
         HighlightApi.windowOf(text).filter(HighlightApi.supported) match
           // Nothing to paint on, and nothing to try again later either.
-          case None         => true
-          case Some(window) =>
-            erase(result.block)
-            val registry = window.CSS.highlights
-            val document = text.ownerDocument
-            val ranges   = result.tokens.map { token =>
-              val range = document.createRange()
-              range.setStart(text, token.start)
-              range.setEnd(text, token.end)
-              token.kind.className -> range
-            }
-            ranges.foreach((name, range) => HighlightApi.add(window, registry, name, range))
-            painted(result.block) = Painted(registry, ranges)
+          case None    => true
+          case Some(_) =>
+            Tokens.patches(result.block) = result.tokens.map(token =>
+              Decoration.inline(
+                run,
+                token.start,
+                token.end,
+                DecorationStyle.named(token.kind.className)
+              )
+            )
+            painted += result.block
+            layer.refresh(Tokens)
             true
       case _ => false
 
   private def erase(block: NodeId): Unit =
-    painted.remove(block).foreach { entry =>
-      entry.ranges.foreach((name, range) => HighlightApi.remove(entry.registry, name, range))
-    }
+    if painted.remove(block) then
+      Tokens.patches(block) = Vector.empty
+      layer.refresh(Tokens)
 
-  /** The one text node of a code block, if the view shows one. */
-  private def textNodeOf(block: NodeId): Option[dom.Text] =
+  /** The one run of a code block and its text node, if the view shows one. */
+  private def textNodeOf(block: NodeId): Option[(NodeId, dom.Text)] =
     session.document
       .node(block)
       .collect { case code: CodeBlockNode => code }
       .flatMap(_.children.headOption)
-      .flatMap(view.componentFor)
-      .collect { case run: TextRunElement => run }
-      .flatMap(_.textHost)
-      .flatMap(DomNodes.option)
-      .filter(_.nodeType == 3)
-      .map(_.asInstanceOf[dom.Text])
+      .flatMap(run =>
+        view
+          .componentFor(run)
+          .collect { case element: TextRunElement => element }
+          .flatMap(_.textHost)
+          .flatMap(DomNodes.option)
+          .filter(_.nodeType == 3)
+          .map(node => run -> node.asInstanceOf[dom.Text])
+      )
 
 object CodeDecorations:
 
@@ -179,5 +210,4 @@ object CodeDecorations:
     decorations
 
   /** Whether this window can paint highlights at all. */
-  def isSupported(window: dom.Window): Boolean =
-    HighlightApi.supported(window.asInstanceOf[js.Dynamic])
+  def isSupported(window: dom.Window): Boolean = BrowserDecorations.isSupported(window)

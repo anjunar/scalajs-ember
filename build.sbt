@@ -497,6 +497,36 @@ lazy val emberTable = projectMatrix
     )
   )
 
+// WL4: the browser's painters of `ember-decoration` (docs/WORD-LEVEL-PLAN.md, 5.8): inline decorations through the CSS
+// Custom Highlight API, node decorations through a scoped stylesheet. On `ui` because it finds a run's text nodes, and on
+// nothing above it.
+lazy val emberBrowserDecoration =
+  Project(id = "ember-browser-decoration", base = file("ember-browser-decoration"))
+    .enablePlugins(ScalaJSPlugin)
+    .dependsOn(emberCoreJS, emberDecorationJS, emberUi)
+    .settings(
+      name        := "scala-ee-ui-ember-browser-decoration",
+      moduleName  := "scala-ee-ui-ember-browser-decoration",
+      description := "Paints Ember decorations in the browser: the CSS Custom Highlight API and scoped stylesheets."
+    )
+    .settings(testSettings)
+    .settings(domSettings)
+    .settings(commonJsSettings)
+    .settings(publishSettings)
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq("ember-core", "ember-decoration", "ember-ui"),
+        forbiddenImports = forbiddenUpwardImports.filterNot(_ == "ember.editor.ui") ++
+          Seq(
+            "ember.editor.html",
+            "ember.editor.markdown",
+            "ember.editor.json",
+            "ember.editor.standard"
+          ),
+        allowedModules = uiModules
+      )
+    )
+
 // X02: syntax highlighting as a view extension. The lexers and the scheduler are plain Scala and
 // run anywhere; `CodeDecorations` paints the result with the CSS Custom Highlight API and never
 // writes the document DOM. It sits on `ui` because it has to find a run's text node, and on
@@ -504,7 +534,7 @@ lazy val emberTable = projectMatrix
 lazy val emberCodeHighlighting =
   Project(id = "ember-code-highlighting", base = file("ember-code-highlighting"))
     .enablePlugins(ScalaJSPlugin)
-    .dependsOn(emberCoreJS, emberCodeJS, emberUi)
+    .dependsOn(emberCoreJS, emberCodeJS, emberUi, emberDecorationJS, emberBrowserDecoration)
     .settings(
       name        := "scala-ee-ui-ember-code-highlighting",
       moduleName  := "scala-ee-ui-ember-code-highlighting",
@@ -516,7 +546,8 @@ lazy val emberCodeHighlighting =
     .settings(publishSettings)
     .settings(
       boundarySettings(
-        allowedProjects = Seq("ember-core", "ember-code", "ember-ui"),
+        allowedProjects =
+          Seq("ember-core", "ember-code", "ember-ui", "ember-decoration", "ember-browser-decoration"),
         forbiddenImports = forbiddenUpwardImports.filterNot(_ == "ember.editor.ui") ++
           Seq(
             "ember.editor.html",
@@ -673,7 +704,9 @@ lazy val emberBrowserSupport =
       emberHistoryJS,
       emberInputSupportJS,
       emberUi,
-      emberBrowser
+      emberBrowser,
+      emberDecorationJS,
+      emberBrowserDecoration
     )
     .settings(
       name        := "scala-ee-ui-ember-browser-support",
@@ -698,7 +731,9 @@ lazy val emberBrowserSupport =
           "ember-history",
           "ember-input-support",
           "ember-ui",
-          "ember-browser"
+          "ember-browser",
+          "ember-decoration",
+          "ember-browser-decoration"
         ),
         forbiddenImports = forbiddenUpwardImports
           .filterNot(name =>
@@ -2233,6 +2268,7 @@ lazy val root = Project(id = "ember-root", base = file("."))
     (crossModules.flatMap(_.projectRefs) ++ Seq[ProjectReference](
       emberClipboard,
       emberCodeHighlighting,
+      emberBrowserDecoration,
       emberUi,
       emberBrowser,
       emberBrowserSupport,

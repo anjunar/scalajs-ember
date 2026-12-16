@@ -1,7 +1,9 @@
 package ember.editor.browsersupport
 
 import ember.editor.browser.*
+import ember.editor.browserdecoration.BrowserDecorations
 import ember.editor.core.*
+import ember.editor.decoration.*
 import ember.editor.table.*
 import ember.editor.ui.DocumentView
 import org.scalajs.dom
@@ -20,11 +22,14 @@ import scala.scalajs.js
   *
   * ==What it looks like==
   *
-  * The selected cells get a background from a stylesheet in the document's head, addressed by their
-  * node ids and scoped to this editor's host. Nothing inside the editor's DOM is written: the
-  * projection, recovery and a running composition all see the DOM they would see without a cell
-  * selection (§15.1, §15.4). The native highlight inside the table is hidden while a rectangle is
-  * selected, because the browser's own would run row by row through the cells in between.
+  * The selected cells are node decorations (C-WL14): a source on a [[DecorationLayer]] that answers
+  * the cells of the session's table selection, styled [[DecorationStyle.TableSelection]], and
+  * `ember-browser-decoration`'s painter gives them their background from a stylesheet in the
+  * document's head, addressed by their node ids and scoped to this editor's host. Nothing inside
+  * the editor's DOM is written: the projection, recovery and a running composition all see the DOM
+  * they would see without a cell selection (§15.1, §15.4). The native highlight inside the table is
+  * hidden while a rectangle is selected, because the browser's own would run row by row through the
+  * cells in between.
   *
   * ==How the browser sees it==
   *
@@ -35,13 +40,36 @@ import scala.scalajs.js
 final class TableSelectionView private (
     session: EditorSession,
     view: DocumentView,
-    port: SelectionPort
+    port: SelectionPort,
+    shared: Option[DecorationLayer]
 ):
 
   private var subscriptions               = Vector.empty[Subscription]
   private var sheet: dom.HTMLStyleElement = null
   private val scopeName                   = TableSelectionView.nextScope()
   private var disposedFlag                = false
+
+  /** The selected cells as node decorations. */
+  private object Cells extends DecorationSource:
+    def decorations(
+        state: EditorState,
+        previous: DecorationSet,
+        commit: Option[Commit]
+    ): DecorationSet =
+      state.selection match
+        case Some(cells: TableSelection) =>
+          DecorationSet.of(
+            cells.table,
+            cells
+              .cells(state.document)
+              .toVector
+              .map(cell => Decoration.Block(cell, DecorationStyle.TableSelection))
+          )
+        case _ => DecorationSet.empty
+
+  private val layer   = shared.getOrElse(DecorationLayer.attach(session))
+  private val painter =
+    Option.when(shared.isEmpty)(BrowserDecorations.attach(layer, view, Some(port.scope.host)))
 
   def isDisposed: Boolean = disposedFlag
 
@@ -56,6 +84,7 @@ final class TableSelectionView private (
         case Some(range: RangeSelection) => promote(range)
         case _                           => ()
       },
+      layer.add(Cells),
       view.onProjected(_ => paint())
     )
     paint()
@@ -84,26 +113,20 @@ final class TableSelectionView private (
           case _ => ()
       case _ => ()
 
+  // The cells' background is the painter's; this hides the native highlight in the table.
   private def paint(): Unit =
     if !disposedFlag then
       val rules = session.selection match
-        case Some(cells: TableSelection) =>
-          val selected = cells.cells(session.document)
-          if selected.isEmpty then ""
-          else
-            val scope         = s"[${TableSelectionView.ScopeAttribute}=\"$scopeName\"]"
-            val cellSelectors =
-              selected.map(id =>
-                s"""$scope [data-ember-node="${TableSelectionView.quote(id.value)}"]"""
-              )
-            s"${cellSelectors.mkString(",")}{background-color:var(--ember-table-selection,rgba(56,120,255,.2));}" +
-              s"""$scope [data-ember-node="${TableSelectionView.quote(
-                  cells.table.value
-                )}"] *::selection{background:transparent;}"""
+        case Some(cells: TableSelection) if cells.cells(session.document).nonEmpty =>
+          val scope = s"[${TableSelectionView.ScopeAttribute}=\"$scopeName\"]"
+          s"""$scope [data-ember-node="${TableSelectionView.quote(
+              cells.table.value
+            )}"] *::selection{background:transparent;}"""
         case _ => ""
-      stylesheet() match
-        case Some(element) => if element.textContent != rules then element.textContent = rules
-        case None          => ()
+      if rules.nonEmpty || sheet != null then
+        stylesheet() match
+          case Some(element) => if element.textContent != rules then element.textContent = rules
+          case None          => ()
 
   private def stylesheet(): Option[dom.HTMLStyleElement] =
     if sheet != null then Some(sheet)
@@ -124,6 +147,8 @@ final class TableSelectionView private (
       disposedFlag = true
       subscriptions.foreach(_.dispose())
       subscriptions = Vector.empty
+      painter.foreach(_.dispose())
+      if shared.isEmpty then layer.dispose()
       if sheet != null then
         Option(sheet.parentNode).foreach(_.removeChild(sheet))
         sheet = null
@@ -141,7 +166,18 @@ object TableSelectionView:
 
   private def quote(value: String): String = value.replace("\\", "\\\\").replace("\"", "\\\"")
 
-  def attach(session: EditorSession, view: DocumentView, port: SelectionPort): TableSelectionView =
-    val created = new TableSelectionView(session, view, port)
+  /** Paints the cells of a table selection in `view`.
+    *
+    * @param layer
+    *   a decoration layer of the session whose painter the caller attached; without one the view
+    *   makes a layer and a painter of its own
+    */
+  def attach(
+      session: EditorSession,
+      view: DocumentView,
+      port: SelectionPort,
+      layer: Option[DecorationLayer] = None
+  ): TableSelectionView =
+    val created = new TableSelectionView(session, view, port, layer)
     created.attach()
     created

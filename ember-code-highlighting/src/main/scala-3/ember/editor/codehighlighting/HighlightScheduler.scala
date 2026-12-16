@@ -2,10 +2,13 @@ package ember.editor.codehighlighting
 
 import ember.editor.code.CodeBlockNode
 import ember.editor.core.*
-
-import scala.collection.mutable
+import ember.editor.decoration.{BlockAnalysis, BlockScheduler, BlockSink}
 
 /** Decides which code blocks need colours, asks for them, and throws away late answers.
+  *
+  * Since WL4 a view of `ember-decoration`'s [[BlockScheduler]] (C-WL14): the code blocks are the
+  * blocks it analyses, the highlighter is the analysis, and a result is current while its text is
+  * still the block's text.
   *
   * ==Derived view state, nothing else==
   *
@@ -28,137 +31,73 @@ final class HighlightScheduler(
     wake: () => Unit = () => ()
 ):
 
-  private val dirty     = mutable.LinkedHashSet.empty[NodeId]
-  private val requested = mutable.HashMap.empty[NodeId, Revision]
-  private val answered  = mutable.HashMap.empty[NodeId, Revision]
-  private val pending   = mutable.HashMap.empty[NodeId, Subscription]
-  private val shown     = mutable.HashSet.empty[NodeId]
-  private var commits   = Subscription.cancelled
-  private var started   = false
-  private var disposed  = false
-  private var stale     = 0
+  private val blocks = new BlockScheduler[HighlightResult](
+    session,
+    HighlightScheduler.analysis(highlighter),
+    new BlockSink[HighlightResult]:
+      def show(answer: HighlightResult): Boolean = sink.show(answer)
+      def clear(block: NodeId): Unit             = sink.clear(block)
+    ,
+    wake
+  )
 
-  def start(): Unit =
-    if !started && !disposed then
-      started = true
-      markAll()
-      commits = session.onCommit(onCommit)
-      wake()
+  def start(): Unit = blocks.start()
 
-  def isDirty: Boolean = dirty.nonEmpty
+  def isDirty: Boolean = blocks.isDirty
 
-  def dirtyBlocks: Set[NodeId] = dirty.toSet
+  def dirtyBlocks: Set[NodeId] = blocks.dirtyBlocks
 
-  def shownBlocks: Set[NodeId] = shown.toSet
+  def shownBlocks: Set[NodeId] = blocks.shownBlocks
 
   /** Answers that arrived too late to be shown. */
-  def staleResults: Int = stale
+  def staleResults: Int = blocks.staleResults
 
   /** Asks for every dirty block. */
-  def flush(): Unit =
-    if started && !disposed then
-      val blocks = dirty.toVector
-      dirty.clear()
-      blocks.foreach(request)
+  def flush(): Unit = blocks.flush()
 
-  def invalidate(block: NodeId): Unit =
-    if !disposed && isCode(session.document, block) then
-      dirty += block
-      wake()
+  def invalidate(block: NodeId): Unit = blocks.invalidate(block)
 
-  def invalidateAll(): Unit =
-    if !disposed then
-      markAll()
-      wake()
+  def invalidateAll(): Unit = blocks.invalidateAll()
 
-  def dispose(): Unit =
-    if !disposed then
-      disposed = true
-      commits.dispose()
-      pending.values.foreach(_.dispose())
-      (shown ++ requested.keySet).foreach(highlighter.forget)
-      shown.foreach(sink.clear)
-      pending.clear()
-      shown.clear()
-      requested.clear()
-      answered.clear()
-      dirty.clear()
+  def dispose(): Unit = blocks.dispose()
 
-  // ---------------------------------------------------------------------------------------
+object HighlightScheduler:
 
-  private def onCommit(commit: Commit): Unit =
-    if !disposed then
-      val document = commit.current.document
-      val changes  = commit.changes
-      val before   = dirty.size
+  /** Code highlighting as a block analysis: code blocks, their text and language. */
+  private def analysis(highlighter: Highlighter): BlockAnalysis[HighlightResult] =
+    new BlockAnalysis[HighlightResult]:
 
-      if changes.documentReplaced then
-        known.filterNot(isCode(document, _)).foreach(drop)
-        markAll()
-      else
-        (changes.changedNodes ++ changes.touchedAncestors).foreach { id =>
-          document.node(id) match
-            case Some(_: CodeBlockNode) => dirty += id
-            case Some(_: TextNode)      =>
-              document.parentOf(id).filter(isCode(document, _)).foreach(dirty += _)
-            case _ if known.contains(id) => drop(id)
-            case _                       => ()
+      def covers(node: EditorNode, document: DocumentRead): Boolean =
+        node.isInstanceOf[CodeBlockNode]
+
+      def analyze(
+          block: NodeId,
+          revision: Revision,
+          document: DocumentRead,
+          reply: HighlightResult => Unit
+      ): Subscription =
+        document.node(block) match
+          case Some(code: CodeBlockNode) =>
+            highlighter.highlight(
+              HighlightRequest(
+                block,
+                revision,
+                code.info.language.map(_.value),
+                CodeBlockNode.textOf(code, document)
+              ),
+              reply
+            )
+          case _ => Subscription.cancelled
+
+      def blockOf(answer: HighlightResult): NodeId      = answer.block
+      def revisionOf(answer: HighlightResult): Revision = answer.revision
+
+      def isCurrent(answer: HighlightResult, document: DocumentRead): Boolean =
+        document.node(answer.block).exists {
+          case code: CodeBlockNode => CodeBlockNode.textOf(code, document) == answer.text
+          case _                   => false
         }
 
-      if dirty.size != before then wake()
+      def isEmpty(answer: HighlightResult): Boolean = answer.skipped.isDefined
 
-  private def request(block: NodeId): Unit =
-    session.document.node(block) match
-      case Some(code: CodeBlockNode) =>
-        val revision = session.state.revision
-        pending.remove(block).foreach(_.dispose())
-        requested(block) = revision
-        val subscription = highlighter.highlight(
-          HighlightRequest(
-            block,
-            revision,
-            code.info.language.map(_.value),
-            CodeBlockNode.textOf(code, session.document)
-          ),
-          accept
-        )
-        // A local highlighter has already answered by now; only an answer still to come is pending.
-        if !answered.get(block).contains(revision) then pending(block) = subscription
-      case _ => drop(block)
-
-  private def accept(result: HighlightResult): Unit =
-    if !disposed then
-      if !requested.get(result.block).contains(result.revision) then stale += 1
-      else
-        session.document.node(result.block) match
-          case Some(code: CodeBlockNode)
-              if CodeBlockNode.textOf(code, session.document) == result.text =>
-            pending.remove(result.block)
-            answered(result.block) = result.revision
-            if result.skipped.isDefined then
-              if shown.remove(result.block) then sink.clear(result.block)
-            else if sink.show(result) then shown += result.block
-            else dirty += result.block
-          case _ => stale += 1
-
-  private def drop(block: NodeId): Unit =
-    dirty -= block
-    pending.remove(block).foreach(_.dispose())
-    requested -= block
-    answered -= block
-    highlighter.forget(block)
-    if shown.remove(block) then sink.clear(block)
-
-  /** Every code block of the document, in every story: the body with the notes in it, and what
-    * hangs under the head, such as a header (C-WL16).
-    */
-  private def markAll(): Unit =
-    (session.document.inDocumentOrder ++ session.document.inHeadOrder).foreach {
-      case code: CodeBlockNode => dirty += code.id
-      case _                   => ()
-    }
-
-  private def known: Set[NodeId] = shown.toSet ++ requested.keySet ++ dirty
-
-  private def isCode(document: DocumentRead, id: NodeId): Boolean =
-    document.node(id).exists(_.isInstanceOf[CodeBlockNode])
+      def forget(block: NodeId): Unit = highlighter.forget(block)

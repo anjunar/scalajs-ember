@@ -1,0 +1,316 @@
+package ember.editor.browserdecoration
+
+import com.anjunar.scalaee.ui.browser.DomNodes
+import ember.editor.core.*
+import ember.editor.decoration.*
+import ember.editor.ui.{DocumentView, TextRunElement}
+import org.scalajs.dom
+
+import scala.collection.mutable
+import scala.scalajs.js
+
+/** Paints a [[DecorationLayer]] in the browser without writing the editor's DOM
+  * (docs/WORD-LEVEL-PLAN.md, 5.8).
+  *
+  * ==Inline decorations: the CSS Custom Highlight API==
+  *
+  * A run's text node stays one text node: the position map counts UTF-16 offsets into it (§11),
+  * recovery compares it with the document (§15.4), and a composition must not have the DOM around
+  * it rebuilt (§15.3). A `Highlight` is a set of `Range`s the browser paints over text that is
+  * already there; no element is created and a `MutationObserver` sees nothing. Highlight names are
+  * global per document: every painter adds its ranges to the one highlight of a name and removes
+  * exactly those again, so two editors on a page never erase each other.
+  *
+  * A run is painted only while its DOM text is the model's text. During a composition it is not --
+  * the browser is ahead of the model -- and the run keeps what it had, its live ranges moving with
+  * the composed text, until the next projection.
+  *
+  * A style with typed values gets a `::highlight(name)` rule in a stylesheet put first in the
+  * document's head, where every stylesheet of the page comes after it and wins.
+  *
+  * ==Node decorations: a scoped stylesheet==
+  *
+  * A node decoration is a rule addressed by the node's `data-ember-node` and scoped to this
+  * painter's element, in a stylesheet in the head. Nothing in the editor is re-rendered for it, and
+  * recovery sees the DOM it would see without it.
+  *
+  * ==When==
+  *
+  * After the layer changed, and after every projection; only when the view shows the session's
+  * revision, since the decorations are positions in that revision's text.
+  */
+final class BrowserDecorations private (
+    val layer: DecorationLayer,
+    view: DocumentView,
+    scopeElement: Option[dom.Element]
+):
+
+  private final case class Painted(
+      registry: js.Dynamic,
+      node: EditorNode,
+      hosts: Vector[dom.Text],
+      segments: Vector[InlineSegment],
+      ranges: Vector[(String, dom.Range)]
+  )
+
+  private val painted                     = mutable.HashMap.empty[NodeId, Painted]
+  private var sheet: dom.HTMLStyleElement = null
+  private var scoped: dom.Element         = null
+  private val scopeName                   = BrowserDecorations.nextScope()
+  private var disposedFlag                = false
+  private var subscriptions               = Vector.empty[Subscription]
+  private var full                        = false
+
+  def isDisposed: Boolean = disposedFlag
+
+  /** The runs that carry highlights now. */
+  def paintedRuns: Set[NodeId] = painted.keySet.toSet
+
+  /** Paints now, if the view shows the session's revision. */
+  def paint(): Unit =
+    if !disposedFlag && view.projectedRevision == layer.session.state.revision then
+      val set      = layer.current
+      val document = layer.session.document
+      paintInline(set.segments(document), document)
+      paintBlocks(set.blocks)
+
+  /** Checks every run against the DOM at the next paint, and paints now: for a caller that repaired
+    * the view outside a commit (§15.4).
+    */
+  def repaint(): Unit =
+    full = true
+    paint()
+
+  /** Erases everything this painter drew and stops. The layer stays. */
+  def dispose(): Unit =
+    if !disposedFlag then
+      disposedFlag = true
+      subscriptions.foreach(_.dispose())
+      subscriptions = Vector.empty
+      painted.keys.toVector.foreach(erase)
+      if sheet != null then
+        Option(sheet.parentNode).foreach(_.removeChild(sheet))
+        sheet = null
+      if scoped != null then
+        scoped.removeAttribute(BrowserDecorations.ScopeAttribute)
+        scoped = null
+
+  private def attach(): Unit =
+    // A scope given by the caller is marked at once, as the editor is set up; the view's own root
+    // only when a node decoration first needs it.
+    if scopeElement.isDefined then scope(): Unit
+    subscriptions = Vector(layer.onChange(_ => paint()), view.onProjected(_ => paint()))
+    paint()
+
+  // -----------------------------------------------------------------------------------------
+  // Inline
+  // -----------------------------------------------------------------------------------------
+
+  private def paintInline(
+      wanted: Map[NodeId, Vector[InlineSegment]],
+      document: DocumentRead
+  ): Unit =
+    (painted.keySet.toSet ++ wanted.keySet).foreach { run =>
+      val segments = wanted.getOrElse(run, Vector.empty)
+      val node     = document.node(run)
+      // The run as painted last: nothing to do. Its DOM was not touched, since the model was not.
+      val unchanged = painted
+        .get(run)
+        .exists(entry => !full && node.exists(_ eq entry.node) && entry.segments == segments)
+      if !unchanged then
+        (hostsOf(run), node) match
+          case (Some(hosts), Some(text: TextNode)) if hosts.map(_._1.data).mkString == text.text =>
+            val same = painted
+              .get(run)
+              .exists(entry =>
+                entry.segments == segments && entry.hosts.size == hosts.size &&
+                  entry.hosts.zip(hosts).forall((before, now) => before eq now._1)
+              )
+            if same then painted(run) = painted(run).copy(node = text)
+            else
+              erase(run)
+              if segments.nonEmpty then paintRun(run, text, hosts, segments)
+          case (Some(_), Some(_)) => () // A composition: the run keeps what it has for now.
+          case _                  => erase(run)
+    }
+    full = false
+
+  private def paintRun(
+      run: NodeId,
+      node: EditorNode,
+      hosts: Vector[(dom.Text, Int)],
+      segments: Vector[InlineSegment]
+  ): Unit =
+    HighlightApi.windowOf(hosts.head._1).filter(HighlightApi.supported).foreach { window =>
+      val registry = window.CSS.highlights
+      val document = hosts.head._1.ownerDocument
+      val ranges   = segments.flatMap { segment =>
+        for
+          (startNode, startOffset) <- locate(hosts, segment.start, atEnd = false)
+          (endNode, endOffset)     <- locate(hosts, segment.end, atEnd = true)
+        yield
+          val range = document.createRange()
+          range.setStart(startNode, startOffset)
+          range.setEnd(endNode, endOffset)
+          if !segment.style.isPlain then styleRule(document, segment.style)
+          segment.style.name -> range
+      }
+      ranges.foreach((name, range) => HighlightApi.add(window, registry, name, range))
+      painted(run) = Painted(registry, node, hosts.map(_._1), segments, ranges)
+    }
+
+  private def erase(run: NodeId): Unit =
+    painted.remove(run).foreach { entry =>
+      entry.ranges.foreach((name, range) => HighlightApi.remove(entry.registry, name, range))
+    }
+
+  /** The text node and offset of a run offset: the host that holds it, or for an end the host it
+    * ends in.
+    */
+  private def locate(
+      hosts: Vector[(dom.Text, Int)],
+      offset: Int,
+      atEnd: Boolean
+  ): Option[(dom.Text, Int)] =
+    hosts
+      .find((host, start) =>
+        val length = host.data.length
+        if atEnd then offset > start && offset <= start + length
+        else offset >= start && offset < start + length
+      )
+      .orElse(hosts.lastOption.filter((host, start) => offset == start + host.data.length))
+      .map((host, start) => host -> (offset - start))
+
+  /** The DOM text nodes of a run with the offsets they start at, while the view shows them. */
+  private def hostsOf(run: NodeId): Option[Vector[(dom.Text, Int)]] =
+    view.componentFor(run) match
+      case Some(element: TextRunElement) =>
+        val hosts = element.textHosts.flatMap((host, start) =>
+          DomNodes.option(host).filter(_.nodeType == 3).map(_.asInstanceOf[dom.Text] -> start)
+        )
+        Option.when(hosts.nonEmpty && hosts.size == element.textHosts.size)(hosts)
+      case _ => None
+
+  private def textOf(document: DocumentRead, run: NodeId): String =
+    document.node(run).collect { case text: TextNode => text.text }.getOrElse("")
+
+  // -----------------------------------------------------------------------------------------
+  // Node decorations and typed styles
+  // -----------------------------------------------------------------------------------------
+
+  private def paintBlocks(blocks: Vector[Decoration.Block]): Unit =
+    val rules =
+      if blocks.isEmpty then ""
+      else
+        scope().fold("") { _ =>
+          val prefix = s"[${BrowserDecorations.ScopeAttribute}=\"$scopeName\"]"
+          blocks
+            .groupBy(_.style)
+            .toVector
+            .sortBy(_._1.name)
+            .flatMap { (style, nodes) =>
+              val css = DecorationCss.block(style)
+              Option.when(css.nonEmpty) {
+                val selectors = nodes
+                  .map(node =>
+                    s"""$prefix [data-ember-node="${DecorationCss.quote(node.node.value)}"]"""
+                  )
+                  .distinct
+                s"${selectors.mkString(",")}{$css;}"
+              }
+            }
+            .mkString
+        }
+    if rules.nonEmpty || sheet != null then
+      blockSheet().foreach(element =>
+        if element.textContent != rules then element.textContent = rules
+      )
+
+  /** The element node rules are scoped to: given, or the view's root element. */
+  private def scope(): Option[dom.Element] =
+    if scoped != null then Some(scoped)
+    else
+      scopeElement
+        .orElse(
+          Option(view.root)
+            .flatMap(_.hostNodeOption)
+            .flatMap(DomNodes.option)
+            .filter(_.nodeType == 1)
+            .map(_.asInstanceOf[dom.Element])
+        )
+        .map { element =>
+          element.setAttribute(BrowserDecorations.ScopeAttribute, scopeName)
+          scoped = element
+          element
+        }
+
+  private def blockSheet(): Option[dom.HTMLStyleElement] =
+    if sheet != null then Some(sheet)
+    else
+      scope().flatMap(element => Option(element.ownerDocument)).flatMap { document =>
+        Option(document.asInstanceOf[dom.HTMLDocument].head).map { head =>
+          val created = document.createElement("style").asInstanceOf[dom.HTMLStyleElement]
+          created.setAttribute("data-ember-decorations", scopeName)
+          head.appendChild(created)
+          sheet = created
+          created
+        }
+      }
+
+  /** The `::highlight` rule of a typed style, once per document, in a stylesheet first in the head.
+    */
+  private def styleRule(document: dom.Document, style: DecorationStyle): Unit =
+    Option(document.asInstanceOf[dom.HTMLDocument].head).foreach { head =>
+      val existing = head.querySelector(s"style[${BrowserDecorations.StylesAttribute}]")
+      val element  =
+        if existing != null then existing.asInstanceOf[dom.HTMLStyleElement]
+        else
+          val created = document.createElement("style").asInstanceOf[dom.HTMLStyleElement]
+          created.setAttribute(BrowserDecorations.StylesAttribute, "")
+          head.insertBefore(created, head.firstChild)
+          created
+      val names = Option(element.getAttribute(BrowserDecorations.StylesAttribute))
+        .filter(_.nonEmpty)
+        .map(_.split(' ').toSet)
+        .getOrElse(Set.empty)
+      if !names.contains(style.name) then
+        element.textContent =
+          element.textContent + s"::highlight(${style.name}){${DecorationCss.inline(style)}}"
+        element.setAttribute(
+          BrowserDecorations.StylesAttribute,
+          (names + style.name).toVector.sorted.mkString(" ")
+        )
+    }
+
+object BrowserDecorations:
+
+  /** The attribute that scopes a painter's node rules. */
+  val ScopeAttribute: String = "data-ember-decoration-scope"
+
+  /** The attribute of the stylesheet with the `::highlight` rules: the names it styles. */
+  val StylesAttribute: String = "data-ember-highlight-styles"
+
+  private var counter = 0
+
+  private def nextScope(): String =
+    counter += 1
+    s"d$counter"
+
+  /** Paints `layer` in `view`.
+    *
+    * @param scope
+    *   the element node decorations are scoped to, such as the editor's surface; the view's root
+    *   element by default
+    */
+  def attach(
+      layer: DecorationLayer,
+      view: DocumentView,
+      scope: Option[dom.Element] = None
+  ): BrowserDecorations =
+    val painter = new BrowserDecorations(layer, view, scope)
+    painter.attach()
+    painter
+
+  /** Whether this window can paint inline decorations at all. */
+  def isSupported(window: dom.Window): Boolean =
+    HighlightApi.supported(window.asInstanceOf[js.Dynamic])
