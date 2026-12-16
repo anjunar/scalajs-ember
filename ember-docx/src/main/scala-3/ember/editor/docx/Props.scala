@@ -908,18 +908,23 @@ private[docx] object Props:
     container.copy(children = sorted(kept, order))
 
   /** Elements in the order of a schema's sequence, the ones it does not name last, each group in
-    * the order it had.
+    * the order it had. An alternative content stands where the element it offers does (Part 3,
+    * 10.2): the first one its choices and its fallback name.
     */
   def sorted(children: Vector[XNode], order: Map[String, Int]): Vector[XNode] =
-    val last = order.size
+    val last                      = order.size
+    def rank(element: XElem): Int =
+      if element.name.namespace == Wml.W then order.getOrElse(element.name.local, last)
+      else if element.name == XName(XmlTree.Mc, "AlternateContent") then
+        element.elements
+          .flatMap(_.elements)
+          .collectFirst { case offered if offered.name.namespace == Wml.W => rank(offered) }
+          .getOrElse(last)
+      else last
     children.zipWithIndex
       .sortBy {
-        case (element: XElem, index) =>
-          val rank =
-            if element.name.namespace == Wml.W then order.getOrElse(element.name.local, last)
-            else last
-          (rank, index)
-        case (_, index) => (last, index)
+        case (element: XElem, index) => (rank(element), index)
+        case (_, index)              => (last, index)
       }
       .map(_._1)
 

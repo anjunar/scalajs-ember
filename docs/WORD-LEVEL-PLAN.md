@@ -1612,6 +1612,12 @@ S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-W
 | D-WL142 | white space and text inside a property element (`w:pPr`, `w:rPr`, `w:tblPr`, `w:tcPr` and the others) are no content: the carriers keep elements only, so that a carrier is the same after one export (F-DX2-1) | keeping text in the carriers, which the export cannot write where it was | 5.10 |
 | D-WL143 | the export of a table Ember made or changed: column widths from `ColumnWidths`, else the file's grid as the file had it (a missing grid stays missing, as `<w:tblGrid/>`), else equal shares of the table's fixed width or of the text of a Letter page with Word's margins, 9,360 twips; Ember's header row is Word's "repeat as header row" on the first row; a column's alignment is the alignment of its paragraphs that name none; a cell ends with a paragraph, which the import adds after a table at the end of a cell as Word shows it and the export writes (F-DX2-2, F-DX2-3). A table made in Ember therefore has `ColumnWidths`, a first row that repeats and aligned paragraphs after one round trip, not `header` and `alignments` (DX2) | `w:gridCol` without widths, which Word may draw as columns of no width; mapping Word's header row to `header`, which draws it as a header in Ember where Word does not | 5.5 |
 | D-WL144 | a table style is a `StyleNode` of kind table: its `w:pPr`, `w:rPr`, `w:tblPr`, `w:trPr` and `w:tcPr` are the five sets of its format, `w:tblStyleRowBandSize` and `w:tblStyleColBandSize` its bands; each `w:tblStylePr` of a type Ember knows is a region with the same five sets, the first of a type (a second is no content, D-WL136), its cells filling a side of their margins from the style's. A `w:tblStylePr` of the type `wholeTable`, which is the style's own format in Ember, and one of a type the schema does not name are kept as they stand and reported. The export writes the regions into the elements the file had, leaves out a region the style no longer has, and adds a new one in the order of `ST_TblStyleOverrideType`; numbering styles stay preserved until the numbering step (DX2) | `wholeTable` laid over the style's format, which the export could not give back; regions preserved as XML until the resolver needs them | 5.3.5, 5.5 |
+| D-WL145 | the numbering definitions of a DOCX: each abstract definition (`w:abstractNum`) that has levels and does not lead to another through `w:numStyleLink` is a `NumberingDefinitionNode` keyed by its id; an instance (`w:num`) that overrides a level with a `w:lvl` is a definition of its own, keyed `n` and its id, its other levels its abstract definition's; an instance that overrides start values only (`w:startOverride`) is its abstract definition, and the first paragraph that names it at such a level carries `NumberingRestart`. A `w:numStyleLink` leads to the abstract definition whose `w:styleLink` names the same style. A level without `w:start` starts at 0 (17.9.25), without `w:suff` ends in a tab, without `w:lvlRestart` restarts after the level above, with 0 never. Number formats Ember does not count (ordinal, words, other scripts), picture bullets, `w:legacy`, a label not aligned at the start and alternative content in a level stay in the file and are reported; Ember counts such a label in decimals | every instance a definition (6,449 in the corpus for 5,247 abstract ones, and Ember's list commands would see copies); start overrides as definitions of their own | 5.4 |
+| D-WL146 | a paragraph's `w:numPr` is `Numbering(definition, level)`, with `w:numId` 0 `Unnumbered`. Which instance a paragraph names is chosen the same way by the import and the export: the one the definition's paragraphs name at that point, the last that restarted it, otherwise its first plain instance. The carrier keeps a `w:numPr` only where the paragraph names another instance or writes it in another form, such as without `w:ilvl` for the first level, as Word does (F-DX2-4); the export writes the carrier's element where it says the same | the instance in the model, which hands Word's indirection to the editor; every `w:numPr` in a carrier, which nearly every numbered paragraph would have | 5.4 |
+| D-WL147 | the numbering part is kept whole and the export merges into it as into the style part (D-WL132): a definition is written into the `w:abstractNum` or `w:num` it came from, a definition Ember made gets the first free abstract id (its own key where that is a free number) and an instance. The import adds the default template's definitions (bullets, numbers, outline, headings) where the file has none of their keys, so that Ember's list commands find them; the export leaves out such a definition where nothing names it and it is still the template's | a numbering part written from the model alone, which loses what Ember does not map; template definitions in every exported file | 5.4 |
+| D-WL148 | a paragraph style's `w:numPr` numbers the style: the level is the one of the definition that names the style (`w:pStyle` in a `w:lvl`), otherwise `w:ilvl`, otherwise 0 (NUM-10, F-WL5-14); the export leaves `w:ilvl` out where a level names the style. Numbering on a style of another type is reported and not written. A paragraph that its style numbers counts on export as in `NumberingIndex` | the written `w:ilvl` taken as the level, which Word ignores where a level names the style | 5.3, 5.4 |
+| D-WL149 | Ember's lists are written as Word's numbered paragraphs: the list's definition, otherwise the template's for its kind; the level is the nesting depth, at most 8; the first labelled paragraph of a list restarts at the list's start through a new instance with `w:startOverride`, unless the list continues the one before or Word would count to the same value. The blocks after the first of an item are not numbered and are indented to the level's text; a block in a list that its style would number is written `Unnumbered` | a definition per list; a restart on every list, which gives every list an instance | 5.4 |
+| D-WL150 | an alternative content (`mc:AlternateContent`) among properties stands where the element it offers stands, the first of its choices and its fallback (Part 3, 10.2), when the export sorts the properties (F-DX2-5) | its own place at the end, which the schema refuses | 5.10 |
 
 ## 14. Questions and decisions
 
@@ -4674,7 +4680,50 @@ fifth case: 200 style parts with a table style changed element by element. Each 
 back as the same model; the 21 it refuses are parts that are no XML document any more, the root deleted, repeated
 or a `w:` element moved out of it.
 
-### Q.3 Findings
+### Q.3 Numbering
+
+`DocxNumbering` reads the numbering part into definitions (D-WL145), the paragraphs' and the paragraph styles'
+`w:numPr` into `Numbering` and `NumberingRestart` (D-WL146, D-WL148), and writes them back into the part and the
+`w:numPr` it had (D-WL147); `BodyWriter` writes Ember's lists as numbered paragraphs (D-WL149). The import does
+not build lists from numbered paragraphs yet (5.4, the next item): every numbered paragraph is a paragraph with
+`Numbering`. A census of the corpus (`NumberingCensus`, counts only) came first and settled the defaults of the
+standard where Ember's model and Word's part differ.
+
+| | Count |
+| --- | --- |
+| files with a numbering part; abstract definitions; instances | 455; 5,247; 6,449 |
+| definitions from the files in the model | 5,398 |
+| numbered paragraphs, in files | 1,515, 160 |
+| paragraphs that turn numbering off (`w:numId` 0) | 39 in 25 files |
+| paragraphs that restart a count (`NumberingRestart`) | 30 in 18 files |
+| numbered paragraph styles; styles that turn it off | 1,107 in 192 files; 91 in 48 |
+| labels aligned at the end or centred, kept and reported | 3,547 in 221 files, 8 in 4 |
+| levels in a number format Ember does not count, kept and reported | 81, in 15 formats |
+| picture bullets; `w:legacy`; alternative content in a level, kept and reported | 64; 219; 2 |
+| start overrides of a deeper level that differ from the level's start, reported | 9 in 3 files |
+| `w:numPr` that name no definition, kept and reported | 173 in 87 files |
+| the same Ember model after one export, the same carriers from the second export on | 1,647, 1,647 |
+| exported parts valid (`SchemaCheck`), against Q.2 | 15,062 against 15,046 |
+| exported files with every checked part valid, against Q.2 | 1,366 against 1,359 of 1,647 |
+| exports with a kind of schema error the original part had not | 1 (F-DX2-6) |
+| the owner's documents: definitions, numbered styles, `w:numPr` with no definition | 26, 12, 2 |
+| the owner's documents: the same model and carriers, parts valid in the export and the original | 2 of 2, 20 of 20 |
+
+A file takes 25 ms in the median and 228 ms at the 95th percentile. `DocxNumberingSpec` has seven tests on both
+rows: definitions, instances, restarts and the paragraphs' numbering read with their labels; the round trip and
+the instances it writes; numbered styles at the level that names them; numbering changed in Ember (another level,
+none, a restart Ember made, which gets an instance of its own); Ember's lists written as numbered paragraphs that
+count as the lists did, with a continued list and one without a definition; a `w:numPr` without a level kept as
+it was; and no numbering part for a document that numbers nothing. `DocxFuzzSpec` has a sixth case: 200 numbering
+parts changed element by element under a body and styles that name them. More than 150 are taken and written
+back as the same model, the rest refused as parts that are no XML document any more.
+
+What the standard leaves open, or Word may do otherwise, and Ember decided (to be checked in Word, Q.5): instances
+of one abstract definition share its counters (64 paragraphs in 7 files name a plain instance after another
+restarted the definition, and Ember counts on from the restart); a `w:lvl` in a level override replaces the
+whole level (one file overrides a level in part); a level without `w:start` starts at 0 (809 levels).
+
+### Q.4 Findings
 
 * **F-DX2-1, text in a property element.** The fuzz test put text into a `w:tcPr`; the carrier kept it, and the
   export, which writes elements alone, did not. The corpus had white space only, which the first export dropped
@@ -4685,12 +4734,31 @@ or a `w:` element moved out of it.
 * **F-DX2-3, a table without a grid.** Five public files have tables with no `w:tblGrid`, which `CT_Tbl`
   requires. The export gave them widths of its own, and the next import read them as `ColumnWidths`.
   *Decides:* D-WL143; the grid stays as the file had it.
+* **F-DX2-4, a `w:numPr` without a level.** Word writes none for the first level. The export wrote `w:ilvl`, so
+  the carriers of seven public files differed after one export, in paragraphs that name a plain instance after a
+  restart. *Decides:* D-WL146; the form is the carrier's to keep.
+* **F-DX2-5, alternative content among properties.** Two public files offer a level's `w:numFmt` in an
+  `mc:AlternateContent`. The export kept it and sorted it behind `w:rPr`, which the schema refuses. *Decides:*
+  D-WL150, for every property container.
+* **F-DX2-6, an error the original hid.** One public file has its numbering part's elements out of order; the
+  validator stops at each and never reaches the colours (`#000000`) and the ids (`3`) inside. The export writes
+  them in the schema's order, the order errors go away and the values' errors show. No change: the values are the
+  file's, and the check counts the export as having a kind of error its original had not.
 
-### Q.4 Not done, not verified
+### Q.5 Not done, not verified
 
-* Numbering, pictures, floating drawings, the alternative content and foreign objects: the rest of DX2.
+* Lists built from numbered paragraphs that nest cleanly (5.4), pictures, floating drawings, the alternative
+  content and foreign objects: the rest of DX2.
+* A `w:numPr` that names a level only takes the instance from the paragraph's style in Word; Ember keeps it and
+  reports it as naming no definition (one public file).
 * The hand checks in Word and LibreOffice (Q-WL5): a table Ember made, with merged cells, a header row and aligned
   columns, opens without repair and looks as in Ember; a table of the corpus after a round trip; a cell whose
   table ends it shows one paragraph mark, not two; an empty `w:tblGrid` written back where the file had none;
   a table style changed in Ember, its regions in Word's look, which also tests the five of the nine points of
   appendix H.2 that concern regions.
+* The hand checks of numbering in Word: whether instances of one abstract definition share counters, and how a
+  plain instance after a restart counts; a start override of a deeper level; a level override with part of a
+  level; a level without `w:start`; a definition reached through `w:numStyleLink`; Ember's lists, nested,
+  restarted and continued, as Word numbers them. NeatOffice's headless `soffice`, a LibreOffice derivative that
+  the coordinator allowed as a partial stand-in for Ember's own exports, does not replace them; it could not be
+  started in DX1, as it is a Store package, and was not tried again.

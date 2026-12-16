@@ -109,12 +109,13 @@ private[docx] object DocxStyles:
   private def flag(element: XElem, local: String): Boolean =
     element.child(Wml.w(local)).exists(child => Values.onOff(child.attr(Wml.w("val"))))
 
-  def read(root: XElem, props: Props, losses: DocxLoss.Report): Read =
+  /** The styles whose key Ember changes: a heading style takes the key Ember knows it by, so that
+    * its paragraphs are headings. Word in German keys "heading 1" as `berschrift1` (D-WL131).
+    */
+  def renamesOf(root: XElem): Map[String, String] =
     val styles = root.childrenNamed(Wml.w("style"))
     val ids    = styles.flatMap(_.attr(Wml.w("styleId"))).toSet
-    // A heading style takes the key Ember knows it by, so that its paragraphs are headings: Word
-    // in German keys "heading 1" as `berschrift1` (D-WL131).
-    val renamed = styles.flatMap { style =>
+    styles.flatMap { style =>
       for
         kind  <- kindOf(style) if kind == StyleKind.Paragraph
         id    <- style.attr(Wml.w("styleId"))
@@ -125,6 +126,20 @@ private[docx] object DocxStyles:
         wanted = s"Heading$level" if wanted != id && !ids.contains(wanted)
       yield id -> wanted
     }.toMap
+
+  /** The style part as Ember's style sheet.
+    *
+    * @param numbering
+    *   the numbering that a paragraph style's `w:numPr` gives ([[DocxNumbering.Uses]])
+    */
+  def read(
+      root: XElem,
+      props: Props,
+      losses: DocxLoss.Report,
+      numbering: (StyleId, XElem) => Option[Numbering] = (_, _) => None
+  ): Read =
+    val styles                                         = root.childrenNamed(Wml.w("style"))
+    val renamed                                        = renamesOf(root)
     def rename(id: String): String                     = renamed.getOrElse(id, id)
     def styleId(text: Option[String]): Option[StyleId] = text.map(rename).flatMap(StyleId.parse)
     val seen   = scala.collection.mutable.HashSet.empty[String]
@@ -135,7 +150,15 @@ private[docx] object DocxStyles:
       (kind, id.flatMap(StyleId.parse)) match
         case (Some(found), Some(key)) if !seen(key.value) =>
           seen += key.value
-          val own = formatOf(style, props, tables, None)
+          val read     = formatOf(style, props, tables, None)
+          val numbered =
+            if found != StyleKind.Paragraph then None
+            else
+              style
+                .child(Wml.w("pPr"))
+                .flatMap(_.child(Wml.w("numPr")))
+                .flatMap(numbering(key, _))
+          val own = read.copy(block = numbered.fold(read.block)(read.block + _))
           // A region fills a side of its cells' margins from the style's (D-WL144).
           val regions =
             if found != StyleKind.Table then Map.empty[TableRegion, StyleFormat]
@@ -253,7 +276,8 @@ private[docx] object DocxStyles:
       node: StyleNode,
       shell: Option[XElem],
       props: Props,
-      losses: DocxLoss.Report
+      losses: DocxLoss.Report,
+      numbering: DocxNumbering.Writer
   ): XElem =
     def own(local: String, value: String): XElem = Field.element(local, "val" -> value)
     val generated                                = Vector(
@@ -265,7 +289,7 @@ private[docx] object DocxStyles:
       Option.when(node.hidden)(Field.element("semiHidden")),
       Option.when(node.gallery)(Field.element("qFormat"))
     ).flatten
-    val original = shell.toVector.flatMap(_.elements)
+    val original = withNumbering(node, shell.toVector.flatMap(_.elements), numbering, losses)
     val table    = node.kind == StyleKind.Table
     val kept     = original.filterNot(child =>
       child.name.namespace == Wml.W &&
@@ -274,7 +298,7 @@ private[docx] object DocxStyles:
     val tables = new TableProps(props)
     val parts  =
       if table then tableParts(node, original, props, tables, losses)
-      else formatParts(node.format, original, None, props, tables, None, losses)
+      else formatParts(withoutNumbering(node.format), original, None, props, tables, None, losses)
     val children = (generated ++ kept ++ parts).zipWithIndex
       .sortBy { (child, index) =>
         val rank = if child.name.namespace == Wml.W then
@@ -295,6 +319,38 @@ private[docx] object DocxStyles:
             ) || attribute.name == Wml.w("styleId")
           )
     XElem(Wml.w("style"), attributes, children)
+
+  private def withoutNumbering(format: StyleFormat): StyleFormat =
+    format.copy(block = format.block - Numbering.propertyId)
+
+  /** The elements of a style with the `w:numPr` of its numbering in its `w:pPr`: a paragraph
+    * style's, through the numbering part (DocxNumbering).
+    */
+  private def withNumbering(
+      node: StyleNode,
+      original: Vector[XElem],
+      numbering: DocxNumbering.Writer,
+      losses: DocxLoss.Report
+  ): Vector[XElem] =
+    val numbered = node.format.block.get(Numbering)
+    if node.kind != StyleKind.Paragraph then
+      numbered.foreach(value => losses.add(DocxLossKind.DroppedProperty, Exports.nameOf(value)))
+      original
+    else
+      val pPr     = original.find(_.name == Wml.w("pPr"))
+      val carrier = pPr.flatMap(_.child(Wml.w("numPr")))
+      val numPr   = numbering.style(node.styleId, numbered, carrier)
+      if numPr == carrier then original
+      else
+        val shell = pPr.getOrElse(Field.element("pPr"))
+        val inner = shell.children.filter {
+          case child: XElem => child.name != Wml.w("numPr")
+          case _            => true
+        } ++ numPr
+        val changed = shell.copy(children = inner)
+        if pPr.isDefined then
+          original.map(child => if child.name == Wml.w("pPr") then changed else child)
+        else original :+ changed
 
   /** The property elements of `format` into the ones `original` holds: `w:pPr` and `w:rPr`, and for
     * a table style (`bands` given) `w:tblPr`, `w:trPr` and `w:tcPr` with the bands put into the
@@ -426,7 +482,8 @@ private[docx] object DocxStyles:
       sheet: StyleSheet,
       residue: Option[XElem],
       props: Props,
-      losses: DocxLoss.Report
+      losses: DocxLoss.Report,
+      numbering: DocxNumbering.Writer
   ): XElem =
     val root     = residue.getOrElse(XElem(Wml.w("styles"), declared = Vector("w" -> Wml.W)))
     val byId     = sheet.styles.map(style => style.styleId.value -> style).toMap
@@ -441,13 +498,13 @@ private[docx] object DocxStyles:
           .filterNot(style => written(style.styleId.value))
           .map { style =>
             written += style.styleId.value
-            styleElement(style, Some(child), props, losses)
+            styleElement(style, Some(child), props, losses, numbering)
           }
       case other => Some(other)
     }
     val added = sheet.styles.filterNot(style => written(style.styleId.value)).map { style =>
       written += style.styleId.value
-      styleElement(style, None, props, losses)
+      styleElement(style, None, props, losses, numbering)
     }
     val (latent, rest) = body.partition {
       case child: XElem => child.name == Wml.w("latentStyles")

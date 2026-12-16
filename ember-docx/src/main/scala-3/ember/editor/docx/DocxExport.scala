@@ -30,11 +30,12 @@ object DocxExport:
   )(using ExecutionContext): Future[Either[DocxError, DocxExported]] =
     new Writer(document, media, limits).write.run
 
-  private val MainName     = "/word/document.xml"
-  private val StylesName   = "/word/styles.xml"
-  private val SettingsName = "/word/settings.xml"
-  private val CoreName     = "/docProps/core.xml"
-  private val AppName      = "/docProps/app.xml"
+  private val MainName      = "/word/document.xml"
+  private val StylesName    = "/word/styles.xml"
+  private val NumberingName = "/word/numbering.xml"
+  private val SettingsName  = "/word/settings.xml"
+  private val CoreName      = "/docProps/core.xml"
+  private val AppName       = "/docProps/app.xml"
 
   private final class Writer(document: DocumentRead, media: DocxMediaStore, limits: DocxLimits)(
       using ExecutionContext
@@ -51,19 +52,28 @@ object DocxExport:
       parts.find(test)
 
     def write: Step[DocxExported] =
-      val main     = find(part => part.merged && Wml.mainTypes(part.contentType))
-      val styles   = find(part => part.merged && part.contentType == Wml.StylesType)
-      val settings = find(_.contentType == Wml.SettingsType)
-      val theme    = find(_.contentType == Wml.ThemeType)
-      val core     = find(_.contentType == Wml.CoreType)
-      val app      = find(_.contentType == Wml.ExtendedType)
-      val props    = new Props(Theme.read(theme.flatMap(tree), settings.flatMap(tree)))
-      val sheet    = StyleSheet.of(document)
-      val metadata = MetadataNode.of(document).getOrElse(MetadataNode(MetadataNode.fixedId))
-      val mainName = main.fold(MainName)(_.name)
-      val existing = main.fold(Vector.empty[DocxRelationship])(_.relationships)
-      val links    = new LinkIds(existing)
-      val body     = new BodyWriter(document, props, sheet, links, losses, limits).blocks(
+      val main        = find(part => part.merged && Wml.mainTypes(part.contentType))
+      val styles      = find(part => part.merged && part.contentType == Wml.StylesType)
+      val numbered    = find(part => part.merged && part.contentType == Wml.NumberingType)
+      val settings    = find(_.contentType == Wml.SettingsType)
+      val theme       = find(_.contentType == Wml.ThemeType)
+      val core        = find(_.contentType == Wml.CoreType)
+      val app         = find(_.contentType == Wml.ExtendedType)
+      val props       = new Props(Theme.read(theme.flatMap(tree), settings.flatMap(tree)))
+      val sheet       = StyleSheet.of(document)
+      val metadata    = MetadataNode.of(document).getOrElse(MetadataNode(MetadataNode.fixedId))
+      val mainName    = main.fold(MainName)(_.name)
+      val existing    = main.fold(Vector.empty[DocxRelationship])(_.relationships)
+      val links       = new LinkIds(existing)
+      val definitions = NumberingCatalog
+        .nodeOf(document)
+        .toVector
+        .flatMap(_.children)
+        .flatMap(document.node)
+        .collect { case found: NumberingDefinitionNode => found }
+      val numbering =
+        new DocxNumbering.Writer(numbered.flatMap(tree), definitions, props, losses)
+      val body = new BodyWriter(document, props, sheet, links, losses, limits, numbering).blocks(
         document
           .node(document.rootId)
           .collect { case root: ElementNode => root.children }
@@ -108,9 +118,16 @@ object DocxExport:
           case XAttr(XName(Wml.O, "relid"), value) => value
         }
         .toSet
-      val wantStyles   = styles.isEmpty && (sheet.styles.nonEmpty || !sheet.defaults.isEmpty)
-      val wantSettings = settings.isEmpty && main.isEmpty
-      val wantCore     = core.isEmpty && metadata.values.exists((name, _) =>
+      val wantStyles = styles.isEmpty && (sheet.styles.nonEmpty || !sheet.defaults.isEmpty)
+      // The styles before the numbering part: both name the instances it holds.
+      val writtenStyles =
+        if styles.isDefined || wantStyles then
+          Some(DocxStyles.write(sheet, styles.flatMap(tree), props, losses, numbering))
+        else None
+      val writtenNumbering = numbering.part()
+      val wantNumbering    = numbered.isEmpty && writtenNumbering.isDefined
+      val wantSettings     = settings.isEmpty && main.isEmpty
+      val wantCore         = core.isEmpty && metadata.values.exists((name, _) =>
         DocxMetadata.elements.exists(e => e._1 == name && e._2)
       )
       val wantApp = app.isEmpty && metadata.values.exists((name, _) =>
@@ -131,9 +148,16 @@ object DocxExport:
           PartName.relative(Some(mainPart), PartName.unsafe(SettingsName))
         )
       )
+      val numberingRel = Option.when(wantNumbering)(
+        DocxRelationship(
+          links.fresh(),
+          Wml.NumberingRel,
+          PartName.relative(Some(mainPart), PartName.unsafe(NumberingName))
+        )
+      )
       val mainRelationships = existing.filter { relationship =>
         if Wml.contentKinds(relationship.kind) then named(relationship.id) else true
-      } ++ links.result ++ stylesRel ++ settingsRel
+      } ++ links.result ++ stylesRel ++ numberingRel ++ settingsRel
       // The parts the package reaches from its own relationships.
       val byName      = parts.map(part => part.name -> part).toMap
       val packageRels =
@@ -151,9 +175,10 @@ object DocxExport:
       def resolved(source: String, relationship: DocxRelationship): Option[PartName] =
         if relationship.external then None
         else PartName.resolve(Some(PartName.unsafe(source)), relationship.target).toOption
-      val generated = Set(mainName) ++ Option.when(wantStyles)(StylesName) ++ Option.when(
-        wantSettings
-      )(SettingsName) ++
+      val generated = Set(mainName) ++ Option.when(wantStyles)(StylesName) ++
+        Option.when(wantNumbering)(NumberingName) ++ Option.when(
+          wantSettings
+        )(SettingsName) ++
         Option.when(wantCore)(CoreName) ++ Option.when(wantApp)(AppName)
       def exists(name: String) = byName.contains(name) || generated(name)
       var seen                 = packageRels.map(_._2).filter(exists).toSet
@@ -170,9 +195,10 @@ object DocxExport:
             seen += found
             open :+= found
           }
-      val order = (Vector(mainName) ++ Option.when(wantStyles)(StylesName) ++ Option.when(
-        wantSettings
-      )(SettingsName) ++
+      val order = (Vector(mainName) ++ Option.when(wantStyles)(StylesName) ++
+        Option.when(wantNumbering)(NumberingName) ++ Option.when(
+          wantSettings
+        )(SettingsName) ++
         parts.map(_.name) ++ Option.when(wantCore)(CoreName) ++ Option.when(wantApp)(
           AppName
         )).distinct.filter(seen)
@@ -181,7 +207,9 @@ object DocxExport:
         if name == mainName then
           Step.pure(main.fold(Wml.MainType)(_.contentType) -> xml(name, mainTree))
         else if name == StylesName && wantStyles then
-          Step.pure(Wml.StylesType -> xml(name, DocxStyles.write(sheet, None, props, losses)))
+          Step.pure(Wml.StylesType -> xml(name, writtenStyles.get))
+        else if name == NumberingName && wantNumbering then
+          Step.pure(Wml.NumberingType -> xml(name, writtenNumbering.get))
         else if name == SettingsName && wantSettings then
           Step.pure(Wml.SettingsType -> xml(name, DocxExport.settings))
         else if name == CoreName && wantCore then
@@ -197,10 +225,9 @@ object DocxExport:
           )
         else
           val part = byName(name)
-          if styles.contains(part) then
-            Step.pure(
-              part.contentType -> xml(name, DocxStyles.write(sheet, tree(part), props, losses))
-            )
+          if styles.contains(part) then Step.pure(part.contentType -> xml(name, writtenStyles.get))
+          else if numbered.contains(part) && writtenNumbering.isDefined then
+            Step.pure(part.contentType -> xml(name, writtenNumbering.get))
           else if core.contains(part) && part.merged then
             Step.pure(
               part.contentType -> xml(

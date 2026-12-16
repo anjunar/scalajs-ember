@@ -53,7 +53,8 @@ private[docx] final class ReadContext(
     val relationships: Map[String, Relationship],
     val links: LinkUrlPolicy,
     val renamed: Map[String, String],
-    val losses: DocxLoss.Report
+    val losses: DocxLoss.Report,
+    val numbering: Option[DocxNumbering.Uses] = None
 ):
   private var groups = 0
 
@@ -173,12 +174,28 @@ private[docx] final class BodyReader(context: ReadContext):
   // -------------------------------------------------------------------------------------------
 
   def paragraph(p: XElem, wraps: Vector[DocxWrapper], leading: Vector[Inline]): Block.Paragraph =
-    val pPr    = p.child(Wml.w("pPr"))
-    val read   = props.format(pPr)
-    val style  = read.collectFirst { case ParagraphStyle(id) => context.style(id) }
-    val format = read.filterNot(_.propertyId == ParagraphStyle.propertyId)
+    val pPr   = p.child(Wml.w("pPr"))
+    val read  = props.format(pPr)
+    val style = read.collectFirst { case ParagraphStyle(id) => context.style(id) }
+    val numPr = pPr.flatMap(_.child(Wml.w("numPr")))
+    // The numbering of the paragraph (DocxNumbering); its `w:numPr` leaves the carrier where the
+    // export writes it again as it is.
+    val (numbered, keepNumPr) = numPr
+      .flatMap(element => context.numbering.map(_.paragraph(element)))
+      .getOrElse((Vector.empty, true))
+    val format = read.filterNot(_.propertyId == ParagraphStyle.propertyId) ++ numbered
     val attrs  = kept(p.attributes)
-    val rest   = pPr.map(props.paragraphResidue).filterNot(Props.isEmpty)
+    val rest   = pPr
+      .map(props.paragraphResidue)
+      .map(residue =>
+        if keepNumPr then residue
+        else
+          residue.copy(children = residue.children.filter {
+            case child: XElem => child.name != Wml.w("numPr")
+            case _            => true
+          })
+      )
+      .filterNot(Props.isEmpty)
     val extras =
       Option.when(attrs.nonEmpty || rest.nonEmpty)(
         DocxParagraphExtras(context.fragment(p.copy(attributes = attrs, children = rest.toVector)))

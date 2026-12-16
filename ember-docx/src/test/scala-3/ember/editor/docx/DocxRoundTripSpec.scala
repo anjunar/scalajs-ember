@@ -629,16 +629,17 @@ object DocxRoundTripSpec:
       )
     )
 
-  /** A package with this body, and a style part and a theme where given; `packageParts` (name,
-    * content, content type, relationship type) hang at the package, `relationships` are the main
-    * part's besides.
+  /** A package with this body, and a style part, a theme and a numbering part where given;
+    * `packageParts` (name, content, content type, relationship type) hang at the package,
+    * `relationships` are the main part's besides.
     */
   def docx(
       body: String,
       styles: Option[String] = None,
       theme: Option[String] = None,
       packageParts: Seq[(String, String, String, String)] = Seq.empty,
-      relationships: String = ""
+      relationships: String = "",
+      numbering: Option[String] = None
   ): Array[Byte] =
     val main =
       s"""<w:document xmlns:w="$wordNs" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>$body</w:body></w:document>"""
@@ -651,6 +652,11 @@ object DocxRoundTripSpec:
         theme
           .map(_ =>
             """<Override PartName="/word/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/>"""
+          )
+          .getOrElse("") +
+        numbering
+          .map(_ =>
+            """<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>"""
           )
           .getOrElse("") +
         packageParts
@@ -668,6 +674,11 @@ object DocxRoundTripSpec:
         theme
           .map(_ =>
             """<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/>"""
+          )
+          .getOrElse("") +
+        numbering
+          .map(_ =>
+            """<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>"""
           )
           .getOrElse("") + relationships
     Fixtures.zip(
@@ -690,7 +701,8 @@ object DocxRoundTripSpec:
           "word/_rels/document.xml.rels",
           s"""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">$rels</Relationships>"""
         )
-      ) ++ styles.map(Fixtures.deflated("word/styles.xml", _)) ++ theme.map(
-        Fixtures.deflated("word/theme/theme1.xml", _)
-      ) ++ packageParts.map((name, content, _, _) => Fixtures.deflated(name, content))
+      ) ++ styles.map(Fixtures.deflated("word/styles.xml", _)) ++
+        numbering.map(Fixtures.deflated("word/numbering.xml", _)) ++ theme.map(
+          Fixtures.deflated("word/theme/theme1.xml", _)
+        ) ++ packageParts.map((name, content, _, _) => Fixtures.deflated(name, content))
     )

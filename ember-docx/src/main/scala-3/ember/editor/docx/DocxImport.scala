@@ -45,7 +45,7 @@ object DocxImport:
 
   /** How a part of the package is handled. */
   private enum Role:
-    case Main, Styles, Theme, Settings, Core, Extended, Dropped, Other
+    case Main, Styles, Numbering, Theme, Settings, Core, Extended, Dropped, Other
 
   private final class Reader(
       pkg: OpcPackage,
@@ -76,7 +76,15 @@ object DocxImport:
         reachable   <- reach(packageRels, main, mainRels)
         roles = this.roles(main, packageRels, mainRels)
         trees <- Step.traverse(
-          Vector(Role.Main, Role.Styles, Role.Theme, Role.Settings, Role.Core, Role.Extended)
+          Vector(
+            Role.Main,
+            Role.Styles,
+            Role.Numbering,
+            Role.Theme,
+            Role.Settings,
+            Role.Core,
+            Role.Extended
+          )
         ) { role =>
           roles.collectFirst { case (part, `role`) if reachable.contains(part) => part } match
             case Some(part) => pkg.readXml(part).map(tree => Some(role -> (part, tree)))
@@ -90,8 +98,9 @@ object DocxImport:
           role -> (
             part,
             role match
-              case Role.Main | Role.Styles | Role.Settings => Wml.clean(transitional)
-              case _                                       => transitional
+              case Role.Main | Role.Styles | Role.Numbering | Role.Settings =>
+                Wml.clean(transitional)
+              case _ => transitional
           )
         }
         _      <- Step.of(understood(normal.values.map(_._2).toVector))
@@ -146,6 +155,7 @@ object DocxImport:
       Vector(
         Some(main -> Role.Main),
         target(mainRels, Wml.StylesRel).map(_ -> Role.Styles),
+        target(mainRels, Wml.NumberingRel).map(_ -> Role.Numbering),
         target(mainRels, Wml.ThemeRel).map(_ -> Role.Theme),
         target(mainRels, Wml.SettingsRel).map(_ -> Role.Settings),
         target(packageRels, Wml.CoreRel).map(_ -> Role.Core),
@@ -202,9 +212,32 @@ object DocxImport:
       val documentTree = trees(Role.Main)._2
       if documentTree.name != Wml.w("document") then
         return Left(DocxError.NotAWordDocument("the main part has no w:document"))
-      val theme  = Theme.read(trees.get(Role.Theme).map(_._2), trees.get(Role.Settings).map(_._2))
-      val props  = new Props(theme)
-      val styles = trees.get(Role.Styles).map((_, tree) => DocxStyles.read(tree, props, losses))
+      val theme   = Theme.read(trees.get(Role.Theme).map(_._2), trees.get(Role.Settings).map(_._2))
+      val props   = new Props(theme)
+      val renamed =
+        trees
+          .get(Role.Styles)
+          .fold(Map.empty[String, String])((_, tree) => DocxStyles.renamesOf(tree))
+      // The numbering before the styles, whose `w:numPr` name its definitions (D-WL145).
+      val numbering = DocxNumbering.read(
+        trees.get(Role.Numbering).map(_._2),
+        props,
+        id => renamed.getOrElse(id, id),
+        losses
+      )
+      // The template's definitions beside the file's, so that the toolbar's lists have theirs
+      // (D-WL147).
+      val fileKeys    = numbering.definitions.map(_.definition).toSet
+      val definitions = numbering.definitions ++
+        DefaultTemplate.definitions.filterNot(found => fileKeys(found.definition))
+      val uses = new DocxNumbering.Uses(
+        numbering.instances,
+        definitions.map(found => found.definition -> found).toMap,
+        losses
+      )
+      val styles = trees
+        .get(Role.Styles)
+        .map((_, tree) => DocxStyles.read(tree, props, losses, uses.style))
       val sheetNode  = styles.fold(StyleSheetNode.of(StyleFormat.empty, Vector.empty))(_.sheet)
       val styleNodes = styles.fold(Vector.empty[StyleNode])(_.styles)
       val sheet      = StyleSheet(sheetNode.defaults, styleNodes)
@@ -217,7 +250,8 @@ object DocxImport:
           .toMap,
         links,
         styles.fold(Map.empty[String, String])(_.renamed),
-        losses
+        losses,
+        Some(uses)
       )
       val body            = documentTree.child(Wml.w("body"))
       val bodyChildren    = body.toVector.flatMap(_.elements)
@@ -262,6 +296,9 @@ object DocxImport:
             merged = true
           )
         },
+        trees.get(Role.Numbering).map { (part, tree) =>
+          node(part, Wml.NumberingType, DocxPartContent.Xml(XmlWriter.write(tree)), merged = true)
+        },
         trees.get(Role.Settings).map { (part, tree) =>
           val clean = tree.copy(children = tree.children.filterNot {
             case element: XElem => element.name == Wml.w("rsids")
@@ -293,9 +330,13 @@ object DocxImport:
       )
       val metadata =
         DocxMetadata.read(trees.get(Role.Core).map(_._2), trees.get(Role.Extended).map(_._2))
-      val headId = ids.next()
-      val rootId = ids.next()
-      val head   = HeadNode(headId, Vector(sheetNode.id) ++ metadata.map(_.id) ++ parts.map(_.id))
+      val headId         = ids.next()
+      val rootId         = ids.next()
+      val numberingSheet = NumberingSheetNode.of(definitions)
+      val head           = HeadNode(
+        headId,
+        Vector(sheetNode.id, numberingSheet.id) ++ metadata.map(_.id) ++ parts.map(_.id)
+      )
       Document
         .build(
           schema,
@@ -303,8 +344,9 @@ object DocxImport:
           Vector(
             RootNode(rootId, top),
             head,
-            sheetNode
-          ) ++ styleNodes ++ metadata ++ parts ++ nodes,
+            sheetNode,
+            numberingSheet
+          ) ++ styleNodes ++ definitions ++ metadata ++ parts ++ nodes,
           Some(headId)
         )
         .left

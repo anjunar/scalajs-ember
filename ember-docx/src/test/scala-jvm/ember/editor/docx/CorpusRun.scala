@@ -42,7 +42,20 @@ object CorpusRun:
     document.nodes.toVector
       .flatMap {
         case style: ember.editor.format.StyleNode =>
-          Vector(s"style ${style.kind}") ++ style.regions.keys.map(region => s"region $region")
+          Vector(s"style ${style.kind}") ++ style.regions.keys.map(region => s"region $region") ++
+            style.format.block
+              .get(ember.editor.format.Numbering)
+              .map(numbering => s"style ${numbering.getClass.getSimpleName.stripSuffix("$")}")
+        case formatted: FormattedNode =>
+          document.typeOf(formatted.id).map(_.typeId.value).toVector ++
+            formatted.format
+              .get(ember.editor.format.Numbering)
+              .map(numbering =>
+                s"paragraph ${numbering.getClass.getSimpleName.stripSuffix("$")}"
+              ) ++
+            formatted.format
+              .get(ember.editor.format.NumberingRestart)
+              .map(_ => "paragraph NumberingRestart")
         case node => document.typeOf(node.id).map(_.typeId.value).toVector
       }
       .groupMapReduce(identity)(_ => 1)(_ + _)

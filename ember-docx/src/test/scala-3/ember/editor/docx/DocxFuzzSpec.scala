@@ -256,6 +256,43 @@ final class DocxFuzzSpec extends AsyncFlatSpec with Matchers:
       outcomes.count(_ == "taken") should be > 150
   }
 
+  it should "write back what it takes of a numbering part changed at random, as the same model" in {
+    val random = new Random(1745L)
+    val pieces = Vector(
+      "<w:lvl w:ilvl=\"0\"><w:numFmt w:val=\"upperLetter\"/></w:lvl>",
+      "<w:lvl w:ilvl=\"12\"/>",
+      "<w:lvlRestart w:val=\"0\"/>",
+      "<w:lvlRestart w:val=\"7\"/>",
+      "<w:start w:val=\"-3\"/>",
+      "<w:start w:val=\"x\"/>",
+      "<w:numFmt w:val=\"nonsense\"/>",
+      "<w:suff w:val=\"space\"/>",
+      "<w:pStyle w:val=\"Heading1\"/>",
+      "<w:isLgl/>",
+      "<w:lvlOverride w:ilvl=\"1\"><w:startOverride w:val=\"4\"/></w:lvlOverride>",
+      "<w:lvlOverride w:ilvl=\"0\"><w:lvl w:ilvl=\"0\"/></w:lvlOverride>",
+      "<w:abstractNumId w:val=\"1\"/>",
+      "<w:abstractNumId w:val=\"77\"/>",
+      "<w:numStyleLink w:val=\"Heading1\"/>",
+      "<w:styleLink w:val=\"Heading1\"/>",
+      "<w:num w:numId=\"3\"><w:abstractNumId w:val=\"0\"/></w:num>",
+      "<w:abstractNum w:abstractNumId=\"0\"/>"
+    )
+    val body  = DocxNumberingSpec.body + DocxNumberingSpec.styledBody
+    val cases = Vector.fill(200)(
+      DocxRoundTripSpec.docx(
+        body,
+        styles = Some(DocxNumberingSpec.styles),
+        numbering = Some(changedElements(DocxNumberingSpec.numberingWithLink, random, pieces))
+      )
+    )
+    for outcomes <- all(cases)
+    yield
+      // As with the table styles, a case that leaves the part no XML document is refused as such.
+      outcomes.filterNot(o => o.startsWith("refused: xml:") || o == "taken") shouldBe empty
+      outcomes.count(_ == "taken") should be > 150
+  }
+
   it should "write back what it takes of a style part changed at random, as the same model" in {
     val random = new Random(1704L)
     // A small part: most changes leave it no XML, so more cases.

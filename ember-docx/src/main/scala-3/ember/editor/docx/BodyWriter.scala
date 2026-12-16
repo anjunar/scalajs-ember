@@ -5,7 +5,7 @@ import ember.editor.core.*
 import ember.editor.document.{ForeignBlockNode, ForeignInlineNode}
 import ember.editor.format.*
 import ember.editor.link.LinkNode
-import ember.editor.list.{ListItemNode, ListNode}
+import ember.editor.list.{ListItemNode, ListKind, ListNode, ListNumbering, ListNumberings}
 import ember.editor.richtext.{BreakKind, BreakNode, ParagraphNode, ThematicBreakNode}
 import ember.editor.table.{ColumnAlignment, ColumnSpan, CoveredType, RowSpan, TableCellNode, TableGrid, TableNode, Tables}
 
@@ -52,6 +52,16 @@ private[docx] final class LinkIds(existing: Vector[DocxRelationship]):
   /** The relationships this writing added. */
   def result: Vector[DocxRelationship] = added.result()
 
+/** Where a block of a list item stands: its list's definition and depth, whether it shows the
+  * item's label, and where the list starts its counter again.
+  */
+private[docx] final case class Listed(
+    definition: NumberingId,
+    level: Int,
+    restart: Option[Int],
+    labelled: Boolean
+)
+
 /** One block or run as written, with the wrappers it stands in, outermost first. */
 private[docx] final case class Wrapped(element: XElem, wraps: Vector[DocxWrapper])
 
@@ -65,7 +75,8 @@ private[docx] final class BodyWriter(
     sheet: StyleSheet,
     links: LinkIds,
     losses: DocxLoss.Report,
-    limits: DocxLimits
+    limits: DocxLimits,
+    numbering: DocxNumbering.Writer
 ):
 
   private def fragment(text: String): Option[XElem] = XmlTree.parse(text, limits).toOption
@@ -145,8 +156,7 @@ private[docx] final class BodyWriter(
         Vector.empty
       else fragment(foreign.payload.content).map(Wrapped(_, blockWraps(foreign.format))).toVector
     case list: ListNode =>
-      losses.add(DocxLossKind.DroppedProperty, "the numbering of a list")
-      list.children.flatMap(document.node).flatMap(block(_))
+      listBlocks(list)
     case item: ListItemNode =>
       item.children.flatMap(document.node).flatMap(block(_))
     case rule: ThematicBreakNode =>
@@ -176,6 +186,46 @@ private[docx] final class BodyWriter(
       losses.add(DocxLossKind.DroppedContent, other.getClass.getSimpleName)
       Vector.empty
 
+  /** A list as Word's numbered paragraphs (5.4): the first block of each item numbered by the
+    * list's definition at the list's depth, the others indented like it. A list that does not go on
+    * counting says where it starts where Word would count otherwise (D-WL148).
+    */
+  private def listBlocks(list: ListNode): Vector[Wrapped] =
+    val (own, depth) = ListNumberings.definitionOf(document, list.id)
+    own.filter(numbering.definition(_).isEmpty).foreach { _ =>
+      losses.add(DocxLossKind.BrokenReference, "a numbering definition the document lacks")
+    }
+    val definition = own
+      .filter(numbering.definition(_).isDefined)
+      .getOrElse(
+        if list.kind == ListKind.Unordered then DefaultTemplate.Bullets else DefaultTemplate.Numbers
+      )
+    val level     = math.min(depth, 8)
+    val continues = list.format.get(ListNumbering).exists(_.continues)
+    var first     = true
+    list.children.flatMap(document.node).flatMap {
+      case item: ListItemNode =>
+        item.children.zipWithIndex.flatMap { (child, index) =>
+          document.node(child).toVector.flatMap {
+            case formatted: (ElementNode & FormattedNode) if isTextBlock(formatted) =>
+              val labelled = index == 0
+              val restart  =
+                if labelled && first then
+                  first = false
+                  Option.when(
+                    !continues && !numbering.next(definition, level).contains(list.start)
+                  )(list.start)
+                else None
+              val place = Listed(definition, level, restart, labelled)
+              Vector(
+                Wrapped(paragraph(formatted, None, Some(place)), blockWraps(formatted.format))
+              )
+            case other => block(other)
+          }
+        }
+      case other => block(other)
+    }
+
   private def isTextBlock(node: EditorNode): Boolean = node match
     case _: ember.editor.richtext.ParagraphNode | _: ember.editor.richtext.HeadingNode => true
     case _                                                                             => false
@@ -183,26 +233,78 @@ private[docx] final class BodyWriter(
   private val carriers = Set(DocxParagraphExtras.propertyId, DocxBlockWrap.propertyId)
 
   /** A paragraph or a heading. */
-  def paragraph(node: ElementNode & FormattedNode, align: Option[Align] = None): XElem =
+  def paragraph(
+      node: ElementNode & FormattedNode,
+      align: Option[Align] = None,
+      listed: Option[Listed] = None
+  ): XElem =
     val extras = node.format
       .get(DocxParagraphExtras.propertyId)
       .collect { case extras: DocxParagraphExtras =>
         extras.xml
       }
       .flatMap(fragment)
-    val style  = ParagraphStyles.namedBy(node, sheet).map(ParagraphStyle(_))
+    val named = ParagraphStyles.namedBy(node, sheet)
+    val style = named.map(ParagraphStyle(_))
+    // A block after the first of a list item stands where the item's text does (5.4).
+    val indent = listed
+      .filterNot(_.labelled)
+      .filter(_ => node.format.get(IndentStart).isEmpty)
+      .flatMap(place => numbering.definition(place.definition).flatMap(_.level(place.level)))
+      .flatMap(_.block.get(IndentStart))
     val values = node.format.properties.filterNot(property =>
       carriers(property.propertyId) || property.propertyId == ParagraphStyle.propertyId
-    ) ++ style ++ align.filter(_ => node.format.get(Alignment).isEmpty).map(Alignment(_))
-    paragraphElement(extras, values, inlines(node.children))
+    ) ++ style ++ align.filter(_ => node.format.get(Alignment).isEmpty).map(Alignment(_)) ++ indent
+    paragraphElement(
+      extras,
+      values,
+      inlines(node.children),
+      listed,
+      named.flatMap(ParagraphNumbering.ofStyle(_, sheet))
+    )
 
+  /** A paragraph's numbering: its own or its list's, and where its counter starts again; written as
+    * a `w:numPr` through the numbering part (DocxNumbering).
+    *
+    * @param styled
+    *   the numbering its style gives
+    */
   private def paragraphElement(
       shell: Option[XElem],
       values: Vector[FormatProperty],
-      content: Vector[XElem]
+      content: Vector[XElem],
+      listed: Option[Listed] = None,
+      styled: Option[Numbering] = None
   ): XElem =
-    val original    = shell.flatMap(_.child(Wml.w("pPr")))
-    val (pPr, lost) = props.paragraphProperties(values, original)
+    val own                  = values.collectFirst { case found: Numbering => found }
+    val restart              = values.collectFirst { case found: NumberingRestart => found.start }
+    val styledNumber         = styled.collect { case found: Numbering.Numbered => found }
+    val (effective, startAt) = listed match
+      case Some(place) if place.labelled =>
+        (Some(Numbering.Numbered(place.definition, place.level)), place.restart)
+      // A block of a list item is numbered by its list or not at all (5.4).
+      case Some(_) => (styledNumber.map(_ => Numbering.Unnumbered), None)
+      case None    => (own.orElse(restart.flatMap(_ => styledNumber)), restart)
+    if effective.isEmpty then
+      restart.foreach(start =>
+        losses.add(DocxLossKind.DroppedProperty, Exports.nameOf(NumberingRestart(start)))
+      )
+      if listed.isEmpty then styledNumber.foreach(numbering.counted)
+    val rest = values.filterNot(value =>
+      value.propertyId == Numbering.propertyId || value.propertyId == NumberingRestart.propertyId
+    )
+    val original = shell.flatMap(_.child(Wml.w("pPr")))
+    val carrier  = original.flatMap(_.child(Wml.w("numPr")))
+    val numPr    = numbering.paragraph(effective, startAt, carrier)
+    val merged   =
+      if numPr == carrier then original
+      else
+        val pPr = original.getOrElse(Field.element("pPr"))
+        Some(pPr.copy(children = pPr.children.filter {
+          case child: XElem => child.name != Wml.w("numPr")
+          case _            => true
+        } ++ numPr))
+    val (pPr, lost) = props.paragraphProperties(rest, merged)
     lost.foreach(value => losses.add(DocxLossKind.DroppedProperty, Exports.nameOf(value)))
     XElem(Wml.w("p"), shell.fold(Vector.empty[XAttr])(_.attributes), pPr.toVector ++ content)
 
