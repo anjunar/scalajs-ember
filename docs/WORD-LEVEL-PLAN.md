@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.14 (2026-12-16). **WL4 is done on `master`** (section 9, appendix N): a decoration layer with painters on both platforms (the Custom Highlight API in the browser, paths in the view's overlay on JavaFX), code highlighting and the table selection moved onto it, find and replace over every story in a modeless dialog on both platforms, and spelling: the browser's own check in the language `lang` says, or a `SpellChecker` with Ember's lines and menu on both platforms, Hunspell dictionaries through `ember-fx-spelling` over Apache Lucene 10.6.1 (loaded on the owner's "ja, laden"; the dictionaries are the application's); D-WL58 to D-WL76 were taken by recommendation on the way. Its gate passed in a clean clone at `10cb3bb`: 272 suites with 3,887 tests and 993 browser tests; in a first run at `e462b0c` three suites ran but were not counted (F-WL4-1). TASTy-MiMa against 2.1.0 shows the lines of WL3 and two more, `TableSelectionView.attach` with a new defaulted parameter and a package-private object that moved. The content-profile bundles have WL3's bytes, the text profile at +5.75 % against 2.1.0. F-WL3-15 is scheduled as the first item of DX2. Local commits, not pushed. **WL3 is done on `master`**
+| Status | Draft 0.15 (2026-12-16). **WL5 is done on `master`** (section 9, appendix O): sections and the page vocabulary (`ember-section`), the page composer with keep rules, widow and orphan control, columns and sections (`ember-layout`), the page views on both platforms (`ember-page`, `ember-fx-page`) with input over page edges, zoom and print, and the shell: both editors switch between pages and the flow without losing selection or history, with a status bar, Word's Layout group and Page Setup dialog (`ember-page-actions`) and a ruler. Typing in 300 pages stays within a frame: Chromium 6.9 to 9.5 ms a key, Firefox 9 ms, WebKit 15 ms of the key's task, JavaFX 2.2 to 2.7 ms of work (5.7.9). Both demos open the Word editor with pages (D-WL123), the browser demo's in its own light and dark theme with the pages as white paper (D-WL127). D-WL77 to D-WL129 were taken by recommendation on the way. The case spike S-WL2 left open, an input method over a selection on pages off screen in Chromium, is closed (D-WL128). The gate is green at `0cbbbae`: 4,096 sbt tests in 293 suites, 1,182 browser tests in three engines with none skipped, and the demos' and the Pages build's tests (appendix O). The owner did the input-method hand test at a page edge on 2026-12-16 and reported no fault (O.3). WL5 was built before DX1 and DX2, which 3.0 needs (section 9), so `master` holds a phase of 3.1; when to release what is the owner's decision. Local commits, not pushed. **WL4 is done on `master`** (section 9, appendix N): a decoration layer with painters on both platforms (the Custom Highlight API in the browser, paths in the view's overlay on JavaFX), code highlighting and the table selection moved onto it, find and replace over every story in a modeless dialog on both platforms, and spelling: the browser's own check in the language `lang` says, or a `SpellChecker` with Ember's lines and menu on both platforms, Hunspell dictionaries through `ember-fx-spelling` over Apache Lucene 10.6.1 (loaded on the owner's "ja, laden"; the dictionaries are the application's); D-WL58 to D-WL76 were taken by recommendation on the way. Its gate passed in a clean clone at `10cb3bb`: 272 suites with 3,887 tests and 993 browser tests; in a first run at `e462b0c` three suites ran but were not counted (F-WL4-1). TASTy-MiMa against 2.1.0 shows the lines of WL3 and two more, `TableSelectionView.attach` with a new defaulted parameter and a package-private object that moved. The content-profile bundles have WL3's bytes, the text profile at +5.75 % against 2.1.0. F-WL3-15 is scheduled as the first item of DX2. Local commits, not pushed. **WL3 is done on `master`**
  (section 9, appendix M): numbering definitions with their labels on both platforms, multilevel lists and numbered headings, merged cells with merge and split, table, row and cell formatting with table styles, column edges dragged on both platforms, and Word's lists and tables pasted; D-WL47 to D-WL57 were taken by recommendation on the way. Its gate passed in its second run, in a clean clone at `9e448ad`, after the first had run out of sbt's heap of 4 GiB in the tests; the CI's test step, replayed on four processors, ran out of it too, and the repository gives sbt 6 GiB since `be13237` (F-WL3-14). TASTy-MiMa against 2.1.0 shows exactly the lines of WL2. The content-profile bundles are nearly where WL2 left them (the standard profile 348 bytes more), the text profile at +5.75 % against 2.1.0, within the 10 % the owner allowed for the 3.0 line on 2026-12-15 (6.2). Local commits, not pushed. **WL2 is done on `master`** (section 9, appendix L): formatting and styles with their resolver, both flow views with one look, the toolbar with its dialogs, HTML with presentation and Word's paste, and the beginning of `DocumentEditor` on both platforms; D-WL28 to D-WL46 were taken by recommendation on the way. Its gate passed in its third run, in a clean clone at `a64b900`, after the tab elements had been taken out of the content profile's link path (F-WL2-1); the text profile then had 0.25 % of the budget of 6 % left. **WL1 is done on `master`** (section 9): on 2026-12-15 at 14:54 local time the owner wrote "Bitte WL1 starten, wir warten nicht auf den maven release". It was begun on the local branch `wl1` in a worktree, cut from `master` at `7114c2a` (the release commit of 2.1.0), as 3.0.0-SNAPSHOT; after the release the owner allowed the merge at 16:08 ("Ja, nach master übernehmen"), and `master` was fast-forwarded to it. Nothing is pushed. This file on `master` is the authoritative copy of the plan. C-WL1 to C-WL9, C-WL12, C-WL13, C-WL16 and XT-WL1 are built, with [MIGRATION-3.0.md](MIGRATION-3.0.md) and a TASTy-MiMa run against 2.1.0 that shows exactly its breaks (appendix K). The names of 3.0 are decided and applied: at 17:29 the owner wrote "mach mal die artefakte scala-ee-ui-ember-*" (Q-WL12); the artifacts are `com.anjunar:scala-ee-ui-ember-<module>`, `ember-input` is in `ember.editor.input` (C-WL15, 6.3). The gate passed on 2026-12-15 (appendix K.8): WL1 is done, on `master` and not pushed. WL0 is complete: the five spikes have run, and the owner did both hand tests, of S-WL2 and of S-WL3, and reported no fault (appendices F and I). What WL0 leaves open are the nine resolution questions that need Word (appendix H.2), which wait for WL2 and DX1. The results of the spikes, as draft 0.8 summed them up: **Spike S-WL1 is done (appendix E): the head as a second root and stories read through `Flow` hold in the code, D-WL4 and D-WL5 are confirmed, and the break list of the foundation is exact (6.1.1). Spike S-WL2 is done (appendix F): the page view of fragments, option P3, holds in Chromium, Firefox and WebKit; D-WL12 is confirmed for the browser, the fallback P2 is needed in no engine, and 5.7.3 and 5.7.4 carry the rules the spike found.** The owner's hand test of it (dead keys, a Japanese input method and the spell check at a paragraph on two pages) found no fault (appendix F). **Spike S-WL4 is done (appendix G): the container, package and XML readers of `ember-docx` work from one source on the JVM and on Scala.js and refuse every hostile file they were given, and a census over the owner's two documents and 1,648 public test documents of Apache POI and LibreOffice has set the order inside DX1 to DX4. The public sets show which constructs exist, not how often people use them (Q-WL11, decided).** **Spike S-WL5 is done as far as it can be without Word (appendix H): a prototype of `FormatResolver` over prototypes of `FormatSet` and `MarkOff` resolves 83 cases derived from ECMA-376 on Scala.js and on the JVM. D-WL1 and D-WL2 are confirmed with additions, the place of numbering in 5.3.5 is corrected, and nine points of resolution stay open with both readings written down, because the standard is silent or Word differs from it and neither Word nor LibreOffice is here to check.** **Spike S-WL3 is done, the owner's hand test included (appendix I): on JavaFX 25 a paragraph on two pages is two `TextFlow`s with the same content, clipped and shifted, and caret, hit, selection, typing, Enter, undo, the mouse, copy and a composition hold across the edge through FX4's input unchanged; after every edit the pages equal a fresh layout. D-WL12 is confirmed for JavaFX. Of the twelve features of section 8 it checked, two are native, five emulations hold, four hold with limits, and character spacing waits, as expected. One page and three pages were printed through `PrinterJob` to the PDF printer without a dialog, and a 300-page document types within a frame.** Patrick added a requirement on 2026-12-15: a mode without visible pages, one continuous surface, for a mail composer (5.7.1, 5.12, 5.3.6); S-WL3 shows that the flow view and the page view swap over one session on JavaFX without losing the selection or the history. No code of the main working tree was changed for the spikes: they live in a git worktree on the branch `wl-spikes`, which is never merged. Patrick decided all questions of section 14 on 2026-12-15 as recommended, ruled out co-editing, and doubled the bundle budget of the foundation to 6 % (6.2). All five spikes have run. The JavaFX track has made the release commit of 2.1.0 ([JAVAFX-PLAN.md](JAVAFX-PLAN.md)). Section 13 lists the design decisions this plan takes by recommendation. |
 | Subject | the repository `anjunar/scala-ee-ui-ember` (called `scalajs-ember` until 2026-12-15, 6.3), checked out in `scala-ee/scala-ee-ui-ember` (until then `scala-ee/scalajs-ember`). WL1: on `master` since the fast-forward to `ee37a1d`, begun on the branch `wl1` from `7114c2a` (2.1.0), version 3.0.0-SNAPSHOT. Before WL1: branch `master`, 2.1.0-SNAPSHOT. Code read at `ad2848d`; `30567b2` (a fix in the spike) followed the same day. FX0, FX1, FX2a and FX2 are done, FX3 is in progress in the working tree. S-WL3 read and merged `master` at `a32f549`, with FX0 to FX6 done (section 12 states the cross-track requests against that code) |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1: browser, server-side rendering and JavaFX (OpenJFX 25) |
@@ -4225,3 +4225,236 @@ of 2.1.0 gained a case. The five new modules are new artifacts and have nothing 
   the reading is not.
 
 WL4 is done. Nothing is pushed, tagged or published.
+
+## Appendix O. WL5: evidence
+
+WL5 began on 2026-12-16 on the coordinator's brief to start it as this plan describes it, locally on `master`, with
+the rules of WL4: ordinary design questions decided by recommendation and recorded, from D-WL77 on (section 13). It
+was built on `master` after the push of `f8374b8`, the last commit of WL4's round on `origin/master`. Nothing of WL5
+is pushed. This appendix collects the evidence of the phase and of its gate (section 9). Its findings are numbered
+F-WL5P-1 on for the pages and F-WL5S-1 for the sections, so that they collide neither with spike S-WL5's F-WL5-n
+(appendix H) nor with each other.
+
+### O.1 The commits
+
+| Commit | What |
+| --- | --- |
+| `859212f` | `ember-section`: the section nodes, the page vocabulary, `Sections`, the commands, JSON, HTML and labels, and the seam `ProfileAddition` of the Word profile (D-WL77 to D-WL80) |
+| `dcda594` | `ember-layout`: the measurer SPI and the page composer, with golden tests on both rows (D-WL81 to D-WL85) |
+| `a2bf52e` | `ember-fx-page`: the page view on JavaFX, its fragments, print and the flow view's section line (D-WL86 to D-WL88) |
+| `6e00892` | lists, quotes and tables across pages on JavaFX: mirror containers, header rows repeated (D-WL89, D-WL90) |
+| `94e8e41` | the seam of the browser page view: `ProjectedView`, one node in several places |
+| `7aa25a0` | `ember-page`: the page view in the browser (D-WL91, D-WL92) |
+| `26bd2a6` | input over page edges in the browser: input methods, the read-back over parts, the justified continuation, presses beside the bodies (D-WL93 to D-WL100) |
+| `81018dd` | caret keys, the clipboard, the mouse, tabs and decorations over page edges: the rest of S-WL2's cases (D-WL101 to D-WL106) |
+| `e709d8d` | zoom and print of the browser page view (D-WL107, D-WL108) |
+| `a75ae01` | the document editors show pages and switch to the flow and back, on both platforms (D-WL109) |
+| `1b605cc` | the status bar and the zoom of the editors (D-WL110, D-WL111) |
+| `ee28fe2` | `ember-page-actions`: the Layout group and the Page Setup dialog (D-WL112, D-WL113, F-WL5S-1) |
+| `6341838` | the ruler over the pages, on both platforms (D-WL114) |
+| `95b8a46` | the measures of skipped pages swept after a drift (D-WL115, F-WL5P-1) |
+| `96451fa` | typing in 300 pages within a frame: derived sections, kept layout inputs, the page view after a commit, the editors' listeners once per state, `onChange` after a pause, the timing runs (D-WL116 to D-WL122, F-WL5P-2 to F-WL5P-5) |
+| `276e577` | the Word editor in both demos (D-WL123); D-WL77 to D-WL123 in section 13 |
+| `75fba11` | the official timing run; JavaFX judged by the key's work (D-WL124, F-WL5P-6) |
+| `cd52f09` | the browser suite skips no test (D-WL125, F-WL5P-7) |
+| `48d20f7` | the spelling menu's correction at a page edge, from S-WL2 |
+| `3b0836d` | S-WL2's edits at the edge itself, keys between two paragraphs on two pages, the double click; Firefox's line break (D-WL126, F-WL5P-8) |
+| `2650512` | the demo's Word page in the demo's theme, the page as paper (D-WL127) |
+| `0cbbbae` | Chromium's own input method over a page edge: the caret after the end, a block the engine reshaped, the controller after a mended composition, the pages of the selection kept rendered (D-WL128, D-WL129, F-WL5P-9, F-WL5P-10) |
+| this commit | the status line and this appendix; sections 5.7.9, 7 and 8 and MIGRATION-3.0 came with the commits above |
+
+### O.2 New modules and suites
+
+Five modules are new: `ember-section`, `ember-layout` and `ember-page-actions`, cross-built, `ember-page` in the
+browser and `ember-fx-page` on JavaFX. None has a third-party dependency. `ember-layout` depends on
+`ember-document-formats` (D-WL86), `ember-fx-page` on `ember-fx-document`, `ember-page` on `ember-document`; the
+editors, their views and `ember-document-formats` depend on none of the five (D-WL77, D-WL109, D-WL112), and the
+boundary check knows each.
+
+| Module | Suites | Tests |
+| --- | --- | --- |
+| `ember-section` (JS and JVM) | `SectionEditingSpec` (25), `SectionFormatsSpec` (5) | 30 on each row |
+| `ember-layout` (JS and JVM) | `PageComposerSpec` (31), `IncrementalSpec` (3), `LayoutInputSpec` (2) | 36 on each row |
+| `ember-page-actions` (JS and JVM) | `PageActionsSpec` (10) | 10 on each row |
+| `ember-page` (JS) | `PageSpecsSpec` (8); in the browser the page specs of O.3 | 8, and 189 browser tests |
+| `ember-fx-page` | `FxPageLayoutSpec` (8), `FxPageGeometrySpec` (9), `FxPageInputSpec` (5), `FxPageSwapSpec` (1), `FxPageContainerSpec` (8), `FxPagePrintSpec` (2), `FxSectionLineSpec` (1) | 34 |
+| `ember-fx-document-control` | `FxPageTimingSpec` (1), besides the editor's suites that gained the page view | 1 |
+
+The editors' suites on both platforms gained the switch between the views, the status bar, the zoom and the ruler
+(`document-editor-pages.spec.mjs`, `FxDocumentEditorSpec`), and the demos theirs (`word.spec.mjs` with the theme of
+D-WL127, `FxDemoSpec`).
+
+
+### O.3 The acceptance of WL5
+
+| Acceptance (section 9) | Result |
+| --- | --- |
+| composer golden tests identical on JS and JVM | `PageComposerSpec` (31 cases), `IncrementalSpec` and `LayoutInputSpec` run on both rows against the same expected text: the composer writes its pages as text in tenths of a pixel (`PageLayout.tenth`, D-WL81), and each golden case compares that text. The cases of S-WL2's composer are among them, ported (a page that fills, a split between lines, the hanging space after, widows and orphans, a paragraph over several pages, a heading kept with what follows, table rows never split and clipped when too tall, an empty body), and new ones for keep together, page breaks, columns, sections, vertical alignment and advancing a page at a time (D-WL82 to D-WL84). `IncrementalSpec` changes 300 random documents from fixed seeds and compares the restarted composition with a fresh one (D-WL85) |
+| S-WL2's cases as a Playwright suite in three browsers (the spike has 63) | 189 tests in five specs, in Chromium, Firefox and WebKit: `page-view.spec.mjs` (11), `page-input.spec.mjs` (12, and 12 more in Chromium alone), `page-keys.spec.mjs` (25), `page-print.spec.mjs` (4) and `document-editor-pages.spec.mjs` (7), so 71 in Chromium and 59 in each of the others. S-WL2's 63 cases are in them by area: its 8 of layout (a paragraph across an edge, both kinds of edge, justified text, a page that grows and shrinks) in `page-view`; its 13 of editing (typing at both sides of an edge and at the edge itself, Backspace and Delete over it, Enter and a join, a paragraph that grows onto the next page and shrinks back, undo and redo, bold, a list item and a table cell across an edge, an edit on a far page, and the check that a key at an edge replaces no element and no text node) and its 10 of the caret (left and right over an edge, up and down between pages and between two paragraphs on two pages, Home and End, Shift over an edge, Ctrl+A) in `page-keys`; its 3 of the mouse (a click on either side, Shift+click and a drag over pages, the double and triple click, a click beside the text) and its 5 of the clipboard (copy, cut and paste over an edge, the text without the page's line break, the spelling menu's correction at an edge) in `page-keys` too; and its 24 of compositions in `page-input`, the protocol at both sides of both kinds of edge, over a selection with and without the input method's key and one that outgrows its page in the three engines, and Chromium's own input method for the same, on screen and off (`@chromium`, D-WL125). The spike's loading in slices has no case of its own: the sweep of the skipped pages (`page-view`, F-WL5P-1) and the timing run cover it. Each test ends with the fresh-layout check (below)
+ |
+| S-WL3's cases as a JavaFX suite (the spike has 45) | S-WL3's 45 cases are in `ember-fx-page`'s suites and in the composer's: its `PageLayoutSpec` (7) is `FxPageLayoutSpec` (8), `PageGeometrySpec` (9) is `FxPageGeometrySpec` (9), `PageInputSpec` (5) is `FxPageInputSpec` (5), `PageSwapSpec` (1) is `FxPageSwapSpec` (1), and the spike composer's 13 cases are among `PageComposerSpec`'s 31 on both rows. The remaining 10 of `EmulationSpec` were WL2's formatting emulations on JavaFX and are WL2's suites (`FxDocumentLookSpec` and its neighbours). New in WL5: `FxPageContainerSpec` (8: lists, quotes and tables across pages, header rows repeated), `FxPagePrintSpec` (2), `FxSectionLineSpec` (1) and `FxPageTimingSpec` (1). Each case ends with `FxPageCheck`
+ |
+| each ending with "the pages equal a fresh layout of the same document" | in the browser every test of the page specs ends with `fresh()`: a second page view mounted on the same session lays the pages out from nothing, and its pages, parts and line ranges must equal the first's (`PageFixtures.fresh`, which names a differing height first). On JavaFX `FxPageCheck` lays out a copy of the document in a second view in a scene of its own (F-WL3-8) and compares the pages, and checks that every block's flows show its text and lines |
+| switching between the flow view and the page view keeps selection and history | `document-editor-pages.spec.mjs` in the three engines and `FxDocumentEditorSpec` on JavaFX: a switch both ways keeps the selection and the session; typing on both sides of a switch is undone in one step, since a switch is no edit; `FlowOnly` offers no switch (D-WL109) |
+| an input-method hand test at a page edge on both platforms | **done by the owner, no fault reported.** On 2026-12-16 he tried the JavaFX demo with the Word editor on pages ("Habe ich sieht sehr gut aus!", 11:13 local time) and reported at 11:38 that he had done the hand test ("Habe schon den Handtest gemacht."), both in the project chat, relayed by the coordinator. Which engines and which steps he ran is not recorded here, as for S-WL2 (appendix F); a fault found later is a finding of WL5. The tools: the harness's `/document-editor?view=page&prose=20` (23 pages, a paragraph across each edge), `FxPagesDemo` (21 pages) and both demos. The automated composition tests at an edge pass (`page-input.spec.mjs`, with Chromium's own input method among them, and `FxPageInputSpec`) |
+| 300 pages: typing within one frame on the visible page | the official run of 2026-12-16 (5.7.9): Chromium 6.9 to 9.5 ms a key at 320 pages, Firefox 9 ms, WebKit 15 ms of the key's task (D-WL118), JavaFX 2.2 to 2.7 ms of work at 309 pages (D-WL124); medians, under the lock, an efficiency core kept awake (D-WL117) |
+| printed pages equal the pages on screen | `page-print.spec.mjs`: Chromium's PDF has one sheet a page at the page's size, also when the view stood at 150 %, and the print media shows the pages the view laid out (D-WL108); in Firefox, where Playwright does not switch to print media, the test reads the print rules and the named page sheets from the style sheets, and every engine prints from a zoom of 150 % at 100 % and comes back (D-WL125). `FxPagePrintSpec`: one page and three pages printed through `PrinterJob` without a dialog, page for page as on screen |
+
+### O.4 The gate
+
+Four runs in the clean clone of the earlier gates, made clean again before each (LF line endings, no build output,
+an empty sbt disk cache of its own), with the repository's 6 GiB for sbt, published only into the private Ivy home
+of L.7. `LOADRUN.lock` was absent at every start.
+
+* **Run 1**, at `75fba11`, passed every sbt step and every test, and failed at the CI's evidence summary: four tests
+  of the browser suite had skipped (F-WL5P-7).
+* **Run 2**, at `cd52f09` (D-WL125; only the CI steps, as the commit changed no Scala), passed every step: 1,155
+  browser tests, none skipped.
+* **Run 3**, at `3b0836d`, with more of S-WL2's cases, passed every step: 293 suites with 4,096 tests, 1,170 browser
+  tests.
+* **Run 4**, at `0cbbbae`, with Chromium's own input method and the fixes it called for, is the gate's result:
+
+| Step | Result |
+| --- | --- |
+| `compile`, `Test/compile`, `ember-fx-spike/compile`, `scalafmtCheckAll` | no error: 160 compile runs over 1,647 source files, all 85 projects |
+| `test` | 293 suites with 4,096 tests, all passed, "cached 0": Scala.js 142 suites and 2,069 tests, JVM 151 and 2,027, the JavaFX suites among them |
+| ... against WL4 | each of WL4's 272 suites is there: 268 with the same number of tests, 4 with more (`DocumentActionsSpec` on both rows with the status bar's words, `FxDocumentEditorSpec` with the switch, the status bar, the Layout group and the ruler, `FxDemoSpec` with the Word editor), none with fewer. 21 suites are new (O.2) |
+| ... against run 3 | the same 293 suites with the same number of tests: `0cbbbae` changed browser tests only |
+| `fullLinkJS` of the integration and the three profiles, `editorMetadata`, `publishLocal` | no error; 77 artifacts into the private Ivy home, none into `~/.ivy2` |
+| the browser suite, with the CI's JSON report | 1,182 tests in 34 files in Chromium, Firefox and WebKit, 402 in Chromium and 390 in each of the others: WL4's 993 and the 189 tests of the page specs (O.3). 1,180 passed; the other two are the `test.fail` of WebKit on Windows (clipboard), as since 2.1.0. No flaky test, none skipped |
+| the other steps of `verify.yml` | the tests of the tools (8), the boundaries (85 projects without cycles or forbidden dependencies and imports), the versioned corpora (11 cases), the server import, `benchmarks/run.mjs`, `test:bench` (15), `test:bench:stress` (3: a block of 100,001 nodes moved in 98.6 to 122 ms in the three engines), the evidence summary, the demo's GitHub Pages build with its test (`verify:pages`, 16 of 16) and the demo's own tests (13 of 13) |
+| the benchmarks | core and history within the spread of K.8 to N.4; the string form at 100,001 paragraphs took 237 ms (N.4: 226 and 257 ms) |
+| bundles, TASTy-MiMa | O.6, O.7 |
+
+The CI does not run `scalafmtSbtCheck`, which fails on `build.sbt` and `project/plugins.sbt` since 2.1.0 (K.8).
+
+
+### O.5 What the phase built
+
+* **Sections.** A document is divided by section breaks among the root's children; a section's page setup is what
+  its break says, and what it leaves out it takes from the section before (D-WL79). Inserting a break splits a
+  paragraph as Enter does, or goes before a block at its start; Backspace and Delete remove a break as one unit
+  (D-WL80). Breaks have JSON and HTML, and the flow view shows them as a line with their kind.
+* **The composer.** `PageComposer` fills pages and columns from measured blocks: break points between lines,
+  keep with next and keep together, widow and orphan control, page breaks before, column and section breaks,
+  continuous sections with balanced columns, vertical alignment (D-WL82 to D-WL84). After an edit it restarts one
+  page before the first change and splices the old pages once a page starts where an old one did (D-WL85), and
+  finds that page by halving (D-WL120).
+* **The JavaFX page view.** A paragraph across an edge is one `TextFlow` and mirror flows clipped to their lines,
+  as S-WL3 found (F-WL3-3); a list, quote or table across an edge is laid out once and shown by mirrors of its
+  geometry on later pages, with header rows repeated (D-WL89, D-WL90). Printing goes through `PrinterJob`.
+* **The browser page view.** A projection of its own: each part of a block is an element, keyed by its node and
+  its ordinal, measured in place on a rendered page or in a twin in a measuring box beside the editable host;
+  `content-visibility` skips pages out of view, and a `ResizeObserver` with an idle sweep keeps the measures true
+  when fonts or images change them later (D-WL91, D-WL92, D-WL115). Input over an edge holds: input methods,
+  the read-back over parts, a lost `compositionend`, justified continuation lines, caret keys, the clipboard, the
+  mouse beside the bodies, tabs and decorations (D-WL93 to D-WL106), with Chromium's own input method too: the pages of a selection stay rendered from the input method's key to the end of its composition (D-WL128), and a block the engine reshaped while composing is built again (D-WL129). Zoom is CSS `zoom`, and print gives each page
+  a sheet of its size (D-WL107, D-WL108).
+* **The shell.** Both editors take a page module through their options and switch between pages and the flow
+  without losing selection or history (D-WL109); a status bar with the page, the words, the language and the zoom
+  (D-WL110, D-WL111); Word's Layout group and Page Setup dialog from `ember-page-actions` (D-WL112, D-WL113); a ruler
+  over the pages that moves indents and sets tab stops (D-WL114).
+* **Performance.** At 320 pages a key cost Chromium about 124 ms before WL5.6: the listeners of each commit did work
+  in the size of the document. They now keep what they derive per state or limit it to what a commit touched
+  (D-WL119 to D-WL122), and `onChange` waits for a pause (D-WL116). O.3 has the result.
+* **The demos.** Both demos open the Word editor with pages on a German sample document (D-WL123); in the browser demo the Word page wears the demo's light and dark theme, and a page is white paper with black ink in either (D-WL127).
+
+### O.6 Bundles
+
+The three content-profile bundles (`fullLinkJS`, as `tools/measure-editor-bundles.mjs` counts them) against release
+2.1.0 (K.7), in the gate's clone. The budget of 6.2 is 10 % for the 3.0 line.
+
+| Profile | Bytes | gzip | Brotli |
+| --- | --- | --- | --- |
+| text | 2,160,274 → 2,309,014 (+6.89 %) | 303,283 → 324,450 (+6.98 %) | 214,240 → 228,458 (+6.64 %) |
+| markdown | 2,779,316 → 2,930,559 (+5.44 %) | 388,191 → 410,088 (+5.64 %) | 274,437 → 289,020 (+5.31 %) |
+| standard | 3,156,531 → 3,322,622 (+5.26 %) | 435,900 → 459,546 (+5.42 %) | 303,211 → 319,432 (+5.35 %) |
+
+Against WL4 (N.6) each profile grew by about 24.5 KB, 3.8 KB with gzip: the seam of the page view in `ember-ui` and
+`ember-browser`, which every editor links (`ProjectedView`, one node in several places, the position map over pieces,
+the own writes, the controller's changes of D-WL129 and F-WL5P-9). None of the page modules is in the three bundles:
+`ember-pages`, `content-visibility`, `data-ember-continued` and `ember-section` occur in none of them. The text profile
+has 3.1 % of the budget left; the owner has said the budget may be higher.
+
+
+### O.7 API: TASTy-MiMa against 2.1.0
+
+TASTy-MiMa 1.4.1 ran at `75fba11` as for MIGRATION-3.0 (its section 7), each 2.1.0 artifact against its 3.0.0-SNAPSHOT counterpart: of the 28 Scala.js artifacts 12 report no problem and 16 report 223, of the 24 JVM artifacts 10 report none and 14 report 187. WL5's share is the seam of the page view, `ProjectedView` in the signatures of `SelectionPort`, `FocusController`, `RecoveryController`, `DomPositionMap` and `ProjectionWriteGuard` (MIGRATION-3.0, section 3); the rest of WL5 is new modules and new members (its section 6). The commits after `75fba11` change no public signature, only private members and behaviour (D-WL125 to D-WL129, MIGRATION-3.0 section 4), so the list stands.
+
+### O.8 Findings
+
+* **F-WL5S-1, a section's change reached the sections after it** (fixed in `ee28fe2`). Changing the setup of one
+  section changed the sections after it that took the property from it (D-WL79), so turning the first of two
+  sections turned both. A section after a changed one now keeps what it showed.
+* **F-WL5P-1, Firefox lays its system fonts out again after the first frames** (D-WL115). A block on a skipped page
+  kept the measure of the first layout until its page was rendered.
+* **F-WL5P-2, the flow view at 300 sections costs Chromium 13 to 25 ms a key**, nearly all of it the engine's own
+  layout of the whole surface and its selection sync: the flow view has no `content-visibility`. Not a WL5 target
+  (the flow view is for mail and short documents); for later.
+* **F-WL5P-3, the tabs of the flow view measured the column at every key.** Firefox's flow view took 33 ms a key; with
+  D-WL122 it takes 8 to 9.
+* **F-WL5P-4, the power plan doubles a light load's time** (D-WL117). Under the reference machine's balanced plan
+  Firefox needs 16 to 19 ms for a key whose work takes 7 to 9 ms with the processor kept awake.
+* **F-WL5P-5, the sweep missed blocks** (fixed in `96451fa`). A block divided by the first layout had no twin and
+  was never swept; a font may move a divided paragraph's line breaks and keep its height; a twin the sweep made in
+  Firefox is laid out once more after its first frames; and WebKit, which has no idle callback, began the sweep
+  again at every drift. With six workers the sweep test failed 8 times in 12 before; now 48 of 48 pass.
+* **F-WL5P-6, the JavaFX total measures the pulse clock** (D-WL124). The time from a key to the end of its layout
+  pulse locks to a phase of the toolkit's pulse: the same build measured 11 ms and 19.5 ms.
+* **F-WL5P-7, the evidence summary refuses a skipped test** (D-WL125, fixed in `cd52f09`). The first gate run had
+  four: the triple click and the print media in Firefox, where Playwright's driver over WebDriver BiDi counts no
+  third press and does not switch to print media, and the PDF, which only Chromium makes. The CI's
+  `tools/summarize-editor-evidence.mjs` takes no skipped, flaky or unexpected test, so the run failed there with
+  every test green. Each of the four now checks in every engine what that engine can show; what only Chromium can
+  run carries the tag `@chromium`, which the projects of the other engines leave out.
+* **F-WL5P-8, Firefox keeps a line's old break when text is added at the end of a run that another run follows**
+  (D-WL126, fixed in `3b0836d`). Found by porting S-WL2's check of typing at the edge itself: a letter typed at the
+  end of the first part, where the next run begins a word, joins that word, and a fresh layout puts it on the next
+  page with the word; the page view kept it on the page above. The twin in the measuring box showed the cause
+  with a letter appended by hand: Firefox leaves the letter on the line above until the column is laid out from
+  nothing, while Chromium and WebKit move it at once. A twin the view changed is now laid out again before its
+  lines are read. The browser timing run after the fix gave the same times as before (O.3).
+
+* **F-WL5P-9, Chromium's caret stood before the composed text** (fixed in `0cbbbae`, in the flow view too). Found by
+  porting S-WL2's cases with Chromium's own input method: after the candidate was chosen the caret stood at the
+  start of the composed word. Chromium ends a composition in the task of its last input, whose selection change is
+  still queued then, and the controller's sync at the end wrote the selection it had last read. The controller now
+  reads the queued selection before it syncs. The protocol tests could not show it, as they set the selection
+  themselves.
+* **F-WL5P-10, without the input method's key Chromium reshapes the paragraph over an edge** (D-WL129, fixed in
+  `0cbbbae`). Over a selection across a page edge and with no key before the composition (D-WL93 needs it), Chromium
+  moves the rest of the paragraph into the part on the first page and writes runs outside their parts. The page
+  view put back only blocks the document had not changed, so the pages kept Chromium's shape; the controller found
+  the structure unreadable and stayed in recovery, deaf to every later key, although the repair at the end had built
+  the damage again. Now the page view builds again every block the browser gave another shape while composing, and
+  checks that each run stands in its part, and the controller goes on once the repair or the view's own write has
+  made the view sound. The composed text is not kept in this case, as S-WL2 expected (appendix F): what holds is that
+  the next key lands and that the pages are the document's.
+* **The case S-WL2 left open is closed** (F-WL2-9, D-WL128). Off screen, an input method that starts over a selection
+  the document has just removed at its key went, in Chromium, into a block near the view and left a stray character
+  in the paragraph: once the selection was a caret, its page was no longer relevant to the engine and was skipped. The
+  view now keeps the pages of the selection rendered from the key until the composition has ended and is laid out,
+  and gives them back a frame later; the composed text lands where the selection was, on screen and off, in both
+  kinds of edge. Of S-WL2's two candidates (appendix F) this is the second, narrowed to a composition: the first,
+  patching only text until the end, cannot express the document's removal over two parts. Scrolling the selection
+  into view at the key was tried and is too late for the engine.
+
+### O.9 Not done, not verified
+
+* A table row taller than a page is clipped, not split (WL9). On JavaFX an inline embedded node shows empty in a
+  mirror flow, controls and pictures in a later part of a container are snapshots taken again when their size
+  changes, and a table's column handles work on its first part only.
+* Firefox's ArrowDown from the last line of a page in a section of several columns may land on the next page's box
+  (D-WL101); a page of one column is tested.
+* Turning the page keeps the margins as they are; whether Word turns them is to be checked against Word with DX1
+  (D-WL113). Word is not on this machine (Q-WL5).
+* The ruler has no tab-kind selector and no double click to the Tabs dialog; its markers are read by a screen reader
+  but not moved by keys (D-WL114). A screen-reader check of the status bar, the Layout group and the Page Setup
+  dialog was not made.
+* Headers, footers, notes and fields on pages are WL6; a section's header and footer distances are in its setup and
+  its dialog, but nothing stands there yet.
+* The flow view's cost at 300 sections (F-WL5P-2).
+* The timing run was not repeated after `0cbbbae`: its changes run while an input method composes and add one
+  comparison to a key.
+
+WL5 is done. Nothing of it is pushed, tagged or published.
