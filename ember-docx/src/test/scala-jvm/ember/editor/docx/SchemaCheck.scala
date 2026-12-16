@@ -23,9 +23,10 @@ import scala.jdk.CollectionConverters.*
   *
   * `<schemas>` is the folder of the transitional XML schemas, outside the repository. The schemas
   * are read from it alone: an import of anything else stops the check, so nothing is fetched from
-  * the network. Ember's own files are checked first: a new document of the profile and the
-  * hand-made fixture after a round trip. Then every `.docx` of the folders, the original and its
-  * export, so that what was wrong before Ember touched the file tells from what Ember made wrong.
+  * the network. Ember's own files are checked first: new documents of the profile, empty and with a
+  * picture, a table and lists made in Ember, and the hand-made fixture after a round trip. Then
+  * every `.docx` of the folders, the original and its export, so that what was wrong before Ember
+  * touched the file tells from what Ember made wrong.
   *
   * Every file is read with Ember's own bounded reader. The validator sees only what Ember wrote:
   * the part as Ember's tree after markup compatibility (ECMA-376 Part 3): what a namespace the
@@ -309,7 +310,7 @@ object SchemaCheck:
         case folder :: tail =>
           folders :+= Paths.get(folder); rest = tail
         case Nil => ()
-    // Ember's own files first: a new document and the fixture after a round trip.
+    // Ember's own files first: new documents, and the fixture after a round trip.
     val empty = DocxRoundTripSpec.profile
       .emptyDocument(DocxRoundTripSpec.schema, NodeIdGenerator.sequential("e"))
       .fold(e => throw new IllegalStateException(e.toString), identity)
@@ -326,6 +327,11 @@ object SchemaCheck:
     )
     val pictured = await(DocxExport.write(withPicture, pictureMedia))
       .fold(e => throw new IllegalStateException(e.kind), _.bytes)
+    // A table and lists made in Ember (D-WL143, D-WL149).
+    val tabled = await(DocxExport.write(DocxTableSpec.made, DocxMediaStore.inMemory()))
+      .fold(e => throw new IllegalStateException(e.kind), _.bytes)
+    val listed = await(DocxExport.write(DocxNumberingSpec.lists, DocxMediaStore.inMemory()))
+      .fold(e => throw new IllegalStateException(e.kind), _.bytes)
     val fixture = Fixtures.docx()
     val media   = DocxMediaStore.inMemory()
     val again   = await(
@@ -336,6 +342,8 @@ object SchemaCheck:
     for (name, result) <- Vector(
         "a new document"                -> parts(schemas, None, fresh),
         "a new document with a picture" -> parts(schemas, None, pictured),
+        "a new document with a table"   -> parts(schemas, None, tabled),
+        "a new document with lists"     -> parts(schemas, None, listed),
         "the fixture"                   -> parts(schemas, Some(fixture), written)
       )
     do

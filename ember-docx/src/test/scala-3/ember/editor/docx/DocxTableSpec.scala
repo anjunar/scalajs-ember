@@ -209,6 +209,29 @@ final class DocxTableSpec extends AsyncFlatSpec with Matchers:
       main should include("""<w:gridAfter w:val="1"/>""")
   }
 
+  it should "write a table made in Ember and read it back with its merges, header and widths" in {
+    for
+      bytes  <- write(made)
+      main   <- part(bytes, "/word/document.xml")
+      second <- read(bytes)
+    yield
+      main should include(
+        """<w:gridCol w:w="2000"/><w:gridCol w:w="3000"/><w:gridCol w:w="4000"/>"""
+      )
+      main should include("""<w:gridSpan w:val="2"/>""")
+      main should include("""<w:vMerge w:val="restart"/>""")
+      main should include("<w:tblHeader/>")
+      val table = blocks(second.document).collectFirst { case t: TableNode => t }.get
+      val grid  = Tables.grid(second.document, table.id).get
+      grid.areas shouldBe Map((0, 0) -> (1, 2), (1, 2) -> (2, 1))
+      grid.rows(0).format.get(RepeatHeaderRow) shouldBe Some(RepeatHeaderRow(true))
+      table.format.get(ColumnWidths) shouldBe Some(
+        ColumnWidths(Vector(Length.twips(2000), Length.twips(3000), Length.twips(4000)))
+      )
+      grid.cells.map(_.map(cell => texts(second.document, cell.children.head).mkString)) shouldBe
+        Vector(Vector("Kopf", "", "Rechts"), Vector("a", "b", "hoch"), Vector("c", "d", ""))
+  }
+
   it should "read a table style with its regions and band sizes, and write it back" in {
     for
       first  <- read(docx(simple, styles = Some(tableStyles)))
@@ -300,6 +323,73 @@ object DocxTableSpec:
       |<w:tblStylePr w:type="firstRow"><w:rPr><w:b/></w:rPr><w:tcPr><w:tcMar><w:top w:w="20" w:type="dxa"/></w:tcMar><w:shd w:val="clear" w:color="auto" w:fill="4472C4"/></w:tcPr></w:tblStylePr>
       |<w:tblStylePr w:type="band1Horz"><w:tcPr><w:shd w:val="clear" w:color="auto" w:fill="D9E2F3"/></w:tcPr></w:tblStylePr>
       |</w:style></w:styles>""".stripMargin
+
+  /** A table made in Ember, in a new document of the profile: a header row repeated on each page,
+    * three aligned columns of their own widths, two cells merged across and two down, and the cells
+    * they cover empty (D-WL10), before the paragraph that ends the body. The schema check validates
+    * its export.
+    */
+  def made: Document =
+    val base = DocxRoundTripSpec.profile
+      .emptyDocument(DocxRoundTripSpec.schema, NodeIdGenerator.sequential("e"))
+      .fold(e => throw new AssertionError(e.toString), identity)
+    val alignments = Vector(ColumnAlignment.Left, ColumnAlignment.Center, ColumnAlignment.Right)
+    val nodes      = Vector.newBuilder[EditorNode]
+    def cell(row: Int, column: Int, text: String, format: FormatSet = FormatSet.empty): NodeId =
+      val (cellId, paragraphId, textId) =
+        (NodeId(s"t$row$column"), NodeId(s"t${row}${column}p"), NodeId(s"t${row}${column}x"))
+      nodes += TableCellNode(cellId, Vector(paragraphId), row == 0, alignments(column), format)
+      if text.isEmpty then nodes += ParagraphNode(paragraphId, Vector.empty)
+      else
+        nodes += ParagraphNode(paragraphId, Vector(textId))
+        nodes += TextNode(textId, text, MarkSet.empty)
+      cellId
+    def row(index: Int, format: FormatSet, cells: NodeId*): NodeId =
+      val rowId = NodeId(s"r$index")
+      nodes += TableRowNode(rowId, cells.toVector, format)
+      rowId
+    val rows = Vector(
+      row(
+        0,
+        FormatSet.of(RepeatHeaderRow(true)),
+        cell(0, 0, "Kopf", FormatSet.of(ColumnSpan(2))),
+        cell(0, 1, "", FormatSet.of(Covered)),
+        cell(0, 2, "Rechts")
+      ),
+      row(
+        1,
+        FormatSet.empty,
+        cell(1, 0, "a"),
+        cell(1, 1, "b"),
+        cell(1, 2, "hoch", FormatSet.of(RowSpan(2)))
+      ),
+      row(
+        2,
+        FormatSet.empty,
+        cell(2, 0, "c"),
+        cell(2, 1, "d"),
+        cell(2, 2, "", FormatSet.of(Covered))
+      )
+    )
+    val table = TableNode(
+      NodeId("table"),
+      rows,
+      header = true,
+      alignments,
+      FormatSet.of(ColumnWidths(Vector(Length.twips(2000), Length.twips(3000), Length.twips(4000))))
+    )
+    Document
+      .build(
+        DocxRoundTripSpec.schema,
+        base.rootId,
+        base.nodes.toVector.map {
+          case root: RootNode if root.id == base.rootId =>
+            root.copy(children = table.id +: root.children)
+          case other => other
+        } ++ (nodes.result() :+ table),
+        base.headId
+      )
+      .fold(e => throw new AssertionError(e.toString), identity)
 
   def fill(cell: TableCellNode): Boolean =
     cell.format.get(DocxTableExtras.propertyId).exists {
