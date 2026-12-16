@@ -351,6 +351,32 @@ final class DocxRoundTripSpec extends AsyncFlatSpec with Matchers:
       rels should include("javascript:alert(1)")
   }
 
+  it should "write a link inside an insertion as a field, which an insertion may hold (F-DX1-5)" in {
+    val body =
+      """<w:p><w:ins w:id="5" w:author="Muster" w:date="2026-01-01T00:00:00Z">
+        |<w:r><w:t xml:space="preserve">Siehe </w:t></w:r>
+        |<w:r><w:fldChar w:fldCharType="begin"/></w:r>
+        |<w:r><w:instrText xml:space="preserve"> HYPERLINK "https://beispiel.invalid/a?b=c" \o "Ein \"Tipp\"" </w:instrText></w:r>
+        |<w:r><w:fldChar w:fldCharType="separate"/></w:r>
+        |<w:r><w:t>hier</w:t></w:r>
+        |<w:r><w:fldChar w:fldCharType="end"/></w:r>
+        |</w:ins></w:p>""".stripMargin
+    for
+      first   <- read(docx(body))
+      written <- write(first.document)
+      main    <- part(written, "/word/document.xml")
+      second  <- read(written)
+    yield
+      val link = children(first.document, blocks(first.document).head.id).collect {
+        case link: LinkNode => link
+      }.head
+      link.title shouldBe Some("Ein \"Tipp\"")
+      main should not include "<w:hyperlink"
+      main should include("HYPERLINK")
+      main.split("<w:ins ").length - 1 shouldBe 1
+      withoutParts(second.document) shouldBe withoutParts(first.document)
+  }
+
   it should "give a link made in Ember a relationship id of its own" in {
     val styles =
       """<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">

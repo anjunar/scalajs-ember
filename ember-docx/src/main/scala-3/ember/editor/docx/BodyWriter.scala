@@ -238,7 +238,10 @@ private[docx] final class BodyWriter(
             a.lazyZip(b).takeWhile((x, y) => x.group == y.group).map(_._1).toVector
           }
           val inner = nest(children.map(item => item.copy(wraps = item.wraps.drop(common.length))))
-          Vector(Wrapped(hyperlink(link, inner), common))
+          // A revision holds runs and no `w:hyperlink`: a link inside one is written as the
+          // field Word writes there (F-DX1-5).
+          if common.exists(runsOnly) then field(link, inner).map(Wrapped(_, common))
+          else Vector(Wrapped(hyperlink(link, inner), common))
       case other: ElementNode =>
         losses.add(DocxLossKind.DroppedContent, other.getClass.getSimpleName)
         items(other.children)
@@ -246,6 +249,30 @@ private[docx] final class BodyWriter(
         losses.add(DocxLossKind.DroppedContent, other.getClass.getSimpleName)
         Vector.empty
     }
+
+  /** Wrappers whose content is runs: the revisions of a run (CT_RunTrackChange). */
+  private val revisions = Set("ins", "del", "moveFrom", "moveTo").map(Wml.w)
+
+  private def runsOnly(wrapper: DocxWrapper): Boolean =
+    fragment(wrapper.shell).exists(shell => revisions(shell.name))
+
+  /** A link as a `HYPERLINK` field around `content`: begin, the instruction, separate, the result,
+    * end.
+    */
+  private def field(link: LinkNode, content: Vector[XElem]): Vector[XElem] =
+    def quoted(text: String) = "\"" + text.replace("\"", "\\\"") + "\""
+    def char(kind: String)   =
+      XElem(Wml.w("r"), children = Vector(Field.element("fldChar", "fldCharType" -> kind)))
+    val url         = link.target.url.value
+    val target      = if url.startsWith("#") then "\\l " + quoted(url.substring(1)) else quoted(url)
+    val tooltip     = link.target.title.fold("")(title => " \\o " + quoted(title))
+    val instruction = XElem(
+      Wml.w("instrText"),
+      Vector(XAttr(XName(Wml.Xml, "space"), "preserve")),
+      Vector(XText(s" HYPERLINK $target$tooltip "))
+    )
+    Vector(char("begin"), XElem(Wml.w("r"), children = Vector(instruction)), char("separate")) ++
+      content :+ char("end")
 
   private def hyperlink(link: LinkNode, content: Vector[XElem]): XElem =
     val url    = link.target.url.value
