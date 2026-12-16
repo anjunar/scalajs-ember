@@ -451,8 +451,11 @@ final class PageView private (
   private def follow(commit: Commit): Unit =
     if !commit.isNoOp then
       if commit.documentChanged || commit.invalidated.nonEmpty then
-        if composing || commit.meta.tags.contains(TransactionMeta.CompositionTag) then
-          keepUp(commit)
+        // From the end of a composition until what the browser wrote is put back, a commit waits
+        // with it: the input's last import comes in the end's own task, and a placement then
+        // moved blocks before an element the browser had taken out of its column (F-WL5P-13).
+        if composing || catchUp != 0 || commit.meta.tags.contains(TransactionMeta.CompositionTag)
+        then keepUp(commit)
         else project(touchedBy(commit), commit.invalidated)
       shown = commit.current.revision
       announce(shown)
@@ -792,6 +795,7 @@ final class PageView private (
     val key    = event.asInstanceOf[dom.KeyboardEvent]
     val itsOwn =
       key.asInstanceOf[js.Dynamic].isComposing.asInstanceOf[js.UndefOr[Boolean]].getOrElse(false)
+    val wasComposing = composing
     if !composing then if key.keyCode == 229 then pinSelection() else unpinSoon()
     if composing && !itsOwn && key.keyCode != 229 then
       ended()
@@ -801,6 +805,159 @@ final class PageView private (
           .newInstance(js.Dynamic.global.CompositionEvent)("compositionend", init)
           .asInstanceOf[dom.Event]
       ): Unit
+    val vertical = key.key == "ArrowDown" || key.key == "ArrowUp"
+    if vertical && !wasComposing && !itsOwn && !disposedFlag && !event.defaultPrevented &&
+      !key.ctrlKey && !key.altKey && !key.metaKey &&
+      overEdge(key.key == "ArrowDown", key.shiftKey)
+    then event.preventDefault()
+
+  /** ArrowDown on the lowest line of a column goes to the top line of the next column that holds
+    * text, ArrowUp on the highest line to the lowest line of the one before, at the caret's x; with
+    * Shift the selection is extended there (D-WL159). Within a column the engine's own step stays.
+    * Firefox 155, as the CI's Linux runs it, went from the last line of a page to the last line of
+    * the next page (F-WL5P-11), and from a page whose section has several columns it may land on
+    * the next page's box (D-WL101): where an engine steps between the boxes of the pages is its
+    * own, the view's step is the same in every engine. Returns whether the view took the step.
+    */
+  private def overEdge(down: Boolean, extend: Boolean): Boolean =
+    val selection = dom.window.getSelection()
+    if selection == null || selection.rangeCount == 0 then false
+    else
+      selection.focusNode match
+        case text: dom.Text if text.parentNode != null && surface.contains(text) =>
+          val parent = text.parentNode.asInstanceOf[dom.Element]
+          val here   = Option(parent.closest(".ember-page-column"))
+            .filter(_ => parent.closest(s"[${PageStyle.HeaderCopy}]") == null)
+          val columns = pages.iterator.flatMap(_.columns.iterator).flatMap(elementOf).toVector
+          here.flatMap(column => Option(columns.indexWhere(_ eq column)).filter(_ >= 0)).exists {
+            at =>
+              caretLine(text, selection.focusOffset).exists { (caret, x) =>
+                val lines = textNodes(columns(at)).filter(_.data.nonEmpty).flatMap { node =>
+                  if down then lineOf(node, node.data.length) else lineOf(node, 0)
+                }
+                // The caret is on the column's lowest line, or on its highest: no line beyond it.
+                val atEdge =
+                  if down then lines.forall(line => line.top < caret.bottom - 1)
+                  else lines.forall(line => line.bottom > caret.top + 1)
+                val others =
+                  if down then columns.drop(at + 1).iterator
+                  else columns.take(at).reverseIterator
+                atEdge && others
+                  .map(column => column -> textNodes(column).filter(_.data.nonEmpty))
+                  .find(_._2.nonEmpty)
+                  .exists { (next, texts) =>
+                    // At the same distance from the column's left edge: the columns of a page stand
+                    // side by side, those of two pages one above the other.
+                    val from           = columns(at).getBoundingClientRect().left
+                    val (node, offset) = placeIn(next, texts, x - from, down)
+                    if extend then selection.extend(node, offset)
+                    else selection.collapse(node, offset)
+                    reveal(node, offset)
+                    true
+                  }
+              }
+          }
+        case _ => false
+
+  // The line a caret stands on and its x: that of the character after the place, or of the one
+  // before it at the end of its text. None where a wrapped line breaks, where the place is the end of
+  // one line and the start of the next and only the engine knows which it shows.
+  private def caretLine(text: dom.Text, offset: Int): Option[(dom.DOMRect, Double)] =
+    val before = if offset > 0 then lineOf(text, offset) else None
+    val after  = if offset < text.data.length then charLine(text, offset) else None
+    (before, after) match
+      case (Some(one), Some(other)) if !sameLine(one, other) => None
+      case (_, Some(line))                                   => Some(line -> line.left)
+      case (Some(line), None)                                => Some(line -> line.right)
+      case _                                                 => None
+
+  // The rectangle of the character after a place.
+  private def charLine(text: dom.Text, offset: Int): Option[dom.DOMRect] =
+    val range = surface.ownerDocument.createRange()
+    range.setStart(text, offset)
+    range.setEnd(text, offset + 1)
+    val rects = range.getClientRects()
+    if rects.length == 0 then None else Some(rects(0))
+
+  // Whether two rectangles of text stand on one line: they overlap from top to bottom.
+  private def sameLine(one: dom.DOMRect, other: dom.DOMRect): Boolean =
+    one.top < other.bottom - 1 && other.top < one.bottom - 1
+
+  // The place on the top line of a column, or on its lowest, nearest to `dx` from the column's left
+  // edge. The line is scrolled into view first: the engine finds a place only for a point on screen.
+  private def placeIn(
+      column: dom.Element,
+      texts: Vector[dom.Text],
+      dx: Double,
+      top: Boolean
+  ): (dom.Node, Int) =
+    val fallback: (dom.Node, Int) =
+      if top then texts.head -> 0 else texts.last -> texts.last.data.length
+    val end =
+      if top then
+        texts.flatMap(node => lineOf(node, 0).map(line => (node, 0, line))).minByOption(_._3.top)
+      else
+        texts
+          .flatMap(node =>
+            lineOf(node, node.data.length).map(line => (node, node.data.length, line))
+          )
+          .maxByOption(_._3.bottom)
+    end
+      .flatMap { (node, offset, _) =>
+        reveal(node, offset)
+        lineOf(node, offset).flatMap { found =>
+          val box    = column.getBoundingClientRect()
+          val inside = (box.left + 1).max((box.left + dx).min(box.right - 1))
+          val middle = (found.top + found.bottom) / 2
+          caretAt(inside, if top then below(inside, middle) else middle)
+            .filter((place, _) => column.contains(place))
+            .map {
+              // The end of a wrapped line is the start of the next as well, which an engine may show:
+              // the place before the line's last character stays on the line.
+              case (text: dom.Text, at)
+                  if at > 0 && charLine(text, at).exists(!sameLine(_, found)) &&
+                    lineOf(text, at).exists(sameLine(_, found)) =>
+                (text, at - 1)
+              case other => other
+            }
+        }
+      }
+      .getOrElse(fallback)
+
+  // Scrolls what holds the surface so that a place shows, as the engine does after its own step.
+  private def reveal(node: dom.Node, offset: Int): Unit =
+    node match
+      case text: dom.Text =>
+        val margin  = 8.0
+        var element = text.parentNode match
+          case found: dom.Element => found
+          case _                  => null
+        while element != null do
+          val overflow = dom.window.getComputedStyle(element).getPropertyValue("overflow-y")
+          if (overflow == "auto" || overflow == "scroll") && element.scrollHeight > element.clientHeight
+          then
+            lineOf(text, offset).foreach { line =>
+              val box = element.getBoundingClientRect()
+              if line.bottom > box.bottom then
+                element.scrollTop += line.bottom - box.bottom + margin
+              else if line.top < box.top then element.scrollTop -= box.top - line.top + margin
+            }
+          element = element.parentNode match
+            case found: dom.Element => found
+            case _                  => null
+        lineOf(text, offset) match
+          case Some(line) =>
+            val height = dom.window.innerHeight
+            if line.bottom > height then
+              dom.window.scrollBy(0, math.ceil(line.bottom - height + margin).toInt)
+            else if line.top < 0 then dom.window.scrollBy(0, math.floor(line.top - margin).toInt)
+          case None =>
+            Option(text.parentNode)
+              .collect { case element: dom.Element => element }
+              .foreach(
+                _.asInstanceOf[js.Dynamic].scrollIntoView(js.Dynamic.literal(block = "nearest"))
+              )
+      case _ => ()
 
   private val focusOut: js.Function1[dom.Event, Unit] = _ => if composing then ended()
 

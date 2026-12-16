@@ -57,6 +57,20 @@ const letterInWord = (page, at, part, last) =>
     return null
   }, [at, part, last])
 
+/** Per character of a text block, over all its parts in order: whether it is set heavy (bold). */
+const heavy = (page, at) =>
+  page.evaluate((index) => {
+    const flags = []
+    for (const element of window.pages.partElements(index)) {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const on = Number(getComputedStyle(node.parentElement).fontWeight) >= 600
+        for (let n = 0; n < node.data.length; n++) flags.push(on)
+      }
+    }
+    return flags
+  }, at)
+
 /** What Ember's clipboard writes for a copy or a cut of the selection, as text. */
 const clip = (page, type) =>
   page.evaluate(([surface, kind]) => {
@@ -180,11 +194,15 @@ test.describe('Keys, clipboard and mouse at page edges', () => {
   test('down and up move between two paragraphs on two pages', async ({ page }) => {
     await open(page, 'prose', 12, { breaks: true })
     const all = await texts(page)
-    // A paragraph that ends a page whole, and one that begins the next page whole.
+    // A paragraph that ends a page whole, and one that begins the next page whole. Not a table's:
+    // into a table the caret goes to the cell below it, and under other fonts a page began with
+    // one.
+    const inTable = (i) => page.evaluate((index) => window.pages.partElements(index)[0].closest('table') !== null, i)
     let at = -1
     for (let i = 0; i + 1 < all.length && at < 0; i++) {
       const [here, next] = [await call(page, 'parts', i), await call(page, 'parts', i + 1)]
-      if (here.length === 1 && next.length === 1 && next[0].page === here[0].page + 1 && all[i].length > 40 && all[i + 1].length > 40)
+      if (here.length === 1 && next.length === 1 && next[0].page === here[0].page + 1 && all[i].length > 40 && all[i + 1].length > 40 &&
+        !(await inTable(i)) && !(await inTable(i + 1)))
         at = i
     }
     expect(at).toBeGreaterThanOrEqual(0)
@@ -202,6 +220,53 @@ test.describe('Keys, clipboard and mouse at page edges', () => {
     expect(up.page).toBe(pageOf)
     expect(up.offset).toBeGreaterThan(all[at].length - 110)
     expect(await call(page, 'errorList')).toEqual([])
+  })
+
+  test('down and up step between two columns of a page', async ({ page }) => {
+    // D-WL159: from the lowest line of a column to the top line of the column beside it, at the same
+    // distance from its left edge, and back. The engines step there each in their own way (D-WL101).
+    await open(page, 'prose', 6, { breaks: true, columns: 2 })
+    const all = await texts(page)
+    // A paragraph whose first part ends a column and whose second begins the one beside it.
+    const split = await page.evaluate((count) => {
+      for (let at = 0; at < count; at++) {
+        const parts = window.pages.partElements(at)
+        if (parts.length !== 2 || parts[0].tagName !== 'P') continue
+        const [left, right] = [...parts].map((part) => part.parentElement)
+        if (!left.matches('.ember-page-column') || !right.matches('.ember-page-column')) continue
+        if (left.closest('.ember-page') !== right.closest('.ember-page')) continue
+        const [a, b] = [left.getBoundingClientRect(), right.getBoundingClientRect()]
+        if (b.left < a.right) continue
+        return { at, edge: window.pages.parts(at)[0].length, dx: b.left - a.left }
+      }
+      return null
+    }, all.length)
+    expect(split).not.toBeNull()
+    await page.evaluate((index) => window.pages.partElements(index)[0].scrollIntoView({ block: 'center' }), split.at)
+    await nextFrame(page)
+    // A letter of a word on the first part's last line, a whole line as the one it continues on.
+    const letter = await letterInWord(page, split.at, 0, true)
+    expect(letter).not.toBeNull()
+    await page.mouse.click(letter.x, letter.y)
+    const start = await domFocus(page)
+    const from = await selected(page)
+    expect(from.focus[0]).toBe(split.at)
+    expect(from.focus[1]).toBeLessThan(split.edge)
+
+    const down = await press(page, 'ArrowDown')
+    expect(down.block).toBe(split.at)
+    expect(down.offset).toBeGreaterThanOrEqual(split.edge)
+    expect(down.offset).toBeLessThan(split.edge + 60)
+    expect(down.page).toBe(start.page)
+    // The first line of the column beside, at the caret's distance from the column's edge.
+    expect(Math.abs(down.x - split.dx - start.x)).toBeLessThan(20)
+
+    const up = await press(page, 'ArrowUp')
+    expect(up.block).toBe(split.at)
+    expect(up.offset).toBeLessThan(split.edge)
+    expect(Math.abs(up.offset - from.focus[1])).toBeLessThan(4)
+    expect(Math.abs(up.x - start.x)).toBeLessThan(20)
+    await expectSound(page)
   })
 
   test('Shift and the caret keys select across the edge, and typing replaces it', async ({ page }) => {
@@ -439,35 +504,26 @@ test.describe('Keys, clipboard and mouse at page edges', () => {
   test('marks over the edge: bold over both parts, and undone', async ({ page }) => {
     const split = await openAtEdge(page)
     const before = await texts(page)
-    expect(await call(page, 'select', split.at, split.edge - 15, split.at, split.edge + 15)).toBe(true)
+    // The prose has bold runs of its own, and under other fonts one stands in the paragraph at the
+    // edge: what was heavy stays heavy, and the selection is added to it, or taken off it where all
+    // of it was heavy already.
+    const was = await heavy(page, split.at)
+    expect(was.length).toBe(before[split.at].length)
+    const [from, to] = [split.edge - 15, split.edge + 15]
+    const all = was.slice(from, to).every(Boolean)
+    expect(await call(page, 'select', split.at, from, split.at, to)).toBe(true)
     await page.keyboard.press('ControlOrMeta+b')
     await expectSound(page)
 
-    const bold = await page.evaluate((index) =>
-      [...window.pages.partElements(index)].map((element) => {
-        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
-        let heavy = ''
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          if (Number(getComputedStyle(node.parentElement).fontWeight) >= 600) heavy += node.data
-        }
-        return heavy
-      }), split.at)
-    expect(bold.join('')).toBe(before[split.at].slice(split.edge - 15, split.edge + 15))
-    expect(bold[0].length).toBeGreaterThan(0)
-    expect(bold[1].length).toBeGreaterThan(0)
+    const now = await heavy(page, split.at)
+    expect(now).toEqual(was.map((on, n) => (n >= from && n < to ? !all : on)))
+    // The first part ends at the edge: both parts are changed.
+    expect([now[split.edge - 1], now[split.edge]]).toEqual([!all, !all])
     expect(await texts(page)).toEqual(before)
 
     await page.keyboard.press('ControlOrMeta+z')
     await expectSound(page)
-    const plain = await page.evaluate((index) =>
-      [...window.pages.partElements(index)].some((element) => {
-        const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          if (Number(getComputedStyle(node.parentElement).fontWeight) >= 600) return true
-        }
-        return false
-      }), split.at)
-    expect(plain).toBe(false)
+    expect(await heavy(page, split.at)).toEqual(was)
   })
 
   test('a page far off screen takes the caret and the typing', async ({ page }) => {

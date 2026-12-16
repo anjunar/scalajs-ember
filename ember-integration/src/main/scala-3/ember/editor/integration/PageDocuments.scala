@@ -4,7 +4,7 @@ import ember.editor.core.*
 import ember.editor.format.*
 import ember.editor.list.{ListItemNode, ListKind, ListNode}
 import ember.editor.richtext.*
-import ember.editor.section.{SectionNode, SectionStart}
+import ember.editor.section.{SectionBreak, SectionColumns, SectionNode, SectionStart}
 import ember.editor.table.{TableCellNode, TableNode, TableRowNode}
 
 // The documents of the page view's browser tests: the same seeded documents the JavaFX page view's
@@ -14,7 +14,7 @@ import ember.editor.table.{TableCellNode, TableNode, TableRowNode}
 /** A generated document of the Word profile, after spike S-WL2's: sections of about one page, each
   * a heading and seven paragraphs of German prose with strong and emphasised runs; every fourth
   * section has a list, every sixth a table. Seeded, so every run gets the same text. `breaks` puts
-  * a section break before every such section, each with its start.
+  * a section break before every such section, each with its start, and with `columns` columns.
   */
 object PageDocument:
 
@@ -85,7 +85,8 @@ object PageDocument:
       schema: Schema,
       generator: NodeIdGenerator,
       sections: Int,
-      breaks: Map[Int, SectionStart] = Map.empty
+      breaks: Map[Int, SectionStart] = Map.empty,
+      columns: Int = 1
   ): Document =
     val random         = new scala.util.Random(42)
     val nodes          = Vector.newBuilder[EditorNode]
@@ -163,7 +164,11 @@ object PageDocument:
     (0 until sections).foreach { section =>
       breaks.get(section).foreach { start =>
         val marker = next()
-        nodes += SectionNode.of(marker, start)
+        nodes += SectionNode(
+          marker,
+          if columns == 1 then FormatSet.of(SectionBreak(start))
+          else FormatSet.of(SectionBreak(start), SectionColumns(columns))
+        )
         blocks += marker
       }
       blocks += heading(section)

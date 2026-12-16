@@ -650,7 +650,11 @@ final class Composition private[layout] (
             val fits   = points.indexWhere(_.bottom > left + Px.Slack) match
               case -1    => points.length
               case count => count
-            answer = Some(points.nonEmpty && fits >= math.min(keep, points.length))
+            // As breakLines takes them: the lines that leave `keep` lines for the next page too. A
+            // paragraph of three lines with room for two moves whole, and the heading with it
+            // (F-WL5P-14).
+            val take = if fits >= points.length then fits else math.min(fits, points.length - keep)
+            answer = Some(points.nonEmpty && take >= math.min(keep, points.length))
     answer.get
 
 object Composition:

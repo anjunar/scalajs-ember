@@ -49,7 +49,8 @@ object PageFixtures:
   /** Mounts the page view in `container` over a document: `prose` with `size` sections of about a
     * page, `list` with `size` items, `table` with `size` rows (`header` of them repeated), `quote`
     * with `size` paragraphs, `empty`. `breaks` puts a section break before every third section of
-    * the prose, starting on a new page, and before every fifth, continuous.
+    * the prose, starting on a new page, and before every fifth, continuous; each of them with
+    * `columns` columns.
     */
   @JSExport
   def mount(
@@ -57,7 +58,8 @@ object PageFixtures:
       kind: String,
       size: Int,
       breaks: Boolean = false,
-      header: Int = 1
+      header: Int = 1,
+      columns: Int = 1
   ): String =
     dispose()
     errors = Vector.empty
@@ -78,7 +80,7 @@ object PageFixtures:
           case at if at % 5 == 0 => at -> SectionStart.Continuous
         }.toMap
     val document = kind match
-      case "prose" => PageDocument.generate(schema, generator, size, starts)
+      case "prose" => PageDocument.generate(schema, generator, size, starts, columns)
       case "list"  => ContainerDocument.list(size)(schema, generator)
       case "table" => ContainerDocument.table(size, header)(schema, generator)
       case "quote" => ContainerDocument.quote(size)(schema, generator)

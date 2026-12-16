@@ -67,6 +67,23 @@ final class PageComposerSpec extends AnyFlatSpec with Matchers:
     outline(layout) shouldBe "1[a] 2[h b]"
   }
 
+  it should "move a heading with a paragraph that would leave a widow where two of its lines fit" in {
+    // Two lines of b fit below h, but the third alone on the next page is a widow: b moves whole,
+    // and h with it (F-WL5P-14).
+    val moved = compose(
+      Map("a" -> lines(7), "h" -> lines(1), "b" -> lines(3)),
+      section(Vector(text("a"), text("h", BlockRules(keepWithNext = true)), text("b")))
+    )
+    outline(moved) shouldBe "1[a] 2[h b]"
+
+    // With five lines, three stay below h and two go on.
+    val divided = compose(
+      Map("a" -> lines(6), "h" -> lines(1), "b" -> lines(5)),
+      section(Vector(text("a"), text("h", BlockRules(keepWithNext = true)), text("b")))
+    )
+    outline(divided) shouldBe "1[a h b0-3] 2[b3-]"
+  }
+
   it should "give up keeping a chain that would not fit on an empty page" in {
     val headings = (1 to 11).map(index => s"h$index")
     val layout   = compose(

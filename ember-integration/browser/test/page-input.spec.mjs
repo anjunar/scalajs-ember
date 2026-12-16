@@ -59,6 +59,33 @@ const marks = (page, at) =>
     lengths: [...window.pages.partElements(index)].map((element) => element.textContent.length),
   }), at)
 
+/** Opens prose with a paragraph on two pages whose first part holds a text node longer than its
+  * whole second part: the paragraph, and the offset where that node ends. Replaced by one
+  * character, the node leaves a paragraph that fits where its first part stood.
+  */
+async function openAtLongNode(page) {
+  for (const size of [6, 12, 24]) {
+    await open(page, 'prose', size)
+    const found = await page.evaluate(() => {
+      const count = window.pages.texts().length
+      for (let at = 0; at < count; at++) {
+        const parts = window.pages.parts(at)
+        if (parts.length !== 2) continue
+        const walker = document.createTreeWalker(window.pages.partElements(at)[0], NodeFilter.SHOW_TEXT)
+        let offset = 0
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          offset += node.data.length
+          if (node.data.length > parts[1].length + 8) return { at, offset }
+        }
+      }
+      return null
+    })
+    if (found) return found
+    await call(page, 'dispose')
+  }
+  return null
+}
+
 test.describe('Input over page edges', () => {
   test.beforeEach(async ({ page }) => recordDomErrors(page))
   test.afterEach(async ({ page }, testInfo) => {
@@ -218,6 +245,32 @@ test.describe('Input over page edges', () => {
 
     await expectSound(page)
     expect(await call(page, 'inputState')).toBe('Ready')
+  })
+
+  test('a composition that ends with its paragraph on one page waits for the part the browser took out', async ({ page }) => {
+    // F-WL5P-13: the input reads the composition's text in the task of its end, after the view has
+    // stopped holding the pages, and the view laid that commit out at once. The paragraph, shorter,
+    // now stood on its first page: the next block went to the top of the second page's column,
+    // before the part the browser had taken out, and the DOM refused the move. Under the CI's
+    // fonts the test above came to that by itself; here the composition replaces a text node longer
+    // than the whole second part, which lays the paragraph out on one page under any fonts.
+    const found = await openAtLongNode(page)
+    expect(found).not.toBeNull()
+    await showEdge(page, found.at)
+    expect(await call(page, 'caret', found.at, found.offset, false)).toBe(true)
+
+    await start(page)
+    await page.evaluate(() => {
+      const selection = getSelection()
+      window.composing = { node: selection.focusNode, at: 0, length: selection.focusOffset }
+    })
+    await compose(page, 'ね')
+    await page.evaluate((index) => window.pages.partElements(index)[1].remove(), found.at)
+    await end(page, 'ね')
+
+    await expectSound(page)
+    expect(await call(page, 'inputState')).toBe('Ready')
+    expect((await call(page, 'parts', found.at)).length).toBe(1)
   })
 
   test('an input without beforeinput in the second part is read back over both parts', async ({ page }) => {

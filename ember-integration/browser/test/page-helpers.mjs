@@ -9,8 +9,8 @@ export async function open(page, kind, size, options = {}) {
   await page.goto('/pages')
   await page.waitForFunction(() => window.ready === true)
   const error = await page.evaluate(
-    ([k, s, b, h]) => window.pages.mount(document.getElementById('root'), k, s, b, h),
-    [kind, size, options.breaks ?? false, options.header ?? 1]
+    ([k, s, b, h, c]) => window.pages.mount(document.getElementById('root'), k, s, b, h, c),
+    [kind, size, options.breaks ?? false, options.header ?? 1, options.columns ?? 1]
   )
   expect(error).toBe('')
   await page.evaluate(() => window.pages.focus())
