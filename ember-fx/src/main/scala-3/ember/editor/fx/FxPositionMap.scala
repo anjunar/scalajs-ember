@@ -73,6 +73,17 @@ final class FxPositionMap private[fx] (view: FxDocumentView):
   def boundsOf(id: NodeId): Option[Bounds] =
     view.viewFor(id).map(shown => view.boundsOf(shown.node))
 
+  /** Where a node's view is shown, in the content's coordinates: its bounds, or one rectangle for
+    * each page a page view shows a part of it on ([[FxFragmentRoot.shownAt]]).
+    */
+  def shownBoundsOf(id: NodeId): Vector[Bounds] =
+    view.viewFor(id).toVector.flatMap { shown =>
+      val own = view.boundsOf(shown.node)
+      view.rootView match
+        case Some(root: FxFragmentRoot) => root.shownAt(shown.node, own)
+        case _                          => Vector(own)
+    }
+
   /** The caret at a location, in the content's coordinates. */
   def caretShape(location: FxLocation, atLineEnd: Boolean): Vector[PathElement] =
     fragmentOf(location, atLineEnd).toVector.flatMap { fragment =>
@@ -104,9 +115,10 @@ final class FxPositionMap private[fx] (view: FxDocumentView):
 
   /** The fragment of a block nearest to a height of the content. */
   def nearestFragment(block: FxTextBlock, y: Double): FxTextFragment =
-    if block.fragments.length == 1 then block.fragments.head
+    val shown = block.fragments.filterNot(_.isEmpty)
+    if shown.length <= 1 then shown.headOption.getOrElse(block.fragments.head)
     else
-      block.fragments.minBy { fragment =>
+      shown.minBy { fragment =>
         val at     = origin(fragment).getY
         val top    = at + fragment.top
         val bottom = at + fragment.bottom

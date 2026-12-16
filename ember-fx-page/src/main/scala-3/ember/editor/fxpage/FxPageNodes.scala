@@ -6,6 +6,7 @@ import ember.editor.layout.{Fragment, Page, PageGeometry}
 import javafx.geometry.Insets
 import javafx.scene.{Node, Scene}
 import javafx.scene.layout.{Background, BackgroundFill, Border, BorderStroke, BorderStrokeStyle, BorderWidths, CornerRadii, Region}
+import javafx.scene.paint.Color
 import javafx.scene.shape.Rectangle
 
 /** The pages, one under the other, each centred in the column's width, on the desk's colour. */
@@ -110,10 +111,21 @@ final class FxPageBox(options: FxPageOptions) extends Region:
   * shows it, the node shifted so that the fragment's part stands in the window. The window clips
   * above and below; across, it reaches to the page's edges, so that a negative indent shows.
   */
-final class FxFragmentBox(val block: NodeId, val part: Int) extends Region:
+final class FxFragmentBox(val block: NodeId, val part: Int, sheet: Color = Color.WHITE)
+    extends Region:
 
   private val window = new Rectangle()
   setClip(window)
+
+  // A table's header rows repeated above a later part: copies over the part's top, on the sheet's
+  // colour, so that the rows above the part that the window would show stay covered.
+  private val head       = new FxLayer()
+  private val headWindow = new Rectangle()
+  head.setBackground(new Background(new BackgroundFill(sheet, null, null)))
+  head.setClip(headWindow)
+  private var headNode: Node = null
+  private var headHeight     = 0.0
+  private var headShift      = 0.0
 
   private var content: Node                         = null
   private var shownFragment: Option[FxTextFragment] = None
@@ -150,10 +162,30 @@ final class FxFragmentBox(val block: NodeId, val part: Int) extends Region:
 
   def show(node: Node, fragment: Option[FxTextFragment], composed: Fragment): Unit =
     if content ne node then
-      getChildren.setAll(node)
       content = node
+      arrange()
     shownFragment = fragment
     placedFragment = composed
+
+  /** The header rows the box repeats above its part: `node` moved down by `shift`, `height` high;
+    * `None` for none.
+    */
+  def showHeader(node: Option[Node], height: Double, shift: Double): Unit =
+    val next = node.orNull
+    if headNode ne next then
+      headNode = next
+      head.hold(node)
+      arrange()
+    if height != headHeight || shift != headShift then
+      headHeight = height
+      headShift = math.round(shift).toDouble
+      requestLayout()
+
+  /** The repeated header's node, if any. */
+  def header: Option[Node] = Option(headNode)
+
+  private def arrange(): Unit =
+    getChildren.setAll((Option(content).toSeq ++ Option.when(headNode != null)(head).toSeq)*)
 
   /** Places the box on its page: at `(left, top)` in a column `columnWidth` wide, `boxHeight` high;
     * the node inside the block's margins, moved down by `nodeShift`. On whole pixels (F-WL3-7).
@@ -185,9 +217,13 @@ final class FxFragmentBox(val block: NodeId, val part: Int) extends Region:
 
   /** Lets go of the node, for a box no longer used. */
   def release(): Unit =
-    if content != null && content.getParent == this then getChildren.clear()
+    if content != null && content.getParent == this then getChildren.remove(content)
     content = null
     shownFragment = None
+    if headNode != null then
+      head.hold(None)
+      headNode = null
+      getChildren.remove(head)
 
   override protected def computePrefHeight(width: Double): Double = height
   override protected def computeMinHeight(width: Double): Double  = height
@@ -198,7 +234,22 @@ final class FxFragmentBox(val block: NodeId, val part: Int) extends Region:
     if content != null then
       val inner = math.max(0.0, width - margin.getLeft - margin.getRight)
       content.resizeRelocate(margin.getLeft, shift, inner, content.prefHeight(inner))
+    if headNode != null then
+      val inner = math.max(0.0, width - margin.getLeft - margin.getRight)
+      head.resizeRelocate(0, 0, width, headHeight)
+      headNode.resizeRelocate(margin.getLeft, headShift, inner, headNode.prefHeight(inner))
+      headWindow.setX(-x)
+      headWindow.setY(0)
+      headWindow.setWidth(pageWidth)
+      headWindow.setHeight(headHeight)
     window.setX(-x)
     window.setY(0)
     window.setWidth(pageWidth)
     window.setHeight(getHeight)
+
+/** A region that holds one node and leaves where it stands to its parent. */
+private[fxpage] final class FxLayer extends Region:
+
+  def hold(node: Option[Node]): Unit = getChildren.setAll(node.toSeq*)
+
+  override protected def layoutChildren(): Unit = ()

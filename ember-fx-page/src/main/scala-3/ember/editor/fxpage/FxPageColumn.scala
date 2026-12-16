@@ -1,16 +1,17 @@
 package ember.editor.fxpage
 
 import ember.editor.core.*
-import ember.editor.format.FormatMarkResolver
+import ember.editor.format.{FormatMarkResolver, RepeatHeaderRow}
 import ember.editor.fx.*
 import ember.editor.layout.*
-import ember.editor.richtext.{BreakKind, BreakNode}
+import ember.editor.richtext.{BreakKind, BreakNode, StructuralElementNode}
 import javafx.application.Platform
 import javafx.collections.{FXCollections, ObservableList}
-import javafx.geometry.Insets
+import javafx.geometry.{BoundingBox, Bounds, Insets, Point2D}
 import javafx.scene.{Node, Parent}
 import javafx.scene.layout.VBox
 import javafx.scene.paint.Color
+import javafx.scene.text.TextFlow
 
 import scala.collection.mutable
 
@@ -39,8 +40,11 @@ final case class FxPageOptions(
   * them from there into pages. A page ([[FxPageBox]]) holds one [[FxFragmentBox]] per fragment the
   * composer placed on it: a window of the fragment's size onto the block's node. A paragraph that
   * crosses a page edge is split ([[FxTextBlock.split]]): each further fragment is a mirror of its
-  * flow with the same content, and its box clips and shifts it to the fragment's lines. A block
-  * that is no text block stays whole (a container is not split yet: D-WL87).
+  * flow with the same content, and its box clips and shifts it to the fragment's lines. A list,
+  * quote or table that crosses an edge is shown in parts: the first part is the container's node,
+  * clipped; a later part an [[FxContainerMirror]] of it, in which the container's text blocks stand
+  * as their mirror flows and a table's repeated header rows as copies above (D-WL89, D-WL90). Any
+  * other block stays whole.
   *
   * It measures the blocks with JavaFX's own layout (5.7.3): a text block by its flow at the
   * column's width, its lines from `LayoutInfo.getTextLines`; a container in the scene, after its
@@ -185,7 +189,12 @@ final class FxPageColumn(
       var points: IndexedSeq[BreakPoint] | Null
   )
 
-  private final case class OtherMeasure(view: FxView, width: Double, extent: BlockExtent)
+  private final case class OtherMeasure(
+      view: FxView,
+      width: Double,
+      extent: BlockExtent,
+      var points: IndexedSeq[BreakPoint] | Null = null
+  )
 
   private val texts      = mutable.HashMap.empty[NodeId, TextMeasure]
   private val containers = mutable.HashMap.empty[NodeId, OtherMeasure]
@@ -290,6 +299,58 @@ final class FxPageColumn(
         if ready then containers.update(unit.nodeId, value) else unsettled += unit.nodeId
         value
 
+  /** Where a page may break a block that is no text block: between the lines of a list's or a
+    * quote's text blocks, between a table's rows (its leading header rows marked); a picture or a
+    * rule not at all.
+    */
+  private def otherPoints(unit: FxView, width: Double): IndexedSeq[BreakPoint] =
+    val measured = measureOther(unit, width)
+    if measured.points == null then
+      val node = unit.node
+      if node.getLayoutBounds.getWidth != inner(node, width) then layOut(node, inner(node, width))
+      val whole = IndexedSeq(
+        BreakPoint(measured.extent.spaceBefore, measured.extent.height - measured.extent.spaceAfter)
+      )
+      measured.points = unit match
+        case container: FxContainerView =>
+          val found = pointsIn(container, marginOf(node).getTop)
+          if found.isEmpty then whole else found
+        case _ => whole
+    measured.points.nn
+
+  private def pointsIn(unit: FxContainerView, top: Double): IndexedSeq[BreakPoint] =
+    val document               = view.session.document
+    val root                   = unit.node
+    val out                    = mutable.ArrayBuffer.empty[BreakPoint]
+    def at(node: Node): Double = top + FxPageColumn.offsetIn(node, root).getY
+    def whole(node: Node, header: Boolean = false): Unit =
+      if node.isVisible then
+        val y = at(node) + node.getLayoutBounds.getMinY
+        out += BreakPoint(y, y + node.getLayoutBounds.getHeight, header = header)
+    def rows(table: FxContainerView, repeat: Boolean): Unit =
+      var leading = repeat
+      table.placed.foreach { row =>
+        leading = leading && FxPageColumn.repeats(document, row.nodeId)
+        whole(row.node, leading)
+      }
+    def walk(child: FxView): Unit = child match
+      case block: FxTextBlock =>
+        val lines = block.fragments.head.allLines
+        if lines.isEmpty then whole(block.node)
+        else
+          val dy     = at(block.flow)
+          val forced = forcedLines(block, lines)
+          lines.indices.foreach { i =>
+            out += BreakPoint(dy + lines(i).top, dy + lines(i).bottom, forced.get(i))
+          }
+      case table: FxContainerView if FxPageColumn.structural(document, table.nodeId) =>
+        rows(table, repeat = false)
+      case container: FxContainerView => container.placed.foreach(walk)
+      case leaf                       => whole(leaf.node)
+    if FxPageColumn.structural(document, unit.nodeId) then rows(unit, repeat = true)
+    else unit.placed.foreach(walk)
+    out.sortBy(_.top).toIndexedSeq
+
   private val measurer: BlockMeasurer = new BlockMeasurer:
 
     def extent(block: NodeId, width: Double): BlockExtent = unitsById.get(block) match
@@ -300,13 +361,8 @@ final class FxPageColumn(
     def breakPoints(block: NodeId, width: Double): IndexedSeq[BreakPoint] =
       unitsById.get(block) match
         case Some(text: FxTextBlock) => points(text, width)
-        case Some(other)             =>
-          // Whole: a container is not split yet (D-WL87).
-          val measured = measureOther(other, width).extent
-          IndexedSeq(
-            BreakPoint(measured.spaceBefore, measured.height - measured.spaceAfter)
-          )
-        case None => IndexedSeq.empty
+        case Some(other)             => otherPoints(other, width)
+        case None                    => IndexedSeq.empty
 
   /** Whether a block's measurement may have changed since the last composition. */
   private def changed(block: NodeId): Boolean = unitsById.get(block) match
@@ -352,19 +408,22 @@ final class FxPageColumn(
         Platform.runLater(() => pane.requestLayout())
 
   private def place(composed: PageLayout): Unit =
-    // Which text blocks are split, and where their later parts begin.
-    val starts = mutable.HashMap.empty[NodeId, Vector[Int]]
+    // The parts of each block, in order: a text block splits at its later parts' first lines; a
+    // list or table shows itself in its first part and a mirror in each later one.
+    val partsOf = mutable.HashMap.empty[NodeId, Vector[Fragment]]
     composed.pages.foreach(_.fragments.foreach { fragment =>
-      if fragment.part > 0 then
-        starts.update(
-          fragment.block,
-          starts.getOrElse(fragment.block, Vector.empty) :+ fragment.from
-        )
+      partsOf.update(fragment.block, partsOf.getOrElse(fragment.block, Vector.empty) :+ fragment)
     })
+    val divided = mutable.HashSet.empty[FxTextBlock]
     placed.foreach {
-      case block: FxTextBlock => block.split(starts.getOrElse(block.nodeId, Vector.empty)): Unit
-      case _                  => ()
+      case block: FxTextBlock =>
+        block.split(partsOf.get(block.nodeId).fold(Vector.empty)(_.drop(1).map(_.from))): Unit
+      case container: FxContainerView =>
+        partsOf.get(container.nodeId).filter(_.length > 1).foreach(divide(container, _, divided))
+      case _ => ()
     }
+    innerSplit.filterNot(divided).foreach(_.split(Vector.empty))
+    innerSplit = divided.toSet
 
     while pageBoxes.length < composed.pages.length do
       val box = new FxPageBox(options)
@@ -392,21 +451,30 @@ final class FxPageColumn(
             unitsById.get(fragment.block).map { unit =>
               val key = (fragment.block, fragment.part)
               used += key
-              val box = boxes.getOrElseUpdate(key, new FxFragmentBox(fragment.block, fragment.part))
+              val box = boxes.getOrElseUpdate(
+                key,
+                new FxFragmentBox(fragment.block, fragment.part, options.sheet)
+              )
               val margin               = marginOf(unit.node)
+              val mirror               = if fragment.part > 0 then mirrors.get(key) else None
               val (node, text, offset) = unit match
                 case block: FxTextBlock =>
                   val part = block.fragments(math.min(fragment.part, block.fragments.length - 1))
                   (part.node, Some(part), part.nodeOffset.getY)
-                case other => (other.node, None, 0.0)
+                case other => (mirror.fold(other.node)(_.body), None, 0.0)
               box.show(node, text, fragment)
+              box.showHeader(
+                mirror.flatMap(_.head),
+                fragment.header,
+                mirror.fold(0.0)(m => -m.headerTop)
+              )
               box.place(
                 geometry.start + column.box.x,
                 geometry.top + fragment.top,
                 column.box.width,
                 fragment.height,
                 margin,
-                margin.getTop - fragment.offset + offset,
+                margin.getTop - fragment.offset + offset + fragment.header,
                 geometry
               )
               box
@@ -421,8 +489,150 @@ final class FxPageColumn(
       if !keep then box.release()
       keep
     }
+    mirrors.filterInPlace { (key, mirror) =>
+      val keep = used(key) && unitsById.get(key._1).exists(_ eq mirror.container)
+      if !keep then mirror.dispose()
+      keep
+    }
     cullUnknown = true
     pane.requestLayout()
+
+  // -----------------------------------------------------------------------------------------
+  // Lists and tables across pages (5.7.5, F-WL3-5)
+  // -----------------------------------------------------------------------------------------
+
+  /** The mirror that shows a later part of a list or table, with what stands in it. */
+  private final class PartMirror(val container: FxContainerView):
+
+    var stands: collection.Map[Node, FxStandIn] = Map.empty
+    var blocks: collection.Set[Node]            = Set.empty
+
+    /** The fragment of each text block that this part shows. */
+    var fragments: collection.Map[NodeId, Int] = Map.empty
+
+    val body: FxContainerMirror = new FxContainerMirror(
+      container.node.asInstanceOf[Parent],
+      node => stands.getOrElse(node, if blocks(node) then FxStandIn.Omit else FxStandIn.Copy)
+    )
+
+    /** The header rows repeated above the part, and where they begin in the container. */
+    var head: Option[FxContainerMirror] = None
+    var headerTop                       = 0.0
+    private var headBlocks              = Map.empty[Node, FxTextBlock]
+    private val copies                  = mutable.HashMap.empty[Node, Node]
+
+    def header(top: Double, height: Double, of: Map[Node, FxTextBlock]): Unit =
+      val before = headBlocks
+      copies.filterInPlace { (node, copy) =>
+        val keep = of.get(node).exists(block => before.get(node).exists(_ eq block))
+        if !keep then before.get(node).foreach(_.dropCopy(copy))
+        keep
+      }
+      headerTop = top
+      headBlocks = of
+      if height <= 0 then
+        head.foreach(_.dispose())
+        head = None
+      else
+        val mirror = head.getOrElse {
+          val made = new FxContainerMirror(container.node.asInstanceOf[Parent], standInHead)
+          head = Some(made)
+          made
+        }
+        mirror.window(top, top + height)
+
+    private def standInHead(node: Node): FxStandIn = headBlocks.get(node) match
+      case Some(block) =>
+        val copy = copies.getOrElseUpdate(node, block.copy())
+        FxStandIn.Mirror(
+          copy,
+          block.copyOffset,
+          if copy.isInstanceOf[TextFlow] then block.flow else block.node
+        )
+      case None => if blocks(node) then FxStandIn.Omit else FxStandIn.Copy
+
+    def dispose(): Unit =
+      body.dispose()
+      head.foreach(_.dispose())
+      copies.foreach((node, copy) => headBlocks.get(node).foreach(_.dropCopy(copy)))
+      copies.clear()
+
+  private val mirrors    = mutable.HashMap.empty[(NodeId, Int), PartMirror]
+  private var innerSplit = Set.empty[FxTextBlock]
+
+  /** Shows a list or table in parts: its text blocks split where a part begins, a mirror for each
+    * later part with the blocks' mirror flows in it, and a table's header rows repeated.
+    */
+  private def divide(
+      container: FxContainerView,
+      parts: Vector[Fragment],
+      divided: mutable.HashSet[FxTextBlock]
+  ): Unit =
+    val root = container.node
+    val top  = marginOf(root).getTop
+    // Where each part begins in the container: a later part at the top of its first line or row.
+    val starts = parts.map(p => if p.part == 0 then Double.NegativeInfinity else p.offset - top)
+    val ends   = starts.drop(1) :+ Double.PositiveInfinity
+    val stands = Vector.fill(parts.length)(mutable.HashMap.empty[Node, FxStandIn])
+    val shows  = Vector.fill(parts.length)(mutable.HashMap.empty[NodeId, Int])
+    val blocks = FxPageColumn.textBlocksIn(container)
+    def partAt(y: Double): Int = math.max(0, starts.lastIndexWhere(_ <= y + 0.01))
+    blocks.foreach { block =>
+      val lines = block.fragments.head.allLines
+      val dy    = FxPageColumn.offsetIn(block.flow, root).getY
+      val parts =
+        if lines.isEmpty then Vector(partAt(FxPageColumn.offsetIn(block.node, root).getY))
+        else lines.map(line => partAt(dy + line.top))
+      val in = parts.distinct
+      if in == Vector(0) then block.split(Vector.empty): Unit
+      else
+        val firsts    = in.map(parts.indexOf)
+        val skip      = if in.head == 0 then 0 else 1
+        val fragments = block.split(if in.head == 0 then firsts.tail else 0 +: firsts.tail)
+        divided += block
+        in.zipWithIndex.foreach { (k, i) =>
+          if k > 0 then
+            val fragment = fragments(i + skip)
+            stands(k)(block.node) = FxStandIn.Mirror(
+              fragment.node,
+              fragment.nodeOffset,
+              if fragment.node.isInstanceOf[TextFlow] then block.flow else block.node
+            )
+            shows(k)(block.nodeId) = i + skip
+        }
+    }
+    val blockNodes = blocks.map(_.node).toSet
+    val points     = containers.get(container.nodeId).flatMap(m => Option(m.points)).map(_.nn)
+    parts.indices.foreach { k =>
+      val part = parts(k)
+      if part.part > 0 then
+        val key    = (container.nodeId, part.part)
+        val mirror = mirrors.get(key) match
+          case Some(known) if known.container eq container => known
+          case other                                       =>
+            other.foreach(_.dispose())
+            val made = new PartMirror(container)
+            mirrors.update(key, made)
+            made
+        mirror.stands = stands(k)
+        mirror.blocks = blockNodes
+        mirror.fragments = shows(k)
+        mirror.body.window(starts(k), ends(k))
+        mirror.body.requestLayout()
+        val headerTop = points.flatMap(_.headOption).fold(0.0)(_.top - top)
+        mirror.header(
+          headerTop,
+          part.header,
+          if part.header <= 0 then Map.empty
+          else
+            blocks
+              .filter(block =>
+                FxPageColumn.offsetIn(block.node, root).getY < headerTop + part.header - 0.01
+              )
+              .map(block => block.node -> block)
+              .toMap
+        )
+    }
 
   // -----------------------------------------------------------------------------------------
   // The cull: pages, not blocks (XT-WL5)
@@ -522,17 +732,117 @@ final class FxPageColumn(
       (dy, dx)
     }
 
+  /** A paragraph across an edge is shown by its fragments, a node in a list or table across an edge
+    * in each part that its height reaches: the first part shows the container, a later one its
+    * mirror.
+    */
+  override def shownAt(node: Node, bounds: Bounds): Vector[Bounds] =
+    if view == null then Vector(bounds)
+    else
+      def under(ancestor: Node): Boolean =
+        var current = node
+        while current != null && (current ne ancestor) do current = current.getParent
+        current != null
+      val split = unitsById.valuesIterator.collectFirst {
+        case block: FxTextBlock if (block.node eq node) && block.fragments.length > 1 => block
+      }
+      split match
+        case Some(block) =>
+          block.fragments.filterNot(_.isEmpty).map { fragment =>
+            val at = view.positions.origin(fragment)
+            new BoundingBox(
+              bounds.getMinX,
+              at.getY + fragment.top,
+              bounds.getWidth,
+              fragment.bottom - fragment.top
+            )
+          }
+        case None =>
+          mirrors.valuesIterator.map(_.container).find(container => under(container.node)) match
+            case None            => Vector(bounds)
+            case Some(container) =>
+              val origin = FxPageColumn.offsetIn(container.node, view.content)
+              val parts  = mirrors.toVector
+                .collect {
+                  case ((_, part), mirror) if mirror.container eq container => (part, mirror)
+                }
+                .sortBy(_._1)
+              val firstEnd = parts.map(_._2.body.top).minOption.getOrElse(Double.PositiveInfinity)
+              val top      = bounds.getMinY - origin.getY
+              val bottom   = bounds.getMaxY - origin.getY
+              def cut(from: Double, to: Double, at: Point2D): Option[Bounds] =
+                val a = math.max(top, from)
+                val b = math.min(bottom, to)
+                Option.when(b > a)(
+                  new BoundingBox(
+                    bounds.getMinX - origin.getX + at.getX,
+                    a + at.getY,
+                    bounds.getWidth,
+                    b - a
+                  )
+                )
+              cut(Double.NegativeInfinity, firstEnd, origin).toVector ++ parts.flatMap {
+                (_, mirror) =>
+                  cut(
+                    mirror.body.top,
+                    mirror.body.bottom,
+                    FxPageColumn.offsetIn(mirror.body, view.content)
+                  )
+              }
+
   private def textIn(box: FxFragmentBox, x: Double, y: Double): Option[FxTextFragment] =
     box.fragment.orElse {
       unitsById.get(box.block).collect { case container: FxContainerView => container }.flatMap {
         container =>
-          view.positions
-            .blockNear(container, x, y)
-            .map(block => view.positions.nearestFragment(block, y))
+          val mirror = if box.part > 0 then mirrors.get((box.block, box.part)) else None
+          // A later part shows a mirror: the point is looked for where the container shows it.
+          val (atX, atY) = mirror.fold((x, y)) { part =>
+            val corner = FxPageColumn.offsetIn(box, view.content)
+            val shown  = part.head match
+              case Some(head) if y - corner.getY < box.composed.header => head
+              case _                                                   => part.body
+            val from = FxPageColumn.offsetIn(shown, view.content)
+            val to   = FxPageColumn.offsetIn(container.node, view.content)
+            (x - from.getX + to.getX, y - from.getY + to.getY)
+          }
+          view.positions.blockNear(container, atX, atY).map { block =>
+            mirror
+              .flatMap(_.fragments.get(block.nodeId))
+              .flatMap(block.fragments.lift)
+              .getOrElse(view.positions.nearestFragment(block, y))
+          }
       }
     }
 
 object FxPageColumn:
+
+  /** Where a node stands in an ancestor's coordinates, by its parents' transforms. */
+  private[fxpage] def offsetIn(node: Node, ancestor: Node): Point2D =
+    var point   = new Point2D(0, 0)
+    var current = node
+    while current != null && (current ne ancestor) do
+      point = current.localToParent(point)
+      current = current.getParent
+    point
+
+  /** Whether a node is broken between its children as rows: a table, a row. */
+  private[fxpage] def structural(document: DocumentRead, id: NodeId): Boolean =
+    document.node(id).exists(_.isInstanceOf[StructuralElementNode])
+
+  /** Whether a table row repeats as a header row on every page (`w:tblHeader`). */
+  private[fxpage] def repeats(document: DocumentRead, id: NodeId): Boolean =
+    document.node(id).exists {
+      case row: FormattedNode => row.format.get(RepeatHeaderRow).exists(_.on)
+      case _                  => false
+    }
+
+  /** The text blocks in a container, in order, theirs included. */
+  private[fxpage] def textBlocksIn(container: FxContainerView): Vector[FxTextBlock] =
+    container.placed.flatMap {
+      case block: FxTextBlock     => Vector(block)
+      case inner: FxContainerView => textBlocksIn(inner)
+      case _                      => Vector.empty
+    }
 
   /** The block of the body a node is in: the root's child it is under. */
   private[fxpage] def topOf(document: DocumentRead, id: NodeId): Option[NodeId] =

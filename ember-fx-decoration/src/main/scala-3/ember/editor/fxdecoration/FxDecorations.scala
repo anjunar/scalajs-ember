@@ -56,7 +56,7 @@ final class FxDecorations private (
         }
         set.blocks.foreach { decoration =>
           resolve(decoration.style).background.foreach { color =>
-            view.positions.boundsOf(decoration.node).foreach { bounds =>
+            view.positions.shownBoundsOf(decoration.node).foreach { bounds =>
               if bounds.getMaxY >= band.top && bounds.getMinY <= band.bottom then
                 nodes += filled(FxPositionMap.rectangle(bounds), color)
             }

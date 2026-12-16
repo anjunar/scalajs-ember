@@ -205,7 +205,8 @@ final class FxPageEditor(
     sections: Int,
     options: FxViewOptions = FxViewOptions(),
     clipboardPort: ClipboardPort = new MemoryClipboard,
-    breaks: Map[Int, SectionStart] = Map.empty
+    breaks: Map[Int, SectionStart] = Map.empty,
+    content: Option[(Schema, NodeIdGenerator) => Document] = None
 ):
 
   val profile: DocumentProfile   = Pages.profile()
@@ -222,7 +223,9 @@ final class FxPageEditor(
   val session: EditorSession =
     val config = resolved.sessionConfig(errorSink = error => errors :+= error.render)
     EditorSession.create(
-      FxPageDocument.generate(resolved.schema, generator, sections, breaks),
+      content.fold(FxPageDocument.generate(resolved.schema, generator, sections, breaks))(
+        _(resolved.schema, generator)
+      ),
       resolved,
       config.copy(preCommitRules = config.preCommitRules :+ gate.rule)
     ) match
@@ -312,7 +315,8 @@ final class FxPageFixture(
     cull: Boolean = false,
     width: Double = 900,
     height: Double = 900,
-    breaks: Map[Int, SectionStart] = Map.empty
+    breaks: Map[Int, SectionStart] = Map.empty,
+    content: Option[(Schema, NodeIdGenerator) => Document] = None
 ):
 
   FxTestRuntime.ensureStarted()
@@ -327,7 +331,8 @@ final class FxPageFixture(
       sections,
       FxViewOptions(cull = cull, blink = false, caretWhenUnfocused = true),
       clipboard,
-      breaks
+      breaks,
+      content
     )
     stage = new Stage()
     stage.setScene(new Scene(editor.view.node, width, height))
@@ -607,3 +612,101 @@ object FxPagePlaces:
     val port    = pane.getViewportBounds.getHeight
     val top     = editor.column.pageTop(page) - editor.column.options.gap / 2
     if content > port then pane.setVvalue(math.max(0.0, math.min(1.0, top / (content - port))))
+
+/** Documents with a list, a table or a quote longer than a page, for the containers across pages:
+  * an opening paragraph, the container, a closing paragraph. Seeded.
+  */
+object FxContainerDocument:
+
+  private val words = Vector(
+    "Liste",
+    "Tabelle",
+    "Zeile",
+    "Spalte",
+    "Seite",
+    "Rand",
+    "Absatz",
+    "Wort",
+    "über",
+    "unter",
+    "Größe",
+    "Straße",
+    "schnell",
+    "genau",
+    "teilen",
+    "Kopf",
+    "Fuß",
+    "Zelle",
+    "Punkt",
+    "Eintrag"
+  )
+
+  private final class Builder(generator: NodeIdGenerator):
+    val random                       = new scala.util.Random(7)
+    val nodes                        = Vector.newBuilder[EditorNode]
+    def next(): NodeId               = generator.next(_ => false)
+    def sentence(count: Int): String =
+      val text = Vector.fill(count)(words(random.nextInt(words.length))).mkString(" ")
+      text.head.toUpper.toString + text.tail + "."
+    def paragraph(text: String): NodeId =
+      val id  = next()
+      val run = next()
+      nodes += TextNode(run, text)
+      nodes += ParagraphNode(id, Vector(run))
+      id
+    def done(schema: Schema, blocks: Vector[NodeId]): Document =
+      val root = next()
+      val head = next()
+      nodes += RootNode(root, blocks)
+      nodes += DefaultTemplate.headOf(head)
+      nodes ++= DefaultTemplate.nodes
+      Document.build(schema, root, nodes.result(), Some(head)) match
+        case Right(value)     => value
+        case Left(violations) => sys.error(violations.map(_.render).mkString("; "))
+
+  /** A list of `items` items, each one paragraph of one or two lines. */
+  def list(items: Int)(schema: Schema, generator: NodeIdGenerator): Document =
+    val b       = new Builder(generator)
+    val open    = b.paragraph(Vector.fill(6)(b.sentence(10)).mkString(" "))
+    val id      = b.next()
+    val entries = Vector.tabulate(items) { i =>
+      val item = b.next()
+      b.nodes += ListItemNode(
+        item,
+        Vector(b.paragraph(s"Eintrag ${i + 1}: " + b.sentence(8 + (i % 3) * 6)))
+      )
+      item
+    }
+    b.nodes += ListNode(id, entries, ListKind.Ordered)
+    b.done(schema, Vector(open, id, b.paragraph(b.sentence(12))))
+
+  /** A table of `rows` rows of three cells, the first `header` rows repeated on every page. */
+  def table(rows: Int, header: Int = 1)(schema: Schema, generator: NodeIdGenerator): Document =
+    val b    = new Builder(generator)
+    val open = b.paragraph(Vector.fill(4)(b.sentence(10)).mkString(" "))
+    val id   = b.next()
+    val all  = Vector.tabulate(rows) { r =>
+      val row   = b.next()
+      val cells = Vector.tabulate(3) { c =>
+        val cell = b.next()
+        val text = if r < header then s"Spalte ${c + 1}"
+        else s"Zeile ${r + 1}: " + b.sentence(3 + (r + c) % 5)
+        b.nodes += TableCellNode(cell, Vector(b.paragraph(text)), header = r < header)
+        cell
+      }
+      val format =
+        if r < header then FormatSet.of(RepeatHeaderRow(true)) else FormatSet.empty
+      b.nodes += TableRowNode(row, cells, format)
+      row
+    }
+    b.nodes += TableNode(id, all, header = header > 0)
+    b.done(schema, Vector(open, id, b.paragraph(b.sentence(12))))
+
+  /** A quote of `paragraphs` paragraphs of a few lines each. */
+  def quote(paragraphs: Int)(schema: Schema, generator: NodeIdGenerator): Document =
+    val b      = new Builder(generator)
+    val open   = b.paragraph(Vector.fill(6)(b.sentence(10)).mkString(" "))
+    val id     = b.next()
+    val inside = Vector.fill(paragraphs)(b.paragraph(Vector.fill(3)(b.sentence(10)).mkString(" ")))
+    b.nodes += QuoteNode(id, inside)
+    b.done(schema, Vector(open, id, b.paragraph(b.sentence(12))))

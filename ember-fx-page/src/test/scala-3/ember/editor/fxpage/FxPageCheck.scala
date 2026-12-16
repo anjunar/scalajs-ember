@@ -19,10 +19,13 @@ object FxPageCheck:
   def problems(editor: FxPageEditor): Option[String] =
     flows(editor).orElse(pages(editor)).orElse(fresh(editor))
 
-  /** Every part of a split block shows the block's content, laid out alike. */
+  /** Every part of a split block shows the block's content, laid out alike, and stands on a page:
+    * the blocks of the body and those in lists and tables.
+    */
   def flows(editor: FxPageEditor): Option[String] =
-    editor.column.placed.iterator
-      .collect { case block: FxTextBlock if block.fragments.length > 1 => block }
+    editor.view.textBlocks.iterator
+      .flatMap(editor.view.textBlock)
+      .filter(_.fragments.length > 1)
       .map { block =>
         val main  = shown(block.flow)
         val lines = block.fragments.head.allLines
@@ -30,7 +33,9 @@ object FxPageCheck:
           .drop(1)
           .map { fragment =>
             val own = fragment.allLines
-            if shown(fragment.flow) != main then
+            if !onPage(fragment.node) then
+              Some(s"${block.nodeId.value} part ${fragment.index} stands on no page")
+            else if shown(fragment.flow) != main then
               Some(s"${block.nodeId.value} part ${fragment.index}: other text than the first part")
             else if own.map(l => (l.start, l.end)) != lines.map(l => (l.start, l.end)) then
               Some(s"${block.nodeId.value} part ${fragment.index}: other line breaks")
@@ -45,6 +50,12 @@ object FxPageCheck:
           .collectFirst { case Some(problem) => problem }
       }
       .collectFirst { case Some(problem) => problem }
+
+  /** Whether a node is in a page box, in the scene. */
+  def onPage(node: javafx.scene.Node): Boolean =
+    var current = node
+    while current != null && !current.isInstanceOf[FxFragmentBox] do current = current.getParent
+    current != null && current.getScene != null
 
   /** Each page shows the composer's fragments, none below its body. */
   def pages(editor: FxPageEditor): Option[String] =

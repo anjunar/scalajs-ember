@@ -160,7 +160,9 @@ final class FxTextBlock(
 
   /** Shows the block as several fragments, for a page view (spike S-WL3, 5.7.5 of
     * docs/WORD-LEVEL-PLAN.md): `starts` are the first lines of the fragments after the first, in
-    * ascending order; empty makes the block one fragment again.
+    * ascending order; empty makes the block one fragment again. A first start of 0 leaves the first
+    * fragment empty ([[FxTextFragment.isEmpty]]): a block in a list or table whose lines all stand
+    * on later pages than the list's or table's first part.
     *
     * The first fragment draws in [[flow]]. Every other one draws in a flow of its own, a mirror
     * with the same content, frame and width, so that it breaks the same lines; the page view clips
@@ -194,6 +196,10 @@ final class FxTextBlock(
   private def syncMirrors(): Unit =
     mirrors.foreach(mirror => FxTextBlock.mirror(flow, mirror))
     mirrorFrames.foreach(_.copyFrame(framing))
+    copies.foreach { (copy, copyFrame) =>
+      FxTextBlock.mirror(flow, copy)
+      copyFrame.foreach(_.copyFrame(framing))
+    }
 
   /** The node that shows a fragment in a page: the block's own node for the first; for a further
     * one, the frame of its mirror in a decorated block, the mirror itself in any other.
@@ -201,6 +207,38 @@ final class FxTextBlock(
   private[fx] def nodeOf(fragment: Int): Node =
     if fragment == 0 then frame
     else mirrorFrames.lift(fragment - 1).getOrElse(mirrors(fragment - 1))
+
+  private var copies = Vector.empty[(TextFlow, Option[FxMirrorFrame])]
+  private var drawn  = (Vector.empty[Node], Vector.empty[Node])
+
+  /** A copy of the block that is no fragment, for a page view's repeated table header (5.7.5): a
+    * mirror flow with the same content and frame, kept in step with the block, in which nothing is
+    * hit, selected or typed. It stands where the block's node would, moved by [[copyOffset]].
+    * [[dropCopy]] lets go of it.
+    */
+  def copy(): Node =
+    val twin  = new TextFlow()
+    val frame = Option.when(decorated)(new FxMirrorFrame(twin))
+    copies :+= ((twin, frame))
+    FxTextBlock.mirror(flow, twin)
+    frame.foreach { shown =>
+      shown.copyFrame(framing)
+      shown.draw(drawn._1.flatMap(FxTextBlock.copyShape), drawn._2.flatMap(FxTextBlock.copyShape))
+    }
+    frame.getOrElse(twin)
+
+  /** Lets go of a [[copy]]. */
+  def dropCopy(node: Node): Unit =
+    copies = copies.filterNot { (twin, frame) =>
+      val gone = frame.getOrElse(twin) eq node
+      if gone then twin.getChildren.clear()
+      gone
+    }
+
+  /** How far from where the block's node stands a [[copy]] stands: nothing in a frame like the
+    * block's, the flow's place in the block's node for a bare flow.
+    */
+  def copyOffset: Point2D = if decorated then Point2D.ZERO else parts.head.flowOffset
 
   private var blockStyle: FxBlockStyle = null
   private var dirty                    = true
@@ -600,11 +638,12 @@ final class FxTextBlock(
     val behind = back.result()
     val over   = front.result()
     frame.draw(behind, over)
+    drawn = (behind, over)
     // The mirrors lay their lines out alike: copies of the same paths show the same decorations
     // there, and a tab sized in this layout is sized in theirs.
-    if mirrors.nonEmpty then
+    if mirrors.nonEmpty || copies.nonEmpty then
       syncMirrors()
-      mirrorFrames.foreach(mirror =>
+      (mirrorFrames ++ copies.flatMap(_._2)).foreach(mirror =>
         mirror.draw(behind.flatMap(FxTextBlock.copyShape), over.flatMap(FxTextBlock.copyShape))
       )
   }
@@ -1000,9 +1039,18 @@ final class FxTextFragment private[fx] (
   /** Whether the fragment shows the whole block. */
   def isWhole: Boolean = fromLine == 0 && toLine.isEmpty
 
+  /** Whether the fragment shows no line: the first fragment of a block in a list or table that a
+    * page view divides, where the block's lines all stand on later pages. It shows no index, and no
+    * caret, hit or selection goes to it.
+    */
+  def isEmpty: Boolean = toLine.contains(fromLine)
+
   /** The first and the last model index this fragment shows. One fragment shows the whole block. */
   def range: (Int, Int) =
     if isWhole then (0, block.length)
+    else if isEmpty then
+      val at = allLines.lift(fromLine).map(_.start).getOrElse(0)
+      (at, at)
     else
       val own = lines
       if own.isEmpty then (0, block.length)
@@ -1023,7 +1071,8 @@ final class FxTextFragment private[fx] (
   /** Whether this fragment shows a model index; see [[FxTextBlock.fragmentAt]]. */
   def shows(index: Int, atLineEnd: Boolean): Boolean =
     val (start, end) = range
-    if index > start && index < end then true
+    if isEmpty then false
+    else if index > start && index < end then true
     else if index == start && index == end then true
     else if index == start then !(atLineEnd && fromLine > 0)
     else if index == end then toLine.isEmpty || atLineEnd

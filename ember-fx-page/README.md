@@ -22,6 +22,7 @@ S-WL3 in appendix I).
 | `FxPageViews` | The views: `paged(support)` lays the root out in pages, `flow(support)` draws section breaks in the continuous view; `attach(view)` lets the pages follow the session |
 | `FxPageColumn` | The page root: measures the blocks, asks `PageComposer` for the pages and places the parts of the blocks in them; the viewport cull over pages; the nearest fragment for a hit in a gap or a margin |
 | `FxPageBox`, `FxFragmentBox`, `FxPagesPane` | A page, a part of a block on it, the desk the pages stand on |
+| `FxContainerMirror` | A later part of a list, quote or table: a copy of the laid-out container, its paragraphs as mirror flows |
 | `FxPageOptions` | The gap between pages and the colours of the desk, the sheet and its edge |
 | `FxSectionLine` | A section break in the continuous view: a dashed line with the break's name |
 | `FxPagePrinter` | Prints the pages, one sheet each, of the page's paper; to a file through Windows' PDF printer |
@@ -30,8 +31,15 @@ A paragraph that crosses a page edge stays one view: its `TextFlow` lays the who
 and a mirror flow with the same content on the next, each clipped and shifted to its lines, so that every line is
 the same in both (F-WL3-3). A paragraph with a border or shading gets its frame on each page. Caret, hit and
 selection go through the position map by fragment; the input of `ember-fx-input` needs nothing new. Fragments
-stand on whole pixels (F-WL3-7). Lists, quotes and tables stand whole on one page for now and are clipped where
-they are taller than the page.
+stand on whole pixels (F-WL3-7).
+
+A list, quote or table that crosses a page edge is laid out once, on the page it begins on, and shown in parts: the
+first part is the container itself, clipped; every later part is an `FxContainerMirror`, a copy of the laid-out
+container's boxes, backgrounds and markers in which its paragraphs stand as mirror flows of their own lines. So the
+column widths, the numbering and the indents are the same on every page. A table breaks between rows; rows marked
+`RepeatHeaderRow` are repeated at the top of each later part as copies that cannot be edited (a click there goes to
+the header row itself). Caret, hit, selection and node highlights work in every part. A row taller than a page is
+not split (WL9), and a control or picture in a later part is a snapshot.
 
 ## Example
 

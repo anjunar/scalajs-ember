@@ -50,6 +50,12 @@ trait FxFragmentRoot:
     */
   def fragmentNear(x: Double, y: Double): Option[FxTextFragment]
 
+  /** Where a node of the content is shown, given the bounds it stands at in the content: there,
+    * unless the root shows it elsewhere instead or as well; a page view shows a list or table that
+    * crosses a page edge in parts, the later ones in copies of it on later pages.
+    */
+  def shownAt(node: Node, bounds: Bounds): Vector[Bounds] = Vector(bounds)
+
 /** An editor session shown on JavaFX: the document projected onto JavaFX nodes, the caret and the
   * selection drawn over it, in a scroll pane.
   *
@@ -420,13 +426,13 @@ final class FxDocumentView private (
         }
       case nodes: NodeSelection =>
         nodes.nodes.foreach(id =>
-          positions.boundsOf(id).foreach(highlight ++= FxPositionMap.rectangle(_))
+          positions.shownBoundsOf(id).foreach(highlight ++= FxPositionMap.rectangle(_))
         )
       case other =>
         context.support
           .covered(other, document)
           .foreach(_.foreach { id =>
-            positions.boundsOf(id).foreach(highlight ++= FxPositionMap.rectangle(_))
+            positions.shownBoundsOf(id).foreach(highlight ++= FxPositionMap.rectangle(_))
           })
     }
     selectionPath.getElements.setAll(range.result()*)

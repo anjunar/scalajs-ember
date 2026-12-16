@@ -62,8 +62,11 @@ an index into a text block's model text. A point between blocks goes to the star
 end of the last one. `caretShape`, `rangeShape` and `hit` delegate to the block's fragments, keyed by node and
 fragment (XT-WL1): one per block in the continuous view; in the page view of `ember-fx-page` a block across a page
 edge has one `FxTextFragment` per page, the first its own `TextFlow`, the others mirror flows with the same
-content, each in a frame of its own where the block has a border or shading. A root view that places fragments
-(`FxFragmentRoot`) finds the nearest one for a point between them.
+content, each in a frame of its own where the block has a border or shading. A paragraph in a list or table whose
+lines all stand on a later page leaves its first fragment empty (`isEmpty`), and `copy()` gives a flow with its
+content that cannot be edited, for a repeated header row. A root view that places fragments (`FxFragmentRoot`)
+finds the nearest one for a point between them and says where a node is shown (`shownAt`); node and cell
+highlights and block decorations are drawn there (`shownBoundsOf`).
 
 ### Large documents
 
