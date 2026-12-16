@@ -466,6 +466,28 @@ lazy val emberSection = projectMatrix
     )
   )
 
+// WL5: the page composer (docs/WORD-LEVEL-PLAN.md, 5.7.2 and 5.7.3): the measurer SPI and the pure, incremental
+// composer from blocks and sections to pages, columns and parts of blocks. On no view module and no third-party library.
+lazy val emberLayout = projectMatrix
+  .in(file("ember-layout"))
+  .withId("ember-layout")
+  .dependsOn(emberCore, emberRichText, emberFormat, emberSection, emberDocumentFormats % "test->compile")
+  .settings(
+    name        := "scala-ee-ui-ember-layout",
+    moduleName  := "scala-ee-ui-ember-layout",
+    description := "The page composer of Ember's Word profile: blocks and sections in, pages out, on any platform."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects =
+        Seq("ember-core", "ember-rich-text", "ember-format", "ember-section", "ember-document-formats"),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports ++
+        Seq("ember.editor.html", "ember.editor.markdown", "ember.editor.json")
+    )
+  )
+
 // §6: Image/Media-Referenzen, Atom-Semantik, validierte Quellen und Masse. Haengt allein am
 // Kern -- ein Bild ist ein Inline-Atom ohne Kinder und braucht kein Textprofil.
 lazy val emberImage = projectMatrix
@@ -1360,6 +1382,7 @@ lazy val emberHistoryJS         = emberHistory.js(scalaV)
 lazy val emberDecorationJS      = emberDecoration.js(scalaV)
 lazy val emberSearchJS          = emberSearch.js(scalaV)
 lazy val emberSectionJS         = emberSection.js(scalaV)
+lazy val emberLayoutJS          = emberLayout.js(scalaV)
 lazy val emberViewJS            = emberView.js(scalaV)
 lazy val emberHtmlJS            = emberHtml.js(scalaV)
 lazy val emberMarkdownJS        = emberMarkdown.js(scalaV)
@@ -1380,6 +1403,7 @@ lazy val crossModules = Seq(
   emberDecoration,
   emberSearch,
   emberSection,
+  emberLayout,
   emberRichText,
   emberList,
   emberFormat,
