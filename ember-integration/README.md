@@ -74,6 +74,7 @@ CI runs under Linux against the bundled build, which stays the canonical target 
 | `profiles.spec.mjs` | Three independently linked profile applications (text, markdown, standard) under `/profile?name=...`. |
 | `document.spec.mjs` | The Word profile (WL2): `DocumentSample` in `ember-document`'s views, every block's and run's computed style against `DocumentLook`, margins that add up, and a style change that reaches every paragraph and neighbour. |
 | `page-view.spec.mjs` | The page view of `ember-page` (WL5) at `/pages`: the seeded documents of the JavaFX page view's tests over pages, typing, Enter, deleting and undo across a page edge, a list, a table with repeated header rows and a quote over pages, sections that start a new page; every test ends with the pages equal to a fresh layout. |
+| `page-input.spec.mjs` | Input over page edges in the page view (WL5.4c, 5.7.4 of the plan): a composition at both sides of an edge holds the pages until it ends and is one step of history, one that outgrows its page, the key of an input method over a selection across the edge, a lost `compositionend`, other blocks the browser wrote into put back, native input read back over both parts, the last line of a justified part, a triple click, presses beside the text. |
 
 `text-splice` and `move` deliberately do not duplicate the neighbor UI project's own suite — that
 suite covers the same contracts JVM-side; what it cannot cover is **DOM node identity**, an `===`

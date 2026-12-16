@@ -5,6 +5,7 @@ import ember.editor.browsersupport.{EditorBindings, HistoryBindings, TableBindin
 import ember.editor.clipboard.ClipboardExtension
 import ember.editor.core.*
 import ember.editor.document.{DocumentLabels, DocumentProfile}
+import ember.editor.format.{Align, Alignment, FormatCommands}
 import ember.editor.history.{History, HistoryConfig}
 import ember.editor.input.WriteIntent
 import ember.editor.layout.{PageLayout, Pages}
@@ -222,6 +223,78 @@ object PageFixtures:
         if anchor == focus then place(anchor) else s"${place(anchor)}-${place(focus)}"
       case Some(other) => other.toString
       case None        => ""
+
+  /** Puts the caret at an offset of the `paragraph`th text block's text. At the edge between two
+    * parts, `after` puts it at the start of the second part, else at the end of the first.
+    */
+  @JSExport
+  def caret(paragraph: Int, offset: Int, after: Boolean): Boolean =
+    val document = session.document
+    textBlockAt(paragraph).fold(false) { block =>
+      val runs  = runsOf(document, block)
+      var left  = offset
+      val found = runs.find { run =>
+        val inside = if after then left < run.text.length else left <= run.text.length
+        if inside then true
+        else
+          left -= run.text.length
+          false
+      }
+      found.orElse(runs.lastOption).fold(false) { run =>
+        val at    = math.min(left, run.text.length)
+        val point = if after then Point.textAfter(run.id, at) else Point.textBefore(run.id, at)
+        session.update(_.select(RangeSelection(point, point)): Unit).isRight &&
+        port.write(session.selection, WriteIntent.Explicit) != null
+      }
+    }
+
+  /** The parts of the `paragraph`th text block: per part the page it stands on and the length of
+    * the text it shows.
+    */
+  @JSExport
+  def parts(paragraph: Int): js.Array[js.Dictionary[Int]] =
+    js.Array(partElements(paragraph).toSeq.map { element =>
+      val page =
+        (0 until view.pageCount).find(at => view.pageElement(at).exists(_.contains(element)))
+      js.Dictionary("page" -> page.getOrElse(-1), "length" -> element.textContent.length)
+    }*)
+
+  /** The elements that show the `paragraph`th text block, one per part. */
+  @JSExport
+  def partElements(paragraph: Int): js.Array[dom.Element] =
+    js.Array(textBlockAt(paragraph).toVector.flatMap(view.elementsOf)*)
+
+  /** The elements that show the runs of the `paragraph`th text block, one per part of each run. */
+  @JSExport
+  def runElements(paragraph: Int): js.Array[dom.Element] =
+    val document = session.document
+    js.Array(
+      textBlockAt(paragraph).toVector
+        .flatMap(runsOf(document, _))
+        .flatMap(run => view.elementsOf(run.id))*
+    )
+
+  /** The lengths of the runs of the `paragraph`th text block, in order. */
+  @JSExport
+  def runLengths(paragraph: Int): js.Array[Int] =
+    val document = session.document
+    js.Array(textBlockAt(paragraph).toVector.flatMap(runsOf(document, _)).map(_.text.length)*)
+
+  /** Justifies every text block of the document, through the command the toolbar uses. */
+  @JSExport
+  def justify(): Boolean =
+    val count = blocks.flatMap(textBlocks(session.document, _)).length
+    select(0, 0, count - 1, Int.MaxValue) &&
+    session.dispatch(FormatCommands.SetBlockFormat, Alignment(Align.Justify)).isRight &&
+    select(0, 0)
+
+  /** Whether the view holds still for a composition. */
+  @JSExport
+  def composing(): Boolean = view.isComposing
+
+  private def textBlockAt(paragraph: Int): Option[NodeId] =
+    val document = session.document
+    blocks.flatMap(textBlocks(document, _)).lift(paragraph)
 
   @JSExport
   def undo(): Boolean = history.undo().isRight

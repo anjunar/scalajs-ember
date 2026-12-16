@@ -26,6 +26,20 @@ trait ProjectedView:
   /** Told after every projection, with the revision shown then. */
   def onProjected(listener: Revision => Unit): Subscription
 
+  /** Told before and after the view writes to the DOM on its own, outside a commit: `true` before,
+    * `false` after. The page view does that when it lays pages out again because a size changed or
+    * a composition ended, and an element it shortens or moves can take the DOM's selection with it
+    * (plan 5.7.4, F-WL2-11). So the selection is read into the document before and written back
+    * after. The continuous view writes only for commits and never tells.
+    */
+  def onOwnWrite(listener: Boolean => Unit): Subscription = Subscription.cancelled
+
+  /** Whether the DOM under [[root]] is the document's tree node for node, as hydration and the
+    * recovery's check compare it (§15.4). The page view's is not: pages, parts of blocks, shells of
+    * containers, copies of header rows. There a node is checked by the elements that show it.
+    */
+  def mirrorsDocument: Boolean = true
+
   /** The component that shows a node: its only one, or the first of its parts. */
   def componentFor(nodeId: NodeId): Option[AbstractComponent]
 

@@ -56,7 +56,7 @@ final class RecoveryController(
   private def checkSemantics(): Vector[HydrationProblem] =
     // An editor without semantics has nothing to compare against. Reporting every node as
     // "keine HtmlSemantics registriert" would turn a missing description into a broken view.
-    if semantics.entries.isEmpty then Vector.empty
+    if semantics.entries.isEmpty || !view.mirrorsDocument then Vector.empty
     else
       positions.hostOf(session.document.rootId) match
         case Right(root) =>

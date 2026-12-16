@@ -38,8 +38,11 @@ final class NativeInputReader(positions: DomPositionMap, scope: BrowserScope):
     document.node(id) match
       case Some(run: TextNode) =>
         (positions.textOf(id), positions.hostOf(id)) match
-          case (Right(inNode), Right(wrapper)) =>
-            val whole = wrapper.textContent
+          case (Right(inNode), Right(_)) =>
+            // Every element of the run: one in the continuous view, one per part in the page view,
+            // whose texts make the run's text in order (C-WL11).
+            val wrappers = positions.hostsOf(id)
+            val whole    = wrappers.map(_.textContent).mkString
 
             // The projection owns exactly one text node per run (§15.1), or the pieces and tabs of a
             // run whose tabs are shown one by one. If the wrapper now holds more than they do, the
@@ -48,7 +51,7 @@ final class NativeInputReader(positions: DomPositionMap, scope: BrowserScope):
             if whole != inNode then
               // Only text below the wrapper: the run's content is still just text, so it can be
               // imported -- the view is what needs putting back together.
-              if onlyText(wrapper) then
+              if wrappers.forall(onlyText) then
                 NativeInputReader.delta(run.text, whole) match
                   case None         => NativeImport.Nothing
                   case Some(splice) => NativeImport.SplitRun(id, splice)
@@ -62,13 +65,13 @@ final class NativeInputReader(positions: DomPositionMap, scope: BrowserScope):
                 case None         => NativeImport.Nothing
                 case Some(splice) => NativeImport.Text(id, splice)
 
-          case (Left(_), Right(wrapper)) if onlyText(wrapper) =>
+          case (Left(_), Right(_)) if positions.hostsOf(id).forall(onlyText) =>
             // A native replacement can carry real input even when the original
             // Text host has detached. Import its text, then rebind through UI.
             NativeImport.SplitRun(
               id,
               NativeInputReader
-                .delta(run.text, wrapper.textContent)
+                .delta(run.text, positions.hostsOf(id).map(_.textContent).mkString)
                 .getOrElse(TextSplice(0, 0, ""))
             )
 
@@ -86,7 +89,7 @@ final class NativeInputReader(positions: DomPositionMap, scope: BrowserScope):
       case None => NativeImport.Unimportable(s"`${id.value}` gibt es im Dokument nicht.", None)
 
   private def textUnder(id: NodeId): Option[String] =
-    positions.hostOf(id).toOption.map(_.textContent)
+    Option(positions.hostsOf(id)).filter(_.nonEmpty).map(_.map(_.textContent).mkString)
 
   /** Whether an element holds nothing but text nodes, however many. */
   private def onlyText(element: dom.Element): Boolean =

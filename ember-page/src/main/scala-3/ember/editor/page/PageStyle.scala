@@ -25,6 +25,16 @@ import org.scalajs.dom
   * a page leaves its space before out (`data-ember-page-top`), as Word does. Text in a page never
   * wraps other than in the flow view: `text-wrap-style: stable` keeps the lines before a page edge
   * independent of the text behind it.
+  *
+  * ==The last line before a page edge==
+  *
+  * A part of a justified paragraph that continues on the next page ends, more often than not, with
+  * the space at which the paragraph's line broke. The other lines hang that space; the last line of
+  * a block does not, so `text-align-last: justify` alone sets it one space short of the right edge
+  * (F-WL2-7). So that line is made not the last one (`data-ember-justified`): a generated box of
+  * full width and no height follows the text and takes a line of its own, and the part's bottom
+  * margin of minus one line takes that line's height back. Nothing of it is in the DOM, and so
+  * nothing of it can meet an input method or the selection.
   */
 object PageStyle:
 
@@ -33,6 +43,11 @@ object PageStyle:
 
   /** The attribute of a part that the next page goes on with. */
   val Continues: String = "data-ember-continues"
+
+  /** The attribute of a part of a justified paragraph that the next page goes on with: its last
+    * line is set like the lines above it.
+    */
+  val Justified: String = "data-ember-justified"
 
   /** The attribute of a block whose space before a natural page break left out. */
   val PageTop: String = "data-ember-page-top"
@@ -58,6 +73,8 @@ object PageStyle:
        |[$Continued]{margin-top:0!important;padding-top:0!important;text-indent:0!important}
        |[$Continues]{margin-bottom:0!important;padding-bottom:0!important}
        |[$PageTop]{margin-top:0!important}
+       |[$Continues][$Justified]{margin-bottom:-1lh!important}
+       |[$Continues][$Justified]::after{content:"";display:inline-block;width:100%;height:0;vertical-align:top}
        |[$Continued]::before{content:none!important}
        |li[$Continued]{list-style:none}
        |[$HeaderCopy]{user-select:none;-webkit-user-select:none}

@@ -2,7 +2,7 @@ package ember.editor.page
 
 import ember.editor.core.*
 import ember.editor.document.{DocumentLabels, DocumentProfile}
-import ember.editor.format.RepeatHeaderRow
+import ember.editor.format.{Align, FormatContext, RepeatHeaderRow}
 import ember.editor.html.RenderProfile
 import ember.editor.layout.*
 import ember.editor.richtext.{BreakKind, BreakNode, StructuralElementNode}
@@ -117,6 +117,7 @@ final class PageView private (
   private var measureBody: PageElement      = null
   private var current: PageLayout           = PageLayout(Vector.empty, Vector.empty, Vector.empty)
   private var listeners                     = Vector.empty[(Long, Revision => Unit)]
+  private var writers                       = Vector.empty[(Long, Boolean => Unit)]
   private var nextHandle                    = 0L
   private var commits                       = Subscription.cancelled
   private var disposedFlag                  = false
@@ -150,6 +151,26 @@ final class PageView private (
       val handle = nextHandle
       listeners = listeners :+ (handle, listener)
       Subscription(() => listeners = listeners.filterNot(_._1 == handle))
+
+  override def onOwnWrite(listener: Boolean => Unit): Subscription =
+    if disposedFlag then Subscription.cancelled
+    else
+      nextHandle += 1
+      val handle = nextHandle
+      writers = writers :+ (handle, listener)
+      Subscription(() => writers = writers.filterNot(_._1 == handle))
+
+  // A write to the DOM outside a commit, with the selection kept across it (onOwnWrite).
+  private def ownWrite(body: => Unit): Unit =
+    tell(true)
+    try body
+    finally tell(false)
+
+  private def tell(before: Boolean): Unit =
+    writers.foreach { (_, listener) =>
+      try listener(before)
+      catch case _: Throwable => ()
+    }
 
   def componentFor(nodeId: NodeId): Option[AbstractComponent] =
     if nodeId == document.rootId then Option(rootComponent)
@@ -200,6 +221,15 @@ final class PageView private (
   def pageElement(index: Int): Option[dom.Element] =
     pages.lift(index).flatMap(page => elementOf(page.element))
 
+  /** The elements that show a node: one per part, in document order. */
+  def elementsOf(nodeId: NodeId): Vector[dom.Element] = componentsFor(nodeId).flatMap(elementOf)
+
+  /** Whether an input method composes in the surface: the pages stand still until it ends. */
+  def isComposing: Boolean = composing
+
+  /** Pages, parts and shells: not the document's tree node for node. */
+  override def mirrorsDocument: Boolean = false
+
   /** What the view measured of a block: its height with its space before and after, and the bottoms
     * of its break points, for the tests.
     */
@@ -225,7 +255,16 @@ final class PageView private (
       sizes.disconnect()
       watched.clear()
       if frame != 0 then dom.window.cancelAnimationFrame(frame)
+      if catchUp != 0 then dom.window.clearTimeout(catchUp)
+      surface.removeEventListener("compositionstart", compositionStarted)
+      surface.removeEventListener("compositionend", compositionEnded)
+      surface.removeEventListener("keydown", keyDown)
+      surface.removeEventListener("focusout", focusOut)
+      surface.removeEventListener("mousedown", mouseDown)
+      if writing != null then writing.disconnect()
+      written.clear()
       listeners = Vector.empty
+      writers = Vector.empty
       if rootComponent != null && !rootComponent.isDisposed then Runtime.unmount(rootComponent)
       if measureRoot != null && !measureRoot.isDisposed then Runtime.unmount(measureRoot)
       if measureHost != null && measureHost.parentNode != null then
@@ -283,6 +322,11 @@ final class PageView private (
     watch(tops)
     shown = session.state.revision
     commits = session.onCommit(commit => if !disposedFlag then follow(commit))
+    surface.addEventListener("compositionstart", compositionStarted)
+    surface.addEventListener("compositionend", compositionEnded)
+    surface.addEventListener("keydown", keyDown)
+    surface.addEventListener("focusout", focusOut)
+    surface.addEventListener("mousedown", mouseDown)
 
   // -----------------------------------------------------------------------------------------
   // A commit
@@ -290,22 +334,29 @@ final class PageView private (
 
   private def follow(commit: Commit): Unit =
     if !commit.isNoOp then
-      if commit.documentChanged || commit.invalidated.nonEmpty then project(commit)
+      if commit.documentChanged || commit.invalidated.nonEmpty then
+        if composing || commit.meta.tags.contains(TransactionMeta.CompositionTag) then
+          keepUp(commit)
+        else project(touchedBy(commit), commit.invalidated)
       shown = commit.current.revision
       announce(shown)
 
-  private def project(commit: Commit): Unit =
-    val began                = dom.window.performance.now()
-    val changes              = commit.changes
-    val document             = this.document
-    val tops                 = document.childrenOf(document.rootId)
-    val present              = tops.toSet
-    val touched: Set[NodeId] =
-      if changes.documentReplaced then present
-      else
-        (changes.changedNodes ++ changes.touchedAncestors ++ commit.invalidated)
-          .filter(document.contains)
-          .flatMap(topOf)
+  // The blocks a commit touched.
+  private def touchedBy(commit: Commit): Set[NodeId] =
+    val changes = commit.changes
+    if changes.documentReplaced then document.childrenOf(document.rootId).toSet
+    else
+      (changes.changedNodes ++ changes.touchedAncestors ++ commit.invalidated)
+        .filter(document.contains)
+        .flatMap(topOf)
+
+  private def project(touchedNow: Set[NodeId], invalidated: Set[NodeId]): Unit =
+    val began    = dom.window.performance.now()
+    val document = this.document
+    val tops     = document.childrenOf(document.rootId)
+    val present  = tops.toSet
+    val touched  = touchedNow ++ deferred.filter(document.contains)
+    deferred.clear()
     // Blocks that are gone: their components go now.
     byTop.keySet.filterNot(present).toVector.foreach { gone =>
       byTop(gone).foreach(key => lookup(key).foreach(unmount))
@@ -325,7 +376,7 @@ final class PageView private (
     sweep()
     touched.foreach(measures.remove)
     // A style or label that changed shows in the block and in its runs.
-    refreshing = commit.invalidated
+    refreshing = invalidated
       .filter(document.contains)
       .flatMap(id => Iterator.single(id) ++ PageSpecs.leaves(document, id).iterator.map(_._1.id))
 
@@ -420,10 +471,366 @@ final class PageView private (
       val blocks = drifted.toSet.filter(document.contains)
       drifted.clear()
       if blocks.nonEmpty then
-        blocks.foreach(measures.remove)
-        compose(layoutInput(), blocks, fresh = false)
-        place(current, blocks)
+        if composing then
+          // Nothing moves under a composition: what drifted is laid out when it ends.
+          blocks.foreach(measures.remove)
+          deferred ++= blocks
+        else
+          ownWrite {
+            blocks.foreach(measures.remove)
+            compose(layoutInput(), blocks, fresh = false)
+            place(current, blocks)
+          }
+          announce(shown)
+
+  // -----------------------------------------------------------------------------------------
+  // Compositions (plan 5.7.4)
+  // -----------------------------------------------------------------------------------------
+
+  // Whether an input method composes in the host, from compositionstart to its end.
+  private var composing = false
+  // The blocks a composition changed, laid out when it ends, and what it invalidated.
+  private val deferred        = mutable.LinkedHashSet.empty[NodeId]
+  private var deferredInvalid = Set.empty[NodeId]
+  private var catchUp         = 0
+
+  private val compositionStarted: js.Function1[dom.Event, Unit] = _ => started()
+
+  // What the browser writes while an input method composes, wherever it writes it: the blocks the
+  // document did not change there are put back from it when the composition ends (plan 5.7.4).
+  private val written                       = mutable.LinkedHashSet.empty[dom.Node]
+  private var writing: dom.MutationObserver = null
+
+  private def started(): Unit =
+    composing = true
+    if writing == null then
+      writing = new dom.MutationObserver((records, _) =>
+        records.foreach(record => written += record.target)
+      )
+    elementOf(rootComponent).foreach(element =>
+      writing.observe(
+        element,
+        new dom.MutationObserverInit:
+          subtree = true
+          childList = true
+          characterData = true
+      )
+    )
+
+  private val compositionEnded: js.Function1[dom.Event, Unit] = _ => ended()
+
+  // A composition whose end never came is over when a key says it is not composing (plan 5.7.4):
+  // the input, which waits for the end as well and is deaf until it comes, is told the way an
+  // input method tells it, before it sees the key. When the focus leaves the host, the input ends
+  // the composition itself.
+  private val keyDown: js.Function1[dom.Event, Unit] = event =>
+    val key    = event.asInstanceOf[dom.KeyboardEvent]
+    val itsOwn =
+      key.asInstanceOf[js.Dynamic].isComposing.asInstanceOf[js.UndefOr[Boolean]].getOrElse(false)
+    if composing && !itsOwn && key.keyCode != 229 then
+      ended()
+      val init = js.Dynamic.literal(bubbles = true, data = "")
+      surface.dispatchEvent(
+        js.Dynamic
+          .newInstance(js.Dynamic.global.CompositionEvent)("compositionend", init)
+          .asInstanceOf[dom.Event]
+      ): Unit
+
+  private val focusOut: js.Function1[dom.Event, Unit] = _ => if composing then ended()
+
+  private def ended(): Unit =
+    composing = false
+    if writing != null then
+      writing.takeRecords().foreach(record => written += record.target)
+      writing.disconnect()
+    // After every listener of the event, the input's last import of the composed text included.
+    if catchUp == 0 && !disposedFlag then
+      catchUp = dom.window.setTimeout(
+        () =>
+          catchUp = 0
+          settle()
+        ,
+        0
+      )
+
+  // Lays out what the composition changed, now that nobody types into it.
+  private def settle(): Unit =
+    if !disposedFlag && !composing then
+      val foreign = putBack()
+      if deferred.nonEmpty || foreign.nonEmpty then
+        val invalid = deferredInvalid
+        deferredInvalid = Set.empty
+        ownWrite {
+          foreign.foreach(rebuild)
+          if deferred.nonEmpty then project(Set.empty, invalid)
+        }
         announce(shown)
+
+  // The blocks the browser wrote into while it composed and the document did not change: rebuilt
+  // from it, the text its runs show compared first, so that a block whose text the browser only
+  // touched and left as it was is not.
+  private def putBack(): Vector[NodeId] =
+    if written.isEmpty then Vector.empty
+    else
+      val owners = mutable.HashMap.empty[dom.Node, NodeId]
+      byTop.keysIterator.foreach(top =>
+        index
+          .getOrElse(top, Vector.empty)
+          .foreach(piece => elementOf(piece.component).foreach(owners.update(_, top)))
+      )
+      def topAround(node: dom.Node): Option[NodeId] =
+        var at    = node
+        var found = Option.empty[NodeId]
+        while found.isEmpty && at != null do
+          found = owners.get(at)
+          at = at.parentNode
+        found
+      val touched = written.iterator.flatMap(topAround).toSet
+      written.clear()
+      val document = this.document
+      touched.iterator
+        .filterNot(deferred.contains)
+        .filter(document.contains)
+        .filter(top => !shownAsDocument(top))
+        .toVector
+
+  // Whether every run of a block shows the run's text, and no element of it holds a stranger.
+  private def shownAsDocument(top: NodeId): Boolean =
+    val document = this.document
+    PageSpecs.leaves(document, top).forall { (leaf, _) =>
+      leaf match
+        case run: TextNode =>
+          val pieces = index
+            .getOrElse(run.id, Vector.empty)
+            .collect(piece =>
+              piece.component match
+                case element: TextRunElement => element
+            )
+          pieces.map(domText).mkString == run.text &&
+          pieces.forall(element => elementOf(element).forall(onlyItsOwn(element, _)))
+        case _ => true
+    }
+
+  // Whether a run's element holds only the text nodes its run put there.
+  private def onlyItsOwn(run: TextRunElement, element: dom.Element): Boolean =
+    val own = run.textHosts.flatMap((host, _) => DomNodes.option(host)).toSet
+    def walk(node: dom.Node): Boolean =
+      val children = node.childNodes
+      (0 until children.length).forall { at =>
+        children(at) match
+          case text: dom.Text => own.exists(_ eq text)
+          case child          => walk(child)
+      }
+    walk(element)
+
+  /** A commit while an input method composes: the browser has written the text already, and a page
+    * that moved or a part that was rebuilt under it would end the composition. So nothing is
+    * measured, composed or moved. The parts of a run take the text as the browser shows it: a part
+    * keeps what its own text node holds now, the run's text being their texts in order. The blocks
+    * are laid out when the composition ends.
+    */
+  private def keepUp(commit: Commit): Unit =
+    deferred ++= touchedBy(commit)
+    deferredInvalid ++= commit.invalidated
+    commit.changes.textSplices.foreach { (id, splices) =>
+      document.node(id).collect { case text: TextNode => text }.foreach { run =>
+        val pieces = index
+          .getOrElse(id, Vector.empty)
+          .filter(_.component.isBound)
+          .collect(piece =>
+            piece.component match
+              case element: TextRunElement => (piece, element)
+          )
+        pieces match
+          case Vector((piece, element)) if element.shownRange.isEmpty =>
+            if element.text != run.text then
+              splices.foreach(splice =>
+                element.spliceText(splice.start, splice.deleteCount, splice.inserted)
+              )
+            piece.shows = run
+          case _ if pieces.nonEmpty =>
+            val shown = pieces.map((_, element) => domText(element))
+            if shown.mkString == run.text then
+              var at = 0
+              pieces.zip(shown).foreach { case ((piece, element), text) =>
+                element.setText(run.text)
+                element.showRange(at, at + text.length)
+                piece.from = at
+                piece.to = at + text.length
+                piece.shows = run
+                at += text.length
+              }
+          case _ => ()
+      }
+    }
+    // A commit of the composition after its end: laid out as soon as the input is through.
+    if !composing then ended()
+
+  // What a run's element shows in its text nodes now.
+  private def domText(element: TextRunElement): String =
+    element.textHosts
+      .flatMap((host, _) => DomNodes.option(host).collect { case text: dom.Text => text.data })
+      .mkString
+
+  // -----------------------------------------------------------------------------------------
+  // The mouse (plan 5.7.4, F-WL2-5)
+  // -----------------------------------------------------------------------------------------
+
+  /** Two presses the engines answer wrong over pages, and the view answers itself. The selection it
+    * sets is the DOM's, and the input reads it into the document as it reads every click.
+    *
+    * A triple click selects the paragraph, from its first character to its last on whatever pages
+    * it stands; the engines take the element for the paragraph and select one part. A press outside
+    * every page body (on the desk between two pages, in a page's margin, on a copy of a header row)
+    * lands in each engine somewhere else, or nowhere; here it lands at the nearest place of the
+    * nearest body: at the start or the end of the line beside it, the first line of the body below
+    * it, the last of the body above it. With Shift it extends the selection there.
+    */
+  private val mouseDown: js.Function1[dom.Event, Unit] = event =>
+    val mouse = event.asInstanceOf[dom.MouseEvent]
+    if !disposedFlag && !composing && mouse.button == 0 then
+      val target = mouse.target match
+        case element: dom.Element => Some(element)
+        case node: dom.Node       => Option(node.parentNode).collect { case e: dom.Element => e }
+        case _                    => None
+      target.filter(element => !measureHostContains(element)).foreach { element =>
+        val inBody = element.closest(".ember-page-body") != null &&
+          element.closest(s"[${PageStyle.HeaderCopy}]") == null
+        if inBody && mouse.detail == 3 then
+          paragraphAround(element).foreach { (from, to) =>
+            event.preventDefault()
+            dom.window
+              .getSelection()
+              .asInstanceOf[js.Dynamic]
+              .setBaseAndExtent(from._1, from._2, to._1, to._2)
+          }
+        else if !inBody then
+          nearestPlace(mouse.clientX, mouse.clientY, element).foreach { (node, offset) =>
+            event.preventDefault()
+            surface.asInstanceOf[js.Dynamic].focus(js.Dynamic.literal(preventScroll = true))
+            val selection = dom.window.getSelection()
+            if mouse.shiftKey && selection.rangeCount > 0 then selection.extend(node, offset)
+            else selection.collapse(node, offset)
+          }
+      }
+
+  private def measureHostContains(element: dom.Element): Boolean =
+    measureHost != null && measureHost.contains(element)
+
+  // The first and the last place of the text block a part of which holds `element`.
+  private def paragraphAround(element: dom.Element): Option[((dom.Node, Int), (dom.Node, Int))] =
+    val document = this.document
+    val parts    = mutable.HashMap.empty[dom.Node, NodeId]
+    index.foreach { (id, pieces) =>
+      if PageSpecs.isTextBlock(document, id) then
+        pieces.foreach(piece => elementOf(piece.component).foreach(parts.update(_, id)))
+    }
+    var at: dom.Node = element
+    var block        = Option.empty[NodeId]
+    while block.isEmpty && at != null do
+      block = parts.get(at)
+      at = at.parentNode
+    block.flatMap { id =>
+      val elements = elementsOf(id)
+      for
+        first <- elements.headOption
+        last  <- elements.lastOption
+      yield
+        val start = textNodes(first).headOption.fold[(dom.Node, Int)]((first, 0))(_ -> 0)
+        val end = textNodes(last).lastOption.fold[(dom.Node, Int)]((last, last.childNodes.length))(
+          text => text -> text.data.length
+        )
+        (start, end)
+    }
+
+  // The text nodes under an element, in order, those of copies of header rows left out.
+  private def textNodes(element: dom.Element): Vector[dom.Text] =
+    val found                      = Vector.newBuilder[dom.Text]
+    def walk(node: dom.Node): Unit =
+      node match
+        case text: dom.Text                                                 => found += text
+        case inner: dom.Element if inner.hasAttribute(PageStyle.HeaderCopy) => ()
+        case _                                                              =>
+          val children = node.childNodes
+          (0 until children.length).foreach(at => walk(children(at)))
+    walk(element)
+    found.result()
+
+  // The place of the nearest body for a press at (x, y) outside every body.
+  private def nearestPlace(x: Double, y: Double, element: dom.Element): Option[(dom.Node, Int)] =
+    val box = Option(element.closest(".ember-page")).flatMap(found =>
+      pages.find(page => elementOf(page.element).exists(_ eq found))
+    ) orElse {
+      // On the desk: the page nearest to the press, above or below it.
+      pages
+        .flatMap(page => elementOf(page.element).map(page -> _.getBoundingClientRect()))
+        .minByOption((_, rect) =>
+          if y < rect.top then rect.top - y else if y > rect.bottom then y - rect.bottom else 0.0
+        )
+        .map(_._1)
+    }
+    box.flatMap { page =>
+      elementOf(page.body).flatMap { body =>
+        val texts = textNodes(body).filter(_.data.nonEmpty)
+        if texts.isEmpty then None
+        else
+          val rect   = body.getBoundingClientRect()
+          val first  = lineOf(texts.head, 0)
+          val last   = lineOf(texts.last, texts.last.data.length)
+          val inside = (rect.left + 1).max(x.min(rect.right - 1))
+          if first.exists(line => y < line.top) then Some(texts.head -> 0)
+          else if last.exists(line => y > line.bottom) then
+            Some(texts.last -> texts.last.data.length)
+          else
+            val above = math.max(y, rect.top + 1).min(rect.bottom - 1)
+            caretAt(inside, below(inside, above)).orElse(Some(texts.head -> 0))
+      }
+    }
+
+  // Below the copies of header rows at that height, which hold no place of the document.
+  private def below(x: Double, y: Double): Double =
+    val owner = surface.ownerDocument
+    var at    = y
+    var guard = 0
+    var copy  = Option(owner.elementFromPoint(x, at)).flatMap(e =>
+      Option(e.closest(s"[${PageStyle.HeaderCopy}]"))
+    )
+    while copy.isDefined && guard < 8 do
+      at = copy.get.getBoundingClientRect().bottom + 1
+      copy = Option(owner.elementFromPoint(x, at)).flatMap(e =>
+        Option(e.closest(s"[${PageStyle.HeaderCopy}]"))
+      )
+      guard += 1
+    at
+
+  // The rectangle of the line a place of a text node is on.
+  private def lineOf(text: dom.Text, offset: Int): Option[dom.DOMRect] =
+    val range = surface.ownerDocument.createRange()
+    val at    = math.min(offset, text.data.length)
+    if at > 0 then range.setStart(text, at - 1) else range.setStart(text, 0)
+    range.setEnd(text, math.min(text.data.length, math.max(at, 1)))
+    val rects = range.getClientRects()
+    if rects.length == 0 then None else Some(rects(if at > 0 then rects.length - 1 else 0))
+
+  // The engine's place for a point: `caretPositionFromPoint` where there is one, else
+  // `caretRangeFromPoint`. Only a place in text counts.
+  private def caretAt(x: Double, y: Double): Option[(dom.Node, Int)] =
+    val owner                          = surface.ownerDocument.asInstanceOf[js.Dynamic]
+    val found: Option[(dom.Node, Int)] =
+      if !js.isUndefined(owner.caretPositionFromPoint) then
+        Option(owner.caretPositionFromPoint(x, y))
+          .filterNot(js.isUndefined)
+          .map(p => (p.offsetNode.asInstanceOf[dom.Node], p.offset.asInstanceOf[Int]))
+      else if !js.isUndefined(owner.caretRangeFromPoint) then
+        Option(owner.caretRangeFromPoint(x, y))
+          .filterNot(js.isUndefined)
+          .map(r => (r.startContainer.asInstanceOf[dom.Node], r.startOffset.asInstanceOf[Int]))
+      else None
+    found.filter((node, _) =>
+      node.isInstanceOf[dom.Text] && node.parentNode != null &&
+        node.parentNode.asInstanceOf[dom.Element].closest(".ember-page-body") != null &&
+        node.parentNode.asInstanceOf[dom.Element].closest(s"[${PageStyle.HeaderCopy}]") == null
+    )
 
   // Whether every node of a block has one component: the block stands whole.
   private def whole(top: NodeId): Boolean =
@@ -568,11 +975,29 @@ final class PageView private (
             val total = totals.getOrElse(id, 1)
             mark(element, PageStyle.Continued, ordinal > 0)
             mark(element, PageStyle.Continues, ordinal < total - 1)
+            mark(element, PageStyle.Justified, ordinal < total - 1 && justified(id))
           case _ => ()
       case Spec.Leaf(_) => ()
     produced += key
     pass.all += key
     component
+
+  // Whether a text block is justified, for the last line of a part that continues (PageStyle).
+  private def justified(id: NodeId): Boolean =
+    val document = this.document
+    PageSpecs.isTextBlock(document, id) && {
+      val context = justifiedContext match
+        case (read, known) if read eq document => known
+        case _                                 =>
+          val made = resolver.contextOf(document)
+          justifiedContext = (document, made)
+          made
+      context.block(document, id).alignment match
+        case Align.Justify | Align.Distribute => true
+        case _                                => false
+    }
+
+  private var justifiedContext: (DocumentRead, FormatContext) | Null = null
 
   // The widths of the labels of the document the pages are brought to, read once per document.
   private var labelWidths: (DocumentRead, NodeId => String) | Null = null

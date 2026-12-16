@@ -44,6 +44,7 @@ final class SelectionPort private (
   private var nextHandle                          = 0L
   private var nativeListener: js.Function1[dom.Event, Unit] = null
   private var disposedFlag                                  = false
+  private var ownWrites: Subscription                       = Subscription.cancelled
 
   def isDisposed: Boolean = disposedFlag
 
@@ -245,6 +246,15 @@ final class SelectionPort private (
       val handler: js.Function1[dom.Event, Unit] = _ => onNativeChange()
       nativeListener = handler
       scope.ownerDocument.addEventListener("selectionchange", handler)
+      ownWrites = view.onOwnWrite(before => if before then keepSelection() else restoreSelection())
+
+  // The view is about to write on its own (ProjectedView.onOwnWrite): what the DOM shows now goes
+  // into the document first, so that nothing the user did is lost to the write.
+  private def keepSelection(): Unit = if scope.focusWithin then importPendingNative()
+
+  // And after: the document's selection back into the DOM, where the write may have moved it.
+  private def restoreSelection(): Unit =
+    if scope.focusWithin then write(session.selection, WriteIntent.Explicit): Unit
 
   /** Called for every native selection change in this document. */
   private def onNativeChange(): Unit = importPendingNative()
@@ -287,6 +297,7 @@ final class SelectionPort private (
       if nativeListener != null then
         scope.ownerDocument.removeEventListener("selectionchange", nativeListener)
         nativeListener = null
+      ownWrites.dispose()
       listeners = Vector.empty
       lastWrite = None
 

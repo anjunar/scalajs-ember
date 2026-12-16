@@ -369,10 +369,24 @@ final class BrowserInputController private (
       val key      = event.asInstanceOf[dom.KeyboardEvent]
       val shortcut = Shortcut.of(key)
 
+      if key.keyCode == BrowserInputController.InputMethodKey then
+        // The key an input method takes comes before its composition. Over a selection that spans
+        // more than one text node -- two blocks, or the two parts of a paragraph on two pages --
+        // what the engines do themselves joins elements, and Chromium loses the place (plan
+        // 5.7.4, F-WL2-8). So the document takes the selection out now, and the input method finds
+        // a caret. Inside one text node the engines do it right, and are left to it. Nothing is
+        // written later, in compositionstart: a write there costs Chromium the composition.
+        if currentMode != EditorMode.ReadOnly && acrossNodes then
+          run(
+            bindings.resolveAll(InputIntent.Delete(Direction.Backward, Granularity.Character))
+          ) match
+            case Outcome.Handled => port.sync(): Unit
+            case _               => ()
+        InputOutcome.LeftNative(InputIntent.Unknown(shortcut.key))
       // §22's readonly, on the keyboard side. WebKit still navigates back on Backspace in a
       // non-editable element, and a browser test found it by losing the whole page -- so a
       // readonly editor refuses the editing keys outright instead of hoping nothing happens.
-      if currentMode == EditorMode.ReadOnly && KeyboardRule.editsOrNavigates(shortcut.key) then
+      else if currentMode == EditorMode.ReadOnly && KeyboardRule.editsOrNavigates(shortcut.key) then
         InputOutcome.Refused(InputIntent.Unknown(shortcut.key), "Der Editor ist readonly.")
       else if !KeyboardRule.isShortcutCandidate(shortcut) then
         // Plain text. §15.2 routes it through `beforeinput`, where autocorrect, dictation and a
@@ -549,6 +563,12 @@ final class BrowserInputController private (
     * `beforeinput` events that bubble to the editing host, and treating them as document edits
     * would type the user's note into the document.
     */
+  // Whether the DOM's selection is a range whose ends lie in different nodes.
+  private def acrossNodes: Boolean =
+    scope.selection.exists(native =>
+      !native.isCollapsed && native.anchorNode != null && !(native.anchorNode eq native.focusNode)
+    )
+
   private def owns(event: dom.Event): Boolean =
     Option(event.target)
       .collect { case node: dom.Node => node }
@@ -571,6 +591,9 @@ final class BrowserInputController private (
     TransactionMeta(origin = Origin.User, label = Some("native-input"))
 
 object BrowserInputController:
+
+  /** The key code every engine gives a key that an input method takes. */
+  val InputMethodKey: Int = 229
 
   /** Builds a controller and connects it.
     *
