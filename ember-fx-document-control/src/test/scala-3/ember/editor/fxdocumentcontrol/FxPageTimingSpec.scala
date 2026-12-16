@@ -25,8 +25,10 @@ import scala.collection.mutable
 /** The timing run of WL5.6 on JavaFX (docs/WORD-LEVEL-PLAN.md, 5.7.9): typing in a document of 300
   * pages and more in `FxDocumentEditor` with pages, the toolbar, the status bar and the ruler. Each
   * keystroke is a key event at the view, one at a time, timed from the event to the end of the
-  * layout pulse that shows it (the frame goes to the render thread right after); the median must
-  * stay within a frame of 16.7 ms.
+  * layout pulse that shows it (the frame goes to the render thread right after). That total holds
+  * the wait for the toolkit's next pulse, which runs on its own clock; the work of a key is the
+  * handler of its event and the layout of that pulse, as the browser run counts the handler and the
+  * frame's rendering (D-WL124). The median of the work must stay within a frame of 16.7 ms.
   *
   * Not part of the suite: it runs only with `-Dember.timing=true`, given to ScalaTest after `--` or
   * as a system property (see the README), alone, under the load-run lock and on the performance
@@ -88,12 +90,26 @@ final class FxPageTimingSpec extends AnyFunSuite:
       // One permanent listener ends the open sample at the end of the layout pulse.
       @volatile var open: Long           = 0L
       @volatile var done: CountDownLatch = null
-      val samples                        = mutable.ArrayBuffer.empty[Double]
-      val ended: Runnable                = () =>
+      @volatile var handled: Long        = 0L
+      @volatile var pulse: Long          = 0L
+      @volatile var queued: Long         = 0L
+      val samples                        = mutable.ArrayBuffer.empty[Sample]
+      val began: Runnable = () => if open != 0L && pulse == 0L then pulse = System.nanoTime()
+      val ended: Runnable = () =>
         if open != 0L then
-          samples += (System.nanoTime() - open) / 1e6
+          val now = System.nanoTime()
+          val at  = if pulse == 0L then handled else pulse
+          samples += Sample(
+            total = (now - open) / 1e6,
+            handler = (handled - open) / 1e6,
+            layout = (now - at) / 1e6,
+            queued = if queued == 0L then -1 else (queued - handled) / 1e6
+          )
           open = 0L
+          pulse = 0L
+          queued = 0L
           if done != null then done.countDown()
+      fx(scene.addPreLayoutPulseListener(began))
       fx(scene.addPostLayoutPulseListener(ended))
 
       def key(character: String): Unit =
@@ -114,6 +130,9 @@ final class FxPageTimingSpec extends AnyFunSuite:
               false
             )
           )
+          handled = System.nanoTime()
+          // Behind whatever the handler left in the event queue: that work counts too, and shows here.
+          Platform.runLater(() => queued = System.nanoTime())
           Platform.requestNextPulse()
         }
         assert(latch.await(10, TimeUnit.SECONDS), "no pulse after a key")
@@ -143,7 +162,7 @@ final class FxPageTimingSpec extends AnyFunSuite:
             }
           )
       }
-      def typeAt(block: NodeId, offset: Int, text: String): Vector[Double] =
+      def typeAt(block: NodeId, offset: Int, text: String): Vector[Sample] =
         val runs = textOf(block)
         fx {
           var left = offset
@@ -194,7 +213,9 @@ final class FxPageTimingSpec extends AnyFunSuite:
         )
       )
       // The baseline, not judged: the same editor and document in the flow view, the same paragraph.
-      assert(!fx(editor.showPages(false)))
+      // Bound first: ScalaTest's assert would evaluate the argument of `fx` off the FX thread.
+      val onPages = fx(editor.showPages(false))
+      assert(!onPages)
       settle()
       val flow = typeAt(whole, 40, text)
 
@@ -207,19 +228,23 @@ final class FxPageTimingSpec extends AnyFunSuite:
         val median = number(quantile(values, 0.5))
         val p95    = number(quantile(values, 0.95))
         s"""{"median":$median,"p95":$p95,"worst":${number(values.max)},"count":${values.length}}"""
+      def parts(values: Vector[Sample]): String =
+        s""""work":${summary(values.map(_.work))},"handler":${summary(
+            values.map(_.handler)
+          )},"layout":${summary(
+            values.map(_.layout)
+          )},"queued":${summary(values.map(_.queued))},"total":${summary(values.map(_.total))}"""
       val out = Path.of("target", "ember-fx-page-timings.jsonl")
       Files.createDirectories(out.getParent)
       val at    = java.time.Instant.now()
       val lines =
-        s"""{"at":"$at","engine":"javafx","what":"setup","paragraphs":$paragraphs,"pages":$pages,"mountedMillis":${mounted.round},"warmUp":${summary(
+        s"""{"at":"$at","engine":"javafx","what":"setup","paragraphs":$paragraphs,"pages":$pages,"mountedMillis":${mounted.round},"warmUp":{${parts(
             warmUp
-          )},"java":"${System.getProperty("java.version")}"}""" +:
+          )}},"java":"${System.getProperty("java.version")}"}""" +:
           rows.map((what, values) =>
-            s"""{"at":"$at","engine":"javafx","what":"$what","pages":$pages,"total":${summary(
-                values
-              )}}"""
+            s"""{"at":"$at","engine":"javafx","what":"$what","pages":$pages,${parts(values)}}"""
           ) :+
-          s"""{"at":"$at","engine":"javafx","what":"flow view, the same paragraph","pages":$pages,"total":${summary(
+          s"""{"at":"$at","engine":"javafx","what":"flow view, the same paragraph","pages":$pages,${parts(
               flow
             )}}"""
       Files.writeString(
@@ -229,12 +254,21 @@ final class FxPageTimingSpec extends AnyFunSuite:
         StandardOpenOption.APPEND
       )
       lines.foreach(line => info(line))
-      rows.foreach((what, values) =>
-        assert(quantile(values, 0.5) < 16.7, s"$what: median ${quantile(values, 0.5)} ms")
-      )
+      rows.foreach { (what, values) =>
+        val work = quantile(values.map(_.work), 0.5)
+        assert(work < 16.7, s"$what: median of the work $work ms")
+      }
       fx(scene.removePostLayoutPulseListener(ended))
     finally
       fx {
         if root != null && !root.isDisposed then Runtime.unmount(root)
         stage.close()
       }
+
+/** One key: from its event to the end of the layout pulse that shows it (`total`), the handler of
+  * the event, the layout of that pulse, and how long what the handler left in the event queue took
+  * (`queued`, from the handler's end to a task queued behind it; -1 if the pulse came first). The
+  * work is the handler, the queue and the layout.
+  */
+private final case class Sample(total: Double, handler: Double, layout: Double, queued: Double):
+  def work: Double = handler + math.max(0, queued) + layout

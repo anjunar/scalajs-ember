@@ -834,6 +834,14 @@ document and the editor and 0.27 s the first composition of 2,525 units. Typing 
 JavaFX as well; the composer's restart-and-converge (5.7.2), and composing only after a change of the
 document, take the part that grows with the document.
 
+What WL5 measured (appendix O), under the lock with an efficiency core kept awake (D-WL117), 300 sections: a key
+in the middle of 320 pages costs Chromium 6.9 to 9.5 ms from its event to the end of its frame, Firefox 9 ms, and
+WebKit 15 ms of the key's task, whose frame clock ticks every 30 ms under automation (D-WL118); on JavaFX, at 309
+pages, the key's work is 2.2 to 2.7 ms (D-WL124). Before WL5.6 the same key cost Chromium about 124 ms: the
+listeners of each commit did work in the size of the document, which they now keep per state or limit to what the
+commit touched (D-WL119 to D-WL122). The flow view, not a target here, costs Chromium 13 ms and JavaFX 5.7 ms
+(F-WL5P-2).
+
 ### 5.8 Decorations
 
 A decoration is something drawn over or beside the text that is not part of the document. It is derived from the
@@ -1444,7 +1452,7 @@ records; a word overturns any of them. The ones marked ◆ shape the 3.0 break; 
 2026-12-15, subject to what spike S-WL1 finds in the code. S-WL1 has run (appendix E) and confirms the two it
 could test, D-WL4 and D-WL5; D-WL1 and D-WL2 were not part of it. S-WL2 has run (appendix F) and confirms the
 browser's half of D-WL12. S-WL5 has run (appendix H) and confirms D-WL1 and D-WL2, on prototypes of its own.
-S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-WL46 were taken while WL2 was built (appendix L), D-WL47 to D-WL57 while WL3 was (appendix M), D-WL58 to D-WL76 while WL4 was (appendix N), D-WL77 to D-WL123 while WL5 was (appendix O).
+S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-WL46 were taken while WL2 was built (appendix L), D-WL47 to D-WL57 while WL3 was (appendix M), D-WL58 to D-WL76 while WL4 was (appendix N), D-WL77 to D-WL124 while WL5 was (appendix O).
 
 | ID | Decision | Instead of | Section |
 | --- | --- | --- | --- |
@@ -1570,7 +1578,8 @@ S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-W
 | D-WL120 | `LayoutInputs`, one per view, reads only the touched blocks again when the context, the root's children and the markers are the same, and an input made so shares order, positions and signature with the input before; the composer finds its restart page by halving (`PageLayout.partsOf`) (WL5) | `LayoutInput.of` over the whole document at every commit | 5.7.2, 5.7.9 |
 | D-WL121 | after a commit the browser's page view visits only the touched blocks, sweeps only the keys that went, leaves a block standing that stood whole and untouched on the same frame, and keeps the places of section breaks per sections (WL5) | realizing and placing every block of every touched page | 5.7.4, 5.7.9 |
 | D-WL122 | what the editor's listeners read is kept per state: the runs and blocks of the actions per session state, the style gallery per format context, a style sheet while its nodes are the same; the toolbar reads a choice's state once per refresh; buttons, the status bar and tab stops write only what changed; the flow view's tabs are laid out in the children of the root a commit changed (WL5) | reading the whole document in each listener at each key | 5.7.9, 5.12 |
-| D-WL123 | both demos show the Word editor: `ember-fx-demo` opens on a tab with `FxDocumentEditor` and pages beside the Markdown form, `ember-demo` has a page "Word-Dokument" (`#word`) with `DocumentEditor` and pages, mounted in the browser after hydration; one German sample document (`ember-demo/shared`, `WordSample`) is compiled into both; spelling is the browser's own, on JavaFX a checker of the sample's two typos (the demos ship no dictionary); the demos stay outside the bundle budgets (WL5, Patrick's wish via the coordinator) |
+| D-WL123 | both demos show the Word editor: `ember-fx-demo` opens on a tab with `FxDocumentEditor` and pages beside the Markdown form, `ember-demo` has a page "Word-Dokument" (`#word`) with `DocumentEditor` and pages, mounted in the browser after hydration; one German sample document (`ember-demo/shared`, `WordSample`) is compiled into both; spelling is the browser's own, on JavaFX a checker of the sample's two typos (the demos ship no dictionary); the demos stay outside the bundle budgets (WL5, Patrick's wish via the coordinator) | the Word editor in the test harness only | 5.12 |
+| D-WL124 | the JavaFX timing judges the key's work: the handler of its event, what it left in the event queue and the layout of the pulse that shows it; the wait for the toolkit's next pulse, which runs on its own clock and locked to a phase made the same build measure 11 or 19.5 ms, is recorded as the total and not judged, as the browsers count the key's task and its frame's rendering (F-WL5P-6, WL5) | judging the time to the end of the pulse | 5.7.9 |
 
 ## 14. Questions and decisions
 

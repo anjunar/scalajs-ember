@@ -12,6 +12,13 @@ clock ticks every 30 ms under automation, so its frame tells nothing of the key 
 row types the same text in the flow view as a baseline, not judged. The results go to
 `target/ember-page-timings.jsonl`.
 
+The JavaFX run times each key from its event to the end of the layout pulse that shows it. That total holds the
+wait for the toolkit's next pulse, which runs on a clock of its own: half a frame on average, and with one key
+every 20 ms it locks to a phase, so that the same build measured a median of 11 ms in one run and 19.5 ms in the
+next. Judged is the key's work, as in the browsers: the handler of its event, what the handler left in the event
+queue (a task queued behind it measures that, about 0.04 ms), and the layout of the pulse (D-WL124). The total is
+recorded beside it.
+
 ## The processor kept awake (D-WL117)
 
 Typing is a light load in bursts: a few milliseconds for a key, then nothing until the next. Under the balanced
@@ -34,11 +41,14 @@ cmd /c "start /b /wait /affinity FFFF cmd /c set EMBER_FIREFOX_CHANNEL=moz-firef
 
 The JavaFX run is `FxPageTimingSpec` in `ember-fx-document-control`. Its switch goes to ScalaTest, as sbt on
 Windows takes no quotes in a `set` of system properties; the same lock, and `keep-awake.mjs` started on core 27
-for the shell of the run (`start /b /affinity 8000000 node timing/keep-awake.mjs <the shell's process id>`):
+for the shell of the run (`start /b /affinity 8000000 node timing/keep-awake.mjs <the shell's process id>`). The
+test runs in the sbt server's JVM: for the run it goes onto the performance cores
+(`(Get-Process -Id <id>).ProcessorAffinity = 0xFFFF`, the id from `sbt --client "eval java.lang.ProcessHandle.current.pid"`)
+and back to all of them afterwards:
 
 ```powershell
 sbt --client "ember-fx-document-control/testOnly ember.editor.fxdocumentcontrol.FxPageTimingSpec -- -Dember.timing=true"
 ```
 
 `-Dember.timing.paragraphs=<n>` changes its size (default 3,000 paragraphs, about 300 pages). Its results go to
-`target/ember-fx-page-timings.jsonl`.
+`ember-fx-document-control/target/ember-fx-page-timings.jsonl`.
