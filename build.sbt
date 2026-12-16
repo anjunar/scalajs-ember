@@ -1949,6 +1949,39 @@ lazy val emberFx =
       )
     )
 
+// WL4: JavaFX's painter of `ember-decoration` (docs/WORD-LEVEL-PLAN.md, 5.8): `Path`s in the document view's overlay
+// from the range, underline and strike-through shapes of its text flows.
+lazy val emberFxDecoration =
+  Project(id = "ember-fx-decoration", base = file("ember-fx-decoration"))
+    .dependsOn(
+      emberFx,
+      emberCore.jvm(scalaV),
+      emberDecoration.jvm(scalaV),
+      emberFxStandard % "test->test",
+      emberFxTestkit  % "test->compile"
+    )
+    .settings(
+      name        := "scala-ee-ui-ember-fx-decoration",
+      moduleName  := "scala-ee-ui-ember-fx-decoration",
+      description := "Paints Ember decorations on JavaFX: paths over the text flows."
+    )
+    .settings(testSettings)
+    .settings(publishSettings)
+    .settings(fxSettings)
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "ember-fx",
+          "ember-coreJVM",
+          "ember-decorationJVM",
+          "ember-fx-standard",
+          "ember-fx-testkit"
+        ),
+        forbiddenImports = fxForbiddenImports,
+        forbiddenModules = fxForbiddenModules
+      )
+    )
+
 // The JavaFX views of the standard nodes: paragraph, heading, quote, break, list, link, image, code block, table, and
 // the standard marks' styles.
 lazy val emberFxStandard =
@@ -2253,6 +2286,7 @@ lazy val fxModules =
     emberFxTestkit,
     emberFx,
     emberFxStandard,
+    emberFxDecoration,
     emberFxDocument,
     emberFxInput,
     emberFxToolbar,
@@ -2298,6 +2332,7 @@ lazy val root = Project(id = "ember-root", base = file("."))
       (jvmRows ++ Seq(
         emberFx.id,
         emberFxStandard.id,
+        emberFxDecoration.id,
         emberFxDocument.id,
         emberFxInput.id,
         emberFxToolbar.id,

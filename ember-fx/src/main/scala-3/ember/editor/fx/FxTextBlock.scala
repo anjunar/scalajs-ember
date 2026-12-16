@@ -782,7 +782,7 @@ object FxTextBlock:
   /** The rectangles of a shape made of closed four-cornered paths, as `getUnderlineShape` gives
     * them: left, top, right, bottom.
     */
-  private[fx] def rectangles(
+  def rectangles(
       elements: Vector[PathElement]
   ): Vector[(Double, Double, Double, Double)] =
     val found         = Vector.newBuilder[(Double, Double, Double, Double)]
@@ -805,7 +805,7 @@ object FxTextBlock:
     found.result()
 
   /** An underline of a kind over one line's underline rectangle (spike S-WL3's emulation). */
-  private[fx] def stroke(
+  def stroke(
       kind: FxStroke,
       line: (Double, Double, Double, Double),
       color: Color
@@ -1011,6 +1011,25 @@ final class FxTextFragment private[fx] (
     val from          = block.displayIndex(math.max(start, first))
     val to            = math.min(block.displayIndex(math.min(end, last)), block.shownLength)
     if to <= from then Vector.empty else flow.getRangeShape(from, to, false).toVector
+
+  /** The underline rectangles of the model range from `start` to `end`, one per line, where this
+    * fragment shows it: what a decoration painter draws a line of any kind over.
+    */
+  def underlineShape(start: Int, end: Int): Vector[PathElement] =
+    val (from, to) = displayRange(start, end)
+    if to <= from then Vector.empty else flow.getUnderlineShape(from, to).toVector
+
+  /** The strike-through rectangles of the model range from `start` to `end`, one per line. */
+  def strikeShape(start: Int, end: Int): Vector[PathElement] =
+    val (from, to) = displayRange(start, end)
+    if to <= from then Vector.empty else flow.getStrikeThroughShape(from, to).toVector
+
+  private def displayRange(start: Int, end: Int): (Int, Int) =
+    val (first, last) = range
+    (
+      block.displayIndex(math.max(start, first)),
+      math.min(block.displayIndex(math.min(end, last)), block.shownLength)
+    )
 
   /** The model index nearest to a point in the flow's coordinates, and whether that index is the
     * end of a wrapped line the point is on: the same index starts the next line too. A point above

@@ -118,7 +118,12 @@ final class FxDocumentView private (
   dropPath.setStrokeWidth(2)
   dropPath.getStrokeDashArray.setAll(java.lang.Double.valueOf(3), java.lang.Double.valueOf(2))
 
-  private val overlay = new Group(highlightPath, selectionPath, caretPath, dropPath)
+  private val decorationGroup = new Group()
+  decorationGroup.setManaged(false)
+  decorationGroup.setMouseTransparent(true)
+
+  private val overlay =
+    new Group(decorationGroup, highlightPath, selectionPath, caretPath, dropPath)
   overlay.setManaged(false)
   overlay.setMouseTransparent(true)
 
@@ -127,6 +132,7 @@ final class FxDocumentView private (
   private var disposedFlag                      = false
   private var shown: Revision                   = session.state.revision
   private var listeners                         = Vector.empty[(Long, Revision => Unit)]
+  private var overlayListeners                  = Vector.empty[(Long, () => Unit)]
   private var nextHandle                        = 0L
   private var revealPending                     = false
   private var lineEnd                           = false
@@ -178,6 +184,27 @@ final class FxDocumentView private (
       listeners = listeners :+ (handle, listener)
       Subscription(() => listeners = listeners.filterNot(_._1 == handle))
 
+  /** Puts `node` into the overlay over the text, under the selection and the caret, in the
+    * content's coordinates: where decoration painters draw (`ember-fx-decoration`). Disposing the
+    * subscription takes it out again.
+    */
+  def addOverlay(node: Node): Subscription =
+    if disposedFlag then Subscription.cancelled
+    else
+      decorationGroup.getChildren.add(node)
+      Subscription(() => decorationGroup.getChildren.remove(node): Unit)
+
+  /** Calls `listener` each time the overlay is drawn: after every layout of the content, a scroll
+    * that showed other blocks, and every change of the selection.
+    */
+  def onOverlay(listener: () => Unit): Subscription =
+    if disposedFlag then Subscription.cancelled
+    else
+      nextHandle += 1
+      val handle = nextHandle
+      overlayListeners = overlayListeners :+ (handle, listener)
+      Subscription(() => overlayListeners = overlayListeners.filterNot(_._1 == handle))
+
   /** Rebuilds one node's view from the current document (§15.4). Not the root's. */
   def rebuild(nodeId: NodeId): Boolean =
     !disposedFlag && nodeId != session.document.rootId && {
@@ -206,6 +233,7 @@ final class FxDocumentView private (
       engine.clear()
       content.show(Vector.empty)
       listeners = Vector.empty
+      overlayListeners = Vector.empty
       rootViewRef = null
 
   private def mount(): Unit =
@@ -411,6 +439,7 @@ final class FxDocumentView private (
     if revealPending then
       revealPending = false
       scrollCaretIntoView()
+    overlayListeners.foreach(_._2())
 
   private def drawRange(
       selected: RangeSelection,
