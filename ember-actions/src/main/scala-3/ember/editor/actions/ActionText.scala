@@ -169,6 +169,12 @@ object ActionText:
     ("view", "View", "Ansicht"),
     ("view-pages", "Print Layout", "Drucklayout"),
     ("view-flow", "Draft", "Entwurf"),
+    ("ruler", "Ruler", "Lineal"),
+    ("ruler-first-line", "First Line Indent", "Erstzeileneinzug"),
+    ("ruler-hanging", "Hanging Indent", "Hängender Einzug"),
+    ("ruler-start", "Left Indent", "Linker Einzug"),
+    ("ruler-end", "Right Indent", "Rechter Einzug"),
+    ("ruler-tab", "Tab stop: %s", "Tabstopp: %s"),
     (
       "not-available",
       "The editor takes no changes now.",

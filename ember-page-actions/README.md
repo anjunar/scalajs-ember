@@ -18,7 +18,7 @@ This is part of phase WL5 of [the Word-level plan](../docs/WORD-LEVEL-PLAN.md) (
 
 | Type | Role |
 | --- | --- |
-| `PageActions` (object) | The `ToolbarAddition` an application hands to `DocumentEditorOptions` or `FxDocumentEditorOptions` (`additions`); its groups need pages, so an editor without them leaves it out |
+| `PageActions` (object) | The `EditorAddition` an application hands to `DocumentEditorOptions` or `FxDocumentEditorOptions` (`additions`); its groups need pages, so an editor without them leaves it out; its ruler (`ruler`, `pageOf`) stands over the page of the caret's section |
 | `PageActions` (class) | The group over one session: `group`, `form` (the Page Setup dialog), `insertBreak`, `sections`, `common` |
 | `PageBreak` | What the Breaks list inserts: a page or column break, or a section break of each kind |
 | `PageText` | The labels in English and German, under the editor's `ActionText`, whose own entries win |
@@ -29,6 +29,9 @@ what it showed. The dialog shows lengths in the editor's unit (centimetres in Ge
 fields where the sections differ, and changes only what the user changed, unless it applies to the whole document,
 which takes every value it shows, as Word's does. It refuses margins that leave less than a centimetre for the text.
 Every change is one step of the history.
+
+The ruler of the editors stands over the page of the section the caret is in: its width, and its body between the
+margins (the gutter on the start side); in a section of several columns the body is the first column.
 
 ## Example
 

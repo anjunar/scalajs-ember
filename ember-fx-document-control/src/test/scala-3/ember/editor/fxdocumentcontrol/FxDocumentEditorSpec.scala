@@ -675,3 +675,140 @@ final class FxDocumentEditorSpec extends AnyFunSuite:
       val back = pageWidth
       assert(math.abs(back - before) < 0.5)
     finally f.dispose()
+
+  test("The ruler: above the caret's page, its markers set the indents, a click adds a tab (WL5)"):
+    val f = Fixture(view = DocumentViewOption.Page, pages = true)
+    try
+      val sentence = "Eine Zeile Text, die lang genug ist, um mehr als eine Zeile zu füllen. "
+      f.select(0, 0, 0)
+      (0 until 8).foreach { _ =>
+        f.typeText(sentence * 2)
+        f.fx(f.session.dispatch(RichText.InsertParagraph, ()))
+      }
+      f.select(3, 0, 0)
+      f.fx(f.editor.focus())
+      f.settle()
+      val ruler   = f.fx(f.editor.ruler).get
+      val visible = f.fx(ruler.node.isVisible)
+      assert(visible)
+      // The ruler stands where the caret's page stands, as wide.
+      val sheet = f.fx {
+        val page = f.editor.editor.view.content.lookupAll(".ember-fx-page").iterator().next()
+        page.localToScene(page.getLayoutBounds)
+      }
+      val bar = f.fx(ruler.pageNode.localToScene(ruler.pageNode.getLayoutBounds))
+      assert(math.abs(bar.getMinX - sheet.getMinX) < 1.5)
+      assert(math.abs(bar.getWidth - sheet.getWidth) < 1.5)
+
+      def mouse(kind: javafx.event.EventType[MouseEvent], x: Double, y: Double): Unit =
+        Event.fireEvent(
+          ruler.pageNode,
+          new MouseEvent(
+            kind,
+            x,
+            y,
+            x,
+            y,
+            MouseButton.PRIMARY,
+            1,
+            false,
+            false,
+            false,
+            false,
+            kind == MouseEvent.MOUSE_PRESSED || kind == MouseEvent.MOUSE_DRAGGED,
+            false,
+            false,
+            false,
+            false,
+            true,
+            null
+          )
+        )
+      // Drags a node of the ruler by `dx`, `dy` scene pixels.
+      def drag(node: () => javafx.scene.Node, dx: Double, dy: Double = 0): Unit =
+        f.fx {
+          val at = node().localToScene(node().getBoundsInLocal)
+          val x  = at.getCenterX
+          val y  = at.getCenterY
+          Event.fireEvent(
+            node(),
+            new MouseEvent(
+              MouseEvent.MOUSE_PRESSED,
+              x,
+              y,
+              x,
+              y,
+              MouseButton.PRIMARY,
+              1,
+              false,
+              false,
+              false,
+              false,
+              true,
+              false,
+              false,
+              false,
+              false,
+              true,
+              null
+            )
+          )
+          mouse(MouseEvent.MOUSE_DRAGGED, x + dx / 2, y + dy / 2)
+          mouse(MouseEvent.MOUSE_DRAGGED, x + dx, y + dy)
+          mouse(MouseEvent.MOUSE_RELEASED, x + dx, y + dy)
+        }
+        f.settle()
+      def marker(which: RulerMarker): () => javafx.scene.Node = () => ruler.markerNode(which).get
+      val cm                                                  = 96 / 2.54
+      val before                                              = f.fx(f.editor.actions.paragraph)
+      val start                                               = before.indentStart.get.toEmu
+      val first                                               = before.firstLine.get.toEmu
+      drag(marker(RulerMarker.FirstLine), 1.25 * cm + 2)
+      val one = f.fx(f.editor.actions.paragraph)
+      assert(one.firstLine.contains(Length.emu(first + 450000)))
+      drag(marker(RulerMarker.Start), 1 * cm)
+      val two = f.fx(f.editor.actions.paragraph)
+      assert(two.indentStart.contains(Length.emu(start + 360000)))
+      assert(two.firstLine.contains(Length.emu(first + 450000)))
+      drag(marker(RulerMarker.Hanging), -0.5 * cm)
+      val three = f.fx(f.editor.actions.paragraph)
+      assert(three.indentStart.contains(Length.emu(start + 180000)))
+      assert(three.firstLine.contains(Length.emu(first + 630000)))
+      drag(marker(RulerMarker.End), -2 * cm)
+      val four = f.fx(f.editor.actions.paragraph)
+      assert(four.indentEnd.contains(Length.emu(720000)))
+
+      // A click on the body adds a tab stop; dragged off the ruler it goes away.
+      def stops: Vector[String] = f.fx(
+        f.editor.ruler.get.tabNodes.map((tab, _) => s"${tab.align}@${tab.position.toEmu}")
+      )
+      f.fx {
+        val body = PageActions.pageOf(f.session).get.bodyStart.toEmu.toDouble / Length.PerPixel
+        val at   = ruler.pageNode.localToScene(body + 5 * cm + 1, FxDocumentRuler.Height - 4)
+        mouse(MouseEvent.MOUSE_PRESSED, at.getX, at.getY)
+        mouse(MouseEvent.MOUSE_RELEASED, at.getX, at.getY)
+      }
+      f.settle()
+      assert(stops == Vector("Start@1800000"))
+      def tab: () => javafx.scene.Node = () => f.editor.ruler.get.tabNodes.head._2
+      drag(tab, 1 * cm)
+      assert(stops == Vector("Start@2160000"))
+      drag(tab, 0, 60)
+      assert(stops.isEmpty)
+
+      // Each drop is one step of the history.
+      (0 until 7).foreach(_ =>
+        f.fx(f.session.dispatch(ember.editor.history.HistoryCommands.Undo, ()))
+      )
+      f.settle()
+      val back = f.fx(f.editor.actions.paragraph)
+      assert(back.indentStart == before.indentStart)
+      assert(back.firstLine == before.firstLine)
+      assert(back.indentEnd.contains(Length.zero))
+
+      // The continuous view shows no ruler.
+      f.fx(f.editor.showPages(false))
+      f.settle()
+      val hidden = f.fx(ruler.node.isVisible)
+      assert(!hidden)
+    finally f.dispose()

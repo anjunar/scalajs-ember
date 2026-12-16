@@ -63,9 +63,16 @@ application hands to the editor (WL5).
 changed), the language at the caret, and the labels of the page, the words and the zoom ("Seite 3 von 12", "1 Wort",
 "125 %"); `DocumentStatus.nextZoom` goes by Word's zoom steps.
 
-`ToolbarAddition` is a set of toolbar groups an application adds to an editor after its own, such as the Layout
-group of [`ember-page-actions`](../ember-page-actions/README.md); one that `needsPages` is left out of an editor without
-pages.
+`EditorAddition` is what an application adds to an editor: toolbar groups after its own, and a ruler, as the Layout
+group of [`ember-page-actions`](../ember-page-actions/README.md) does; one that `needsPages` is left out of an editor
+without pages.
+
+`ParagraphRuler` is the model of Word's ruler: the page of the caret's paragraph (`RulerPage`), its indents and tab
+stops (`RulerState`), and what the pointer does to them. `drag(marker, to)` moves a `RulerMarker` (the first line's
+indent, the hanging indent, the start indent with the first line, the end indent) as Word's markers move, on the
+page and with half a centimetre left for the text; `addTab`, `moveTab` and `removeTab` change the first selected
+paragraph's stops and give them to every selected paragraph. Each change is one step of the history. `step` is the
+grid the editors snap to (a quarter centimetre, or an eighth of an inch in English), `RulerState.snap` the snapping.
 
 ## Example
 

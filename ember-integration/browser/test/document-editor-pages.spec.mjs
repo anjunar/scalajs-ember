@@ -217,6 +217,76 @@ test.describe('The document editor with pages', () => {
     await expect(page.locator('select[data-command="breaks"]')).toHaveValue('')
   })
 
+  test('the ruler: above the page of the caret, its markers set the indents, a click adds a tab stop', async ({ page }) => {
+    await open(page)
+    await selectAndFocus(page, 3, 0, 3, 0)
+    const ruler = page.locator('.ember-document-editor__ruler')
+    await expect(ruler).toBeVisible()
+    const format = block => call(page, 'formatOf', block).then(JSON.parse)
+    const box = selector => page.locator(selector).first().boundingBox()
+    // The ruler stands where the caret's page stands, as wide.
+    const sheet = await page.evaluate(s => {
+      const caret = document.getSelection().focusNode
+      const element = caret.nodeType === 1 ? caret : caret.parentElement
+      const rect = element.closest('.ember-page').getBoundingClientRect()
+      return { x: rect.left, width: rect.width }
+    }, surface)
+    const bar = await box('.ember-ruler__page')
+    expect(Math.abs(bar.x - sheet.x)).toBeLessThan(1.5)
+    expect(Math.abs(bar.width - sheet.width)).toBeLessThan(1.5)
+
+    // A centimetre and a quarter is 47.24 pixels; the drop snaps to the quarter centimetre.
+    const cm = 96 / 2.54
+    const drag = async (selector, dx, dy = 0) => {
+      const from = await box(selector)
+      const x = from.x + from.width / 2
+      const y = from.y + from.height / 2
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + dx / 2, y + dy / 2)
+      await page.mouse.move(x + dx, y + dy)
+      await page.mouse.up()
+    }
+    const before = await format(3)
+    await drag('[data-marker="first-line"]', 1.25 * cm + 2)
+    await expect.poll(async () => (await format(3)).firstLine).toBe(before.firstLine + 450000)
+    await drag('[data-marker="start"]', 1 * cm)
+    await expect.poll(async () => (await format(3)).indentStart).toBe(before.indentStart + 360000)
+    expect((await format(3)).firstLine).toBe(before.firstLine + 450000)
+    await drag('[data-marker="hanging"]', -0.5 * cm)
+    await expect.poll(async () => (await format(3)).indentStart).toBe(before.indentStart + 180000)
+    expect((await format(3)).firstLine).toBe(before.firstLine + 630000)
+    await drag('[data-marker="end"]', -2 * cm)
+    await expect.poll(async () => (await format(3)).indentEnd).toBe(720000)
+    await expect(page.locator('[data-marker="end"]')).toHaveAttribute('aria-valuetext', '2 cm')
+    expect(await inSurface(page)).toBe(true)
+
+    // A click on the body adds a tab stop; dragged off the ruler it goes away.
+    const start = await box('.ember-ruler__margin')
+    await page.mouse.click(start.x + start.width + 5 * cm + 1, start.y + start.height - 4)
+    await expect.poll(async () => (await format(3)).tabs).toEqual(['Start@1800000'])
+    await expect(page.locator('.ember-ruler__tab')).toHaveCount(1)
+    await drag('.ember-ruler__tab', 1 * cm)
+    await expect.poll(async () => (await format(3)).tabs).toEqual(['Start@2160000'])
+    await drag('.ember-ruler__tab', 0, 60)
+    await expect.poll(async () => (await format(3)).tabs).toEqual([])
+
+    // Each drop is one step of the history.
+    for (let step = 0; step < 7; step++) await page.keyboard.press('Control+z')
+    const back = await format(3)
+    expect([back.indentStart, back.firstLine, back.indentEnd]).toEqual([before.indentStart, before.firstLine, 0])
+
+    // At a zoom the ruler scales with the page.
+    await call(page, 'setZoom', 1.5)
+    await expect
+      .poll(async () => Math.abs((await box('.ember-ruler__page')).width - sheet.width * 1.5))
+      .toBeLessThan(2)
+
+    // The continuous surface shows no ruler.
+    await call(page, 'showPages', false)
+    await expect(ruler).toBeHidden()
+  })
+
   test('the continuous surface only: no pages and no switch', async ({ page }) => {
     await open(page, { view: 'flow-only', prose: 0, sample: true })
     expect(await call(page, 'canShowPages')).toBe(false)

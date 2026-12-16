@@ -21,7 +21,8 @@ was refused. Make one with `FxDocumentEditor.create(document, options)` (an `Eit
 the default template. `FxDocumentEditorOptions` hold the labels, the view, the profile, a dictionary, the page
 module's view (`pages = Some(FxPageViews.pages())` of [`ember-fx-page`](../ember-fx-page/README.md)) and toolbar
 groups an application adds (`additions`, such as `PageActions` of
-[`ember-page-actions`](../ember-page-actions/README.md), Word's Layout group). Below the view a status bar
+[`ember-page-actions`](../ember-page-actions/README.md), Word's Layout group and the ruler). Above the pages
+stands the ruler (`FxDocumentRuler`), as the browser's does, and below the view a status bar
 (`FxDocumentStatusBar`) shows the page of the selection and the number of pages, the words, the language at the caret,
 the view buttons and the zoom, as the browser's does.
 
@@ -36,6 +37,7 @@ the view buttons and the zoom, as the browser's does.
 | `status` | The status line's text |
 | `pages`, `showsPages`, `canShowPages`, `showPages(on)`, `onViewSwitch` | Pages or the continuous view, switched with the selection, the focus and the history kept |
 | `zoom`, `setZoom(value)`, `documentStatus`, `statusBarComponent` | The pages' scale (10 % to 500 %, kept over a switch), what the status bar shows, the bar |
+| `ruler` | The ruler, where an addition gives one: it shows while the editor shows pages |
 
 The keys are the browser editor's: Word's keys of `DocumentInput`, Tab as a tab character or a list's indent with
 `TabPolicy.IndentsUntilEscape`, the standard and table keys. The clipboard codec uses the profile's HTML policy, the

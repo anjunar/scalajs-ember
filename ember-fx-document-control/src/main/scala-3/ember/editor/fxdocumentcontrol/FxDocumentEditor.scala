@@ -42,7 +42,7 @@ final case class FxDocumentEditorOptions(
     profile: DocumentProfile = new DocumentProfile(),
     spelling: Option[SpellChecker] = None,
     pages: Option[FxDocumentPages] = None,
-    additions: Vector[ToolbarAddition] = Vector.empty
+    additions: Vector[EditorAddition] = Vector.empty
 ):
 
   /** The pages, unless the view is the continuous one only. */
@@ -54,7 +54,7 @@ final case class FxDocumentEditorOptions(
     pagesInUse.fold(profile)(_.profile(profile))
 
   /** The additions the editor shows: those about pages only where there are pages. */
-  private[fxdocumentcontrol] def additionsInUse: Vector[ToolbarAddition] =
+  private[fxdocumentcontrol] def additionsInUse: Vector[EditorAddition] =
     additions.filter(addition => !addition.needsPages || pagesInUse.isDefined)
 
 /** The editor of the Word profile on JavaFX (docs/WORD-LEVEL-PLAN.md, 5.12): the twin of the
@@ -103,6 +103,8 @@ final class FxDocumentEditor private (
   private var paged: Option[FxPagedView]           = None
   private var switched                             = Vector.empty[Boolean => Unit]
   private var statusBar: FxDocumentStatusBar       = null
+  private var rulerBar: Option[FxDocumentRuler]    = None
+  private var rulerWatch: Subscription             = Subscription.cancelled
   private var zoomLevel                            = 1.0
   private var laidOut: Subscription                = Subscription.cancelled
 
@@ -205,6 +207,33 @@ final class FxDocumentEditor private (
         (page, view.pageCount)
       }
       statusBar.show(pagesNow, zoomLevel, wordsNow)
+      refreshRuler()
+
+  /** The ruler over the caret's paragraph, where an addition gives one and while the editor shows
+    * pages (D-WL114).
+    */
+  def ruler: Option[FxDocumentRuler] = rulerBar
+
+  // The ruler lines up with the page of the caret's paragraph.
+  private def refreshRuler(): Unit =
+    rulerBar.foreach(_.show(paged.flatMap(_ => pageEdge.map(_ -> zoomLevel))))
+
+  // The scene x of the start edge of the page the caret's paragraph stands on.
+  private def pageEdge: Option[Double] =
+    session.selection
+      .collect { case range: RangeSelection => range.focus }
+      .map {
+        case Point.Text(id, _, _)     => id
+        case Point.Children(id, _, _) => id
+      }
+      .flatMap(editorComponent.view.positions.textBlockOf)
+      .flatMap { block =>
+        Iterator
+          .iterate[javafx.scene.Node](block.flow)(_.getParent)
+          .takeWhile(_ != null)
+          .find(_.getStyleClass.contains("ember-fx-page"))
+      }
+      .map(page => page.localToScene(page.getLayoutBounds.getMinX, 0).getX)
 
   /** The scale the pages are shown at, 1 for 100 %; it stays over a switch. */
   def zoom: Double = zoomLevel
@@ -239,6 +268,10 @@ final class FxDocumentEditor private (
         () => focus(),
         error => report(error.message)
       )()
+      rulerBar = options.additionsInUse
+        .flatMap(_.ruler(session, actions, options.text, () => available))
+        .headOption
+        .map(model => DslLayer.child(new FxDocumentRuler(model, options.text, () => focus()))(()))
       holder = VBox.vbox()
       statusBar = DslLayer.child(
         new FxDocumentStatusBar(
@@ -308,6 +341,16 @@ final class FxDocumentEditor private (
     paged = if pages then pageSupport.map(_.attach(editorComponent.view)) else None
     paged.foreach(view => if zoomLevel != 1.0 then view.setZoom(zoomLevel))
     laidOut = paged.fold(Subscription.cancelled)(_.onLayout(() => refreshStatus(wordsNow = false)))
+    rulerWatch = rulerBar.fold(Subscription.cancelled) { _ =>
+      val scroll                                   = editorComponent.view.scrollPane
+      val moved: javafx.beans.InvalidationListener = _ => refreshRuler()
+      scroll.hvalueProperty.addListener(moved)
+      scroll.viewportBoundsProperty.addListener(moved)
+      Subscription { () =>
+        scroll.hvalueProperty.removeListener(moved)
+        scroll.viewportBoundsProperty.removeListener(moved)
+      }
+    }
     columns = FxTableColumnResize.attach(editorComponent.view)
     painter = FxDecorations.attach(decorations, editorComponent.view)
     editorComponent.view.content.addEventHandler(
@@ -318,6 +361,7 @@ final class FxDocumentEditor private (
   private def unmountView(): Unit =
     menu.foreach(_.hide())
     laidOut.dispose()
+    rulerWatch.dispose()
     paged.foreach(_.dispose())
     paged = None
     if columns != null then columns.dispose()

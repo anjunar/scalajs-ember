@@ -409,3 +409,93 @@ final class DocumentActionsSpec extends AnyFunSuite:
     assert(DocumentStatus.nextZoom(2.0, up = true) == 2.5)
     assert(DocumentStatus.nextZoom(5.0, up = true) == 5.0)
     assert(DocumentStatus.nextZoom(0.1, up = false) == 0.1)
+
+  // An A4 page with margins of 2.5 cm, as the ruler measures it.
+  private val a4 = RulerPage(Length.emu(7560000), Length.emu(900000), Length.emu(6660000))
+
+  private def emus(lengths: (Length, Length, Length)): (Int, Int, Int) =
+    (lengths._1.toEmu, lengths._2.toEmu, lengths._3.toEmu)
+
+  test("The ruler's markers move the indents as Word's do, and stay on the page (WL5)"):
+    val plain = RulerState(a4, Length.zero, Length.zero, Length.zero, Vector.empty)
+    assert(emus(plain.dragged(RulerMarker.FirstLine, Length.emu(1350000))) == (0, 0, 450000))
+    // The hanging marker moves the start and leaves the first line where it was.
+    assert(emus(plain.dragged(RulerMarker.Hanging, Length.emu(1260000))) == (360000, 0, -360000))
+    assert(emus(plain.dragged(RulerMarker.Start, Length.emu(1260000))) == (360000, 0, 0))
+    assert(emus(plain.dragged(RulerMarker.End, Length.emu(5940000))) == (0, 720000, 0))
+    // The text keeps half a centimetre, and a marker stays on the page.
+    assert(emus(plain.dragged(RulerMarker.End, Length.zero)) == (0, 5580000, 0))
+    assert(emus(plain.dragged(RulerMarker.FirstLine, Length.emu(9000000))) == (0, 0, 5580000))
+    assert(emus(plain.dragged(RulerMarker.FirstLine, Length.emu(-500))) == (0, 0, -900000))
+    val hanging = plain.copy(indentStart = Length.emu(360000), firstLine = Length.emu(-360000))
+    assert(hanging.at(RulerMarker.FirstLine) == Length.emu(900000))
+    assert(hanging.at(RulerMarker.Hanging) == Length.emu(1260000))
+    // The start marker moves both, as far as the end allows.
+    assert(emus(hanging.dragged(RulerMarker.Start, Length.emu(1620000))) == (720000, 0, -360000))
+    assert(emus(hanging.dragged(RulerMarker.Start, Length.emu(7000000))) == (5580000, 0, -360000))
+    assert(
+      RulerState.snap(Length.emu(1000000), Length.emu(900000), Length.emu(90000)).toEmu == 990000
+    )
+    assert(
+      RulerState.snap(Length.emu(860000), Length.emu(900000), Length.emu(90000)).toEmu == 900000
+    )
+    assert(plain.defaultStops.size == 12)
+    assert(plain.defaultStops.head == Length.emu(457200))
+    val tabbed = plain.copy(tabs = Vector(RulerTab(Length.emu(1000000), TabAlign.Start)))
+    assert(tabbed.defaultStops.head == Length.emu(1371600))
+    assert(tabbed.at(tabbed.tabs.head) == Length.emu(1900000))
+
+  test("The ruler sets the indents and tab stops of the selected paragraphs, a step each (WL5)"):
+    val fixture = Fixture("Erster Absatz", "Zweiter Absatz", "Dritter Absatz")
+    import fixture.*
+    val ruler = new ParagraphRuler(session, actions, ActionText.German, () => on, () => Some(a4))
+    assert(ruler.step == Length.emu(90000))
+    assert(ruler.show(Length.emu(720000)) == "2 cm")
+    val english = new ParagraphRuler(session, actions, ActionText.English, () => on, () => Some(a4))
+    assert(english.step == Length.emu(Length.PerInch / 8))
+    assert(
+      new ParagraphRuler(session, actions, ActionText.German, () => on, () => None).state.isEmpty
+    )
+    select(("t0", 2), ("t1", 2))
+    assert(ruler.drag(RulerMarker.FirstLine, Length.emu(1350000)).isRight)
+    assert(actions.paragraph.firstLine.contains(Length.emu(450000)))
+    assert(ruler.drag(RulerMarker.End, Length.emu(5940000)).isRight)
+    assert(actions.paragraph.indentEnd.contains(Length.emu(720000)))
+    // A drop where the marker stands changes nothing and makes no step.
+    val steps = history.state.undo.size
+    assert(ruler.drag(RulerMarker.End, Length.emu(5940000)).isRight)
+    assert(history.state.undo.size == steps)
+
+    def stops(block: Int): Vector[String] =
+      actions.blocks
+        .lift(block)
+        .toVector
+        .flatMap(_.tabStops.map(s => s"${s.align}@${s.position.toEmu}"))
+    assert(ruler.addTab(Length.emu(2700000)).isRight)
+    assert(stops(0) == Vector("Start@1800000"))
+    assert(stops(1) == Vector("Start@1800000"))
+    assert(ruler.state.get.tabs == Vector(RulerTab(Length.emu(1800000), TabAlign.Start)))
+    assert(ruler.state.get.defaultStops.head == Length.emu(1828800))
+    // Outside the body a click adds nothing.
+    assert(ruler.addTab(Length.emu(500000)).isRight)
+    assert(ruler.addTab(Length.emu(7000000)).isRight)
+    assert(stops(0) == Vector("Start@1800000"))
+    val tab = ruler.state.get.tabs.head
+    assert(ruler.moveTab(tab, Length.emu(3060000)).isRight)
+    assert(stops(0) == Vector("Start@2160000"))
+    assert(ruler.addTab(Length.emu(1800000), TabAlign.End).isRight)
+    assert(stops(1) == Vector("End@900000", "Start@2160000"))
+    assert(ruler.removeTab(ruler.state.get.tabs.head).isRight)
+    assert(stops(0) == Vector("Start@2160000"))
+    // Dragged off the body, a stop is taken away.
+    assert(ruler.moveTab(ruler.state.get.tabs.head, Length.emu(200000)).isRight)
+    assert(stops(0).isEmpty)
+    assert(stops(1).isEmpty)
+
+    // Each change was one step: undoing them all brings the paragraphs back.
+    (0 until 7).foreach(_ => session.dispatch(ember.editor.history.HistoryCommands.Undo, ()))
+    assert(actions.paragraph.firstLine.contains(Length.zero))
+    assert(actions.paragraph.indentEnd.contains(Length.zero))
+    assert(stops(0).isEmpty)
+    on = false
+    assert(ruler.drag(RulerMarker.FirstLine, Length.emu(1350000)).isLeft)

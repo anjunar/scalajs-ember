@@ -163,6 +163,8 @@ object DocumentEditorFixtures:
         align = format.alignment.toString,
         indentStart = format.indentStart.toEmu,
         firstLine = format.firstLineIndent.toEmu,
+        indentEnd = format.indentEnd.toEmu,
+        tabs = js.Array(format.tabStops.map(stop => s"${stop.align}@${stop.position.toEmu}")*),
         spaceAfter = format.spaceAfter.toEmu,
         lineSpacing = format.lineSpacing.fold("")(_.toString),
         bold = run.exists(_.bold),

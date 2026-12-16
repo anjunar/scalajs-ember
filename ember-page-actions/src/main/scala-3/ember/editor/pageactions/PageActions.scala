@@ -1,6 +1,6 @@
 package ember.editor.pageactions
 
-import ember.editor.actions.{ActionText, Measures, ToolbarAddition}
+import ember.editor.actions.{ActionText, DocumentActions, EditorAddition, Measures, ParagraphRuler, RulerPage}
 import ember.editor.core.*
 import ember.editor.richtext.{BreakKind, RichText}
 import ember.editor.section.*
@@ -11,16 +11,38 @@ import ember.editor.toolbar.*
   * application hands it to a document editor beside the page module's view
   * (`DocumentEditorOptions.additions`); an editor without pages leaves it out (D-WL112).
   */
-object PageActions extends ToolbarAddition:
+object PageActions extends EditorAddition:
 
   override def needsPages: Boolean = true
 
-  def groups(
+  override def groups(
       session: EditorSession,
       text: ActionText,
       available: () => Boolean
   ): Vector[ToolbarGroup] =
     Vector(new PageActions(session, text, available).group)
+
+  /** The ruler over the page of the caret's paragraph: its width and its body, from the section it
+    * lies in. In a section of several columns the body is the first column's (D-WL114).
+    */
+  override def ruler(
+      session: EditorSession,
+      actions: DocumentActions,
+      text: ActionText,
+      available: () => Boolean
+  ): Option[ParagraphRuler] =
+    Some(new ParagraphRuler(session, actions, text, available, () => pageOf(session)))
+
+  /** The page of the first section the selection touches, as the ruler measures it. */
+  def pageOf(session: EditorSession): Option[RulerPage] =
+    Sections.touchedBy(session.document, session.selection).headOption.map { section =>
+      val setup = section.setup
+      val start = setup.margins.start + setup.margins.gutter
+      setup.columnBoxes.headOption match
+        case Some((offset, width)) if setup.columns.count > 1 =>
+          RulerPage(setup.size.width, start + offset, start + offset + width)
+        case _ => RulerPage(setup.size.width, start, setup.size.width - setup.margins.end)
+    }
 
   /** The margins of the Margins list, in its order. */
   val margins: Vector[(String, PageMargins)] = Vector(

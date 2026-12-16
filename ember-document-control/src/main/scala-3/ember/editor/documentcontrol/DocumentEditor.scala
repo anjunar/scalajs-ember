@@ -50,7 +50,7 @@ final case class DocumentEditorOptions(
     profile: DocumentProfile = new DocumentProfile(),
     spelling: Option[SpellChecker] = None,
     pages: Option[DocumentPages] = None,
-    additions: Vector[ToolbarAddition] = Vector.empty
+    additions: Vector[EditorAddition] = Vector.empty
 ):
 
   /** The pages, unless the view is the continuous surface only. */
@@ -62,7 +62,7 @@ final case class DocumentEditorOptions(
     pagesInUse.fold(profile)(_.profile(profile))
 
   /** The additions the editor shows: those about pages only where there are pages. */
-  private[documentcontrol] def additionsInUse: Vector[ToolbarAddition] =
+  private[documentcontrol] def additionsInUse: Vector[EditorAddition] =
     additions.filter(addition => !addition.needsPages || pagesInUse.isDefined)
 
 /** The editor of the Word profile in the browser (docs/WORD-LEVEL-PLAN.md, 5.12): a toolbar of the
@@ -93,6 +93,7 @@ final class DocumentEditor private (
   private val profile     = options.profileInUse
   private val pageSupport = options.pagesInUse
   private val toolbarHost = container.ownerDocument.createElement("div")
+  private val rulerHost   = container.ownerDocument.createElement("div")
   private val surface     = container.ownerDocument.createElement("div")
   private val statusHost  = container.ownerDocument.createElement("div")
   private var changes     = Vector.empty[String => Unit]
@@ -103,6 +104,7 @@ final class DocumentEditor private (
   surface.classList.add("ember-document-editor__surface")
   surface.setAttribute("aria-label", options.name)
   container.appendChild(toolbarHost)
+  container.appendChild(rulerHost)
   container.appendChild(surface)
   container.appendChild(statusHost)
 
@@ -266,6 +268,54 @@ final class DocumentEditor private (
   private var shown: Shown =
     new Shown(if options.view == DocumentViewOption.Page then mountPages() else None)
 
+  /** The ruler over the caret's paragraph, where an addition gives one: above the pages only, where
+    * its lengths are the page's (WL5, D-WL114).
+    */
+  private val rulerBar: Option[DocumentRuler] =
+    options.additionsInUse
+      .flatMap(_.ruler(session, actions, options.text, () => available))
+      .headOption
+      .map(new DocumentRuler(rulerHost, _, options.text, () => focus()))
+  rulerHost.setAttribute("hidden", "")
+
+  // The ruler lines up with the page of the caret's paragraph, which a scroll or a resize moves.
+  private val placeRuler: js.Function1[dom.Event, Unit] = _ => refreshRuler()
+  rulerBar.foreach { _ =>
+    dom.window.addEventListener("scroll", placeRuler, true)
+    dom.window.addEventListener("resize", placeRuler)
+  }
+
+  // Placed in the next frame, once for all that asked in this one: reading where the page stands
+  // after every key would make the browser lay the pages out once more (WL5.6).
+  private var rulerFrame = 0
+
+  private def refreshRuler(): Unit =
+    if rulerBar.isDefined && rulerFrame == 0 && !disposed then
+      rulerFrame = dom.window.requestAnimationFrame { _ =>
+        rulerFrame = 0
+        if shown != null && !disposed then
+          rulerBar.foreach(_.show(shown.pages.flatMap(paged => pageEdge.map(_ -> paged.zoom))))
+      }
+
+  // The client x of the start edge of the page the caret's paragraph stands on.
+  private def pageEdge: Option[Double] =
+    session.selection
+      .collect { case range: RangeSelection => range.focus }
+      .map {
+        case Point.Text(id, _, _)     => id
+        case Point.Children(id, _, _) => id
+      }
+      .flatMap(id => shown.view.componentsFor(id).headOption)
+      .flatMap(ProjectedView.hostOf)
+      .flatMap(DomNodes.option)
+      .flatMap {
+        case element: dom.Element => Some(element)
+        case node                 => Option(node.parentNode).collect { case up: dom.Element => up }
+      }
+      .flatMap(element => Option(element.closest(".ember-page")))
+      .orElse(Option(surface.querySelector(".ember-page")))
+      .map(_.getBoundingClientRect().left)
+
   statusBar = new DocumentStatusBar(
     statusHost,
     documentStatus,
@@ -289,6 +339,7 @@ final class DocumentEditor private (
         (page, paged.pageCount)
       }
       statusBar.show(pagesNow, zoomLevel, wordsNow)
+      refreshRuler()
 
   refreshStatus(wordsNow = true)
 
@@ -459,11 +510,18 @@ final class DocumentEditor private (
     shown.dispose()
     columns.dispose()
     statusBar.dispose()
+    if rulerFrame != 0 then dom.window.cancelAnimationFrame(rulerFrame)
+    rulerBar.foreach { bar =>
+      bar.dispose()
+      dom.window.removeEventListener("scroll", placeRuler, true)
+      dom.window.removeEventListener("resize", placeRuler)
+    }
     searching.dispose()
     find.dispose()
     decorations.dispose()
     session.dispose()
     container.removeChild(toolbarHost)
+    container.removeChild(rulerHost)
     container.removeChild(surface)
     container.removeChild(statusHost)
     container.classList.remove("ember-document-editor")

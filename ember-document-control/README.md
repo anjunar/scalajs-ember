@@ -21,7 +21,7 @@ or `None` for an empty document with the default template. `DocumentEditorOption
 view (`DocumentViewOption`), the surface's accessible name and the profile, a dictionary (`spelling`), the page
 module's view (`pages = Some(PageViews.pages())` of [`ember-page`](../ember-page/README.md)) and toolbar groups
 an application adds (`additions`, such as `PageActions` of [`ember-page-actions`](../ember-page-actions/README.md),
-Word's Layout group).
+Word's Layout group and the ruler).
 
 | Member | Role |
 | --- | --- |
@@ -49,8 +49,14 @@ the caret, the view buttons and the zoom (Word's steps on its buttons, any value
 `DocumentViewOption.FlowOnly`, or without the page module, there are no pages, no switch and no Layout group, and
 the profile has no sections, as the mail profile wants.
 
+Above the pages a ruler shows the page of the caret's paragraph, lined up with it and scaled with the zoom, where an
+addition gives one (`PageActions` does): the margins, the paragraph's indents as Word's markers and its tab stops.
+The pointer drags a marker or a stop onto the grid (Alt drops it anywhere), a click on the body adds a tab stop and a
+stop dragged off the ruler goes away; each drop is one step of the history. The continuous surface has no ruler: it
+follows the window, not a page. Keyboard users set the same in the Paragraph dialog.
+
 This is the plan's `DocumentEditor` (section 5.12 of the [word-processor plan](../docs/WORD-LEVEL-PLAN.md)): the
-toolbar and the continuous surface since WL2, pages, the switch, the status bar and the Layout group since WL5.
+toolbar and the continuous surface since WL2, pages, the switch, the status bar, the Layout group and the ruler since WL5.
 
 ## Example
 

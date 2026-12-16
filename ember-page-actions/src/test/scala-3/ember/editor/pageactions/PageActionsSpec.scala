@@ -237,3 +237,38 @@ final class PageActionsSpec extends AnyFunSuite:
     assert(form.submit(form.initial) == Right(()))
     assert(f.session.document eq before)
     assert(!f.history.canUndo)
+
+  test("The ruler stands over the page of the caret's section, its body or first column (WL5)"):
+    val f = Fixture()
+    f.caret("p0-t", 0)
+    val a4    = PageSetup.default
+    val plain = PageActions.pageOf(f.session).get
+    assert(plain.width == a4.size.width)
+    assert(plain.bodyStart == a4.margins.start + a4.margins.gutter)
+    assert(plain.bodyEnd == a4.size.width - a4.margins.end)
+    f.breakAt("p1-t")
+    f.caret("p2-t", 0)
+    assert(f.choice[Boolean]("orientation").choose(true) == Right(()))
+    assert(f.choice[Int]("columns").choose(2) == Right(()))
+    val turned          = PageActions.pageOf(f.session).get
+    val setup           = f.setups(1)
+    val (offset, width) = setup.columnBoxes.head
+    assert(turned.width == setup.size.width)
+    assert(turned.bodyStart == setup.margins.start + offset)
+    assert(turned.bodyEnd == setup.margins.start + offset + width)
+    // The first section keeps its page.
+    f.caret("p0-t", 0)
+    assert(PageActions.pageOf(f.session).contains(plain))
+    val ruler = PageActions.ruler(
+      f.session,
+      new ember.editor.actions.DocumentActions(
+        f.session,
+        ember.editor.format.FormatMarkResolver(),
+        ActionText.German,
+        Some(f.history),
+        () => true
+      ),
+      ActionText.German,
+      () => true
+    )
+    assert(ruler.flatMap(_.state).map(_.page).contains(plain))
