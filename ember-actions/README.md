@@ -42,7 +42,8 @@ cannot be read keeps the dialog open with the reason (`not-a-size`, `not-a-lengt
 or the selection within one paragraph. `correct(misspelling, word)` puts a suggestion of the spell check in place of a
 misspelt word, as one step of the history.
 
-`ActionText` holds the labels by key, in English and German; an application lays its own words over them with `++`.
+`ActionText` holds the labels by key, in English and German, and names its language (`language`); an application lays
+its own words over them with `++`, and an addition puts its own labels beneath them with `orElse`.
 
 `Measures` shows and reads lengths as the language does: German in centimetres with a decimal comma, English in
 inches with a point, spacing in points. Typed values may name `cm`, `mm`, `in`, `"` or `pt` and use either separator.
@@ -55,8 +56,16 @@ item (Shift+Tab back), elsewhere it types a tab character; use it with `TabPolic
 `Shift+F4` find the next match, `Shift+F3` the one before.
 
 `DocumentViewOption` says how an editor shows the document: `Flow` and `Page` with a switch between them, or
-`FlowOnly`, the continuous surface of a mail composer without pages. Until the page view of WL5 every option shows
-the continuous surface.
+`FlowOnly`, the continuous surface of a mail composer without pages. Pages need the page module's view, which the
+application hands to the editor (WL5).
+
+`DocumentStatus` is what the editors' status bars show: the words of the body (counted again only in the blocks that
+changed), the language at the caret, and the labels of the page, the words and the zoom ("Seite 3 von 12", "1 Wort",
+"125 %"); `DocumentStatus.nextZoom` goes by Word's zoom steps.
+
+`ToolbarAddition` is a set of toolbar groups an application adds to an editor after its own, such as the Layout
+group of [`ember-page-actions`](../ember-page-actions/README.md); one that `needsPages` is left out of an editor without
+pages.
 
 ## Example
 

@@ -33,6 +33,11 @@ or a story the command does nothing. At the start of a block the break goes befo
 split as Enter splits it. Backspace at the start of a section and Delete at the end of the block before a break
 take the break away as one unit, and its section joins the one before.
 
+A change of the page setup applies to the sections the selection touches (`Sections.touchedBy`) or to all; besides
+the properties to set or take back, `PageSetupChange.each` gives properties from each section's own setup, as when only
+the top margin of sections with different margins changes. A section after a changed one that is not changed itself
+keeps what it showed: where it took a property from the section before, it now holds it.
+
 Page and column breaks inside a section are the rich text's: `RichText.InsertBreak` with `BreakKind.Page` or
 `BreakKind.Column`.
 

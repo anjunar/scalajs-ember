@@ -18,7 +18,12 @@ with the same actions ([`ember-actions`](../ember-actions/README.md)) drawn by
 `FxDocumentEditor` is a Scala EE UI `VBox`: the toolbar, the editable view and a status line that shows why an action
 was refused. Make one with `FxDocumentEditor.create(document, options)` (an `Either`) or, in the DSL, with
 `FxDocumentEditor.documentEditor(document, options)`. `document` is Ember JSON, or `None` for an empty document with
-the default template.
+the default template. `FxDocumentEditorOptions` hold the labels, the view, the profile, a dictionary, the page
+module's view (`pages = Some(FxPageViews.pages())` of [`ember-fx-page`](../ember-fx-page/README.md)) and toolbar
+groups an application adds (`additions`, such as `PageActions` of
+[`ember-page-actions`](../ember-page-actions/README.md), Word's Layout group). Below the view a status bar
+(`FxDocumentStatusBar`) shows the page of the selection and the number of pages, the words, the language at the caret,
+the view buttons and the zoom, as the browser's does.
 
 | Member | Role |
 | --- | --- |
@@ -29,6 +34,8 @@ the default template.
 | `session`, `history`, `actions`, `toolbar`, `editor` | The parts, for an application's own menus and commands |
 | `decorations`, `find`, `spelling`, `spellingMenu` | The decoration layer, the search of the Find and Replace dialog, the spell check if the options give a dictionary, its menu while it shows |
 | `status` | The status line's text |
+| `pages`, `showsPages`, `canShowPages`, `showPages(on)`, `onViewSwitch` | Pages or the continuous view, switched with the selection, the focus and the history kept |
+| `zoom`, `setZoom(value)`, `documentStatus`, `statusBarComponent` | The pages' scale (10 % to 500 %, kept over a switch), what the status bar shows, the bar |
 
 The keys are the browser editor's: Word's keys of `DocumentInput`, Tab as a tab character or a list's indent with
 `TabPolicy.IndentsUntilEscape`, the standard and table keys. The clipboard codec uses the profile's HTML policy, the

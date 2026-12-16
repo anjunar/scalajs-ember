@@ -14,12 +14,14 @@ enum SectionScope:
   case Whole
 
 /** A change of the page setup: properties to set and properties to take back to the section
-  * before's.
+  * before's; `each` gives properties to set from a section's own setup as it is, as when only the
+  * top margin of sections with different margins changes.
   */
 final case class PageSetupChange(
     set: FormatSet = FormatSet.empty,
     clear: Set[PropertyId] = Set.empty,
-    scope: SectionScope = SectionScope.Selected
+    scope: SectionScope = SectionScope.Selected,
+    each: PageSetup => FormatSet = _ => FormatSet.empty
 )
 
 /** The commands of sections and pages (docs/WORD-LEVEL-PLAN.md, 5.2.3). Page and column breaks are
@@ -128,18 +130,35 @@ private[section] object SectionEditing:
     val document = scope.document
     val targets  = change.scope match
       case SectionScope.Whole    => Sections.of(document)
-      case SectionScope.Selected => selected(document, scope.selection)
+      case SectionScope.Selected => Sections.touchedBy(document, scope.selection)
     // A break's kind is a marker's own, never the first section's.
-    val set =
-      FormatSet.from(change.set.properties.filterNot(_.propertyId == SectionBreak.propertyId))
-    def changed(format: FormatSet): FormatSet =
-      set.properties.foldLeft(change.clear.foldLeft(format)(_ - _))(_ + _)
-    handled(targets.foldLeft[Either[UpdateError, Unit]](Right(())) { (carry, section) =>
-      carry.flatMap(_ => setupOf(scope, section, changed))
+    def own(format: FormatSet): Vector[FormatProperty] =
+      format.properties.filterNot(_.propertyId == SectionBreak.propertyId)
+    def changed(section: Section)(format: FormatSet): FormatSet =
+      (own(change.set) ++ own(change.each(section.setup)))
+        .foldLeft(change.clear.foldLeft(format)(_ - _))(_ + _)
+    // A section after a changed one that is not changed itself keeps what it showed: where it took a
+    // property from the section before, it now holds it (F-WL5S-1).
+    val touched = change.clear ++ own(change.set).map(_.propertyId) ++
+      targets.flatMap(section => own(change.each(section.setup)).map(_.propertyId))
+    val all    = Sections.of(document)
+    val chosen = targets.map(_.index).toSet
+    val pinned = all.filter(section =>
+      !chosen(section.index) && section.index > 0 && chosen(section.index - 1)
+    )
+    def pin(section: Section)(format: FormatSet): FormatSet =
+      section.setup.properties.properties
+        .filter(property => touched(property.propertyId) && !format.contains(property.propertyId))
+        .foldLeft(format)(_ + _)
+    val steps = pinned.map(section => (section, pin(section))) ++
+      targets.map(section => (section, changed(section)))
+    handled(steps.foldLeft[Either[UpdateError, Unit]](Right(())) { case (carry, (section, edit)) =>
+      carry.flatMap(_ => setupOf(scope, section, edit))
     })
 
   def setStart(scope: TransformScope, start: SectionStart): CommandResult =
-    val markers = selected(scope.document, scope.selection)
+    val markers = Sections
+      .touchedBy(scope.document, scope.selection)
       .flatMap(_.node)
       .flatMap(scope.document.node)
       .collect { case marker: SectionNode =>
@@ -175,36 +194,6 @@ private[section] object SectionEditing:
       node <- document.node(sibling).collect { case section: SectionNode => section }
     yield node.id
     marker.fold(CommandResult.Pass)(remove(scope, _))
-
-  private def ends(selection: Selection): Vector[Point] = selection match
-    case range: RangeSelection => Vector(range.anchor, range.focus)
-    case nodes: NodeSelection  => nodes.nodes.toVector.map(node => Point.childrenBefore(node, 0))
-    case _                     => Vector.empty
-
-  /** The sections a selection touches, in order. */
-  private def selected(document: DocumentRead, selection: Option[Selection]): Vector[Section] =
-    val sections = Sections.of(document)
-    selection match
-      case None        => sections.take(1)
-      case Some(value) =>
-        val found = ends(value).flatMap(point => sectionAt(document, sections, point))
-        if found.isEmpty then sections.take(1)
-        else sections.slice(found.map(_.index).min, found.map(_.index).max + 1)
-
-  private def sectionAt(
-      document: DocumentRead,
-      sections: Vector[Section],
-      point: Point
-  ): Option[Section] =
-    val node = point match
-      case Point.Text(node, _, _)           => Some(node)
-      case Point.Children(parent, index, _) =>
-        if parent == document.rootId then
-          document.childrenOf(parent).lift(index).orElse(document.childrenOf(parent).lastOption)
-        else Some(parent)
-    node.flatMap(Sections.topOf(document, _)).flatMap { top =>
-      sections.find(section => section.node.contains(top) || section.blocks.contains(top))
-    }
 
   /** Sets the setup of a section's node, making the head's first section when there is none. */
   private def setupOf(

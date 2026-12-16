@@ -10,6 +10,7 @@ import ember.editor.input.WriteIntent
 import ember.editor.json.DocumentJson
 import ember.editor.layout.Pages
 import ember.editor.page.PageViews
+import ember.editor.pageactions.PageActions
 import ember.editor.section.SectionStart
 import ember.editor.richtext.Flow
 import org.scalajs.dom
@@ -51,6 +52,7 @@ object DocumentEditorFixtures:
       text = ActionText.forLanguage(language),
       view = start,
       pages = view.toOption.map(_ => PageViews.pages()),
+      additions = view.toOption.fold(Vector.empty)(_ => Vector(PageActions)),
       name = "Dokument",
       spelling = words.toOption.map { list =>
         val known = list.toSet

@@ -18,7 +18,10 @@ Its value is Ember JSON. The Markdown control ([`ember-control`](../ember-contro
 a toolbar of Word's Home tab (styles, font, paragraph, the font and paragraph dialogs) and the document surface,
 which shows what [`ember-format`](../ember-format/README.md) resolves, tab stops included. `document` is Ember JSON,
 or `None` for an empty document with the default template. `DocumentEditorOptions` hold the labels (`ActionText`), the
-view (`DocumentViewOption`), the surface's accessible name and the profile, and a dictionary (`spelling`).
+view (`DocumentViewOption`), the surface's accessible name and the profile, a dictionary (`spelling`), the page
+module's view (`pages = Some(PageViews.pages())` of [`ember-page`](../ember-page/README.md)) and toolbar groups
+an application adds (`additions`, such as `PageActions` of [`ember-page-actions`](../ember-page-actions/README.md),
+Word's Layout group).
 
 | Member | Role |
 | --- | --- |
@@ -28,6 +31,8 @@ view (`DocumentViewOption`), the surface's accessible name and the profile, and 
 | `focus()` | Puts the focus into the document |
 | `session`, `selection`, `history`, `actions` | The parts, for an application's own menus and commands |
 | `decorations`, `find`, `spelling` | The decoration layer, the search of the Find and Replace dialog, the spell check if the options give a dictionary |
+| `view`, `pages`, `showsPages`, `canShowPages`, `showPages(on)`, `onViewSwitch` | The view shown now; pages or the continuous surface, switched with the selection, the focus and the history kept |
+| `zoom`, `setZoom(value)`, `documentStatus` | The pages' scale (10 % to 500 %, kept over a switch) and what the status bar shows |
 | `dispose()` | Takes everything out of the container and ends the session |
 
 Typing follows Word: Tab types a tab character, or moves a list item; Escape, then Tab, leaves the editor. Pasted
@@ -39,9 +44,13 @@ the surface and its blocks says, and its corrections are taken into the document
 (`DocumentEditorOptions(spelling = Some(checker))`) the browser's check is off: misspelt words get the
 `ember-spelling` line, and a right click on one opens a menu of suggestions and Ignore All.
 
-This is where the plan's `DocumentEditor` begins (section 5.12 of the
-[word-processor plan](../docs/WORD-LEVEL-PLAN.md)): in WL2 it is the toolbar and the continuous surface. Pages, the
-ruler and print come with WL5.
+Below the surface a status bar shows the page of the selection and the number of pages, the words, the language at
+the caret, the view buttons and the zoom (Word's steps on its buttons, any value on its slider); with
+`DocumentViewOption.FlowOnly`, or without the page module, there are no pages, no switch and no Layout group, and
+the profile has no sections, as the mail profile wants.
+
+This is the plan's `DocumentEditor` (section 5.12 of the [word-processor plan](../docs/WORD-LEVEL-PLAN.md)): the
+toolbar and the continuous surface since WL2, pages, the switch, the status bar and the Layout group since WL5.
 
 ## Example
 

@@ -172,6 +172,51 @@ test.describe('The document editor with pages', () => {
     expect(await call(page, 'zoom')).toBe(1.25)
   })
 
+  test('the Layout group: margins, orientation and the page setup dialog change the pages', async ({ page }) => {
+    await open(page)
+    const count = await call(page, 'pageCount')
+    const group = page.locator('[role="group"][aria-label="Layout"]')
+    await expect(group).toHaveCount(1)
+    await expect(page.locator('select[data-command="margins"]')).toHaveValue('0')
+    await selectAndFocus(page, 3, 0, 3, 0)
+
+    const width = () => page.evaluate(s => document.querySelector(`${s} .ember-page`).offsetWidth, surface)
+    const upright = await width()
+    await page.locator('[data-command="orientation"][data-value="1"]').click()
+    await expect.poll(width).toBeGreaterThan(upright * 1.3)
+    await expect(page.locator('[data-command="orientation"][data-value="1"]')).toHaveAttribute('aria-pressed', 'true')
+
+    await page.locator('select[data-command="margins"]').selectOption({ label: 'Schmal' })
+    await expect(page.locator('select[data-command="margins"]')).toHaveValue('1')
+
+    await page.locator('[data-command="page-setup"]').click()
+    const dialog = page.locator('dialog.ember-form-dialog')
+    await expect(dialog).toHaveAttribute('aria-label', 'Seite einrichten')
+    await expect(dialog.locator('input[name="margin-top"]')).toHaveValue('1,27 cm')
+    await expect(dialog.locator('select[name="orientation"]')).toHaveValue('landscape')
+    await dialog.locator('select[name="orientation"]').selectOption('portrait')
+    await dialog.locator('input[name="margin-start"]').fill('3')
+    await dialog.locator('[data-dialog="apply"]').click()
+    await expect(dialog).toHaveCount(0)
+    await expect(page.locator('[data-command="orientation"][data-value="0"]')).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.locator('select[data-command="margins"]')).toHaveValue('')
+
+    // One step each: undo three times and the pages are as they were.
+    await page.keyboard.press('Control+z')
+    await page.keyboard.press('Control+z')
+    await page.keyboard.press('Control+z')
+    await expect(page.locator('select[data-command="margins"]')).toHaveValue('0')
+    await expect.poll(width).toBe(upright)
+    await expect.poll(() => call(page, 'pageCount')).toBe(count)
+
+    // A page break from the Breaks list: what follows it begins the next page.
+    const next = await call(page, 'pageOf', 4)
+    await selectAndFocus(page, 3, 0, 3, 0)
+    await page.locator('select[data-command="breaks"]').selectOption({ label: 'Seite' })
+    await expect.poll(() => call(page, 'pageOf', 4)).toBe(next + 1)
+    await expect(page.locator('select[data-command="breaks"]')).toHaveValue('')
+  })
+
   test('the continuous surface only: no pages and no switch', async ({ page }) => {
     await open(page, { view: 'flow-only', prose: 0, sample: true })
     expect(await call(page, 'canShowPages')).toBe(false)
@@ -179,5 +224,6 @@ test.describe('The document editor with pages', () => {
     expect(await call(page, 'showPages', true)).toBe(false)
     expect(await pages(page)).toBe(0)
     expect(await call(page, 'pageCount')).toBe(-1)
+    await expect(page.locator('[role="group"][aria-label="Layout"]')).toHaveCount(0)
   })
 })

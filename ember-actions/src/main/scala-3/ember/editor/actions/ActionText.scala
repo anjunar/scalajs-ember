@@ -18,6 +18,12 @@ final class ActionText(entries: Map[String, String], val language: String = "en"
   /** This text with other entries over it: an application's own words for some keys. */
   def ++(other: Map[String, String]): ActionText = new ActionText(entries ++ other, language)
 
+  /** This text with `defaults` for the keys it does not have: the labels of an addition, such as
+    * the page module's Layout group, which an application's own entries still override.
+    */
+  def orElse(defaults: Map[String, String]): ActionText =
+    new ActionText(defaults ++ entries, language)
+
 object ActionText:
 
   /** The keys, each with its English and German label. */

@@ -181,6 +181,54 @@ final class SectionEditingSpec extends AnyFlatSpec with Matchers:
     sections(session) shouldBe Vector("nextPage A4 portrait 1", "nextPage A4 portrait 2")
   }
 
+  it should "keep a following section as it was when the one before changes (F-WL5S-1)" in {
+    val (session, _) = open()
+    caret(session, "p1-t", 0)
+    exec(session, SectionCommands.InsertSectionBreak, SectionStart.NextPage)
+    caret(session, "p0-t", 0)
+
+    exec(
+      session,
+      SectionCommands.ChangePageSetup,
+      PageSetupChange(FormatSet.of(PageSize.A4.turned, PageMargins.Wide))
+    )
+
+    sections(session) shouldBe Vector("nextPage A4 landscape 1", "nextPage A4 portrait 2")
+    Sections.of(session.document).map(_.setup.margins) shouldBe Vector(
+      PageMargins.Wide,
+      PageMargins.Normal
+    )
+
+    exec(
+      session,
+      SectionCommands.ChangePageSetup,
+      PageSetupChange(clear = Set(PageSize.propertyId))
+    )
+
+    sections(session) shouldBe Vector("nextPage A4 portrait 1", "nextPage A4 portrait 2")
+  }
+
+  it should "set a property from each section's own setup" in {
+    val (session, _) = open()
+    caret(session, "p1-t", 0)
+    exec(session, SectionCommands.InsertSectionBreak, SectionStart.NextPage)
+    exec(session, SectionCommands.ChangePageSetup, PageSetupChange(FormatSet.of(PageMargins.Wide)))
+
+    exec(
+      session,
+      SectionCommands.ChangePageSetup,
+      PageSetupChange(
+        scope = SectionScope.Whole,
+        each = setup => FormatSet.of(setup.margins.copy(top = Length.millimetres(40)))
+      )
+    )
+
+    Sections.of(session.document).map(_.setup.margins) shouldBe Vector(
+      PageMargins.Normal.copy(top = Length.millimetres(40)),
+      PageMargins.Wide.copy(top = Length.millimetres(40))
+    )
+  }
+
   it should "change every section with the whole document as its scope" in {
     val (session, _) = open()
     caret(session, "p1-t", 0)

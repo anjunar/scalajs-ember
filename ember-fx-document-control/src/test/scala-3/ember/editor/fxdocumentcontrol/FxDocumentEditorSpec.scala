@@ -8,6 +8,7 @@ import ember.editor.actions.*
 import ember.editor.core.*
 import ember.editor.format.*
 import ember.editor.fxpage.FxPageViews
+import ember.editor.pageactions.PageActions
 import ember.editor.fx.FxPositionMap
 import ember.editor.fxtestkit.FxTestRuntime
 import ember.editor.section.{SectionCommands, SectionNode, SectionStart}
@@ -46,7 +47,8 @@ final class FxDocumentEditorSpec extends AnyFunSuite:
             text = ActionText.German,
             spelling = spelling,
             view = view,
-            pages = Option.when(pages)(FxPageViews.pages())
+            pages = Option.when(pages)(FxPageViews.pages()),
+            additions = if pages then Vector(PageActions) else Vector.empty
           )
         )
         .fold(error => throw new AssertionError(error), identity)
@@ -621,4 +623,55 @@ final class FxDocumentEditorSpec extends AnyFunSuite:
       assert(f.fx(f.editor.editor.view.zoom) == 1.5)
       f.fx(bar.smaller.fire())
       assert(f.fx(f.editor.zoom) == 1.25)
+    finally f.dispose()
+
+  test(
+    "The Layout group: there with pages, not in the continuous view only; it changes the pages (WL5)"
+  ):
+    val only = Fixture(view = DocumentViewOption.FlowOnly, pages = true)
+    try
+      val labels = only.fx(only.editor.groups.map(_.label))
+      assert(!labels.contains("Layout"))
+      val field = only.fx(only.editor.toolbar.field("margins"))
+      assert(field.isEmpty)
+    finally only.dispose()
+    val f = Fixture(view = DocumentViewOption.Page, pages = true)
+    try
+      val sentence = "Eine Zeile Text, die lang genug ist, um mehr als eine Zeile zu füllen. "
+      f.select(0, 0, 0)
+      (0 until 30).foreach { _ =>
+        f.typeText(sentence * 2)
+        f.fx(f.session.dispatch(RichText.InsertParagraph, ()))
+      }
+      f.settle()
+      f.select(3, 0, 0)
+      f.settle()
+      val labels = f.fx(f.editor.groups.map(_.label))
+      assert(labels.contains("Layout"))
+      val margins = f.fx(f.editor.toolbar.field("margins"))
+      assert(margins.isDefined)
+      val turn = f.fx(f.editor.toolbar.buttons.filter(_._1 == "orientation").lift(1).map(_._2))
+      assert(turn.isDefined)
+      def pageWidth: Double = f.fx(
+        f.editor.editor.view.content
+          .lookupAll(".ember-fx-page")
+          .iterator()
+          .next()
+          .getLayoutBounds
+          .getWidth
+      )
+      val before = pageWidth
+      f.fx(turn.get.fire())
+      f.settle()
+      f.settle()
+      val after = pageWidth
+      assert(after > before * 1.3)
+      val pressed  = f.fx(f.editor.toolbar.buttons.filter(_._1 == "orientation")(1)._2)
+      val selected = f.fx(pressed.asInstanceOf[jfxc.ToggleButton].isSelected)
+      assert(selected)
+      f.fx(f.session.dispatch(ember.editor.history.HistoryCommands.Undo, ()))
+      f.settle()
+      f.settle()
+      val back = pageWidth
+      assert(math.abs(back - before) < 0.5)
     finally f.dispose()

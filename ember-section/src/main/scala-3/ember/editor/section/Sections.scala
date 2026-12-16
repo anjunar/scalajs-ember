@@ -38,6 +38,17 @@ final case class PageSetup(
         (Length.emu(((width.toLong + columns.space.toEmu) * index).toInt), Length.emu(width))
       )
 
+  /** Every property of this setup, as a section node would hold them. */
+  def properties: FormatSet =
+    FormatSet.of(
+      size,
+      margins,
+      columns,
+      numbering,
+      TitlePage(titlePage),
+      PageVerticalAlignment(verticalAlign)
+    )
+
   /** This setup with the properties of `format` over it. */
   def over(format: FormatSet): PageSetup =
     PageSetup(
@@ -119,3 +130,35 @@ object Sections:
   def topOf(document: DocumentRead, node: NodeId): Option[NodeId] =
     if document.parentOf(node).contains(document.rootId) then Some(node)
     else document.ancestorsOf(node).find(id => document.parentOf(id).contains(document.rootId))
+
+  /** The sections a selection touches, in order: from the section of its first end to that of its
+    * last; the first section without a selection or where neither end lies in the body.
+    */
+  def touchedBy(document: DocumentRead, selection: Option[Selection]): Vector[Section] =
+    val sections = of(document)
+    selection match
+      case None        => sections.take(1)
+      case Some(value) =>
+        val found = ends(value).flatMap(point => sectionAt(document, sections, point))
+        if found.isEmpty then sections.take(1)
+        else sections.slice(found.map(_.index).min, found.map(_.index).max + 1)
+
+  private def ends(selection: Selection): Vector[Point] = selection match
+    case range: RangeSelection => Vector(range.anchor, range.focus)
+    case nodes: NodeSelection  => nodes.nodes.toVector.map(node => Point.childrenBefore(node, 0))
+    case _                     => Vector.empty
+
+  private def sectionAt(
+      document: DocumentRead,
+      sections: Vector[Section],
+      point: Point
+  ): Option[Section] =
+    val node = point match
+      case Point.Text(node, _, _)           => Some(node)
+      case Point.Children(parent, index, _) =>
+        if parent == document.rootId then
+          document.childrenOf(parent).lift(index).orElse(document.childrenOf(parent).lastOption)
+        else Some(parent)
+    node.flatMap(topOf(document, _)).flatMap { top =>
+      sections.find(section => section.node.contains(top) || section.blocks.contains(top))
+    }

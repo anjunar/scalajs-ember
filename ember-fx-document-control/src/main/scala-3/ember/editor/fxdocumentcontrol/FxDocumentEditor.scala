@@ -15,6 +15,7 @@ import ember.editor.fxdocument.{FxDocumentPages, FxDocumentViews, FxPagedView}
 import ember.editor.fxstandard.FxTableColumnResize
 import ember.editor.fxinput.{FxCompositionGate, FxEditableComponent, FxInputOptions}
 import ember.editor.fxtoolbar.FxEditorToolbar
+import ember.editor.toolbar.ToolbarGroup
 import ember.editor.history.History
 import ember.editor.input.{EditorMode, TabPolicy}
 import ember.editor.inputsupport.{StandardInput, TableInput}
@@ -31,13 +32,17 @@ import javafx.scene.layout.Priority
   * which there is no spell check, and what the page module gives (`FxPageViews.pages` of
   * `ember-fx-page`) for an editor that shows pages: it adds the sections to the profile. Without
   * it, or with [[DocumentViewOption.FlowOnly]], there are no pages and the profile stays as it is.
+  * `additions` are toolbar groups the application adds after the editor's own, as the page module's
+  * Layout group (`PageActions` of `ember-page-actions`); those about pages are left out where there
+  * are none.
   */
 final case class FxDocumentEditorOptions(
     text: ActionText = ActionText.English,
     view: DocumentViewOption = DocumentViewOption.Flow,
     profile: DocumentProfile = new DocumentProfile(),
     spelling: Option[SpellChecker] = None,
-    pages: Option[FxDocumentPages] = None
+    pages: Option[FxDocumentPages] = None,
+    additions: Vector[ToolbarAddition] = Vector.empty
 ):
 
   /** The pages, unless the view is the continuous one only. */
@@ -47,6 +52,10 @@ final case class FxDocumentEditorOptions(
   /** The profile with the pages' addition where there are pages. */
   private[fxdocumentcontrol] def profileInUse: DocumentProfile =
     pagesInUse.fold(profile)(_.profile(profile))
+
+  /** The additions the editor shows: those about pages only where there are pages. */
+  private[fxdocumentcontrol] def additionsInUse: Vector[ToolbarAddition] =
+    additions.filter(addition => !addition.needsPages || pagesInUse.isDefined)
 
 /** The editor of the Word profile on JavaFX (docs/WORD-LEVEL-PLAN.md, 5.12): the twin of the
   * browser's `DocumentEditor`, with the same actions (`ember-actions`) drawn by [[FxEditorToolbar]]
@@ -168,6 +177,14 @@ final class FxDocumentEditor private (
       Some(find)
     )
 
+  /** The toolbar's groups: the actions', then the application's additions, as the Layout group
+    * where there are pages (D-WL112).
+    */
+  val groups: Vector[ToolbarGroup] =
+    actions.groups ++ options.additionsInUse.flatMap(
+      _.groups(session, options.text, () => available)
+    )
+
   /** What the status bar shows: the page, the words, the language, the zoom (WL5). */
   val documentStatus: DocumentStatus = new DocumentStatus(session, actions, options.text)
 
@@ -217,7 +234,7 @@ final class FxDocumentEditor private (
       node.setSpacing(4.0)
       toolbarComponent = FxEditorToolbar.editorToolbar(
         session,
-        actions.groups,
+        groups,
         options.text("toolbar"),
         () => focus(),
         error => report(error.message)

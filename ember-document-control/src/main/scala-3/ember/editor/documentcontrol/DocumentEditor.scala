@@ -15,7 +15,7 @@ import ember.editor.html.RenderProfile
 import ember.editor.search.FindReplace
 import ember.editor.input.*
 import ember.editor.json.DocumentJson
-import ember.editor.toolbar.EditorToolbar
+import ember.editor.toolbar.{EditorToolbar, ToolbarGroup}
 import ember.editor.ui.{DocumentView, ProjectedView}
 import org.scalajs.dom
 
@@ -39,6 +39,9 @@ import scala.scalajs.js
   *   what the page module gives (`PageViews.pages` of `ember-page`), for an editor that shows
   *   pages; it adds the sections to the profile. Without it, or with
   *   [[DocumentViewOption.FlowOnly]], there are no pages and the profile stays as it is.
+  * @param additions
+  *   toolbar groups the application adds after the editor's own, as the page module's Layout group
+  *   (`PageActions` of `ember-page-actions`); those about pages are left out where there are none
   */
 final case class DocumentEditorOptions(
     text: ActionText = ActionText.English,
@@ -46,7 +49,8 @@ final case class DocumentEditorOptions(
     name: String = "Document",
     profile: DocumentProfile = new DocumentProfile(),
     spelling: Option[SpellChecker] = None,
-    pages: Option[DocumentPages] = None
+    pages: Option[DocumentPages] = None,
+    additions: Vector[ToolbarAddition] = Vector.empty
 ):
 
   /** The pages, unless the view is the continuous surface only. */
@@ -56,6 +60,10 @@ final case class DocumentEditorOptions(
   /** The profile with the pages' addition where there are pages. */
   private[documentcontrol] def profileInUse: DocumentProfile =
     pagesInUse.fold(profile)(_.profile(profile))
+
+  /** The additions the editor shows: those about pages only where there are pages. */
+  private[documentcontrol] def additionsInUse: Vector[ToolbarAddition] =
+    additions.filter(addition => !addition.needsPages || pagesInUse.isDefined)
 
 /** The editor of the Word profile in the browser (docs/WORD-LEVEL-PLAN.md, 5.12): a toolbar of the
   * profile's actions over the editable document, which shows the formatting `ember-format`
@@ -138,6 +146,14 @@ final class DocumentEditor private (
       Some(history),
       () => available,
       Some(find)
+    )
+
+  /** The toolbar's groups: the actions', then the application's additions, as the Layout group
+    * where there are pages (D-WL112).
+    */
+  val groups: Vector[ToolbarGroup] =
+    actions.groups ++ options.additionsInUse.flatMap(
+      _.groups(session, options.text, () => available)
     )
 
   /** The spell check with the application's dictionary, if the options give one (WL4). Without one
@@ -224,7 +240,7 @@ final class DocumentEditor private (
         selection,
         Vector.empty,
         options.text("toolbar"),
-        actions.groups
+        groups
       )
     )
 

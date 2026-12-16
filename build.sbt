@@ -1305,6 +1305,47 @@ lazy val emberActions = projectMatrix
     )
   )
 
+// WL5: the Layout group of the Word profile (docs/WORD-LEVEL-PLAN.md, 5.12): margins, orientation, size, columns,
+// breaks and the Page Setup dialog over `ember-section`, in `ember-actions`' model, for both platforms. An
+// application hands it to a document editor that shows pages (`ToolbarAddition`, D-WL112); the controls do not
+// depend on it, so that the mail profile pays nothing for sections.
+lazy val emberPageActions = projectMatrix
+  .in(file("ember-page-actions"))
+  .withId("ember-page-actions")
+  .dependsOn(
+    emberCore,
+    emberRichText,
+    emberSection,
+    emberActions,
+    emberToolbarCore,
+    emberHistory         % "test->compile",
+    emberDocumentFormats % "test->compile"
+  )
+  .settings(
+    name        := "scala-ee-ui-ember-page-actions",
+    moduleName  := "scala-ee-ui-ember-page-actions",
+    description := "The Layout group of Ember's Word profile: page setup and breaks, on any platform."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "ember-core",
+        "ember-rich-text",
+        "ember-format",
+        "ember-section",
+        "ember-actions",
+        "ember-toolbar-core",
+        "ember-history",
+        "ember-document-formats"
+      ),
+      forbiddenImports = forbiddenJfxImports ++
+        forbiddenUpwardImports.filterNot(Set("ember.editor.toolbar")) ++
+        Seq("ember.editor.standard", "ember.editor.markdown", "ember.editor.html")
+    )
+  )
+
 // FX5: the platform-neutral half of `ember-control`: the persisted Markdown dialect (`UiMarkdownCodec`, the image
 // grammar with `{width=N}`, the media URL policy), the control's message keys, its command groups and the content of
 // its link and image dialogs, in the same package. The browser's control and the JavaFX one (`ember-fx-control`)
@@ -1395,6 +1436,7 @@ lazy val emberClipboardCoreJS   = emberClipboardCore.js(scalaV)
 lazy val emberFormsCoreJS       = emberFormsCore.js(scalaV)
 lazy val emberToolbarCoreJS     = emberToolbarCore.js(scalaV)
 lazy val emberActionsJS         = emberActions.js(scalaV)
+lazy val emberPageActionsJS     = emberPageActions.js(scalaV)
 lazy val emberControlCoreJS     = emberControlCore.js(scalaV)
 
 /** Every cross module; their rows are aggregated by the root and named by `jvmRows`. */
@@ -1424,6 +1466,7 @@ lazy val crossModules = Seq(
   emberFormsCore,
   emberToolbarCore,
   emberActions,
+  emberPageActions,
   emberControlCore
 )
 
@@ -1786,6 +1829,7 @@ lazy val emberIntegration =
       emberDocumentControl,
       emberClipboard,
       emberPage,
+      emberPageActionsJS,
       emberCoreJS,
       emberRichTextJS,
       emberMarkdownJS,
@@ -1854,7 +1898,8 @@ lazy val emberIntegration =
           "ember-decoration",
           "ember-section",
           "ember-layout",
-          "ember-page"
+          "ember-page",
+          "ember-page-actions"
         ),
         // Wie bei `standard` fehlt `ember.editor.ui` mit Absicht: der Harness haengt an der
         // Projektion, das ist seit P09 sein Zweck. Seit P19b faehrt er ausserdem das
@@ -2290,7 +2335,8 @@ lazy val emberFxDocumentControl =
       emberDecoration.jvm(scalaV),
       emberSearch.jvm(scalaV),
       emberFxTestkit % "test->compile",
-      emberFxPage    % "test->compile"
+      emberFxPage    % "test->compile",
+      emberPageActions.jvm(scalaV) % "test->compile"
     )
     .settings(
       name        := "scala-ee-ui-ember-fx-document-control",
@@ -2316,7 +2362,8 @@ lazy val emberFxDocumentControl =
           "ember-decorationJVM",
           "ember-searchJVM",
           "ember-fx-testkit",
-          "ember-fx-page"
+          "ember-fx-page",
+          "ember-page-actionsJVM"
         ),
         forbiddenImports = fxForbiddenImports.filterNot(name =>
           Set("ember.editor.input", "ember.editor.toolbar")(name)
