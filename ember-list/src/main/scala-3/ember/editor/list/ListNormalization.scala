@@ -103,6 +103,11 @@ private[list] object ListNormalization:
     * further away: the left list's `start` and `tight` win, because it is the one that was there
     * first.
     *
+    * Two ordered lists that name a definition and start again (`ListNumbering` that does not
+    * continue) are two lists on purpose, as Word's restarted lists come in from a DOCX: they join
+    * only where the right one starts where the left one ends, so that no label changes (D-WL152).
+    * The numbering commands add a paragraph to the list before it themselves (NumberingExtension).
+    *
     * ==Why it looks backwards==
     *
     * Because the dirty node has to be the one that acts. Wrapping a paragraph creates a *new* list
@@ -127,6 +132,7 @@ private[list] object ListNormalization:
         list   <- document.node(before).collect {
           case value: ListNode if value.kind == node.kind && value.format == node.format => value
         }
+        if keepsLabels(list, node, document)
       yield list
 
       predecessor.foreach { earlier =>
@@ -135,6 +141,13 @@ private[list] object ListNormalization:
           scope.move(item, earlier.id, target + offset): Unit
         }
       }
+
+  // Whether joining `right` to `left` leaves every label as it is (D-WL152).
+  private def keepsLabels(left: ListNode, right: ListNode, document: DocumentRead): Boolean =
+    val restarts = right.format.get(ListNumbering).exists(!_.continues)
+    def items    =
+      left.children.count(child => document.node(child).exists(_.isInstanceOf[ListItemNode]))
+    right.kind == ListKind.Unordered || !restarts || right.start == left.start + items
 
   /** Every rule, in the order they should be registered. */
   def all(generator: NodeIdGenerator): Vector[Transform[?]] =

@@ -156,7 +156,7 @@ private[docx] final class BodyWriter(
         Vector.empty
       else fragment(foreign.payload.content).map(Wrapped(_, blockWraps(foreign.format))).toVector
     case list: ListNode =>
-      listBlocks(list)
+      listBlocks(list, align)
     case item: ListItemNode =>
       item.children.flatMap(document.node).flatMap(block(_))
     case rule: ThematicBreakNode =>
@@ -188,9 +188,10 @@ private[docx] final class BodyWriter(
 
   /** A list as Word's numbered paragraphs (5.4): the first block of each item numbered by the
     * list's definition at the list's depth, the others indented like it. A list that does not go on
-    * counting says where it starts where Word would count otherwise (D-WL148).
+    * counting says where it starts where Word would count otherwise (D-WL149), and where its first
+    * paragraph came from one that started the counter again at the list's start (D-WL151).
     */
-  private def listBlocks(list: ListNode): Vector[Wrapped] =
+  private def listBlocks(list: ListNode, align: Option[Align]): Vector[Wrapped] =
     val (own, depth) = ListNumberings.definitionOf(document, list.id)
     own.filter(numbering.definition(_).isEmpty).foreach { _ =>
       losses.add(DocxLossKind.BrokenReference, "a numbering definition the document lacks")
@@ -212,15 +213,18 @@ private[docx] final class BodyWriter(
               val restart  =
                 if labelled && first then
                   first = false
+                  val carried =
+                    numbering.restartNamed(definition, level, numberingCarrier(formatted))
                   Option.when(
-                    !continues && !numbering.next(definition, level).contains(list.start)
+                    !continues && (carried.contains(list.start) ||
+                      !numbering.next(definition, level).contains(list.start))
                   )(list.start)
                 else None
               val place = Listed(definition, level, restart, labelled)
               Vector(
-                Wrapped(paragraph(formatted, None, Some(place)), blockWraps(formatted.format))
+                Wrapped(paragraph(formatted, align, Some(place)), blockWraps(formatted.format))
               )
-            case other => block(other)
+            case other => block(other, align)
           }
         }
       case other => block(other)
@@ -232,20 +236,26 @@ private[docx] final class BodyWriter(
 
   private val carriers = Set(DocxParagraphExtras.propertyId, DocxBlockWrap.propertyId)
 
+  /** The element a paragraph's carrier keeps of the file. */
+  private def extrasOf(node: FormattedNode): Option[XElem] =
+    node.format
+      .get(DocxParagraphExtras.propertyId)
+      .collect { case extras: DocxParagraphExtras => extras.xml }
+      .flatMap(fragment)
+
+  /** The `w:numPr` a paragraph's carrier keeps. */
+  private def numberingCarrier(node: FormattedNode): Option[XElem] =
+    extrasOf(node).flatMap(_.child(Wml.w("pPr"))).flatMap(_.child(Wml.w("numPr")))
+
   /** A paragraph or a heading. */
   def paragraph(
       node: ElementNode & FormattedNode,
       align: Option[Align] = None,
       listed: Option[Listed] = None
   ): XElem =
-    val extras = node.format
-      .get(DocxParagraphExtras.propertyId)
-      .collect { case extras: DocxParagraphExtras =>
-        extras.xml
-      }
-      .flatMap(fragment)
-    val named = ParagraphStyles.namedBy(node, sheet)
-    val style = named.map(ParagraphStyle(_))
+    val extras = extrasOf(node)
+    val named  = ParagraphStyles.namedBy(node, sheet)
+    val style  = named.map(ParagraphStyle(_))
     // A block after the first of a list item stands where the item's text does (5.4).
     val indent = listed
       .filterNot(_.labelled)

@@ -127,6 +127,32 @@ final class NumberingSpec extends AnyFunSuite:
     assert(f.labels == Vector("one" -> "1.", "two" -> "2.", "three" -> "5."))
   }
 
+  test("a paragraph numbered after a list joins it, and a list that starts again stays apart") {
+    // D-WL152: Word's restarted lists come in from a DOCX as lists side by side.
+    val f = NumberingFixture("one", "two", "between", "three", "four", "five")
+    f.selectBlocks("one", "two")
+    f.dispatch(NumberingCommands.ApplyList, Numbers)
+    f.caretIn("between")
+    f.dispatch(NumberingCommands.ApplyList, Numbers)
+    assert(lists(f).map(_.children.length) == Vector(3))
+    f.caretIn("between")
+    f.dispatch(NumberingCommands.ApplyList, Numbers)
+    f.selectBlocks("three", "four")
+    f.dispatch(NumberingCommands.ApplyList, Numbers)
+    f.edit(_.remove(f.blockWith("between")): Unit)
+    val second = lists(f).last
+    f.edit(_.replace(second.id, second.copy(tight = false)): Unit)
+    assert(lists(f).map(_.children.length) == Vector(2, 2))
+    assert(f.labels.map(_._2) == Vector("1.", "2.", "1.", "2."))
+    f.caretIn("three")
+    f.dispatch(NumberingCommands.RestartNumbering, 3)
+    assert(lists(f).map(_.children.length) == Vector(4))
+    assert(f.labels.map(_._2) == Vector("1.", "2.", "3.", "4."))
+  }
+
+  private def lists(f: NumberingFixture): Vector[ListNode] =
+    f.document.childrenOf(f.root).flatMap(f.document.node).collect { case list: ListNode => list }
+
   test("a block in a list item is numbered by its list only") {
     val f = NumberingFixture("one", "two")
     f.selectBlocks("one", "two")

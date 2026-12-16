@@ -514,8 +514,9 @@ incrementally, and reports the blocks whose label changed (inserting an item ren
 draw the label as their own non-editable element. Nothing in the document stores "3.".
 
 DOCX import builds `ListNode` nesting when consecutive numbered paragraphs form a clean nest and uses the
-`Numbering` property otherwise (levels that skip, numbered headings, lists that body text interrupts and that
-continue later). Export writes both as Word's paragraph numbering. Word's two-step indirection (abstract
+`Numbering` property otherwise (levels that skip, numbered headings, paragraphs their style numbers); a list that
+body text interrupts goes on counting where it continues (D-WL151). Export writes both as Word's paragraph
+numbering. Word's two-step indirection (abstract
 definition, instance, level override) maps onto definitions plus restart and continue.
 
 ### 5.5 Tables
@@ -1618,6 +1619,8 @@ S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-W
 | D-WL148 | a paragraph style's `w:numPr` numbers the style: the level is the one of the definition that names the style (`w:pStyle` in a `w:lvl`), otherwise `w:ilvl`, otherwise 0 (NUM-10, F-WL5-14); the export leaves `w:ilvl` out where a level names the style. Numbering on a style of another type is reported and not written. A paragraph that its style numbers counts on export as in `NumberingIndex` | the written `w:ilvl` taken as the level, which Word ignores where a level names the style | 5.3, 5.4 |
 | D-WL149 | Ember's lists are written as Word's numbered paragraphs: the list's definition, otherwise the template's for its kind; the level is the nesting depth, at most 8; the first labelled paragraph of a list restarts at the list's start through a new instance with `w:startOverride`, unless the list continues the one before or Word would count to the same value. The blocks after the first of an item are not numbered and are indented to the level's text; a block in a list that its style would number is written `Unnumbered` | a definition per list; a restart on every list, which gives every list an instance | 5.4 |
 | D-WL150 | an alternative content (`mc:AlternateContent`) among properties stands where the element it offers stands, the first of its choices and its fallback (Part 3, 10.2), when the export sorts the properties (F-DX2-5) | its own place at the end, which the schema refuses | 5.10 |
+| D-WL151 | numbered paragraphs become lists where they nest cleanly: a run of sibling paragraphs (no heading) in the body or a table cell, each with a numbering of its own of one definition at a level it has, beginning at the first level and going at most one level deeper from one paragraph to the next, with a restart only on a list's first paragraph. A list starts where its first paragraph restarts, otherwise at its level's start where the counter was not used yet; else it continues (`ListNumbering(definition, continues = true)`), and so does a list whose level starts below 1. The top list names the definition, a nested list only where it continues; the kind follows the level's format, bullets unordered. A run stays numbered paragraphs unless `NumberingIndex` gives every block the label it had: levels that skip, numbered headings, paragraphs their style numbers, and runs whose labels would change. The export writes a list's restart through the instance its first paragraph named, also where Word would count to the same value, so that the carriers stay the same (DX2) | lists only where nothing continues a count, as 5.4 had drafted, which leaves interrupted lists as paragraphs Ember's list commands do not reach; no lists from DOCX | 5.4 |
+| D-WL152 | two ordered lists side by side that name one definition and start again are two lists, as Word's restarted lists come in from a DOCX: neighbouring lists of one kind and format join only where the right one starts where the left one ends, so that no label changes. The numbering commands put a paragraph numbered right after such a list into it, as Word goes on with the list (DX2, F-DX2-7) | joining every such pair, which counted a restarted list on after its first edit | 5.4 |
 
 ## 14. Questions and decisions
 
@@ -4684,9 +4687,9 @@ or a `w:` element moved out of it.
 
 `DocxNumbering` reads the numbering part into definitions (D-WL145), the paragraphs' and the paragraph styles'
 `w:numPr` into `Numbering` and `NumberingRestart` (D-WL146, D-WL148), and writes them back into the part and the
-`w:numPr` it had (D-WL147); `BodyWriter` writes Ember's lists as numbered paragraphs (D-WL149). The import does
-not build lists from numbered paragraphs yet (5.4, the next item): every numbered paragraph is a paragraph with
-`Numbering`. A census of the corpus (`NumberingCensus`, counts only) came first and settled the defaults of the
+`w:numPr` it had (D-WL147); `BodyWriter` writes Ember's lists as numbered paragraphs (D-WL149). In this step the
+import built no lists from numbered paragraphs yet: every numbered paragraph was a paragraph with `Numbering`,
+and the counts below are of that state (Q.4 builds the lists). A census of the corpus (`NumberingCensus`, counts only) came first and settled the defaults of the
 standard where Ember's model and Word's part differ.
 
 | | Count |
@@ -4718,12 +4721,38 @@ it was; and no numbering part for a document that numbers nothing. `DocxFuzzSpec
 parts changed element by element under a body and styles that name them. More than 150 are taken and written
 back as the same model, the rest refused as parts that are no XML document any more.
 
-What the standard leaves open, or Word may do otherwise, and Ember decided (to be checked in Word, Q.5): instances
+What the standard leaves open, or Word may do otherwise, and Ember decided (to be checked in Word, Q.6): instances
 of one abstract definition share its counters (64 paragraphs in 7 files name a plain instance after another
 restarted the definition, and Ember counts on from the restart); a `w:lvl` in a level override replaces the
 whole level (one file overrides a level in part); a level without `w:start` starts at 0 (809 levels).
 
-### Q.4 Findings
+### Q.4 Lists from numbered paragraphs
+
+`DocxLists` is a pass over the body the import has built, before the document is (D-WL151): runs of sibling
+paragraphs in the body or in a table cell that nest cleanly become lists, each paragraph an item, a deeper level
+the nested list in the item before it. A run is kept only where `NumberingIndex` gives every block of the document
+the label it had as numbered paragraphs; otherwise the paragraphs stay as they were. The export writes the lists
+back as the paragraphs they came from (D-WL149), a restart through the instance the first paragraph named. Two
+restarted lists side by side stayed two lists only until the first edit in the second (F-DX2-7, D-WL152).
+
+| | Count |
+| --- | --- |
+| lists; items, in files | 691; 1,353, in 140 |
+| numbered paragraphs that stay paragraphs (levels that skip, headings, a label that would change), in files | 162, in 35 |
+| restarts left on paragraphs, against Q.3 | 11 in 8 files, against 30 in 18 |
+| the same Ember model after one export, the same carriers from the second export on | 1,647, 1,647 |
+| exported parts valid (`SchemaCheck`); files with every checked part valid | 15,062 of 15,373; 1,366 of 1,647 |
+| exports with a kind of schema error the original part had not | 1 (F-DX2-6, as in Q.3) |
+| the owner's documents: lists; the same model and carriers; parts valid | none (they number through styles); 2 of 2; 20 of 20 |
+
+The corpus takes 17.7 s on eight threads, a file 16 ms in the median, 126 ms at the 95th percentile and 10.4 s at
+most, against 39.6 s, 34 ms, 209 ms and 25.2 s with the lists before F-DX2-8 was fixed (the same machine, not on
+pinned cores). `DocxNumberingSpec` has an eighth test on both rows: numbered paragraphs that nest, skip a level,
+restart a nested level, continue after body text and stand in a table cell, read as lists and written back as the
+same paragraphs and instances; the first and the fourth test now read lists where they read paragraphs.
+`NumberingSpec` has a test for D-WL152, which fails without it.
+
+### Q.5 Findings
 
 * **F-DX2-1, text in a property element.** The fuzz test put text into a `w:tcPr`; the carrier kept it, and the
   export, which writes elements alone, did not. The corpus had white space only, which the first export dropped
@@ -4744,11 +4773,19 @@ whole level (one file overrides a level in part); a level without `w:start` star
   validator stops at each and never reaches the colours (`#000000`) and the ids (`3`) inside. The export writes
   them in the schema's order, the order errors go away and the values' errors show. No change: the values are the
   file's, and the check counts the export as having a kind of error its original had not.
+* **F-DX2-7, restarted lists joined on the first edit.** The rule that joins neighbouring lists of one kind and
+  format (`ListNormalization`) took the second of two lists that name one definition and start again into the
+  first as soon as the second changed, and its items counted on: "1. 2. / 1. 2." became "1. 2. 3. 4.". Ember's
+  own commands never left two such lists side by side, the import does wherever Word restarts a list.
+  *Decides:* D-WL152.
+* **F-DX2-8, the default style searched for every block.** The list pass cost 1.4 s per import of the largest
+  public file (180,193 nodes). Most of it was `StyleSheet.default`, a search through the styles that
+  `ParagraphStyles.of` made for every text block, in `NumberingIndex` and the resolver too. The sheet now finds
+  the default of each kind once; the corpus takes less than half the time (Q.4).
 
-### Q.5 Not done, not verified
+### Q.6 Not done, not verified
 
-* Lists built from numbered paragraphs that nest cleanly (5.4), pictures, floating drawings, the alternative
-  content and foreign objects: the rest of DX2.
+* Pictures, floating drawings, the alternative content and foreign objects: the rest of DX2.
 * A `w:numPr` that names a level only takes the instance from the paragraph's style in Word; Ember keeps it and
   reports it as naming no definition (one public file).
 * The hand checks in Word and LibreOffice (Q-WL5): a table Ember made, with merged cells, a header row and aligned

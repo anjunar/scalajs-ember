@@ -66,7 +66,8 @@ object NumberingEditing:
       case None => wrap(scope, generator, definition)
 
   // The selected text blocks that stand side by side with the first of them, each in an item of
-  // one new list.
+  // one new list, or of the list right before them where that one has this definition and starts
+  // again, as Word goes on with a list the paragraph after it joins (D-WL152).
   private def wrap(
       scope: TransformScope,
       generator: NodeIdGenerator,
@@ -82,20 +83,27 @@ object NumberingEditing:
       case None                  => Right(())
       case Some((parent, index)) =>
         val chosen = document.childrenOf(parent).drop(index).takeWhile(selected.contains)
-        val ids    = generator.nextBatch(1 + chosen.length, document.contains)
-        val list   = ListNode(
-          ids.head,
-          Vector.empty,
-          kindOf(document, definition),
-          format = FormatSet.of(ListNumbering(definition))
-        )
-        chosen.zip(ids.tail).zipWithIndex.foldLeft(scope.insert(parent, index, list)) {
-          case (done, ((block, item), at)) =>
-            for
-              _ <- done
-              _ <- scope.insert(list.id, at, ListItemNode.empty(item))
-              _ <- scope.move(block, item, 0)
-            yield ()
+        val kind   = kindOf(document, definition)
+        val format = FormatSet.of(ListNumbering(definition))
+        val before = document
+          .childrenOf(parent)
+          .lift(index - 1)
+          .flatMap(document.node)
+          .collect { case list: ListNode if list.kind == kind && list.format == format => list }
+        val (listId, offset, items, begun) = before match
+          case Some(list) =>
+            val items = generator.nextBatch(chosen.length, document.contains)
+            (list.id, list.children.length, items, Right(()): Either[UpdateError, Unit])
+          case None =>
+            val ids  = generator.nextBatch(1 + chosen.length, document.contains)
+            val list = ListNode(ids.head, Vector.empty, kind, format = format)
+            (list.id, 0, ids.tail, scope.insert(parent, index, list))
+        chosen.zip(items).zipWithIndex.foldLeft(begun) { case (done, ((block, item), at)) =>
+          for
+            _ <- done
+            _ <- scope.insert(listId, offset + at, ListItemNode.empty(item))
+            _ <- scope.move(block, item, 0)
+          yield ()
         }
 
   def numberHeadings(

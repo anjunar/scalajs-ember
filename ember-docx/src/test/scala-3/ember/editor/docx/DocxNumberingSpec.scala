@@ -4,6 +4,7 @@ import ember.editor.core.*
 import ember.editor.format.*
 import ember.editor.list.{ListItemNode, ListKind, ListNode, ListNumbering, NumberingIndex}
 import ember.editor.richtext.{HeadingNode, ParagraphNode}
+import ember.editor.table.TableCellNode
 import org.scalatest.flatspec.AsyncFlatSpec
 import org.scalatest.matchers.should.Matchers
 
@@ -45,20 +46,21 @@ final class DocxNumberingSpec extends AsyncFlatSpec with Matchers:
       own.levels(0).format shouldBe NumberFormat.UpperRoman
       own.levels(1) shouldBe decimal.levels(1)
 
-      val paragraphs = blocks(document).collect { case p: ParagraphNode => p }
-      paragraphs.map(_.format.get(Numbering)) shouldBe Vector(
-        Some(Numbering.Numbered(NumberingId("0"), 0)),
-        Some(Numbering.Numbered(NumberingId("0"), 1)),
-        Some(Numbering.Numbered(NumberingId("0"), 0)),
-        Some(Numbering.Numbered(NumberingId("0"), 0)),
-        Some(Numbering.Numbered(NumberingId("0"), 0)),
-        Some(Numbering.Unnumbered),
-        Some(Numbering.Numbered(NumberingId("1"), 0)),
-        Some(Numbering.Numbered(NumberingId("n4"), 0)),
-        None
+      // The numbered paragraphs nest cleanly, and are lists (D-WL151): the third starts the count
+      // again and so a list; the bullets' level has no start and so goes on counting from it.
+      shape(document) shouldBe Vector(
+        "Ordered 1 0 [eins Ordered 1 - [a]]",
+        "Ordered 1 0 [neu, zwei, weiter]",
+        "ohne",
+        "Unordered 1 1+ [punkt]",
+        "Ordered 1 n4 [roemisch]",
+        "nichts"
       )
-      paragraphs.map(_.format.get(NumberingRestart)) shouldBe
-        Vector(None, None, Some(NumberingRestart(1)), None, None, None, None, None, None)
+      val paragraphs = paragraphsOf(document)
+      // A paragraph in a list has its list's numbering, none of its own.
+      paragraphs.map(_.format.get(Numbering)) shouldBe
+        Vector(None, None, None, None, None, Some(Numbering.Unnumbered), None, None, None)
+      paragraphs.flatMap(_.format.get(NumberingRestart)) shouldBe empty
       // What the export writes again as it stands leaves the carrier: the instance a paragraph
       // names where it is the definition's current one (D-WL146).
       paragraphs.map(extrasOf) shouldBe Vector(
@@ -142,8 +144,17 @@ final class DocxNumberingSpec extends AsyncFlatSpec with Matchers:
     yield
       labels(second.document) shouldBe labels(changed)
       labels(changed) shouldBe Vector("1.", "a)", "1.", "2.", "5.", "", "", "a)")
-      val paragraphs = blocks(second.document).collect { case p: ParagraphNode => p }
-      paragraphs(4).format.get(NumberingRestart) shouldBe Some(NumberingRestart(5))
+      // Read again, the paragraph that restarts at 5 begins a list of its own, and the one at the
+      // second level after a paragraph without numbering stays a numbered paragraph.
+      shape(second.document) shouldBe Vector(
+        "Ordered 1 0 [eins Ordered 1 - [a]]",
+        "Ordered 1 0 [neu, zwei]",
+        "Ordered 5 0 [weiter]",
+        "ohne",
+        "punkt",
+        "roemisch"
+      )
+      val paragraphs = paragraphsOf(second.document)
       paragraphs(6).format.get(Numbering) shouldBe None
       paragraphs(7).format.get(Numbering) shouldBe Some(Numbering.Numbered(NumberingId("0"), 1))
       // The restart is a new instance that starts at 5, past every number the file had.
@@ -204,6 +215,60 @@ final class DocxNumberingSpec extends AsyncFlatSpec with Matchers:
       withoutParts(second.document) shouldBe withoutParts(first.document)
       "<w:numPr><w:numId w:val=\"[12]\"/></w:numPr>".r.findAllMatchIn(main).length shouldBe 4
       labels(first.document) shouldBe Vector("1.", "2.", "1.", "2.")
+  }
+
+  it should "read numbered paragraphs that nest cleanly as lists, and write them back as they were" in {
+    for
+      first  <- read(docx(nestBody, numbering = Some(nestNumbering)))
+      bytes  <- write(first.document)
+      main   <- part(bytes, "/word/document.xml")
+      second <- read(bytes)
+      third  <- write(second.document).flatMap(read)
+    yield
+      val document = first.document
+      shape(document) shouldBe Vector(
+        // The first paragraph names an instance that starts at 1, where Word would count 1 too.
+        "Ordered 1 0 [eins Ordered 1 - [eins.a Ordered 1 - [eins.a.i]], zwei]",
+        "Zwischen",
+        // The counter was used: the list goes on counting.
+        "Ordered 1 0+ [drei]",
+        // A level that skips one stays a numbered paragraph.
+        "skip",
+        // The second level of definition 1 never starts again: its second list goes on.
+        "Ordered 1 1 [A Ordered 1 - [A1], B Ordered 1 1+ [B1]]",
+        "TableNode"
+      )
+      val cell = document.nodes.collectFirst { case found: TableCellNode => found }.get
+      cell.children.flatMap(document.node).map {
+        case list: ListNode =>
+          list.format.get(ListNumbering) -> list.children.length
+        case other => other.getClass.getSimpleName
+      } shouldBe Vector(Some(ListNumbering(NumberingId("0"), continues = true)) -> 1)
+      paragraphsOf(document)
+        .find(p => texts(document, p.id) == Vector("skip"))
+        .get
+        .format
+        .get(
+          Numbering
+        ) shouldBe Some(Numbering.Numbered(NumberingId("0"), 2))
+      labels(document) shouldBe Vector(
+        "1.",
+        "1.1.",
+        "i)",
+        "2.",
+        "",
+        "3.",
+        "i)",
+        "1.",
+        "1.",
+        "2.",
+        "2.",
+        "4."
+      )
+      // Every paragraph names the instance it named, the first the one that starts again.
+      numIds(main) shouldBe Vector(2, 1, 1, 1, 1, 1, 3, 3, 3, 3, 1)
+      withoutParts(second.document) shouldBe withoutParts(first.document)
+      comparable(third.document) shouldBe comparable(second.document)
   }
 
   it should "write no numbering part for a document that numbers nothing" in {
@@ -277,6 +342,46 @@ object DocxNumberingSpec:
     p(5, 0, "nichts")
   ).mkString
 
+  /** Definition 0 with three levels, its plain instance and one that starts its first level at 1;
+    * definition 1, whose second level never starts again (`w:lvlRestart` 0).
+    */
+  val nestNumbering: String =
+    val never =
+      """<w:lvl w:ilvl="1"><w:start w:val="1"/><w:numFmt w:val="decimal"/><w:lvlRestart w:val="0"/><w:lvlText w:val="%2."/></w:lvl>"""
+    s"""<w:numbering xmlns:w="$wordNs">
+       |<w:abstractNum w:abstractNumId="0">${lvl(0, "decimal", "%1.")}${lvl(
+        1,
+        "decimal",
+        "%1.%2."
+      )}${lvl(2, "lowerRoman", "%3)")}</w:abstractNum>
+       |<w:abstractNum w:abstractNumId="1">${lvl(0, "decimal", "%1.")}$never</w:abstractNum>
+       |<w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>
+       |<w:num w:numId="2"><w:abstractNumId w:val="0"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/></w:lvlOverride></w:num>
+       |<w:num w:numId="3"><w:abstractNumId w:val="1"/></w:num>
+       |</w:numbering>""".stripMargin
+
+  /** Three levels and back up two at once; text between; a level that skips; a second level that
+    * goes on; a list in a table cell.
+    */
+  val nestBody: String = Vector(
+    p(2, 0, "eins"),
+    p(1, 1, "eins.a"),
+    p(1, 2, "eins.a.i"),
+    p(1, 0, "zwei"),
+    "<w:p><w:r><w:t>Zwischen</w:t></w:r></w:p>",
+    p(1, 0, "drei"),
+    p(1, 2, "skip"),
+    p(3, 0, "A"),
+    p(3, 1, "A1"),
+    p(3, 0, "B"),
+    p(3, 1, "B1"),
+    s"""<w:tbl><w:tblGrid><w:gridCol w:w="2000"/></w:tblGrid><w:tr><w:tc>${p(
+        1,
+        0,
+        "Zelle"
+      )}</w:tc></w:tr></w:tbl>"""
+  ).mkString
+
   /** Abstract definition 0 names `Heading1` at its second level. */
   val styles: String =
     s"""<w:styles xmlns:w="$wordNs">
@@ -305,12 +410,42 @@ object DocxNumberingSpec:
       .flatMap(xml => "<w:numId [^>]*/>".r.findFirstIn(xml))
       .getOrElse("")
 
+  /** The paragraphs and headings of the body in its order, in lists and tables too. */
+  def textBlocks(document: DocumentRead): Vector[EditorNode] =
+    def walk(id: NodeId): Vector[EditorNode] =
+      document.node(id).toVector.flatMap {
+        case block @ (_: ParagraphNode | _: HeadingNode) => Vector(block)
+        case element: ElementNode                        => element.children.flatMap(walk)
+        case _                                           => Vector.empty
+      }
+    walk(document.rootId)
+
+  /** The paragraphs of the body in its order, in lists and tables too. */
+  def paragraphsOf(document: DocumentRead): Vector[ParagraphNode] =
+    textBlocks(document).collect { case p: ParagraphNode => p }
+
   /** The label of each paragraph of the body, empty where it has none. */
   def labels(document: DocumentRead): Vector[String] =
     val index = NumberingIndex.compute(document)
-    blocks(document).collect { case block @ (_: ParagraphNode | _: HeadingNode) =>
-      index.labelOf(block.id).fold("")(_.text)
-    }
+    textBlocks(document).map(block => index.labelOf(block.id).fold("")(_.text))
+
+  /** The body's blocks in short: a paragraph as its text, a list as its kind, start, numbering and
+    * items, an item as its blocks.
+    */
+  def shape(document: DocumentRead): Vector[String] =
+    def one(node: EditorNode): String = node match
+      case list: ListNode =>
+        val numbering = list.format
+          .get(ListNumbering)
+          .fold("-")(n => n.definition.value + (if n.continues then "+" else ""))
+        val items = list.children.flatMap(document.node).map {
+          case item: ListItemNode => item.children.flatMap(document.node).map(one).mkString(" ")
+          case other              => one(other)
+        }
+        s"${list.kind} ${list.start} $numbering [${items.mkString(", ")}]"
+      case p: ParagraphNode => texts(document, p.id).mkString
+      case other            => other.getClass.getSimpleName
+    blocks(document).map(one)
 
   /** The labelled blocks of a document in its order, with their text. */
   def labelled(document: DocumentRead): Vector[(String, String)] =
@@ -327,24 +462,41 @@ object DocxNumberingSpec:
   def numIds(main: String): Vector[Int] =
     "<w:numId w:val=\"([0-9]+)\"/>".r.findAllMatchIn(main).map(_.group(1).toInt).toVector
 
-  /** The imported body changed: the fifth paragraph restarts at 5, the seventh is not numbered, the
-    * eighth is at the second level of definition 0, the last is gone.
+  /** The imported body as numbered paragraphs, numbered as the file numbered them, and changed: the
+    * fifth paragraph restarts at 5, the seventh is not numbered, the eighth is at the second level
+    * of definition 0, the last is gone.
     */
   def edited(document: Document): Document =
-    val paragraphs = blocks(document).collect { case p: ParagraphNode => p }
-    val changed    = Map(
-      paragraphs(4).id -> paragraphs(4).withFormat(paragraphs(4).format + NumberingRestart(5)),
-      paragraphs(6).id -> paragraphs(6).withFormat(paragraphs(6).format - Numbering.propertyId),
-      paragraphs(7).id -> paragraphs(7).withFormat(
-        paragraphs(7).format + Numbering.Numbered(NumberingId("0"), 1)
-      )
+    val paragraphs                                = paragraphsOf(document)
+    def numbered(key: String, level: Int)         = Numbering.Numbered(NumberingId(key), level)
+    val numbering: Vector[Vector[FormatProperty]] = Vector(
+      Vector(numbered("0", 0)),
+      Vector(numbered("0", 1)),
+      Vector(numbered("0", 0), NumberingRestart(1)),
+      Vector(numbered("0", 0)),
+      Vector(numbered("0", 0), NumberingRestart(5)),
+      Vector(Numbering.Unnumbered),
+      Vector.empty,
+      Vector(numbered("0", 1)),
+      Vector.empty
     )
+    val changed = paragraphs
+      .zip(numbering)
+      .map { (paragraph, values) =>
+        paragraph.id -> paragraph.withFormat(
+          values.foldLeft(paragraph.format - Numbering.propertyId)(_ + _)
+        )
+      }
+      .toMap
     val last  = paragraphs.last
     val nodes = document.nodes.toVector
-      .filterNot(node => node.id == last.id || last.children.contains(node.id))
+      .filterNot(node =>
+        node.id == last.id || last.children.contains(node.id) ||
+          node.isInstanceOf[ListNode] || node.isInstanceOf[ListItemNode]
+      )
       .map {
         case root: RootNode if root.id == document.rootId =>
-          root.copy(children = root.children.filterNot(_ == last.id))
+          root.copy(children = paragraphs.map(_.id).filterNot(_ == last.id))
         case node => changed.getOrElse(node.id, node)
       }
     Document

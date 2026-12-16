@@ -742,6 +742,17 @@ private[docx] object DocxNumbering:
         counters.get(key).map(_(level)).filter(_ != Unset).fold(found.start)(_ + 1)
       }
 
+    /** Where the instance a paragraph's `w:numPr` names starts the counter of a definition's level
+      * again, if naming it there would (17.9.27): the first paragraph of a list that came from such
+      * a paragraph restarts through it, also where Word would count to the same value (D-WL151).
+      */
+    def restartNamed(key: NumberingId, level: Int, carrier: Option[XElem]): Option[Int] =
+      carrier
+        .flatMap(paragraphValue(_, instances))
+        .collect { case (Numbering.Numbered(found, _), Some(id)) if found == key => id }
+        .filter(tracker.restarts(_, level))
+        .flatMap(id => instances.instance(id).flatMap(_.starts.get(level)))
+
     /** A paragraph that its style numbers: it counts, though it writes no `w:numPr`. */
     def counted(numbering: Numbering): Unit = numbering match
       case Numbering.Numbered(key, level) => advance(key, level, None)

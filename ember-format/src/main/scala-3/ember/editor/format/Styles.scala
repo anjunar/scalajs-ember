@@ -318,9 +318,13 @@ final class StyleSheet private (val defaults: StyleFormat, val styles: Vector[St
   /** Whether a style of this key is there. */
   def contains(id: StyleId): Boolean = byId.contains(id)
 
+  // Lazy as `byId`: the default is asked for every text block the numbering index or a reader
+  // walks, and the sheet stays as it is (DX2, D-WL151).
+  private lazy val defaultOfKind: Map[StyleKind, StyleNode] =
+    styles.filter(_.isDefault).map(style => style.kind -> style).toMap // the last of a kind wins
+
   /** The style for what names none: of several that claim to be it, the last (17.7.4, `style`). */
-  def default(kind: StyleKind): Option[StyleNode] =
-    styles.findLast(style => style.isDefault && style.kind == kind)
+  def default(kind: StyleKind): Option[StyleNode] = defaultOfKind.get(kind)
 
   /** The styles of a kind, in the order of the sheet. */
   def ofKind(kind: StyleKind): Vector[StyleNode] = styles.filter(_.kind == kind)

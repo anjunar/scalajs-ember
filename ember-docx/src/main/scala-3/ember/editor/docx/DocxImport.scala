@@ -3,6 +3,7 @@ package ember.editor.docx
 import ember.editor.core.*
 import ember.editor.format.*
 import ember.editor.link.LinkUrlPolicy
+import ember.editor.list.{ListKind, ListNode}
 
 import scala.concurrent.{ExecutionContext, Future}
 
@@ -337,18 +338,18 @@ object DocxImport:
         headId,
         Vector(sheetNode.id, numberingSheet.id) ++ metadata.map(_.id) ++ parts.map(_.id)
       )
+      val all = Vector(
+        RootNode(rootId, top),
+        head,
+        sheetNode,
+        numberingSheet
+      ) ++ styleNodes ++ definitions ++ metadata ++ parts ++ nodes
+      // Numbered paragraphs that nest cleanly as lists (D-WL151), where the schema has lists.
+      val listed =
+        if schema.descriptorFor(ListNode.empty(rootId, ListKind.Ordered)).isEmpty then all
+        else DocxLists.nest(schema, rootId, headId, all, ids)
       Document
-        .build(
-          schema,
-          rootId,
-          Vector(
-            RootNode(rootId, top),
-            head,
-            sheetNode,
-            numberingSheet
-          ) ++ styleNodes ++ definitions ++ metadata ++ parts ++ nodes,
-          Some(headId)
-        )
+        .build(schema, rootId, listed, Some(headId))
         .left
         .map(violations =>
           DocxError.NotAWordDocument(
