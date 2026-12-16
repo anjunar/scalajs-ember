@@ -1889,7 +1889,8 @@ lazy val emberIntegration =
       emberCodeHighlighting,
       emberTableJS,
       emberControl,
-      emberDecorationJS
+      emberDecorationJS,
+      emberDocxJS
     )
     .settings(
       name                            := "scala-ee-ui-ember-integration",
@@ -1945,7 +1946,8 @@ lazy val emberIntegration =
           "ember-section",
           "ember-layout",
           "ember-page",
-          "ember-page-actions"
+          "ember-page-actions",
+          "ember-docx"
         ),
         // Wie bei `standard` fehlt `ember.editor.ui` mit Absicht: der Harness haengt an der
         // Projektion, das ist seit P09 sein Zweck. Seit P19b faehrt er ausserdem das

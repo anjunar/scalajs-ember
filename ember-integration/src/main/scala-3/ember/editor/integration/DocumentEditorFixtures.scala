@@ -3,7 +3,8 @@ package ember.editor.integration
 import ember.editor.actions.{ActionText, DocumentViewOption}
 import ember.editor.core.*
 import ember.editor.decoration.SpellChecker
-import ember.editor.document.DocumentSample
+import ember.editor.document.{DocumentProfile, DocumentSample}
+import ember.editor.docx.{DocxFormat, DocxImport, DocxMediaStore}
 import ember.editor.documentcontrol.{DocumentEditor, DocumentEditorOptions}
 import ember.editor.format.*
 import ember.editor.input.WriteIntent
@@ -15,7 +16,9 @@ import ember.editor.section.SectionStart
 import ember.editor.richtext.Flow
 import org.scalajs.dom
 
+import scala.concurrent.ExecutionContext.Implicits.global
 import scala.scalajs.js
+import scala.scalajs.js.JSConverters.*
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
 
 /** The editor of the Word profile (WL2 of docs/WORD-LEVEL-PLAN.md) for `document-editor.spec.mjs`:
@@ -91,6 +94,63 @@ object DocumentEditorFixtures:
         editor.onChange(_ => changes += 1)
         ""
       case Left(error) => error
+
+  /** The pictures of the last file [[mountDocx]] read, by the address the document holds. */
+  private var docxStore: DocxMediaStore.InMemory = DocxMediaStore.inMemory()
+
+  /** Mounts the editor with pages over a DOCX file that `ember-docx` reads in the browser, the Word
+    * profile with its DOCX addition: Ember's page view of a file beside another program's rendering
+    * of it (docs/WORD-LEVEL-PLAN.md, appendix R; `tools/libreoffice`). `base64` is the file. Its
+    * pictures stay in memory under relative addresses (`media/1.png`), which [[docxMedia]] gives
+    * with their bytes for the page to serve. Resolves to "" or the error.
+    */
+  @JSExport
+  def mountDocx(
+      container: dom.Element,
+      base64: String,
+      language: String = "de"
+  ): js.Promise[String] =
+    dispose()
+    val pages   = PageViews.pages()
+    val options = DocumentEditorOptions(
+      text = ActionText.forLanguage(language),
+      view = DocumentViewOption.Page,
+      pages = Some(pages),
+      additions = Vector(PageActions),
+      name = "Dokument",
+      profile = new DocumentProfile(additions = Vector(DocxFormat.addition()))
+    )
+    val profile   = pages.profile(options.profile)
+    val generator = NodeIdGenerator.sequential("d")
+    val bytes     = java.util.Base64.getDecoder.decode(base64)
+    docxStore = DocxMediaStore.inMemory()
+    ExtensionResolver.resolve(profile.extensions(generator)) match
+      case Left(errors)    => js.Promise.resolve[String](errors.map(_.render).mkString("; "))
+      case Right(resolved) =>
+        DocxImport
+          .read(bytes, resolved.schema, docxStore, generator)
+          .map {
+            case Left(error)     => s"import: ${error.kind}"
+            case Right(imported) =>
+              DocumentJson.encodeToString(imported.document, profile.json) match
+                case Left(error) => s"json: $error"
+                case Right(json) =>
+                  DocumentEditor.mount(container, Some(json), options) match
+                    case Right(mounted) =>
+                      editor = mounted
+                      changes = 0
+                      editor.onChange(_ => changes += 1)
+                      ""
+                    case Left(error) => error
+          }
+          .toJSPromise
+
+  /** The pictures of the file [[mountDocx]] read last: address to Base64. */
+  @JSExport
+  def docxMedia(): js.Dictionary[String] =
+    js.Dictionary(
+      docxStore.entries.view.mapValues(java.util.Base64.getEncoder.encodeToString).toSeq*
+    )
 
   @JSExport
   def dispose(): Unit =
