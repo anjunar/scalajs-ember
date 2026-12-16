@@ -108,6 +108,10 @@ against 2.x that names one of these types in a signature has to be compiled agai
 `ember-input` now depends on `ember-rich-text` (C-WL16). An application that has `ember-input` gets
 `ember-rich-text` transitively, and every editor already has it.
 
+`ember-list` and `ember-table` now depend on `ember-format` (WL3): a list names its numbering definition and a table
+holds its properties in their `format`. An application that has either gets `ember-format` transitively; a bundle
+that does not use numbering or table formatting links none of it, and the content profiles measure as before.
+
 ## 2. Source breaks
 
 ### 2.1 Patterns that take a case class apart by position
@@ -208,6 +212,7 @@ name.
 | html | `HtmlSemantics` | `shapeIn(node, document, profile)` (its `shapeOf`) |
 | ui | `NodeView` | `create`, `accepts` and `update` with the document (the ones without it) |
 | fx | `FxNodeView` | `create`, `accepts` and `update` with the document (the ones without it) |
+| fx | `FxContainerView` | `hitCandidates` (its `placed` views): the views a point is looked for among; a table gives its cells (WL3) |
 
 ## 3. Binary breaks: compile again
 
@@ -306,6 +311,27 @@ From WL2, the Word profile:
 * ui and browser: `RunShape` and `RunBody` with `TextRunElement.setShape`, `runBody` and `textHosts`,
   `DomPositionMap.textNodesOf`; the tab elements of the Word profile (`RunTab`, `TabbedRun`) are in `ember-document`;
 * fx: `FxTabStop`, `FxDecoration`, `FxStroke`, `FxCaps`, `FxTextBlock.setRunStyle`, `invalidate`, `styleOf`, `textOf`.
+
+From WL3, numbering and tables:
+
+* format: numbering definitions in the head (`NumberingSheetNode`, `NumberingDefinitionNode`, `NumberingLevel`,
+  `NumberFormat`, `LevelSuffix`, `LevelRestart`), `NumberingRestart`, `NumberLabels`, `ParagraphNumbering`; the table
+  vocabulary (`TableStyle`, `TableStyleOptions`, `TableWidth`, `TableAlignment`, `TableIndent`, `TableBorders`,
+  `TableCellMargins`, `TableLayout`, `ColumnWidths`, `RowHeight`, `RowKeepTogether`, `RepeatHeaderRow`, `CellBorders`,
+  `CellMargins`, `TableLooks`); `FormatContext.table`, `row` and `cell`, `FormatResolver.table` and `row`,
+  `FormatMarkResolver.withNumbering`; the default template's bullets, numbers, outline and numbered headings, and the
+  table styles Table Grid, Grid Table 4 - Accent 1 and Plain Table 1;
+* list: `ListNumbering`, `ListNumberings`, `NumberingIndex`, `NumberingLabels`, `NumberingExtension` with
+  `NumberingCommands`;
+* table: `TableGrid.areas`, `originOf`, `extentOf` and `shownAt`, `TableCommands.MergeCells` and `SplitCell`,
+  `TableFormatExtension` with `TableFormatCommands`, `TablePlaces`, `TableLooksIndex` and `TableResize`;
+* html: `Css.width`, `widthPercent`, `height`, `borderCollapse`, `tableLayout` and `marginAuto`, `CssValue.Percent`;
+  `CssReader` reads the `border` and `padding` shorthands, `width`, `height`, `border-collapse` and `table-layout`,
+  and `CssReader.wordList` Word's `mso-list`; `HtmlPresentationImport.fragments` may rewrite the parsed fragments.
+  `HtmlExport` leaves out an element its shape hides (D-WL54);
+* browser-support: `TableColumnResize`; fx-standard: `FxCellSpan`, `FxTableGrid.setColumnWidths`, `setPlacement`
+  and `drawnWidths`, `FxTableRowPane.setHeight`, `FxTableColumnResize`;
+* actions: the numbering items of the paragraph group and the table group, `DocumentActions.tableStyles`.
 
 ## 7. How this list was checked
 

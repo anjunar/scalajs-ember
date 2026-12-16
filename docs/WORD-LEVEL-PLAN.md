@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.12 (2026-12-15). **WL2 is done on `master`** (section 9, appendix L): formatting and styles with their resolver, both flow views with one look, the toolbar with its dialogs, HTML with presentation and Word's paste, and the beginning of `DocumentEditor` on both platforms; D-WL28 to D-WL46 were taken by recommendation on the way. Its gate passed in its third run, in a clean clone at `a64b900`, after the tab elements had been taken out of the content profile's link path (F-WL2-1); the text profile has 0.25 % of the bundle budget left. Local commits, not pushed. **WL1 is done on `master`** (section 9): on 2026-12-15 at 14:54 local time the owner wrote "Bitte WL1 starten, wir warten nicht auf den maven release". It was begun on the local branch `wl1` in a worktree, cut from `master` at `7114c2a` (the release commit of 2.1.0), as 3.0.0-SNAPSHOT; after the release the owner allowed the merge at 16:08 ("Ja, nach master übernehmen"), and `master` was fast-forwarded to it. Nothing is pushed. This file on `master` is the authoritative copy of the plan. C-WL1 to C-WL9, C-WL12, C-WL13, C-WL16 and XT-WL1 are built, with [MIGRATION-3.0.md](MIGRATION-3.0.md) and a TASTy-MiMa run against 2.1.0 that shows exactly its breaks (appendix K). The names of 3.0 are decided and applied: at 17:29 the owner wrote "mach mal die artefakte scala-ee-ui-ember-*" (Q-WL12); the artifacts are `com.anjunar:scala-ee-ui-ember-<module>`, `ember-input` is in `ember.editor.input` (C-WL15, 6.3). The gate passed on 2026-12-15 (appendix K.8): WL1 is done, on `master` and not pushed. WL0 is complete: the five spikes have run, and the owner did both hand tests, of S-WL2 and of S-WL3, and reported no fault (appendices F and I). What WL0 leaves open are the nine resolution questions that need Word (appendix H.2), which wait for WL2 and DX1. The results of the spikes, as draft 0.8 summed them up: **Spike S-WL1 is done (appendix E): the head as a second root and stories read through `Flow` hold in the code, D-WL4 and D-WL5 are confirmed, and the break list of the foundation is exact (6.1.1). Spike S-WL2 is done (appendix F): the page view of fragments, option P3, holds in Chromium, Firefox and WebKit; D-WL12 is confirmed for the browser, the fallback P2 is needed in no engine, and 5.7.3 and 5.7.4 carry the rules the spike found.** The owner's hand test of it (dead keys, a Japanese input method and the spell check at a paragraph on two pages) found no fault (appendix F). **Spike S-WL4 is done (appendix G): the container, package and XML readers of `ember-docx` work from one source on the JVM and on Scala.js and refuse every hostile file they were given, and a census over the owner's two documents and 1,648 public test documents of Apache POI and LibreOffice has set the order inside DX1 to DX4. The public sets show which constructs exist, not how often people use them (Q-WL11, decided).** **Spike S-WL5 is done as far as it can be without Word (appendix H): a prototype of `FormatResolver` over prototypes of `FormatSet` and `MarkOff` resolves 83 cases derived from ECMA-376 on Scala.js and on the JVM. D-WL1 and D-WL2 are confirmed with additions, the place of numbering in 5.3.5 is corrected, and nine points of resolution stay open with both readings written down, because the standard is silent or Word differs from it and neither Word nor LibreOffice is here to check.** **Spike S-WL3 is done, the owner's hand test included (appendix I): on JavaFX 25 a paragraph on two pages is two `TextFlow`s with the same content, clipped and shifted, and caret, hit, selection, typing, Enter, undo, the mouse, copy and a composition hold across the edge through FX4's input unchanged; after every edit the pages equal a fresh layout. D-WL12 is confirmed for JavaFX. Of the twelve features of section 8 it checked, two are native, five emulations hold, four hold with limits, and character spacing waits, as expected. One page and three pages were printed through `PrinterJob` to the PDF printer without a dialog, and a 300-page document types within a frame.** Patrick added a requirement on 2026-12-15: a mode without visible pages, one continuous surface, for a mail composer (5.7.1, 5.12, 5.3.6); S-WL3 shows that the flow view and the page view swap over one session on JavaFX without losing the selection or the history. No code of the main working tree was changed for the spikes: they live in a git worktree on the branch `wl-spikes`, which is never merged. Patrick decided all questions of section 14 on 2026-12-15 as recommended, ruled out co-editing, and doubled the bundle budget of the foundation to 6 % (6.2). All five spikes have run. The JavaFX track has made the release commit of 2.1.0 ([JAVAFX-PLAN.md](JAVAFX-PLAN.md)). Section 13 lists the design decisions this plan takes by recommendation. |
+| Status | Draft 0.13 (2026-12-16). **WL3 is done on `master`** (section 9, appendix M): numbering definitions with their labels on both platforms, multilevel lists and numbered headings, merged cells with merge and split, table, row and cell formatting with table styles, column edges dragged on both platforms, and Word's lists and tables pasted; D-WL47 to D-WL57 were taken by recommendation on the way. Its gate passed in its second run, in a clean clone at `9e448ad`, after the first had run out of sbt's heap of 4 GiB in the tests; the CI's test step, replayed on four processors, ran out of it too, and the repository gives sbt 6 GiB since `be13237` (F-WL3-14). TASTy-MiMa against 2.1.0 shows exactly the lines of WL2. The content-profile bundles are nearly where WL2 left them (the standard profile 348 bytes more), the text profile at +5.75 % against 2.1.0, within the 10 % the owner allowed for the 3.0 line on 2026-12-15 (6.2). Local commits, not pushed. **WL2 is done on `master`** (section 9, appendix L): formatting and styles with their resolver, both flow views with one look, the toolbar with its dialogs, HTML with presentation and Word's paste, and the beginning of `DocumentEditor` on both platforms; D-WL28 to D-WL46 were taken by recommendation on the way. Its gate passed in its third run, in a clean clone at `a64b900`, after the tab elements had been taken out of the content profile's link path (F-WL2-1); the text profile then had 0.25 % of the budget of 6 % left. **WL1 is done on `master`** (section 9): on 2026-12-15 at 14:54 local time the owner wrote "Bitte WL1 starten, wir warten nicht auf den maven release". It was begun on the local branch `wl1` in a worktree, cut from `master` at `7114c2a` (the release commit of 2.1.0), as 3.0.0-SNAPSHOT; after the release the owner allowed the merge at 16:08 ("Ja, nach master übernehmen"), and `master` was fast-forwarded to it. Nothing is pushed. This file on `master` is the authoritative copy of the plan. C-WL1 to C-WL9, C-WL12, C-WL13, C-WL16 and XT-WL1 are built, with [MIGRATION-3.0.md](MIGRATION-3.0.md) and a TASTy-MiMa run against 2.1.0 that shows exactly its breaks (appendix K). The names of 3.0 are decided and applied: at 17:29 the owner wrote "mach mal die artefakte scala-ee-ui-ember-*" (Q-WL12); the artifacts are `com.anjunar:scala-ee-ui-ember-<module>`, `ember-input` is in `ember.editor.input` (C-WL15, 6.3). The gate passed on 2026-12-15 (appendix K.8): WL1 is done, on `master` and not pushed. WL0 is complete: the five spikes have run, and the owner did both hand tests, of S-WL2 and of S-WL3, and reported no fault (appendices F and I). What WL0 leaves open are the nine resolution questions that need Word (appendix H.2), which wait for WL2 and DX1. The results of the spikes, as draft 0.8 summed them up: **Spike S-WL1 is done (appendix E): the head as a second root and stories read through `Flow` hold in the code, D-WL4 and D-WL5 are confirmed, and the break list of the foundation is exact (6.1.1). Spike S-WL2 is done (appendix F): the page view of fragments, option P3, holds in Chromium, Firefox and WebKit; D-WL12 is confirmed for the browser, the fallback P2 is needed in no engine, and 5.7.3 and 5.7.4 carry the rules the spike found.** The owner's hand test of it (dead keys, a Japanese input method and the spell check at a paragraph on two pages) found no fault (appendix F). **Spike S-WL4 is done (appendix G): the container, package and XML readers of `ember-docx` work from one source on the JVM and on Scala.js and refuse every hostile file they were given, and a census over the owner's two documents and 1,648 public test documents of Apache POI and LibreOffice has set the order inside DX1 to DX4. The public sets show which constructs exist, not how often people use them (Q-WL11, decided).** **Spike S-WL5 is done as far as it can be without Word (appendix H): a prototype of `FormatResolver` over prototypes of `FormatSet` and `MarkOff` resolves 83 cases derived from ECMA-376 on Scala.js and on the JVM. D-WL1 and D-WL2 are confirmed with additions, the place of numbering in 5.3.5 is corrected, and nine points of resolution stay open with both readings written down, because the standard is silent or Word differs from it and neither Word nor LibreOffice is here to check.** **Spike S-WL3 is done, the owner's hand test included (appendix I): on JavaFX 25 a paragraph on two pages is two `TextFlow`s with the same content, clipped and shifted, and caret, hit, selection, typing, Enter, undo, the mouse, copy and a composition hold across the edge through FX4's input unchanged; after every edit the pages equal a fresh layout. D-WL12 is confirmed for JavaFX. Of the twelve features of section 8 it checked, two are native, five emulations hold, four hold with limits, and character spacing waits, as expected. One page and three pages were printed through `PrinterJob` to the PDF printer without a dialog, and a 300-page document types within a frame.** Patrick added a requirement on 2026-12-15: a mode without visible pages, one continuous surface, for a mail composer (5.7.1, 5.12, 5.3.6); S-WL3 shows that the flow view and the page view swap over one session on JavaFX without losing the selection or the history. No code of the main working tree was changed for the spikes: they live in a git worktree on the branch `wl-spikes`, which is never merged. Patrick decided all questions of section 14 on 2026-12-15 as recommended, ruled out co-editing, and doubled the bundle budget of the foundation to 6 % (6.2). All five spikes have run. The JavaFX track has made the release commit of 2.1.0 ([JAVAFX-PLAN.md](JAVAFX-PLAN.md)). Section 13 lists the design decisions this plan takes by recommendation. |
 | Subject | the repository `anjunar/scala-ee-ui-ember` (called `scalajs-ember` until 2026-12-15, 6.3), checked out in `scala-ee/scala-ee-ui-ember` (until then `scala-ee/scalajs-ember`). WL1: on `master` since the fast-forward to `ee37a1d`, begun on the branch `wl1` from `7114c2a` (2.1.0), version 3.0.0-SNAPSHOT. Before WL1: branch `master`, 2.1.0-SNAPSHOT. Code read at `ad2848d`; `30567b2` (a fix in the spike) followed the same day. FX0, FX1, FX2a and FX2 are done, FX3 is in progress in the working tree. S-WL3 read and merged `master` at `a32f549`, with FX0 to FX6 done (section 12 states the cross-track requests against that code) |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1: browser, server-side rendering and JavaFX (OpenJFX 25) |
 | Toolchain | Scala 3.9.0, sbt 2.1.2, Scala.js 1.23 |
@@ -1260,8 +1260,8 @@ native rows are what the spike's page tests and its printed pages use.
 | Tab stops, left | emulated: tab spans sized after measuring (CSS has only `tab-size`) | `TabStopPolicy` (new in JavaFX 25), with the default interval behind the last stop. Positions count from the flow's left edge whatever its padding, which is how ECMA-376 counts them (from the margin, not from the indent) | native |
 | Tab stops, centre, right, decimal; leaders | emulated (as above) | a spacer node per tab, sized after a first layout: two passes when a line changes. The flow needs `snapToPixel` off, or the stops are 1 px off. A leader is a row of dots in the spacer. Text after a stop that does not fit does not wrap the way Word wraps it | emulated, with limits |
 | Paragraph borders and shading | native | native (region border and background) | not checked |
-| List labels | Ember's own label elements | Ember's own label nodes | native (FX3's list views, shown and printed) |
-| Tables | native table layout with fixed column widths | FX3's table view, widths from Ember. Divided across pages only with a view per fragment (5.7.5) | not checked across an edge |
+| List labels | generated content: `::before`, named by `data-ember-label` (D-WL48, WL3) | a node of the block's text flow, after the first line's spacer (`FxLabel`, WL3) | native (FX3's list views, shown and printed) |
+| Tables | native table layout with fixed column widths and `colspan`, `rowspan` for merged cells | FX3's table view, widths from Ember; since WL3 the grid places merged cells and hides covered ones itself. Divided across pages only with a view per fragment (5.7.5) | not checked across an edge |
 | Hit test, caret and range geometry | ranges; `caretPositionFromPoint` (Chrome 128, Firefox 20, Safari 26.2) with `caretRangeFromPoint` as the older twin | `getHitInfo`, `getCaretShape`, `getRangeShape`, per fragment and clipped to its lines | native |
 | Line boundaries for pagination | `Range.getClientRects()` | `LayoutInfo.getTextLines` | native |
 | Inline decorations | CSS Custom Highlight API | `Path` overlay | holds (the run background and underline rows are such overlays) |
@@ -1438,7 +1438,7 @@ records; a word overturns any of them. The ones marked ◆ shape the 3.0 break; 
 2026-12-15, subject to what spike S-WL1 finds in the code. S-WL1 has run (appendix E) and confirms the two it
 could test, D-WL4 and D-WL5; D-WL1 and D-WL2 were not part of it. S-WL2 has run (appendix F) and confirms the
 browser's half of D-WL12. S-WL5 has run (appendix H) and confirms D-WL1 and D-WL2, on prototypes of its own.
-S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-WL46 were taken while WL2 was built (appendix L).
+S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-WL46 were taken while WL2 was built (appendix L), D-WL47 to D-WL57 while WL3 was (appendix M).
 
 | ID | Decision | Instead of | Section |
 | --- | --- | --- | --- |
@@ -1488,6 +1488,17 @@ S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-W
 | D-WL44 | `ClipboardCodec` takes the HTML import policy (`htmlPolicy`, by default the one of 2.x), so the Word profile's editors paste Word's styles as the profile's import reads them (WL2; MIGRATION-3.0 section 3) | a codec of the profile's own | 5.3.6, 5.12 |
 | D-WL45 | `DocumentEditor` begins as `ember-document-control` and `ember-fx-document-control`: the toolbar and the continuous surface, Ember JSON as the value. Every `DocumentViewOption` shows the continuous surface until the page view of WL5 hands the control a page view (WL2) | waiting with the shell until pages exist | 5.12 |
 | D-WL46 | What the Word profile draws differently in a shared module sits behind a seam its own module fills, so that the content profile does not link it: a run takes a `RunShape` (`ember-ui`), and the tabbed run with `RunTab` lives in `ember-document` (WL2, F-WL2-1) | the tab elements in `ember-ui`, as first built: the text profile at +6.67 %, over the budget | 4 (principle 7), 6.2, 5.6 |
+| D-WL47 | the export carries no numbering labels: a list is an HTML list its reader numbers, and a numbered paragraph is written without its level's indents, since HTML has no label to go with them; in the editor a list with a definition is laid out by its paragraphs, which resolve the level's indents, and has no marker or indent of its own (WL3) | labels written as text into the output | 5.4, 5.3.6 |
+| D-WL48 | a label is generated content: in the browser the block's shape names it in `data-ember-label` and a rule of `DocumentLabels`' style sheet draws it with `::before`, as wide as the hanging indent where a tab follows it; on JavaFX an `FxLabel` in the block's text flow, after the first line's spacer. The caret cannot enter it and the selection does not count it (WL3) | a label element in the editor's DOM, which caret and selection would have to step over | 5.4, 8 |
+| D-WL49 | split is the inverse of merge: the covered cells come back empty and the content stays in the first cell, Word's "Split Cells" with the numbers it proposes for a merged cell (WL3) | a dialog of rows and columns to split into | 5.5 |
+| D-WL50 | column widths follow their columns: an inserted column takes half its neighbour's width, a deleted one takes its width with it; normalization trims widths beyond the last column, and missing widths share what is left (WL3) | widths kept by position, the table reflowing | 5.5 |
+| D-WL51 | merge and split belong to `TableExtension`, since every profile can hold merged cells (C-WL7); the formatting of tables is `TableFormatExtension`, and `ember-table` depends on `ember-format` for its properties. The content profiles link none of it (WL3) | a table module of the Word profile | 5.5, 7 |
+| D-WL52 | what a table looks like reaches every node in it: `TableLooksIndex` keeps per table its format, its style with what that is based on, the rows' formats, the grid and the merged areas, and names every node of a table whose shape changed, so the projection draws them again; typing in a cell changes no shape (WL3) | drawing a table again on every change in it | 5.5, C-WL10 |
+| D-WL53 | on JavaFX, of two cells that meet, the one above or before draws the line between them, unless the other states that side itself; the browser collapses borders with `border-collapse` (WL3) | each cell drawing all four sides, doubling the inner lines | 5.5, 8 |
+| D-WL54 | the HTML export leaves out an element its shape hides, above all a cell a merged area covers, since a mail client need not honour `hidden`; the editor keeps the hidden cell, and the import writes covered cells back where `colspan` and `rowspan` leave places out (WL3) | the covered cells in the output as `hidden`, as C-WL7 had it | 5.5, 5.3.6 |
+| D-WL55 | a paste of Word's tables reads Word's default cell margins (0 and 5.4 pt, which every cell of its HTML and of Ember's states) as no margins of the cell, the column widths from the cells that span one column, the alignment from `align` or automatic margins, and `valign` (WL3) | margins on every pasted cell | 5.3.6, 5.10 |
+| D-WL56 | "insert table" makes three rows of three columns in Table Grid without header cells, as Word does; the toolbar's table group holds what WL3 has: rows and columns, delete, merge, split, and the table style as a list. A table properties dialog and Word's Table Design and Layout tabs wait for the ribbon; `FormatTable` sets any table, row or cell property already (WL3) | a properties dialog in WL3 | 5.12 |
+| D-WL57 | a dragged column edge moves between its two columns, the one before growing by what the next loses, neither below 12 px; the last edge widens the table. The widths start from the table's own or from those drawn and are set at the end in one step (`SetColumnWidths`); both platforms share `TableResize` (WL3) | a drag that scales every column | 5.5, 5.12 |
 
 ## 14. Questions and decisions
 
@@ -3772,3 +3783,185 @@ concrete). No enum or sealed type of 2.1.0 gained a case in WL2.
   hand test was made in WL2.
 
 WL2 is done. Nothing is pushed, tagged or published.
+
+## Appendix M. WL3: evidence
+
+WL3 began on 2026-12-15 on the coordinator's brief to start it as this plan describes it, locally on `master`, with
+the rules of WL2: ordinary design questions decided by recommendation and recorded, from D-WL47 on (section 13). It
+was built on `master` after the end of WL2 (`6690e79`). During it the owner raised the bundle budget of the content
+profiles to 10 % for the 3.0 line (6.2, `5296383`). Nothing of WL3 is pushed. This appendix collects the evidence of
+the phase and of its gate (section 9). Its findings are numbered from F-WL3-14 on, after those of spike S-WL3
+(appendix I).
+
+### M.1 The commits
+
+| Commit | What |
+| --- | --- |
+| `048507e` | numbering definitions in the head beside the styles (`ember-format`), the resolver's level indents, the default template's bullets, numbers, outline and numbered headings; `ember-list` depends on `ember-format` and holds `ListNumbering`, `ListNumberings`, the derived `NumberingIndex`, `NumberingLabels` and the numbering commands; the property test of the index |
+| `5296383` | the plan: the budget of the content profiles is 10 % for the 3.0 line (6.2) |
+| `9a4bbb2` | the labels of numbered blocks in both editors, `DocumentLabels` in the browser and `FxLabel` on JavaFX (D-WL47, D-WL48) |
+| `8c04f84` | Word's list paragraphs (`mso-list`) pasted as nested lists with their kind, start and definition; the numbering items of the toolbar's paragraph group |
+| `86bd985` | merged cells under the table commands: merge and split, rows and columns inserted and deleted through merged areas, Tab over covered cells, the normalization's repair (D-WL49, D-WL51) |
+| `2ba7125` | table, row and cell formatting in `ember-format`, the table styles Table Grid, Grid Table 4 - Accent 1 and Plain Table 1, `TableFormatExtension` and `TableLooksIndex`, the tables' HTML and Word's tables pasted (D-WL50, D-WL52, D-WL55) |
+| `6ce791e` | tables on JavaFX with their widths, merged cells and their look; `FxContainerView.hitCandidates` (D-WL53) |
+| `6f8ed93` | a column edge dragged in both editors (`TableColumnResize`, `FxTableColumnResize`, `TableResize`); the table group of the toolbar (D-WL56, D-WL57) |
+| `2d339d7` | the HTML export leaves out what its shape hides (D-WL54) |
+| `9e448ad` | the READMEs |
+| `be13237` | sbt gets 6 GiB (F-WL3-14) |
+| this commit | D-WL47 to D-WL57, section 8's rows on labels and tables, this appendix, [MIGRATION-3.0.md](MIGRATION-3.0.md) |
+
+### M.2 New suites
+
+No module is new. `ember-list` and `ember-table` depend on `ember-format` now, and `ember-actions` on `ember-table`
+(MIGRATION-3.0, section 1); the boundary check knows each.
+
+Five suites are new, each on both rows: `NumberingSpec` (15 tests), `TableMergeSpec` (15), `TableFormatSpec` (15),
+`DocumentNumberingSpec` (5) and `DocumentTableSpec` (7). Five gained tests: `DocumentActionsSpec` on both
+rows (15 → 18), `DocumentViewsSpec` in the browser row (2 → 3), `FxDocumentViewsSpec` (9 → 14) and
+`FxDocumentEditorSpec` (6 → 7) on JavaFX. In the browser, `document-editor.spec.mjs` gained a test that inserts a
+table from the toolbar and drags a column edge (8 → 9), in each of the three engines.
+
+### M.3 The acceptance of WL3
+
+| Acceptance (section 9) | Result |
+| --- | --- |
+| `NumberingIndex` equals a from-scratch computation (property test) | `NumberingSpec`, on both rows: 40 seeds of 40 random edits each, of fifteen kinds (typing, Enter, deleting, lists toggled and nested, levels changed, definitions set, numbering restarted and continued, headings), over a document of eight paragraphs; after every edit the session's index equals `NumberingIndex.compute` of the document, its labels and its members included. `TableFormatSpec` holds `TableLooksIndex` to its own computation from scratch after merges, widths and new paragraphs |
+| the existing table suites pass and gain span cases | every table suite of 2.1.0 to WL2 passes with the tests it had: `TableEditingSpec` (29), `TableStructureSpec` (9), `CellSpanSpec` (7), `TableSelectionSpec` (7), `TableStoriesSpec` (3) and `TableFormatsSpec` (18) on both rows, `FxTableInputSpec` (6) on JavaFX, and `table-editing.spec.mjs` in the three engines. The span cases are new suites beside them: `TableMergeSpec` (merge, split, rows and columns inserted and deleted through merged areas, Tab, the repair of spans that disagree with the covered cells, and random edits that keep them in agreement), `TableFormatSpec` (widths that follow their columns, the looks index, the column drag over merged cells) and `DocumentTableSpec` (Word's merged cells pasted, the export without covered cells), each on both rows |
+| GFM tables unchanged in Markdown | WL3 changes no line of `ember-markdown`, `ember-standard-formats` or `ember-standard`. The Markdown suites pass with the tests they had on both rows (`MarkdownTableSpec` 13, `MarkdownRoundTripSpec` 19, `CommonMarkConformanceSpec` 7, `MarkdownDocumentSpec` 38, `TableFormatsSpec` 18), and so do the 11 versioned corpus cases. A table without formatting keeps codec version 1 and its JSON of 2.x; a merged table is written as GFM with its covered cells as the empty cells they are (C-WL7, M.9) |
+| the content-profile bundles within 10 % of 2.1.0 (6.2) | M.6: the text profile at +5.75 %, the most of the three, as at the end of WL2 |
+
+### M.4 The gate
+
+Two runs, both at `9e448ad` in the clean clone of the WL2 gate, made clean again before each (LF line endings, no
+build output, an empty sbt disk cache of its own), published only into the private Ivy home of L.7. `LOADRUN.lock` was
+absent at every start; the browser suite and the CI's benchmark steps held it, on the P-cores.
+
+* **Run 1**: every step passed but the tests. The sbt server ran out of its heap of 4 GiB after 1,180 s of the test
+  step (F-WL3-14). No suite had failed before the heap was gone: every suite that had reported by then had passed,
+  and what failed after were the errors of the full heap. The browser suite and the other steps of the CI, which
+  ran on the link of the step after, passed as in run 2.
+* **Run 2**, with 6 GiB for sbt (`SBT_OPTS=-Xmx6G`; the repository's `.jvmopts` is unchanged), is the gate's result:
+
+| Step | Result |
+| --- | --- |
+| `compile`, `Test/compile`, `ember-fx-spike/compile`, `scalafmtCheckAll` | no error: 117 compile runs over 1,488 source files, all 70 projects |
+| `test` | 259 suites with 3,772 tests, all passed, "cached 0": Scala.js 130 suites and 1,931 tests, JVM 129 and 1,841, the JavaFX suites among them |
+| ... against WL2 | each of WL2's 249 suites is there: 244 with the same number of tests, 5 with more, none with fewer. 10 suites are new (M.2) |
+| `fullLinkJS` of the integration and the three profiles, `editorMetadata`, `publishLocal` | no error; 62 artifacts into the private Ivy home, none into `~/.ivy2` |
+| the browser suite, with the CI's JSON report | 984 tests in 29 files in Chromium, Firefox and WebKit: WL2's 981 and the new test of `document-editor.spec.mjs` in each engine. 982 passed; the other two are the `test.fail` of WebKit on Windows (clipboard), as since 2.1.0 |
+| the other steps of `verify.yml` | the tests of the tools (8), the boundaries (70 projects without cycles or forbidden dependencies and imports), the versioned corpora (11 cases), the server import, `benchmarks/run.mjs`, `test:bench` (15), `test:bench:stress` (3: a block of 100,001 nodes moved in 103 to 121 ms in the three engines), the evidence summary, and the demo's GitHub Pages build with its test (`verify:pages`, 11 of 11) |
+| the benchmarks | core, history and the string form within the spread of K.8 and L.5: at 100,001 paragraphs the string form takes 235 ms, against 234 ms in L.5 and 225 to 241 ms in K.8 |
+| bundles, TASTy-MiMa | M.6, M.7 |
+
+The CI does not run `scalafmtSbtCheck`, which fails on `build.sbt` and `project/plugins.sbt` since 2.1.0 (K.8).
+
+**The CI's test step, replayed.** `verify.yml` runs the tests as `sbt --server "Test/testOnly *"` on a GitHub runner
+with four processors and the repository's heap. The step was replayed in the gate's clone, made clean again so that
+compiling and linking were part of it, with an empty cache and `-XX:ActiveProcessorCount=4`. With 4 GiB the heap was
+full after about 40 minutes, when 57 of the 58 projects with ScalaTest suites had reported, none with a failure; the
+run was stopped (F-WL3-14). The repository's `.jvmopts` gives sbt 6 GiB since `be13237`; replayed with it, at
+`be13237`, the step passed in 171 s: compiling (116 runs over 1,480 source files), linking and every suite,
+259 with 3,772 tests, "cached 0", the same as in run 2, with no warning of a full heap.
+
+### M.5 What the phase built
+
+* **Numbering.** A definition has up to nine levels, each with its number format (decimal, with a leading zero,
+  letters, Roman numerals, a bullet or none), a pattern such as `%1.%2.`, a start, when it restarts, what follows
+  the label (a tab, a space or nothing), the legal form, the label's marks, its indents and the style linked to it.
+  A list names its definition (`ListNumbering`), a paragraph or heading its level (`Numbering.Numbered`), and
+  `NumberingIndex`, a derived index, counts every numbered block of the document once per change and names the
+  blocks whose label changed. Lists nested in a numbered list take the next level of its definition. The toolbar
+  offers bullets, numbering, the outline, numbered headings, restart and continue.
+* **Labels** (D-WL47, D-WL48) are drawn by the views and are not text: the caret and the selection do not see them,
+  and the HTML export writes lists that their reader numbers.
+* **Merged cells** (D-WL49, D-WL51). The grid reads the merged areas from the spans and the covered cells (C-WL7),
+  a cell selection grows over every area it touches, and every table command keeps spans and covered cells in
+  agreement; random edits check it.
+* **Table formatting** (D-WL50, D-WL52, D-WL55, D-WL56). Width, alignment, indent, borders, cell margins and layout
+  of a table; column widths that follow their columns; height, keeping together and header repetition of a row;
+  borders and margins of a cell, beside the shading and vertical alignment WL2 gave it. Table styles lie under the
+  direct formatting with the conditional regions of WL2's resolver (17.7.6), which now get every block's real
+  place in its table (`TablePlaces`): the first and last row and column, the corners, banded rows and columns. The
+  default template has Table Grid, Grid Table 4 - Accent 1 and Plain Table 1.
+* **Both platforms.** The browser draws tables with `border-collapse`, `colspan` and `rowspan`; JavaFX with a grid
+  that places merged cells and hides covered ones itself, and lines collapsed by rule (D-WL53). A column edge drags
+  on both (D-WL57); on JavaFX a click finds the cell under the pointer through `hitCandidates`.
+* **HTML.** The export writes tables with their style and their cells with presentation, without the covered cells
+  (D-WL54); the import reads Word's tables and their widths and writes the covered cells back.
+
+### M.6 Bundles
+
+The three content-profile bundles (`fullLinkJS`, as `tools/measure-editor-bundles.mjs` counts them) against release
+2.1.0 (K.7), in the gate's clone. The budget of 6.2 is 10 % for the 3.0 line.
+
+| Profile | Bytes | gzip | Brotli |
+| --- | --- | --- | --- |
+| text | 2,160,274 → 2,284,560 (+5.75 %) | 303,283 → 320,611 (+5.71 %) | 214,240 → 225,967 (+5.47 %) |
+| markdown | 2,779,316 → 2,905,912 (+4.55 %) | 388,191 → 406,311 (+4.67 %) | 274,437 → 286,243 (+4.30 %) |
+| standard | 3,156,531 → 3,297,957 (+4.48 %) | 435,900 → 455,651 (+4.53 %) | 303,211 → 317,105 (+4.58 %) |
+
+All three are within the budget, and nearly where WL2 left them (L.6): the text and markdown profiles have the same
+bytes, the standard profile 348 more, which came with the numbering (`048507e` to `8c04f84`) in `ember-list`, which it
+links. No content profile registers tables, so the table work of WL3 is in none of them, and none of the names WL3
+brings (`ember.format.numbering-restart`, `ember.list.numbering`, `table.merge-cells`, `table.split-cell`,
+`ember.format.table-style`, `data-ember-label`, `border-collapse`) occurs in any of the three bundles. The text
+profile has 4.25 % of the budget left.
+
+### M.7 API: TASTy-MiMa against 2.1.0
+
+TASTy-MiMa 1.4.1 with tasty-query 1.10.0, from the scratch harness of K.5: each 2.1.0 artifact against its
+counterpart published from the gate's clone (`9e448ad`) into the private Ivy home of L.7, never into `~/.ivy2`.
+
+| Row | Artifacts | Without problems | With problems |
+| --- | --- | --- | --- |
+| Scala.js (`_sjs1_3`) | 28 | 13 | 15 (214) |
+| JVM (`_3`) | 24 | 10 | 14 (187) |
+
+The 401 lines are those of the WL2 gate (L.7), line for line, and so is the verdict of each artifact: WL3 breaks
+nothing more against 2.1.0. What TASTy-MiMa does not see was read from the diff since `6690e79`: one new member of an
+open type of 2.1.0, `FxContainerView.hitCandidates`, which is concrete (MIGRATION-3.0, section 2.4); no enum or
+sealed type of 2.1.0 gained a case. `ember-list` and `ember-table` depend on `ember-format` now (section 1).
+
+### M.8 Findings
+
+* **F-WL3-14, the tests of 3.0 need more than 4 GiB of heap.** The repository gave sbt 4 GiB (`.jvmopts`). The test
+  step links the tests of every Scala.js project and runs the JVM suites in the sbt server. In the gate's first run
+  it filled that heap with all 28 hardware threads at work and failed after 1,180 s; no suite had failed before
+  (M.4). The WL2 gate had passed the same step with five warnings of a full heap (L.5). The CI's step, replayed on
+  four processors as a GitHub runner has them, ran out of 4 GiB as well (M.4), so a push of WL3 would very likely
+  have failed in the CI. With 6 GiB the gate's step took 142 s. *Fixed:* `.jvmopts` gives sbt 6 GiB (`be13237`); a
+  GitHub runner has 16 GB of memory. Replayed with 6 GiB, the CI's step passed in 171 s with no warning of a full
+  heap.
+* **F-WL3-15, a table's places cost the square of its cells when it is drawn again.** Every block's resolution asks
+  `TablePlaces.placeOf` for its place, and that builds the grid of the whole table each time (`Tables.contextOfCell`),
+  so drawing a table again after its shape changed (D-WL52) visits its cells once per block in it. Typing in a cell
+  draws no table again. Not measured: the tables of the suites and the sample are small, and no case was slow. A grid
+  kept per table, in `TableLooksIndex` or keyed by the document, makes it linear; it is to be done before DX2 brings
+  Word's long tables.
+* **F-WL3-16, JavaFX lays out a pane again only when its size changes.** A dragged column edge changed the widths of
+  a table's cells but not the size of its rows, so the rows did not lay out their cells again. The grid places the
+  cells of every row in its own layout pass (`FxTableGrid.layoutChildren`, `6f8ed93`).
+* **Numbers of findings.** The findings of WL2 (L.8, F-WL2-1 to F-WL2-3) share their numbers with those of spike
+  S-WL2 (appendix F); where it matters, a reference names the appendix. WL3's findings begin after spike S-WL3's
+  F-WL3-13 for that reason.
+
+### M.9 Not done, not verified
+
+* Word itself: neither Word nor LibreOffice is on this machine (Q-WL5). Word's list paragraphs, its tables and their
+  widths, the default cell margins of D-WL55 and the three table styles were derived from the standard and from
+  Word's HTML as files show it; DX2 compares them with the files Word writes.
+* Word's two steps of numbering, an abstract definition and the instances that name it with level overrides, are
+  one definition in Ember (`NumberingDefinitionNode`); restarting and continuing are said where the numbering is
+  used. DX2 is to read an instance with overrides as a definition of its own; the questions of F-WL5-14 about overrides
+  wait for it and for Word.
+* A table properties dialog and the Table Design and Layout tabs wait for the ribbon (D-WL56). `FormatTable` sets
+  every table, row and cell property already, and a paste of Word's tables brings what its HTML states.
+* Row heights are not dragged; only column edges are (D-WL57). A table is not moved or resized as a whole by a
+  handle.
+* Header rows repeated on each page, rows kept together and the breaking of tables across pages take effect with
+  pages (WL5), as do the labels of numbered blocks on a page.
+* Markdown has no merged cells: a merged table is written as GFM with its covered cells as the empty cells they are
+  (C-WL7); its spans do not come back.
+* A screen-reader check of the labels and of merged cells; the keyboard paths are tested, the reading is not.
+
+WL3 is done. Nothing is pushed, tagged or published.
