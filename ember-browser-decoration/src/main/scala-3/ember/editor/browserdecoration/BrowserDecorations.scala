@@ -34,6 +34,14 @@ import scala.scalajs.js
   * painter's element, in a stylesheet in the head. Nothing in the editor is re-rendered for it, and
   * recovery sees the DOM it would see without it.
   *
+  * ==Margin items==
+  *
+  * A margin item (WL8, D-WL201) is an element drawn beside each element of its anchor's node, at
+  * the anchor's start edge and as high as it, in an overlay put before the painter's scope element:
+  * outside the editable flow, so that the projection and recovery never see it. The overlay places
+  * its items in the next animation frame after a paint, and again after the window scrolls or
+  * resizes. What an item is, [[drawMargins]] says by its key; by default a thin grey bar.
+  *
   * ==When==
   *
   * After the layer changed, and after every projection; only when the view shows the session's
@@ -53,13 +61,18 @@ final class BrowserDecorations private (
       ranges: Vector[(String, dom.Range)]
   )
 
-  private val painted                     = mutable.HashMap.empty[NodeId, Painted]
-  private var sheet: dom.HTMLStyleElement = null
-  private var scoped: dom.Element         = null
-  private val scopeName                   = BrowserDecorations.nextScope()
-  private var disposedFlag                = false
-  private var subscriptions               = Vector.empty[Subscription]
-  private var full                        = false
+  private val painted                              = mutable.HashMap.empty[NodeId, Painted]
+  private var sheet: dom.HTMLStyleElement          = null
+  private var scoped: dom.Element                  = null
+  private val scopeName                            = BrowserDecorations.nextScope()
+  private var disposedFlag                         = false
+  private var subscriptions                        = Vector.empty[Subscription]
+  private var full                                 = false
+  private var overlay: dom.HTMLElement             = null
+  private var margins: WidgetKey => dom.Element    = BrowserDecorations.bar
+  private var marginItems                          = Vector.empty[Decoration.Margin]
+  private var frame                                = 0
+  private var moved: js.Function1[dom.Event, Unit] = null
 
   def isDisposed: Boolean = disposedFlag
 
@@ -73,6 +86,7 @@ final class BrowserDecorations private (
       val document = layer.session.document
       paintInline(set.segments(document), document)
       paintBlocks(set.blocks)
+      paintMargins(set.decorations.collect { case margin: Decoration.Margin => margin })
 
   /** Checks every run against the DOM at the next paint, and paints now: for a caller that repaired
     * the view outside a commit (§15.4).
@@ -88,12 +102,32 @@ final class BrowserDecorations private (
       subscriptions.foreach(_.dispose())
       subscriptions = Vector.empty
       painted.keys.toVector.foreach(erase)
+      if frame != 0 then dom.window.cancelAnimationFrame(frame)
+      if moved != null then
+        dom.window.removeEventListener("scroll", moved, true)
+        dom.window.removeEventListener("resize", moved)
+        moved = null
+      if overlay != null then
+        Option(overlay.parentNode).foreach(_.removeChild(overlay))
+        overlay = null
       if sheet != null then
         Option(sheet.parentNode).foreach(_.removeChild(sheet))
         sheet = null
       if scoped != null then
         scoped.removeAttribute(BrowserDecorations.ScopeAttribute)
         scoped = null
+
+  /** Draws margin items with `items`: the element for a key, made anew each time it is asked. The
+    * painter positions it (absolutely) and sizes its height; its width and look are the element's.
+    */
+  def drawMargins(items: WidgetKey => dom.Element): Unit =
+    margins = items
+    placeSoon()
+
+  /** The margin items drawn now, for tests and for an application that inspects them. */
+  def marginElements: Vector[dom.Element] =
+    if overlay == null then Vector.empty
+    else (0 until overlay.children.length).map(overlay.children(_)).toVector
 
   private def attach(): Unit =
     // A scope given by the caller is marked at once, as the editor is set up; the view's own root
@@ -200,6 +234,70 @@ final class BrowserDecorations private (
     document.node(run).collect { case text: TextNode => text.text }.getOrElse("")
 
   // -----------------------------------------------------------------------------------------
+  // Margin items
+  // -----------------------------------------------------------------------------------------
+
+  private def paintMargins(wanted: Vector[Decoration.Margin]): Unit =
+    if wanted != marginItems || wanted.nonEmpty then
+      marginItems = wanted
+      placeSoon()
+
+  // Placed in the next frame, once for all that asked in this one: the anchors' rectangles are
+  // read after the browser laid out what the projection wrote.
+  private def placeSoon(): Unit =
+    if !disposedFlag && frame == 0 then
+      frame = dom.window.requestAnimationFrame { _ =>
+        frame = 0
+        place()
+      }
+
+  private def place(): Unit =
+    if !disposedFlag then
+      if marginItems.isEmpty then
+        if overlay != null then
+          while overlay.firstChild != null do overlay.removeChild(overlay.firstChild)
+      else
+        scope().foreach { element =>
+          val layer = overlayFor(element)
+          while layer.firstChild != null do layer.removeChild(layer.firstChild)
+          val origin = layer.getBoundingClientRect()
+          marginItems.foreach { margin =>
+            val selector = s"""[data-ember-node="${DecorationCss.quote(margin.anchor.value)}"]"""
+            val hosts    = element.querySelectorAll(selector)
+            (0 until hosts.length).foreach { index =>
+              val rect = hosts(index).asInstanceOf[dom.Element].getBoundingClientRect()
+              if rect.height > 0 then
+                val item  = margins(margin.key)
+                val style = item.asInstanceOf[dom.HTMLElement].style
+                style.position = "absolute"
+                style.top = s"${rect.top - origin.top}px"
+                style.left = s"${rect.left - origin.left - 9}px"
+                style.height = s"${rect.height}px"
+                item.setAttribute(BrowserDecorations.WidgetAttribute, margin.key.value)
+                layer.appendChild(item)
+            }
+          }
+        }
+
+  // The overlay before the scope element, made when first needed, and the listeners that place
+  // its items again after a scroll or a resize.
+  private def overlayFor(element: dom.Element): dom.HTMLElement =
+    if overlay == null then
+      val created = element.ownerDocument.createElement("div").asInstanceOf[dom.HTMLElement]
+      created.setAttribute("data-ember-margins", scopeName)
+      created.setAttribute("aria-hidden", "true")
+      created.style.position = "absolute"
+      created.style.width = "0"
+      created.style.height = "0"
+      created.style.pointerEvents = "none"
+      Option(element.parentNode).foreach(_.insertBefore(created, element))
+      overlay = created
+      moved = _ => placeSoon()
+      dom.window.addEventListener("scroll", moved, true)
+      dom.window.addEventListener("resize", moved)
+    overlay
+
+  // -----------------------------------------------------------------------------------------
   // Node decorations and typed styles
   // -----------------------------------------------------------------------------------------
 
@@ -294,6 +392,19 @@ object BrowserDecorations:
 
   /** The attribute of the stylesheet with the `::highlight` rules: the names it styles. */
   val StylesAttribute: String = "data-ember-highlight-styles"
+
+  /** The attribute a margin item carries: its key. */
+  val WidgetAttribute: String = "data-ember-widget"
+
+  /** A margin item as a thin bar: three pixels wide, in a grey; the painter sets its place and
+    * height.
+    */
+  def bar(key: WidgetKey): dom.Element =
+    val element = dom.document.createElement("div").asInstanceOf[dom.HTMLElement]
+    element.className = "ember-margin-item"
+    element.style.width = "3px"
+    element.style.background = "var(--ember-margin-item, #606060)"
+    element
 
   private var counter = 0
 

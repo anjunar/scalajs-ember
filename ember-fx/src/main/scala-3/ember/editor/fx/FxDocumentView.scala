@@ -242,6 +242,24 @@ final class FxDocumentView private (
       engine.refresh(nodes)
       structureChanged()
 
+  /** Leaves the runs `which` names out of every text block, or none (docs/WORD-LEVEL-PLAN.md, 5.9;
+    * D-WL200): a hidden run has no geometry, a point in it is shown where it would start, and the
+    * caret passes it. The review's displays use it for deleted or inserted text; every block is
+    * drawn again.
+    */
+  def hideRuns(which: Option[(TextNode, DocumentRead) => Boolean]): Unit =
+    if !disposedFlag then
+      context.hideRuns(which)
+      val blocks = session.document.ids.filter { id =>
+        engine.viewFor(id) match
+          case Some(block: FxTextBlock) =>
+            block.invalidate()
+            true
+          case _ => false
+      }.toVector
+      refresh(blocks)
+      drawOverlay()
+
   def isDisposed: Boolean = disposedFlag
 
   /** Stops following the session and lets go of every view. */

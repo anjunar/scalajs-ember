@@ -314,7 +314,8 @@ final class FxTextBlock(
       length: Int,
       text: Boolean,
       parent: NodeId,
-      position: Int
+      position: Int,
+      hidden: Boolean = false
   ):
     def end: Int = start + length
 
@@ -460,6 +461,10 @@ final class FxTextBlock(
       parent.children.zipWithIndex.foreach { (childId, index) =>
         marks += position
         document.node(childId) match
+          case Some(run: TextNode) if context.hides(run, document) =>
+            // A run the view hides (docs/WORD-LEVEL-PLAN.md, 5.9): no text in the flow and no
+            // model index; a point in it stands where it would start.
+            segs += Segment(run.id, position, 0, text = true, parent.id, index, hidden = true)
           case Some(run: TextNode) =>
             val runStyle = styler match
               case Some(styled) => styled(run, document, style)
@@ -770,7 +775,11 @@ final class FxTextBlock(
     */
   def pointAt(index: Int): Point =
     val at = math.max(0, math.min(index, modelLength))
-    segments.find(segment => segment.text && at >= segment.start && at <= segment.end) match
+    segments
+      .find(segment => segment.text && !segment.hidden && at >= segment.start && at <= segment.end)
+      .orElse(
+        segments.find(segment => segment.text && at >= segment.start && at <= segment.end)
+      ) match
       case Some(run) => Point.textBefore(run.node, at - run.start)
       case None      =>
         segments.find(segment => at == segment.start || at == segment.end) match

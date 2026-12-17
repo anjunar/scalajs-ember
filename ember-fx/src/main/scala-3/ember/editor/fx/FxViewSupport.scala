@@ -9,7 +9,17 @@ final class FxViewContext(
     val theme: FxTheme,
     val support: FxViewSupport,
     val images: FxImages
-)
+):
+
+  private var hidden: Option[(TextNode, DocumentRead) => Boolean] = None
+
+  /** Whether the view leaves a run out (docs/WORD-LEVEL-PLAN.md, 5.9; D-WL200): it has no geometry,
+    * and the caret passes it. Set by [[FxDocumentView.hideRuns]].
+    */
+  def hides(run: TextNode, document: DocumentRead): Boolean = hidden.exists(_(run, document))
+
+  private[fx] def hideRuns(which: Option[(TextNode, DocumentRead) => Boolean]): Unit =
+    hidden = which
 
 /** The JavaFX view of one node type that stands as a block: a paragraph, a list, a table.
   *

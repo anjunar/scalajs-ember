@@ -121,4 +121,41 @@ final class FxCoreSpec extends AnyFlatSpec with Matchers {
       block.flow.getChildren.asScala.collect { case t: Text => t.getText }.mkString shouldBe "abcd"
     }
   }
+
+  it should "leave out the runs its context hides, and stand a point in one where it starts" in {
+    val resolved =
+      ExtensionResolver.resolve(Vector(RichText(NodeIdGenerator.sequential("g")))).toOption.get
+    val document = Document.unsafe(
+      resolved.schema,
+      NodeId("root"),
+      Vector(
+        RootNode(NodeId("root"), Vector(NodeId("p"))),
+        ParagraphNode(NodeId("p"), Vector(NodeId("a"), NodeId("b"), NodeId("c"))),
+        TextNode(NodeId("a"), "ab"),
+        TextNode(NodeId("b"), "XY"),
+        TextNode(NodeId("c"), "cd")
+      )
+    )
+    fx {
+      val context   = new FxViewContext(theme, FxCoreViews.support, FxImages.none)
+      val block     = new FxTextBlock(NodeId("p"), context, FxBlockStyle())
+      val paragraph = document.node(NodeId("p")).get.asInstanceOf[ElementNode]
+      context.hideRuns(Some((run, _) => run.id == NodeId("b")))
+      context.hides(document.node(NodeId("b")).get.asInstanceOf[TextNode], document) shouldBe true
+      block.render(paragraph, document) shouldBe true
+      block.plainText shouldBe "abcd"
+      block.length shouldBe 4
+      block.flow.getChildren.asScala.collect { case t: Text => t.getText }.mkString shouldBe "abcd"
+      block.indexOf(Point.textBefore(NodeId("b"), 1)) shouldBe Some(2)
+      block.indexOf(Point.textBefore(NodeId("c"), 1)) shouldBe Some(3)
+      // The caret between "ab" and "cd" stands in a shown run, never in the hidden one.
+      block.pointAt(2) shouldBe Point.textBefore(NodeId("a"), 2)
+      block.pointAt(3) shouldBe Point.textBefore(NodeId("c"), 1)
+      context.hideRuns(None)
+      block.invalidate()
+      block.render(paragraph, document) shouldBe true
+      block.plainText shouldBe "abXYcd"
+      block.indexOf(Point.textBefore(NodeId("c"), 1)) shouldBe Some(5)
+    }
+  }
 }

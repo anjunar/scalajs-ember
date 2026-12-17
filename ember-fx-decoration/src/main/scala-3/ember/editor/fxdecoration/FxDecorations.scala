@@ -3,9 +3,10 @@ package ember.editor.fxdecoration
 import ember.editor.core.*
 import ember.editor.decoration.*
 import ember.editor.fx.{FxDocumentView, FxPositionMap, FxStroke, FxTextBlock, FxTextFragment}
+import javafx.geometry.Bounds
 import javafx.scene.{Group, Node}
 import javafx.scene.paint.Color
-import javafx.scene.shape.{Path, PathElement}
+import javafx.scene.shape.{Path, PathElement, Rectangle}
 
 /** Paints a [[DecorationLayer]] on JavaFX (docs/WORD-LEVEL-PLAN.md, 5.8): `Path`s in the view's
   * overlay, over the text and under the selection.
@@ -14,6 +15,8 @@ import javafx.scene.shape.{Path, PathElement}
   * of its kind over each line's underline rectangle (`getUnderlineShape`), drawn as the run
   * underlines of `ember-fx` are, its strike over the strike-through rectangles. A node decoration
   * is a rectangle over the node's bounds. A text colour is not drawn: the text is the projection's.
+  * A margin item (WL8, D-WL201) is the node [[drawMargins]] gives for its key, beside each part of
+  * its anchor that the view shows; by default a thin bar at the anchor's start edge.
   *
   * Drawn again each time the view draws its overlay -- after a layout, a scroll that showed other
   * blocks, a change of the selection -- and when the layer changes; only the blocks near the
@@ -32,9 +35,10 @@ final class FxDecorations private (
   group.setManaged(false)
   group.setMouseTransparent(true)
 
-  private var subscriptions = Vector.empty[Subscription]
-  private var disposedFlag  = false
-  private var drawing       = false
+  private var subscriptions                                = Vector.empty[Subscription]
+  private var disposedFlag                                 = false
+  private var drawing                                      = false
+  private var margins: (WidgetKey, Bounds) => Option[Node] = FxDecorations.bar
 
   def isDisposed: Boolean = disposedFlag
 
@@ -62,8 +66,23 @@ final class FxDecorations private (
             }
           }
         }
+        set.decorations.foreach {
+          case Decoration.Margin(anchor, key) =>
+            view.positions.shownBoundsOf(anchor).foreach { bounds =>
+              if bounds.getMaxY >= band.top && bounds.getMinY <= band.bottom then
+                margins(key, bounds).foreach(nodes += _)
+            }
+          case _ => ()
+        }
         group.getChildren.setAll(nodes.result()*)
       finally drawing = false
+
+  /** Draws margin items with `items`: the node for a key beside an anchor shown in `bounds`, in the
+    * content's coordinates, or none. A new node each time it is asked.
+    */
+  def drawMargins(items: (WidgetKey, Bounds) => Option[Node]): Unit =
+    margins = items
+    draw()
 
   /** Takes everything this painter drew away and stops. The layer stays. */
   def dispose(): Unit =
@@ -143,6 +162,19 @@ final class FxDecorations private (
     path
 
 object FxDecorations:
+
+  /** A margin item as a bar: three pixels wide, six pixels before the anchor's start edge, as high
+    * as the anchor, in a grey.
+    */
+  def bar(key: WidgetKey, bounds: Bounds): Option[Node] =
+    Some(marginBar(bounds, Color.rgb(96, 96, 96)))
+
+  /** A bar beside `bounds` in `color`. */
+  def marginBar(bounds: Bounds, color: Color): Node =
+    val bar = new Rectangle(bounds.getMinX - 9, bounds.getMinY, 3, math.max(1.0, bounds.getHeight))
+    bar.setFill(color)
+    bar.setStroke(null)
+    bar
 
   /** Paints `layer` in `view`. */
   def attach(

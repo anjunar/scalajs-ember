@@ -114,6 +114,36 @@ final class FxDecorationsSpec extends AnyFlatSpec with Matchers:
     finally fixture.dispose()
   }
 
+  "A margin item" should "be a bar beside its anchor, or what the application draws for its key" in {
+    val (fixture, source, painter) = open()
+    try
+      set(fixture, source, Decoration.Margin(id("p1"), WidgetKey("bar")))
+      val bars = fixture.fx(painter.drawn.collect { case bar: javafx.scene.shape.Rectangle => bar })
+      bars should have size 1
+      val (anchor, bar) = fixture.fx {
+        val box = fixture.view.positions.boundsOf(id("p1")).get
+        val got = bars.head.getBoundsInParent
+        ((box.getMinX, box.getMinY, box.getMaxY), (got.getMaxX, got.getMinY, got.getMaxY))
+      }
+      bar._1 should be <= anchor._1
+      bar._2 shouldBe anchor._2 +- 0.5
+      bar._3 shouldBe anchor._3 +- 0.5
+      fixture.fx(
+        painter.drawMargins((key, bounds) =>
+          Option.when(key.value == "other")(
+            new javafx.scene.shape.Circle(bounds.getMinX, bounds.getMinY, 2)
+          )
+        )
+      )
+      fixture.settle()
+      fixture.fx(painter.drawn) shouldBe empty
+      set(fixture, source, Decoration.Margin(id("p0"), WidgetKey("other")))
+      fixture.fx(painter.drawn.collect { case circle: javafx.scene.shape.Circle =>
+        circle
+      }) should have size 1
+    finally fixture.dispose()
+  }
+
   "Clearing the decorations" should "take the paths away" in {
     val (fixture, source, painter) = open()
     try
