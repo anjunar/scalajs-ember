@@ -279,11 +279,15 @@ final class FxStoryViews(val fields: FxFieldPages, labels: NoteLabels = NoteLabe
       inlines = Seq(noteReference, field)
     )
 
-  /** The flow view's: notes listed after the body. */
-  def flow: FxViewSupport = FxViewSupport(blocks = Seq(noteInFlow)) ++ common
+  private val boxesInFlow  = new FxTextBoxViews(pages = false)
+  private val boxesOnPages = new FxTextBoxViews(pages = true)
 
-  /** The page view's: notes in the note areas. */
-  def paged: FxViewSupport = FxViewSupport(blocks = Seq(noteInPages)) ++ common
+  /** The flow view's: notes listed after the body, text boxes as framed boxes of their text. */
+  def flow: FxViewSupport = FxViewSupport(blocks = Seq(noteInFlow)) ++ boxesInFlow.support ++ common
+
+  /** The page view's: notes in the note areas, floating text boxes on their pages (WL9). */
+  def paged: FxViewSupport =
+    FxViewSupport(blocks = Seq(noteInPages)) ++ boxesOnPages.support ++ common
 
   private def raised(style: FxTextStyle, context: FxViewContext): FxTextStyle =
     val size = style.size.getOrElse(context.theme.fontSize) * style.scale

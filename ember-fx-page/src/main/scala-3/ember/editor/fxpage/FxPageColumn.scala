@@ -9,7 +9,7 @@ import ember.editor.note.{NoteIndex, NoteKind, NoteNode, NoteValue}
 import ember.editor.richtext.{BreakKind, BreakNode, Flow, StructuralElementNode}
 import ember.editor.fxdocument.FxFormatting
 import ember.editor.image.ImageNode
-import ember.editor.section.{Floating, HeaderFooterNode, LineNumbering, Sections}
+import ember.editor.section.{Floating, HeaderFooterNode, LineNumbering, Sections, TextBoxNode}
 import javafx.application.Platform
 import javafx.collections.{FXCollections, ObservableList}
 import javafx.event.EventHandler
@@ -742,8 +742,14 @@ final class FxPageColumn(
       if floatAnchors.nonEmpty then
         floatAnchors.filterInPlace((block, _) => document.contains(block))
 
+  // The floating text boxes on the pages: each one's page and its box there (WL9).
+  private var boxesShown = Vector.empty[(NodeId, Int, FloatBox)]
+
+  /** The floating text boxes shown, each with its page and where it stands there (WL9). */
+  def textBoxes: Vector[(NodeId, Int, FloatBox)] = boxesShown
+
   // Each page shows the pictures anchored on it where the composer placed them: the stand-ins in the
-  // anchors' lines hold them.
+  // anchors' lines hold them. A text box's story stands there, mounted as a header's is (WL9).
   private def placeFloats(composed: PageLayout): Unit =
     val pictures =
       floatAnchors.keysIterator
@@ -754,8 +760,20 @@ final class FxPageColumn(
     val boxes =
       if floatAnchors.isEmpty then composed.pages.map(_ => Vector.empty[FloatBox])
       else Floats.boxes(composed, block => floatAnchors.getOrElse(block, Vector.empty))
+    val document                     = view.session.document
+    def textBox(id: NodeId): Boolean = document.node(id).exists(_.isInstanceOf[TextBoxNode])
+    boxesShown = boxes.zipWithIndex.flatMap((onPage, index) =>
+      onPage.filter(box => textBox(box.node)).map(box => (box.node, index, box))
+    )
     boxes.zipWithIndex.foreach { (onPage, index) =>
-      val shown  = onPage.flatMap(box => pictures.get(box.node).map(box -> _.picture))
+      val shown = onPage.flatMap(box =>
+        pictures
+          .get(box.node)
+          .map(box -> _.picture)
+          .orElse(
+            Option.when(textBox(box.node))(view.mountStory(box.node)).flatten.map(box -> _.node)
+          )
+      )
       val behind = shown.collect { case (box, node) if box.behind => node }.toSet
       pageBoxes(index).showPictures(
         shown.map((box, node) => (node, box.x, box.y, box.width, box.height)),
@@ -1252,7 +1270,30 @@ final class FxPageColumn(
 
   def fragmentNear(x: Double, y: Double): Option[FxTextFragment] =
     if view == null || pageBoxes.isEmpty then None
-    else inActiveStory(x, y).orElse(inBody(x, y))
+    else inTextBox(x, y).orElse(inActiveStory(x, y)).orElse(inBody(x, y))
+
+  // The text box under a point, the frontmost first, and the fragment of its text nearest to it. A
+  // box behind the text is the body's there (WL9).
+  private def inTextBox(x: Double, y: Double): Option[FxTextFragment] =
+    if boxesShown.isEmpty then None
+    else
+      val index = pageIndexAt(y)
+      val page  = pageBoxes(index)
+      val px    = x - page.getLayoutX
+      val py    = y - page.getLayoutY
+      boxesShown.reverseIterator
+        .collectFirst {
+          case (id, at, box)
+              if at == index && !box.behind && px >= box.x && px <= box.x + box.width &&
+                py >= box.y && py <= box.y + box.height =>
+            id
+        }
+        .flatMap(id => view.mountStory(id))
+        .flatMap {
+          case container: FxContainerView =>
+            view.positions.blockNear(container, x, y).map(view.positions.nearestFragment(_, y))
+          case _ => None
+        }
 
   // The live header or footer the selection is in, where it stands on the page under the point.
   private def inActiveStory(x: Double, y: Double): Option[FxTextFragment] =
