@@ -25,7 +25,9 @@ node tools\libreoffice\ember-pages.mjs --out "$out\ember-handcheck" target\word-
 
 `target\word-handcheck` comes from `sbt --client "ember-docxJVM/Test/runMain ember.editor.docx.WordHandcheck"`, a
 sample of corpus exports from `ember-docxJVM/Test/runMain ember.editor.docx.CorpusRun --write <folder> 20
-<corpus folder>`. Give LibreOffice only Ember's exports, never the public test files themselves, and hold back a
+<corpus folder>`, and DX3's set, the documents made in Ember and the export of every corpus file with
+sections, fields or notes, from `CorpusRun --dx3 <folder> <corpus folder>`, which holds back the files named below
+and says how many. Give LibreOffice only Ember's exports, never the public test files themselves, and hold back a
 file with an external target other than a hyperlink, or a field that loads one: nothing is to be fetched online.
 
 `cases.json` gives a colour as `0xRRGGBB` in decimal, a weight as 100 or 150, a colour of `-1` for automatic, and

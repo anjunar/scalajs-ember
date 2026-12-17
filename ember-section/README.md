@@ -23,6 +23,7 @@ headers and footers D-WL161 to D-WL163, from 3.1.0).
 | `FirstSectionNode` | The first section's setup, a part of the head under a fixed id |
 | `PageSize`, `PageMargins`, `SectionColumns`, `SectionBreak`, `PageNumbering`, `TitlePage`, `PageVerticalAlignment` | The page vocabulary, as `FormatSet` properties of a section node |
 | `PageSetup`, `Sections`, `Section` | The sections of a body with every property resolved |
+| `SectionCarrier` | What a format keeps on a section beside the page vocabulary, as the DOCX import keeps the rest of `w:sectPr`: passed by the composer, the views and the commands |
 | `SectionCommands`, `PageSetupChange`, `SectionScope` | Insert a break, change the page setup of the selected sections or of all, set how a section starts, remove a break |
 | `HeaderFooterNode`, `HeaderFooterRole`, `HeaderFooterVariant` | A header or a footer: a story under a section node, for the default, the first or the even pages |
 | `HeaderFooters`, `HeaderFooterTarget`, `OddEvenPages` | Which story a page shows: its section's own or the nearest earlier section's; different odd and even pages for the whole document |
