@@ -202,6 +202,39 @@ object CorpusRun:
       folders
     )
 
+  /** `--wl9 <out> <folder>...`: the same for WL9 (appendix V): the hand-check's document with line
+    * numbers, hyphenation, a floating picture, a text box and a row across a page, and every public
+    * file whose model has a floating picture, a text box, line numbers or hyphenation.
+    */
+  private def wl9(out: Path, folders: Vector[Path]): Unit =
+    Files.createDirectories(out)
+    val media = DocxMediaStore.inMemory()
+    Files.write(
+      out.resolve("made-objects.docx"),
+      await(DocxExport.write(WordHandcheck.objects(media), media))
+        .fold(e => throw new IllegalStateException(e.kind), _.bytes)
+    )
+    // A picture that floats, line numbers that number, hyphenation that is on.
+    def has(format: FormatSet) = format.properties.exists {
+      case _: ember.editor.section.Floating              => true
+      case numbering: ember.editor.section.LineNumbering => numbering.on
+      case hyphenation: ember.editor.section.Hyphenation => hyphenation.auto
+      case _                                             => false
+    }
+    checked(
+      out,
+      "wl9",
+      Vector.empty,
+      document =>
+        document.nodes.exists {
+          case _: ember.editor.section.TextBoxNode          => true
+          case setup: ember.editor.section.SectionSetupNode => has(setup.setup)
+          case formatted: FormattedNode                     => has(formatted.format)
+          case _                                            => false
+        },
+      folders
+    )
+
   private def checked(
       out: Path,
       prefix: String,
@@ -292,6 +325,9 @@ object CorpusRun:
           return
         case "--dx3" :: out :: tail =>
           dx3(Paths.get(out), tail.map(Paths.get(_)).toVector)
+          return
+        case "--wl9" :: out :: tail =>
+          wl9(Paths.get(out), tail.map(Paths.get(_)).toVector)
           return
         case "--details" :: file :: tail =>
           details = Some(Paths.get(file)); rest = tail
