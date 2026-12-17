@@ -261,6 +261,26 @@ test.describe('The document editor with pages', () => {
     await expect(picture).not.toHaveAttribute('data-ember-float')
   })
 
+  test('the Layout group puts a text box on the page, and the keys write in it (WL9)', async ({ page }) => {
+    await open(page)
+    const button = page.locator('[data-command="text-box"]')
+    await selectAndFocus(page, 3, 0, 3, 0)
+    await expect(button).toBeEnabled()
+    await button.click()
+    const areas = page.locator(`${surface} .ember-text-box`)
+    await expect(areas).toHaveCount(1)
+    await page.keyboard.type('Im Kasten')
+    await expect(areas).toHaveText('Im Kasten')
+    // No box in a box.
+    await expect(button).toBeDisabled()
+    // Undo takes back what was typed, then the box, a step each.
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect(areas).toHaveText('')
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect(areas).toHaveCount(0)
+    expect(await inSurface(page)).toBe(true)
+  })
+
   test('the Header & Footer and References groups put stories on the pages (WL6)', async ({ page }) => {
     await open(page)
     const count = await call(page, 'pageCount')
