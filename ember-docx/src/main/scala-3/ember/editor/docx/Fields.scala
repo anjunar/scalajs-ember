@@ -173,6 +173,8 @@ private[docx] object Fields:
         marks.markIds.exists(ember.editor.review.ReviewMarks.changeIds)
       case Inline.Picture(_, _, marks) =>
         marks.markIds.exists(ember.editor.review.ReviewMarks.changeIds)
+      case box: Inline.TextBox =>
+        box.marks.markIds.exists(ember.editor.review.ReviewMarks.changeIds)
       case Inline.Link(_, children) => marked(children)
     }
     blocks.exists {

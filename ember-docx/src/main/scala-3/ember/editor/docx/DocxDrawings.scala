@@ -754,8 +754,12 @@ private[docx] final class PictureWriter(
         }
       }
 
-  /** The `w:drawing` of a picture, or none when the file cannot have its bytes. */
-  def drawing(image: ImageNode): Option[XElem] =
+  /** The `w:drawing` of a picture, or none when the file cannot have its bytes. `place` says
+    * whether the picture's place is written as it floats or stands in the line: in the body, where
+    * the import reads it so, and wherever the picture floats; a picture in the line of a header, a
+    * note or a comment keeps the frame its file had, as the import keeps it there (F-WL9-2).
+    */
+  def drawing(image: ImageNode, place: Boolean = true): Option[XElem] =
     val carrier = image.format
       .get(DocxDrawing.propertyId)
       .collect { case drawing: DocxDrawing => drawing.xml }
@@ -768,7 +772,7 @@ private[docx] final class PictureWriter(
       case Some(id) =>
         // Floating or in the line as the picture says, where the schema has pages (D-WL223).
         def placed(drawing: XElem): XElem =
-          if floats then Drawings.placed(drawing, image.format.get(Floating)) else drawing
+          if floats && place then Drawings.placed(drawing, image.format.get(Floating)) else drawing
         carrier match
           case Some(drawing) => Some(placed(Drawings.updated(drawing, image, id)))
           case None          =>

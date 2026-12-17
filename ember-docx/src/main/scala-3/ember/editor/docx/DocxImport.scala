@@ -8,7 +8,7 @@ import ember.editor.list.{ListKind, ListNode}
 import ember.editor.note.{NoteKind, NoteNode}
 import ember.editor.review.{CommentNode, CommentThreadNode, CommentsNode, TrackChangesNode}
 import ember.editor.field.{FieldNode, TocNode}
-import ember.editor.section.{FirstSectionNode, HeaderFooterNode, Hyphenation, LineNumbering, OddEvenPages, PageSetup, SectionNode}
+import ember.editor.section.{FirstSectionNode, HeaderFooterNode, Hyphenation, LineNumbering, OddEvenPages, PageSetup, SectionNode, TextBoxNode}
 
 import scala.concurrent.{ExecutionContext, Future}
 
@@ -370,7 +370,8 @@ object DocxImport:
         styleNames = styleNames,
         notes = noteReader,
         tocNames = Option.when(fielded)(scala.collection.mutable.HashMap.empty[String, Int]),
-        review = reviewRead
+        review = reviewRead,
+        textBoxes = sectioned && schema.knows(TextBoxNode.typeId)
       )
       val body            = documentTree.child(Wml.w("body"))
       val bodyChildren    = body.toVector.flatMap(_.elements)

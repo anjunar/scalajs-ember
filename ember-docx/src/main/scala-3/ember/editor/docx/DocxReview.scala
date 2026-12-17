@@ -128,6 +128,7 @@ private[docx] object DocxReview:
     case Inline.Field(_, marks)      => marks
     case Inline.Note(_, _, marks)    => marks
     case Inline.Picture(_, _, marks) => marks
+    case box: Inline.TextBox         => box.marks
     case _: Inline.Link              => MarkSet.empty
 
   /** A piece of a line with `marks` in place of its own; a link stays as it is. */
@@ -138,6 +139,7 @@ private[docx] object DocxReview:
     case Inline.Field(read, _)            => Inline.Field(read, marks)
     case Inline.Note(kind, blocks, _)     => Inline.Note(kind, blocks, marks)
     case Inline.Picture(read, drawing, _) => Inline.Picture(read, drawing, marks)
+    case box: Inline.TextBox              => box.copy(marks = marks)
     case link: Inline.Link                => link
 
   /** `inline` with `mark`, on every piece of it. */
@@ -149,6 +151,8 @@ private[docx] object DocxReview:
     case Inline.Field(read, marks)            => Inline.Field(read, marks + mark)
     case Inline.Note(kind, blocks, marks)     => Inline.Note(kind, blocks, marks + mark)
     case Inline.Picture(read, drawing, marks) => Inline.Picture(read, drawing, marks + mark)
+    // A text box in a tracked change stays the foreign object it was (WL9).
+    case box: Inline.TextBox => marked(box.fallback, mark)
 
   /** The tag of a marker the review maps: comment ranges and references, the ranges of moves. */
   def markerTag(marker: XElem): String =
@@ -404,6 +408,7 @@ private[docx] final class ReviewPass(
       case Inline.Field(read, marks)            => Inline.Field(read, split(marks))
       case Inline.Note(kind, content, marks)    => Inline.Note(kind, content, split(marks))
       case Inline.Picture(read, drawing, marks) => Inline.Picture(read, drawing, split(marks))
+      case box: Inline.TextBox                  => box.copy(marks = split(box.marks))
       case Inline.Link(target, children)        => Inline.Link(target, children.map(apart(_, part)))
 
   /** `inline` in the open comment ranges, its moves named. */
@@ -416,6 +421,7 @@ private[docx] final class ReviewPass(
       case foreign: Inline.Foreign              => foreign.copy(marks = named(foreign.marks))
       case Inline.Field(read, marks)            => Inline.Field(read, named(marks))
       case Inline.Picture(read, drawing, marks) => Inline.Picture(read, drawing, named(marks))
+      case box: Inline.TextBox                  => box.copy(marks = named(box.marks))
       case link: Inline.Link                    => link
     if open.isEmpty then withMoves
     else
@@ -445,6 +451,7 @@ private[docx] final class ReviewPass(
       case Inline.Field(read, marks)            => Inline.Field(read, add(marks))
       case Inline.Note(kind, content, marks)    => Inline.Note(kind, content, add(marks))
       case Inline.Picture(read, drawing, marks) => Inline.Picture(read, drawing, add(marks))
+      case box: Inline.TextBox                  => box.copy(marks = add(box.marks))
       case Inline.Link(target, children) => Inline.Link(target, children.map(withRefs(_, threads)))
 
   /** A comment without a range on the character after `at`, else on the one before it. */

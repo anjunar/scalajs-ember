@@ -7,7 +7,7 @@ import ember.editor.image.{ImageNode, PositivePixels}
 import ember.editor.list.{ListItemNode, ListKind, ListNode, ListNumbering}
 import ember.editor.note.{NoteKind, NoteNode}
 import ember.editor.richtext.{BreakKind, BreakNode, HeadingLevel, HeadingNode, ParagraphNode, StandardMarks}
-import ember.editor.section.{FirstSectionNode, HeaderFooterNode, HeaderFooterRole, HeaderFooterVariant, OddEvenPages, PageNumbering, PageSize, SectionBreak, SectionNode, SectionStart, TitlePage}
+import ember.editor.section.{FirstSectionNode, FloatAlign, FloatAxis, FloatDistances, FloatFrom, FloatWrap, Floating, HeaderFooterNode, HeaderFooterRole, HeaderFooterVariant, Hyphenation, LineNumbering, OddEvenPages, PageNumbering, PageSize, SectionBreak, SectionNode, SectionStart, TextBoxNode, TitlePage}
 import ember.editor.table.*
 
 import java.awt.image.BufferedImage
@@ -60,7 +60,8 @@ object WordHandcheck:
           "06-kopf-und-fusszeilen.docx"        -> headersAndFooters,
           "07-fussnoten.docx"                  -> notes,
           "08-verzeichnis.docx"                -> contents,
-          "09-kommentare-und-aenderungen.docx" -> review
+          "09-kommentare-und-aenderungen.docx" -> review,
+          "10-objekte-und-zeilen.docx"         -> objects(media)
         ).foreach((name, document) => keep(folder.resolve(name), document, media))
 
   // -------------------------------------------------------------------------------------------
@@ -771,6 +772,98 @@ object WordHandcheck:
     * one, an insertion, a deletion, a change of formatting, a paragraph inserted, a paragraph whose
     * format changed, a move and a row inserted, with tracking on.
     */
+  /** WL9 (docs/RELEASE-3.3.0.md): line numbers and automatic hyphenation for the document, a
+    * picture and a text box that float at the right margin with the text around them, and a table
+    * whose one long row breaks across the page.
+    */
+  def objects(media: DocxMediaStore): Document =
+    val b      = new Blocks
+    val stored = await(media.store(png(), "image/png", "ember-testbild.png"))
+      .fold(error => throw new IllegalStateException(error.kind), identity)
+    val right = Floating(
+      FloatAxis(FloatFrom.Margin, align = Some(FloatAlign.End)),
+      FloatAxis(FloatFrom.Paragraph),
+      FloatWrap.Square,
+      FloatDistances(start = Length.millimetres(3), end = Length.millimetres(3))
+    )
+    val picture = b.add(
+      ImageNode(
+        b.id(),
+        stored,
+        alt = "Testbild: blauer Farbverlauf mit der Aufschrift Ember 3.0",
+        width = Some(PositivePixels(160)),
+        height = Some(PositivePixels(80)),
+        format = FormatSet.of(right)
+      )
+    )
+    val box = b.add(
+      TextBoxNode(
+        b.id(),
+        Length.millimetres(55),
+        Length.millimetres(25),
+        Vector(
+          b.para("Ein Textfeld.", Alignment(Align.Center)),
+          b.para("Es steht rechts am Rand, weiß mit schwarzem Rahmen.")
+        ),
+        FormatSet.of(right)
+      )
+    )
+    val filler =
+      "Dieser Absatz fließt um das Objekt am rechten Rand: Seine Zeilen enden links davon, und " +
+        "unter dem Objekt gehen sie wieder über die ganze Breite. Lange Wörter wie " +
+        "Donaudampfschifffahrtsgesellschaftskapitän, Rechtsschutzversicherungsgesellschaften oder " +
+        "Kraftfahrzeughaftpflichtversicherung werden am Zeilenende getrennt, denn die automatische " +
+        "Silbentrennung ist eingeschaltet. "
+    val cell = b.add(
+      TableCellNode(
+        b.id(),
+        (1 to 60).toVector.map(n => b.para(s"Zeile $n der langen Zelle")),
+        format = FormatSet.empty
+      )
+    )
+    val short = b.add(TableCellNode(b.id(), Vector(b.para("kurze Zelle"))))
+    val table = b.add(
+      TableNode(
+        b.id(),
+        Vector(b.add(TableRowNode(b.id(), Vector(cell, short)))),
+        header = false,
+        Vector(ColumnAlignment.Left, ColumnAlignment.Left),
+        FormatSet.of(
+          TableStyle(DefaultTemplate.TableGrid),
+          ColumnWidths(Vector(Length.millimetres(80), Length.millimetres(60)))
+        )
+      )
+    )
+    val first = FirstSectionNode(
+      FirstSectionNode.fixedId,
+      FormatSet.of(LineNumbering(), Hyphenation(auto = true))
+    )
+    b.document(
+      Vector(
+        b.heading(HeadingLevel.H1, "Objekte, Zeilennummern und Silbentrennung"),
+        b.para(
+          "Jede Zeile des Textes hat links eine Nummer, die auf jeder Seite wieder bei 1 beginnt; " +
+            "Überschriften zählen mit, die Zeilen der Tabelle und des Textfelds nicht, wie in Word."
+        ),
+        b.paragraph(FormatSet.empty, picture, b.text(filler * 3)),
+        b.paragraph(
+          FormatSet.empty,
+          box,
+          b.text(
+            "Hier steht ein Textfeld am rechten Rand, 5,5 × 2,5 cm groß, mit zwei Absätzen. " +
+              filler * 2
+          )
+        ),
+        b.para(
+          "Die Tabelle darunter hat eine einzige Zeile mit einer Zelle von sechzig Zeilen: die " +
+            "Zeile bricht über die Seite, der Rest steht oben auf der nächsten."
+        ),
+        table,
+        b.para("Ende der Datei.")
+      ),
+      first = Some(first)
+    )
+
   def review: Document =
     val b   = new Blocks
     val ada = ember.editor.review.Author("Ada Muster", "Ada Muster", "AM")

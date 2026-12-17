@@ -11,7 +11,7 @@ import ember.editor.list.{ListItemNode, ListKind, ListNode, ListNumbering, ListN
 import ember.editor.note.NoteNode
 import ember.editor.review.{ReviewMarks, ReviewProperties}
 import ember.editor.richtext.{BreakKind, BreakNode, ParagraphNode, ThematicBreakNode}
-import ember.editor.section.SectionNode
+import ember.editor.section.{Floating, SectionNode, TextBoxNode}
 import ember.editor.table.{ColumnAlignment, ColumnSpan, CoveredType, RowSpan, TableCellNode, TableGrid, TableNode, Tables}
 
 /** The ids of the main part's relationships to links: one per target, the ids the file had where a
@@ -778,8 +778,18 @@ private[docx] final class BodyWriter(
           case None =>
             losses.add(DocxLossKind.DroppedContent, "a note outside the text of the body")
             Vector.empty
+      case box: TextBoxNode =>
+        // The run the file had, or a new one, with the box's text written in it (WL9, D-WL226).
+        val carrier = box.format
+          .get(DocxDrawing.propertyId)
+          .collect { case drawing: DocxDrawing => drawing.xml }
+          .flatMap(fragment)
+        Vector(Wrapped(TextBoxes.run(box, blocks(box.children), carrier), Vector.empty))
       case image: ImageNode =>
-        pictures.flatMap(_.drawing(image)) match
+        // Placed in the body, and wherever it floats (F-WL9-2).
+        val place = image.format.get(Floating).isDefined ||
+          ember.editor.richtext.Flow.storyOf(document, image.id) == document.rootId
+        pictures.flatMap(_.drawing(image, place)) match
           case Some(drawing) =>
             Vector(Wrapped(run(image.marks, Vector(drawing)), wrapsOf(image.marks)))
           case None =>

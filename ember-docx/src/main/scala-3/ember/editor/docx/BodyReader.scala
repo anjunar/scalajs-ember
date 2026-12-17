@@ -9,7 +9,7 @@ import ember.editor.link.{LinkNode, LinkTarget, LinkUrlPolicy}
 import ember.editor.note.{NoteKind, NoteNode}
 import ember.editor.richtext.{BreakKind, BreakNode}
 import ember.editor.review.{Deleted, FormatChanged, Inserted, ParagraphDeleted, ParagraphInserted, Reformatted, TextBlockKind}
-import ember.editor.section.{HeaderFooterNode, SectionNode}
+import ember.editor.section.{HeaderFooterNode, SectionNode, TextBoxNode}
 import ember.editor.table.{ColumnAlignment, TableCellNode, TableNode, TableRowNode}
 
 /** Node ids for the nodes of an import, each issued once. */
@@ -48,6 +48,11 @@ private[docx] enum Inline:
 
   /** A picture Ember maps (D-WL153): what it reads of it, and the drawing as the file wrote it. */
   case Picture(picture: PictureRead, drawing: String, marks: MarkSet)
+
+  /** A text box Ember maps (WL9, D-WL226): what it reads of it, its text, and the foreign object it
+    * is where it cannot stand as a text box, in a tracked change for instance.
+    */
+  case TextBox(box: TextBoxRead, blocks: Vector[Block], marks: MarkSet, fallback: Inline)
 
 /** Blocks as the import reads them, before they have node ids. */
 private[docx] enum Block:
@@ -107,7 +112,10 @@ private[docx] final class ReadContext(
     /** The review, where the schema has it (DX4). */
     val review: Option[ReviewRead] = None,
     /** Whether the story is a comment's, whose first run Word begins with `w:annotationRef`. */
-    val commentStory: Boolean = false
+    val commentStory: Boolean = false,
+    /** Whether the text boxes of the story are mapped: the body's, where the schema has them (WL9).
+      */
+    val textBoxes: Boolean = false
 ):
 
   /** The key of a style a field names, by its name or its key (DX3). */
@@ -541,9 +549,33 @@ private[docx] final class BodyReader(context: ReadContext):
         marks,
         tag
       )
+    // A text box Ember maps: not in a wrapper or a change of the run's formatting (WL9, D-WL226).
+    def isTextBox(child: XElem): Boolean =
+      context.textBoxes && wraps.isEmpty && reformatted.isEmpty &&
+        TextBoxes.find(child, context.review.isDefined).isDefined
+    // Its text read as blocks of its own; foreign where they hold what a text box does not.
+    def textBox(child: XElem): Inline =
+      val (drawing, content) = TextBoxes.find(child, context.review.isDefined).get
+      val blocks = new BodyReader(context).blocks(Wml.clean(content).elements, Vector.empty)
+      val shown  = foreign(child, Drawings.display(child, context.media))
+      if blocks.forall {
+          case _: Block.Paragraph | _: Block.Table | _: Block.Foreign => true
+          case _                                                      => false
+        }
+      then
+        Inline.TextBox(
+          TextBoxes.read(shell.copy(children = shell.children :+ child), drawing, context.fragment),
+          blocks,
+          marks,
+          shown
+        )
+      else
+        context.losses.add(DocxLossKind.PreservedOnly, "wps:txbx")
+        shown
     r.elements.flatMap { child =>
       val local = if child.name.namespace == Wml.W then child.name.local else ""
       local match
+        case _ if isTextBox(child)   => Some(textBox(child))
         case "rPr"                   => None
         case "t"                     => Some(Inline.Text(text(child), marks))
         case "tab"                   => Some(Inline.Text("\t", marks))
@@ -763,6 +795,20 @@ private[docx] object Blocks:
             marks
           )
           id
+        case Inline.TextBox(read, content, _, _) =>
+          val id    = ids.next()
+          val inner = content.map(block)
+          val story =
+            if inner.nonEmpty then inner
+            else Vector(block(Block.Paragraph(Vector.empty, None, Vector.empty, MarkSet.empty)))
+          nodes += TextBoxNode(
+            id,
+            read.width,
+            read.height,
+            story,
+            FormatSet.from(Vector(DocxDrawing(read.carrier)) ++ read.floating)
+          )
+          id
       }
     def block(item: Block): NodeId = item match
       case Block.Paragraph(format, style, items, mark) =>
@@ -896,6 +942,9 @@ private[docx] object Blocks:
         case Inline.Note(_, content, marks)    =>
           add(wrapsOf(marks))
           content.foreach(block)
+        case Inline.TextBox(_, content, marks, _) =>
+          add(wrapsOf(marks))
+          content.foreach(block)
         case Inline.Link(_, children) => children.foreach(inline)
       def block(item: Block): Unit = item match
         case Block.Paragraph(format, _, items, _) =>
@@ -950,6 +999,7 @@ private[docx] object Blocks:
       case picture: Inline.Picture => picture.copy(marks = marks(picture.marks))
       case field: Inline.Field     => field.copy(marks = marks(field.marks))
       case note: Inline.Note       => note.copy(marks = marks(note.marks))
+      case box: Inline.TextBox     => box.copy(marks = marks(box.marks))
       case link: Inline.Link       => link.copy(children = link.children.map(inline))
 
   /** Bookmarks as the targets of references (DX3, D-WL184). */
