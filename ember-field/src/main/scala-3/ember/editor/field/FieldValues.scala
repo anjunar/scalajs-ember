@@ -401,3 +401,37 @@ object TocEntries:
       case _                          => ()
     visit(document.rootId)
     out.result()
+
+  /** The tables of contents among the body's blocks. */
+  def tocsOf(document: DocumentRead): Set[NodeId] =
+    document
+      .childrenOf(document.rootId)
+      .filter(id => document.node(id).exists(_.isInstanceOf[TocNode]))
+      .toSet
+
+  /** Whether a commit changed a block that a table of contents may list: a heading, or a paragraph
+    * with an outline level, as it was or is now. `ids` are the nodes it changed.
+    */
+  def listedChange(
+      commit: Commit,
+      ids: Iterable[NodeId],
+      contextOf: DocumentRead => FormatContext
+  ): Boolean =
+    lazy val before = contextOf(commit.previous.document)
+    lazy val after  = contextOf(commit.current.document)
+    def listed(document: DocumentRead, format: => FormatContext, id: NodeId) =
+      blockOf(document, id).exists(block => levelOf(document, format, block).isDefined)
+    ids.exists(id =>
+      listed(commit.current.document, after, id) || listed(commit.previous.document, before, id)
+    )
+
+  // The paragraph or heading a node is in, or is.
+  private def blockOf(document: DocumentRead, id: NodeId): Option[NodeId] =
+    var current = Option(id)
+    var found   = Option.empty[NodeId]
+    while found.isEmpty && current.nonEmpty do
+      document.node(current.get) match
+        case Some(_: HeadingNode | _: ParagraphNode) => found = current
+        case Some(_)                                 => current = document.parentOf(current.get)
+        case None                                    => current = None
+    found

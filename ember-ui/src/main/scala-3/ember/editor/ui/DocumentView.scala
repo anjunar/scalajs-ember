@@ -48,6 +48,46 @@ final class DocumentView private (
   /** Die Komponente zu einer Knoten-ID. Fuer Tests und spaeter fuer den SelectionPort (P21). */
   def componentFor(nodeId: NodeId): Option[AbstractComponent] = projection.componentFor(nodeId)
 
+  /** Every component of a node: one, or, for the root of a story shown apart ([[mountStory]]), its
+    * place in the root's tree and its own view.
+    */
+  override def componentsFor(nodeId: NodeId): Vector[AbstractComponent] =
+    projection.componentsFor(nodeId)
+
+  override def storyRoots: Vector[NodeId] = projection.storyRoots
+
+  /** Shows a story apart from the root's tree (docs/WORD-LEVEL-PLAN.md, 5.2.1; WL6): the subtree at
+    * `at` -- a note's text, which the flow view lists after the body --, with `root()` as the view
+    * of `at`, a container that holds the views of its children. The caller places what this
+    * returns, under [[root]] so that the input finds it, and takes it down with [[unmountStory]].
+    * The views follow every commit, before [[onProjected]] is told. `None` if there is no such
+    * node.
+    */
+  def mountStory(at: NodeId, root: () => AbstractComponent): Option[AbstractComponent] =
+    if disposedFlag then None else projection.mountStory(session.document, at, root)
+
+  /** Takes a story shown with [[mountStory]] down. */
+  def unmountStory(at: NodeId): Unit = if !disposedFlag then projection.unmountStory(at)
+
+  /** Brings the views of nodes up to date with what they show from elsewhere than their node: a
+    * table of contents its headings' (WL6).
+    */
+  def refresh(nodes: Iterable[NodeId]): Unit = if !disposedFlag then projection.refresh(nodes)
+
+  /** Calls `listener` after the views were brought to a commit and before [[onProjected]]'s
+    * listeners: for a caller that shows more of the session than the views and must have shown it
+    * when the selection is written, such as the notes after the body.
+    */
+  def onApplied(listener: Commit => Unit): Subscription =
+    if disposedFlag then Subscription.cancelled
+    else
+      nextHandle += 1
+      val handle = nextHandle
+      appliedListeners = appliedListeners :+ (handle, listener)
+      Subscription(() => appliedListeners = appliedListeners.filterNot(_._1 == handle))
+
+  private var appliedListeners = Vector.empty[(Long, Commit => Unit)]
+
   /** Anzahl projizierter Knoten. */
   def size: Int = projection.size
 
@@ -95,6 +135,7 @@ final class DocumentView private (
       commits.dispose()
       projection.unmount()
       listeners = Vector.empty
+      appliedListeners = Vector.empty
       rootComponent = null
 
   private def mountInto(place: AbstractComponent => AbstractComponent): Unit =
@@ -103,6 +144,10 @@ final class DocumentView private (
     commits = session.onCommit { commit =>
       if !disposedFlag then
         projection.apply(commit)
+        appliedListeners.foreach { (_, listener) =>
+          try listener(commit)
+          catch case _: Throwable => ()
+        }
         shown = commit.current.revision
         announce(shown)
     }

@@ -4,10 +4,12 @@ import ember.editor.core.*
 import ember.editor.document.{DocumentLabels, DocumentProfile, DocumentTabs, PagedDocumentView, RunTab, TabbedRun}
 import ember.editor.format.{Align, FormatContext, RepeatHeaderRow}
 import ember.editor.html.RenderProfile
+import ember.editor.field.{DateParts, FieldNode, FieldValues, TocEntries}
 import ember.editor.layout.*
-import ember.editor.richtext.{BreakKind, BreakNode, StructuralElementNode}
-import ember.editor.section.{Section, SectionNode, Sections}
-import ember.editor.ui.{ContainerElement, ProjectedView, TextRunElement, ViewSupport}
+import ember.editor.note.{NoteIndex, NoteLabels, NoteNode, NoteValue}
+import ember.editor.richtext.{BreakKind, BreakNode, Flow, StructuralElementNode}
+import ember.editor.section.{HeaderFooterNode, Section, SectionNode, Sections}
+import ember.editor.ui.{ContainerElement, OpaqueElement, ProjectedView, TextRunElement, ViewSupport}
 import com.anjunar.scalaee.ui.browser.{DomNodes, DomRoot, UiBrowser}
 import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime, UiEnvironment}
 import com.anjunar.scalaee.ui.html.ElementComponent
@@ -61,6 +63,17 @@ private[page] final class PageElement(val tagName: String) extends ElementCompon
   *   1. Components no part needs any more are unmounted.
   *
   * All of it happens before [[onProjected]] is told, so a selection written then finds its places.
+  *
+  * ==Stories on pages (5.7.6; WL6)==
+  *
+  * A note's blocks are blocks of the layout: the composer puts their parts into the note area at
+  * the foot of a column, which a spacer with the separator line pushes down to its place, and the
+  * first part of a note shows its number in front of it. A header or footer is built once, live, on
+  * one page, in an area of the page outside the body; the other pages that show it show copies,
+  * which nobody edits, with their own page's numbers in their page fields. A double click on a copy
+  * makes that page's the live one and puts the caret there; while the selection is not in it, a
+  * header is drawn faint and a press on it goes to the body. Fields and tables of contents get
+  * their pages after each composition and are drawn again where those changed.
   */
 final class PageView private (
     val session: EditorSession,
@@ -71,8 +84,14 @@ final class PageView private (
 ) extends PagedDocumentView:
 
   private val profile  = RenderProfile.Editor
-  private val support  = PageViews.paged(documentProfile)
   private val resolver = documentProfile.resolver
+
+  /** The language the page fields are drawn in; set before the view is mounted. */
+  private[page] var language: String = "en"
+
+  // The views of notes, fields and tables of contents, whose fields this view gives their pages.
+  private lazy val stories = new StoryViews(new FieldPages(language))
+  private lazy val support = PageViews.paged(documentProfile, stories)
 
   // -----------------------------------------------------------------------------------------
   // State
@@ -103,6 +122,8 @@ final class PageView private (
     var points: IndexedSeq[BreakPoint] | Null = null
     var marks: Vector[(NodeId, Int)] | Null   = null
     val starts                                = mutable.HashMap.empty[NodeId, Vector[Int]]
+    // The break point each note's reference stands on (WL6).
+    val notes = mutable.HashMap.empty[NodeId, Int]
 
   private val index = mutable.HashMap.empty[NodeId, Vector[Piece]]
   private val byTop = mutable.HashMap.empty[NodeId, Set[(NodeId, Int)]]
@@ -230,6 +251,39 @@ final class PageView private (
         case run: TextRunElement => (run, piece.from)
     }
 
+  /** The headers and footers shown live and the blocks of the notes: outside the body's blocks. */
+  override def storyRoots: Vector[NodeId] =
+    liveAreas.keys.toVector ++ noteBlocks(document)
+
+  // -----------------------------------------------------------------------------------------
+  // The blocks of the layout (WL6)
+  // -----------------------------------------------------------------------------------------
+
+  // The notes of the document, in the order of their references.
+  private def notesOf(document: DocumentRead): Vector[NodeId] =
+    session.state.fields
+      .get(NoteIndex)
+      .fold(Vector.empty[NodeId])(value => value.footnotes ++ value.endnotes)
+      .filter(document.contains)
+
+  // The blocks of the notes: blocks the composer lays out, not among the root's children.
+  private def noteBlocks(document: DocumentRead): Vector[NodeId] =
+    notesOf(document).flatMap(document.childrenOf)
+
+  // The block of a note a node is in, or is.
+  private def noteBlockOf(document: DocumentRead, id: NodeId): Option[NodeId] =
+    var current = id
+    var parent  = document.parentOf(id)
+    while parent.isDefined && !document.node(parent.get).exists(_.isInstanceOf[NoteNode]) do
+      current = parent.get
+      parent = document.parentOf(current)
+    parent.map(_ => current)
+
+  // The blocks a commit may leave in place: the root's children, the notes' and the live stories'.
+  private def placedTops(document: DocumentRead): Set[NodeId] =
+    document.childrenOf(document.rootId).toSet ++ noteBlocks(document) ++
+      liveAreas.keys.filter(document.contains).flatMap(document.childrenOf)
+
   /** Builds a node's block again from the document (§15.4): every component of it is unmounted and
     * its parts are made anew where the layout puts them.
     */
@@ -314,7 +368,7 @@ final class PageView private (
       Vector(rootComponent, measureRoot).foreach { root =>
         if next == 1.0 then root.removeStyle("zoom") else root.setStyle("zoom", next.toString)
       }
-      drifted ++= document.childrenOf(document.rootId)
+      drifted ++= document.childrenOf(document.rootId) ++ noteBlocks(document)
       if frame != 0 then
         dom.window.cancelAnimationFrame(frame)
         frame = 0
@@ -345,7 +399,7 @@ final class PageView private (
           .collect { case (block, parts) if parts.length > 1 => block }
           .toSet
         dropTwins(divided.contains)
-        watch(document.childrenOf(document.rootId))
+        watch(document.childrenOf(document.rootId) ++ noteBlocks(document))
 
   def dispose(): Unit =
     if !disposedFlag then
@@ -385,6 +439,9 @@ final class PageView private (
       pages.clear()
       measures.clear()
       twins.clear()
+      storyTwins.clear()
+      liveAreas.clear()
+      areas.clear()
 
   // -----------------------------------------------------------------------------------------
   // Mounting
@@ -392,6 +449,7 @@ final class PageView private (
 
   private def mount(): Unit =
     PageStyle.install(surface, options.gap, options.desk)
+    StoryViews.install(surface)
     rootComponent = Runtime.mountRoot(new PageElement("div"), new DomRoot(surface), environment)
     rootComponent.setAttribute("class", "ember-pages")
 
@@ -431,7 +489,9 @@ final class PageView private (
     page.element.removeStyle("content-visibility")
     place(current, tops.toSet)
     shownTops = tops
-    watch(tops)
+    shownPlaced = placedTops(document)
+    fieldPasses()
+    watch(tops ++ noteBlocks(document))
     shown = session.state.revision
     commits = session.onCommit(commit => if !disposedFlag then follow(commit))
     surface.addEventListener("compositionstart", compositionStarted)
@@ -457,6 +517,8 @@ final class PageView private (
         if composing || catchUp != 0 || commit.meta.tags.contains(TransactionMeta.CompositionTag)
         then keepUp(commit)
         else project(touchedBy(commit), commit.invalidated)
+      if commit.previous.selection != commit.current.selection || commit.documentChanged then
+        markActive()
       shown = commit.current.revision
       announce(shown)
 
@@ -475,14 +537,19 @@ final class PageView private (
     val tops     = document.childrenOf(document.rootId)
     val touched  = touchedNow ++ deferred.filter(document.contains)
     deferred.clear()
-    // Blocks that are gone: their components go now. The same vector of blocks has lost none.
+    // Blocks that are gone: their components go now. The same vector of blocks has lost none, and
+    // the same notes and live stories.
     val goneKeys = mutable.ArrayBuffer.empty[(NodeId, Int)]
+    val notes    = session.state.fields.get(NoteIndex)
     val goneTops =
-      if tops eq shownTops then Vector.empty
+      if (tops eq shownTops) && notes.exists(_ eq shownNotes) && !storiesMoved then Vector.empty
       else
-        val present = tops.toSet
+        val present = placedTops(document)
+        shownPlaced = present
         byTop.keySet.filterNot(present).toVector
     shownTops = tops
+    shownNotes = notes.orNull
+    storiesMoved = false
     goneTops.foreach { gone =>
       byTop(gone).foreach(key => lookup(key).foreach(unmount))
       goneKeys ++= byTop(gone)
@@ -513,9 +580,12 @@ final class PageView private (
     val pass  = new Pass
     val fresh = mutable.HashSet.empty[NodeId]
     touched.foreach { top =>
-      if document.parentOf(top).contains(document.rootId) then
+      val inBody = document.parentOf(top).contains(document.rootId)
+      if inBody || noteBlockOf(document, top).contains(top) then
         val pieces = index.getOrElse(top, Vector.empty)
-        if pieces.isEmpty then fresh += top
+        if pieces.isEmpty then
+          (if inBody then fresh += top
+        )
         else if pieces.length == 1 && layoutBlock(top) && whole(top) then
           val component = pieces.head.component
           component.parent.foreach { holder =>
@@ -543,6 +613,7 @@ final class PageView private (
       compose(layoutInput(touched), touched, fresh = false)
       place(current, touched)
     finally refreshing = Set.empty
+    fieldPasses()
     lastProjectMillis = dom.window.performance.now() - began
 
   // -----------------------------------------------------------------------------------------
@@ -637,7 +708,7 @@ final class PageView private (
   // The blocks measured before the last drift that no observer sees: all but those that stand whole
   // on a page the engine renders now.
   private def unseenBlocks: Vector[NodeId] =
-    document.childrenOf(document.rootId).filter { block =>
+    (document.childrenOf(document.rootId) ++ noteBlocks(document)).filter { block =>
       measures.get(block).exists(_.epoch < driftEpoch) && index
         .get(block)
         .exists(parts =>
@@ -1163,7 +1234,10 @@ final class PageView private (
         val inBody = element.closest(".ember-page-body") != null &&
           element.closest(s"[${PageStyle.HeaderCopy}]") == null
         cellDrag = if inBody then cellOf(element).orNull else null
-        if inBody && mouse.detail == 3 then
+        val story = Option(element.closest(".ember-page-story")).flatMap(areaOf)
+        if story.exists((area, _) => pressedOnStory(area, mouse)) then event.preventDefault()
+        else if story.exists((area, _) => area.live && activeStory.contains(area.story)) then ()
+        else if inBody && mouse.detail == 3 then
           paragraphAround(element).foreach { (from, to) =>
             event.preventDefault()
             dom.window
@@ -1361,7 +1435,24 @@ final class PageView private (
       )
       .getOrElse((pages.head.columns.head, 0))
 
-  private def topOf(id: NodeId): Option[NodeId] = Sections.topOf(document, id)
+  // The block of the layout a node is in: a note's block, or the root's child (a section break for
+  // the headers and footers under it).
+  private def topOf(id: NodeId): Option[NodeId] =
+    val document = this.document
+    if document.node(id).exists(_.isInstanceOf[HeaderFooterNode]) then None
+    else storyBlockOf(document, id).orElse(Sections.topOf(document, id))
+
+  // The block of a note, a header or a footer a node is in, or is.
+  private def storyBlockOf(document: DocumentRead, id: NodeId): Option[NodeId] =
+    var current = id
+    var parent  = document.parentOf(id)
+    while parent.isDefined && !document
+        .node(parent.get)
+        .exists(node => node.isInstanceOf[NoteNode] || node.isInstanceOf[HeaderFooterNode])
+    do
+      current = parent.get
+      parent = document.parentOf(current)
+    parent.map(_ => current)
 
   // Whether a root's child is a block the composer lays out: not a section break.
   private def layoutBlock(top: NodeId): Boolean =
@@ -1779,14 +1870,39 @@ final class PageView private (
     * of a block in `dirty`, in order. A page beyond the layout goes.
     */
   private def place(layout: PageLayout, dirty: Set[NodeId]): Unit =
+    noteBlockSet = noteBlocks(document).toSet
+    firstNoteBlocks =
+      notesOf(document).flatMap(id => document.childrenOf(id).headOption.map(_ -> id)).toMap
+    firstEndnote = session.state.fields
+      .get(NoteIndex)
+      .flatMap(_.endnotes.headOption)
+      .flatMap(id => document.childrenOf(id).headOption)
     // The parts of the blocks asked for, found by halving the pages, not every block's (WL5.6).
     val positions =
       val input = composedInput
       if input != null && (input.order eq layout.order) then input.positions
       else layout.order.zipWithIndex.toMap
     val partsOf = mutable.HashMap.empty[NodeId, Option[Vector[(Int, Fragment)]]]
+    // The parts of the footnotes, which are not in `positions`: read from every page, once, where the
+    // document has notes (WL6).
+    lazy val noteParts: Map[NodeId, Vector[(Int, Fragment)]] =
+      if noteBlockSet.isEmpty then Map.empty
+      else
+        layout.pages
+          .flatMap(page =>
+            page.fragments.iterator
+              .filter(fragment => !positions.contains(fragment.block))
+              .map(page.index -> _)
+          )
+          .groupBy(_._2.block)
     def fragmentsOf(block: NodeId): Option[Vector[(Int, Fragment)]] =
-      partsOf.getOrElseUpdate(block, Option(layout.partsOf(block, positions)).filter(_.nonEmpty))
+      partsOf.getOrElseUpdate(
+        block,
+        Option(
+          if positions.contains(block) then layout.partsOf(block, positions)
+          else noteParts.getOrElse(block, Vector.empty)
+        ).filter(_.nonEmpty)
+      )
     val stale = mutable.SortedSet.empty[Int]
     layout.pages.indices.foreach { at =>
       if pages.lift(at).forall(page => page.shown == null || page.shown != layout.pages(at)) then
@@ -1837,6 +1953,7 @@ final class PageView private (
       )
 
     val trimmed = mutable.ArrayBuffer.empty[(PageBox, Int)]
+    usedSpacers.clear()
     stale.foreach { at =>
       val target = layout.pages(at)
       val page   = pageBox(at, Some(target.geometry))
@@ -1876,7 +1993,14 @@ final class PageView private (
       columnsOf.zipWithIndex.foreach { (column, c) =>
         val holder = page.columns(c)
         var slot   = if at == 0 && c == 0 then leading.length else 0
-        column.fragments.foreach { fragment =>
+        // The note area: a spacer with the separator above its first part (WL6).
+        val firstNote = column.fragments.indexWhere(fragment => noteBlockSet(fragment.block))
+        column.fragments.zipWithIndex.foreach { (fragment, i) =>
+          if i == firstNote then
+            val above = if i == 0 then fragment.top else column.fragments(i - 1).bottom
+            spacer(holder, slot, math.max(0.0, fragment.top - above))
+            usedSpacers += holder
+            slot += 1
           val repeats = headerRows(fragment)
           val made    = standing(fragment, holder, slot).getOrElse(
             realizeTop(
@@ -1891,6 +2015,7 @@ final class PageView private (
           made match
             case element: ElementComponent =>
               mark(element, PageStyle.PageTop, fragment.part == 0 && fragment.offset > 0)
+              noteLabel(element, fragment)
             case _ => ()
           copies(made, repeats)
           slot += 1
@@ -1903,8 +2028,16 @@ final class PageView private (
       }
       page.shown = target
       trimmed += page -> boxes.length
+      // A column that has no note area any more lets its spacer go.
+      page.columns.foreach { column =>
+        if !usedSpacers.contains(column) then
+          spacers
+            .remove(column)
+            .foreach(old => if old.isBound && !old.isDisposed then Runtime.unmount(old))
+      }
     }
     trimmed.foreach((page, keep) => trim(page, keep))
+    placeStories(layout, pass)
     collect(pass)
     // Pages the layout no longer has: their parts were taken by the pages before.
     while pages.length > math.max(1, layout.pages.length) do
@@ -1929,6 +2062,410 @@ final class PageView private (
       try listener()
       catch case _: Throwable => ()
     }
+
+  // -----------------------------------------------------------------------------------------
+  // Notes on pages (WL6)
+  // -----------------------------------------------------------------------------------------
+
+  // What the last placement knew of the notes: their blocks, the first block of each with its note,
+  // the first block of the endnotes.
+  private var noteBlockSet: Set[NodeId]            = Set.empty
+  private var firstNoteBlocks: Map[NodeId, NodeId] = Map.empty
+  private var firstEndnote: Option[NodeId]         = None
+  // The notes, the live stories and the blocks a commit leaves in place, as the last one saw them.
+  private var shownNotes: NoteValue | Null = null
+  private var shownPlaced: Set[NodeId]     = Set.empty
+  private var storiesMoved                 = false
+
+  // The spacer of each column that has a note area: it pushes the notes to the foot of the column
+  // and draws the separator.
+  private val spacers     = mutable.HashMap.empty[AbstractComponent, PageElement]
+  private val usedSpacers = mutable.HashSet.empty[AbstractComponent]
+
+  private def spacer(column: AbstractComponent, at: Int, height: Double): Unit =
+    val known = spacers.get(column).filterNot(_.isDisposed)
+    val made  = known.getOrElse(new PageElement("div"))
+    put(made, column, at)
+    if known.isEmpty then
+      made.setAttribute("class", "ember-note-space")
+      made.setAttribute("contenteditable", "false")
+      made.setAttribute("aria-hidden", "true")
+      spacers.update(column, made)
+    made.setStyle("height", px(height))
+
+  // The number of a note in front of its first block's first part; the line above the endnotes.
+  private def noteLabel(element: ElementComponent, fragment: Fragment): Unit =
+    val label =
+      if fragment.part != 0 then None
+      else
+        firstNoteBlocks.get(fragment.block).map(note => NoteLabels.shared.labelOf(document, note))
+    label match
+      case Some(value) =>
+        if !element.attribute(StoryViews.NoteLabel).contains(value) then
+          element.setAttribute(StoryViews.NoteLabel, value)
+      case None =>
+        if element.attribute(StoryViews.NoteLabel).isDefined then
+          element.removeAttribute(StoryViews.NoteLabel)
+    mark(element, Endnotes, fragment.part == 0 && firstEndnote.contains(fragment.block))
+
+  private val Endnotes = "data-ember-endnotes"
+
+  // -----------------------------------------------------------------------------------------
+  // Headers and footers (WL6)
+  // -----------------------------------------------------------------------------------------
+
+  // An area of a page that shows a header or a footer: live, or a copy.
+  private final class StoryArea(val element: PageElement, val header: Boolean):
+    var story: NodeId | Null                   = null
+    var live                                   = false
+    var shows: Vector[EditorNode]              = Vector.empty
+    var copies: Map[NodeId, AbstractComponent] = Map.empty
+    var top                                    = Option.empty[AbstractComponent]
+
+  private val areas = mutable.HashMap.empty[(Int, Boolean), StoryArea]
+  // The page each header or footer is live on, and its area there.
+  private val livePage  = mutable.HashMap.empty[NodeId, Int]
+  private val liveAreas = mutable.LinkedHashMap.empty[NodeId, StoryArea]
+  // Where the selection was when the areas were last marked.
+  private var markedActive = Option.empty[NodeId]
+
+  // The headers and footers of a page: the stories the input names for it.
+  private def storiesOn(page: Page): (Option[NodeId], Option[NodeId]) =
+    val input = composedInput
+    if input == null then (None, None)
+    else
+      input.sections
+        .lift(page.section)
+        .fold((None, None))(section =>
+          input.stories
+            .storiesOf(page.section, section.titlePage, page.number, page.first, page.blank)
+        )
+
+  /** The story the selection is in, when it is a header or a footer. */
+  private def activeStory: Option[NodeId] =
+    val document = this.document
+    session.selection
+      .collect { case range: RangeSelection => range }
+      .map(range => Flow.storyOfPoint(document, range.focus))
+      .filter(id => document.node(id).exists(_.isInstanceOf[HeaderFooterNode]))
+
+  // The nodes of a story, to tell whether it changed since an area showed it.
+  private def nodesOf(story: NodeId): Vector[EditorNode] =
+    document.subtreeOf(story).flatMap(document.node).toVector
+
+  /** Brings the areas of the headers and footers to a layout: each story live where it was, if that
+    * page still shows it, else on the first page that does; copies on the others.
+    */
+  private def placeStories(layout: PageLayout, pass: Pass): Unit =
+    val document = this.document
+    val wanted   = layout.pages.map(storiesOn)
+    val shownBy  = mutable.LinkedHashMap.empty[NodeId, Vector[Int]]
+    wanted.zipWithIndex.foreach { case ((header, footer), at) =>
+      (header.toSeq ++ footer.toSeq).foreach(id =>
+        shownBy.update(id, shownBy.getOrElse(id, Vector.empty) :+ at)
+      )
+    }
+    livePage.filterInPlace((story, _) => shownBy.contains(story))
+    shownBy.foreach((story, on) =>
+      if !livePage.get(story).exists(on.contains) then livePage.update(story, on.head)
+    )
+    val before = liveAreas.keySet.toSet
+    liveAreas.clear()
+    layout.pages.zipWithIndex.foreach { (page, at) =>
+      val (header, footer) = wanted(at)
+      Vector(true -> header, false -> footer).foreach { (top, story) =>
+        story match
+          case None =>
+            areas.remove((at, top)).foreach(area => dropArea(area))
+          case Some(id) =>
+            val area = areas.getOrElseUpdate((at, top), newArea(at, top))
+            placeArea(area, page.geometry, top)
+            val live = livePage.get(id).contains(at)
+            showStory(area, id, live, at, pass)
+            if live then liveAreas.update(id, area)
+      }
+    }
+    areas.filterInPlace { case ((at, _), area) =>
+      val keep = at < layout.pages.length
+      if !keep then dropArea(area)
+      keep
+    }
+    // Each story's node is shown by its live area: the input finds its blocks from there.
+    (before -- liveAreas.keySet).foreach(index.remove)
+    liveAreas.foreach((story, area) =>
+      index.update(story, Vector(new Piece(story, 0, area.element)))
+    )
+    if before != liveAreas.keySet.toSet then storiesMoved = true
+    markActive()
+
+  private def newArea(page: Int, header: Boolean): StoryArea =
+    val element = Runtime.mount(new PageElement("div"), pages(page).element)
+    element.setAttribute("class", "ember-page-story")
+    element.setAttribute("data-ember-story", if header then "header" else "footer")
+    new StoryArea(element, header)
+
+  private def placeArea(area: StoryArea, geometry: PageGeometry, header: Boolean): Unit =
+    area.element.setStyle("left", px(geometry.start))
+    area.element.setStyle("width", px(geometry.bodyWidth))
+    if header then area.element.setStyle("top", px(geometry.header))
+    else area.element.setStyle("bottom", px(geometry.footer))
+
+  private def dropArea(area: StoryArea): Unit =
+    clearArea(area)
+    if area.element.isBound && !area.element.isDisposed then Runtime.unmount(area.element)
+
+  // Takes what an area shows down: a copy's components; a live area's blocks go to their next place
+  // or are collected.
+  private def clearArea(area: StoryArea): Unit =
+    if !area.live then
+      area.copies.values.foreach(component =>
+        if component.isBound && !component.isDisposed && component.parent.exists(_ eq area.element)
+        then Runtime.unmount(component)
+      )
+    area.copies = Map.empty
+    area.shows = Vector.empty
+
+  private def showStory(
+      area: StoryArea,
+      story: NodeId,
+      live: Boolean,
+      page: Int,
+      pass: Pass
+  ): Unit =
+    val document = this.document
+    val nodes    = nodesOf(story)
+    val changed  =
+      area.story != story || area.live != live || area.shows.length != nodes.length ||
+        area.shows.zip(nodes).exists((a, b) => !(a eq b)) ||
+        nodes.exists(node => refreshing(node.id)) ||
+        live && document
+          .childrenOf(story)
+          .exists(block => index.get(block).forall(_.forall(_.component.isDisposed)))
+    if live then
+      if changed || area.element.children.isEmpty || !area.live then
+        val moved = !area.live
+        if moved then clearArea(area)
+        area.story = story
+        area.live = true
+        area.element.removeAttribute(PageStyle.HeaderCopy)
+        area.element.removeAttribute("contenteditable")
+        // On another page, its page fields show that page's values: they are drawn again.
+        val before = refreshing
+        if moved then
+          refreshing = refreshing ++ nodes.collect {
+            case field: FieldNode if field.field.onPages => field.id
+          }
+        try
+          document.childrenOf(story).zipWithIndex.foreach { (block, at) =>
+            realizeTop(block, PageSpecs.whole(document, block), area.element, at, pass)
+          }
+        finally refreshing = before
+        area.shows = nodes
+      else
+        // Unchanged: its blocks stay as they are, kept from being collected.
+        document
+          .childrenOf(story)
+          .foreach(block =>
+            byTop
+              .get(block)
+              .foreach(keys =>
+                pass.produced.getOrElseUpdate(block, mutable.HashSet.empty) ++= keys
+                pass.all ++= keys
+              )
+          )
+    else
+      if changed then
+        clearArea(area)
+        area.story = story
+        area.live = false
+        area.element.setAttribute(PageStyle.HeaderCopy, "")
+        area.element.setAttribute("contenteditable", "false")
+        val made = mutable.HashMap.empty[NodeId, AbstractComponent]
+        document.childrenOf(story).zipWithIndex.foreach { (block, at) =>
+          val (built, found) = scratch(PageSpecs.whole(document, block), area.element, at)
+          elementOf(built).foreach { element =>
+            element.removeAttribute("data-ember-node")
+            val named = element.querySelectorAll("[data-ember-node]")
+            (0 until named.length)
+              .foreach(i => named(i).asInstanceOf[dom.Element].removeAttribute("data-ember-node"))
+          }
+          made ++= found
+          made.update(block, built)
+        }
+        area.copies = made.toMap
+        area.shows = nodes
+      pageNumbers(area, page)
+
+  // A copy's page fields show its own page's values.
+  private def pageNumbers(area: StoryArea, page: Int): Unit =
+    val pages = pageFields
+    if pages != null then
+      val document = this.document
+      val context  = pages.contextOn(Some(page), language, Some(PageView.now()))
+      area.copies.foreach { (id, component) =>
+        document
+          .node(id)
+          .collect { case field: FieldNode if field.field.onPages => field }
+          .foreach { field =>
+            component match
+              case element: OpaqueElement =>
+                element.setText(FieldValues.valueOf(document, field, context))
+              case _ => ()
+          }
+      }
+
+  // Marks the areas of the story the selection is in: they are drawn in full.
+  private def markActive(): Unit =
+    val active = activeStory
+    areas.valuesIterator.foreach { area =>
+      mark(area.element, "data-ember-story-active", active.contains(area.story))
+    }
+    markedActive = active
+
+  // The area an element of a page is in, with its page.
+  private def areaOf(element: dom.Element): Option[(StoryArea, Int)] =
+    areas.collectFirst {
+      case ((page, _), area) if elementOf(area.element).exists(_ eq element) => (area, page)
+    }
+
+  /** A press on a header or footer. A double click, or a press on a page's copy of the story the
+    * selection is in, makes that page's the live one and puts the caret at the point. Returns
+    * whether the view took the press. A press in the live story the selection is in is the
+    * engine's; a single press elsewhere on a story goes to the body.
+    */
+  private def pressedOnStory(area: StoryArea, mouse: dom.MouseEvent): Boolean =
+    val active = activeStory.contains(area.story)
+    // A second press soon after the first at its place: Firefox counts no double click after a
+    // first press whose default the view prevented.
+    val now    = dom.window.performance.now()
+    val double = mouse.detail >= 2 || lastPress.exists { (before, at, x, y) =>
+      (before eq area) && now - at < 500 && math.abs(x - mouse.clientX) < 5 &&
+      math.abs(y - mouse.clientY) < 5
+    }
+    lastPress = if double then None else Some((area, now, mouse.clientX, mouse.clientY))
+    if area.live && active then false
+    else if !active && !double then false
+    else
+      val page = areas.collectFirst { case ((at, _), found) if found eq area => at }
+      page.foreach { at =>
+        if !livePage.get(area.story.nn).contains(at) then
+          livePage.update(area.story.nn, at)
+          ownWrite {
+            val pass = new Pass
+            placeStories(current, pass)
+            collect(pass)
+            fieldPasses()
+          }
+      }
+      liveAreas.get(area.story.nn).flatMap(found => elementOf(found.element)).foreach { element =>
+        caretIn(element, mouse.clientX, mouse.clientY).foreach { (node, offset) =>
+          surface.asInstanceOf[js.Dynamic].focus(js.Dynamic.literal(preventScroll = true))
+          dom.window.getSelection().collapse(node, offset)
+        }
+      }
+      true
+
+  // The last press on a header or footer: its area, when, where.
+  private var lastPress = Option.empty[(StoryArea, Double, Double, Double)]
+
+  // The engine's place for a point in an element, else the nearest end of its text.
+  private def caretIn(element: dom.Element, x: Double, y: Double): Option[(dom.Node, Int)] =
+    val owner                          = surface.ownerDocument.asInstanceOf[js.Dynamic]
+    val found: Option[(dom.Node, Int)] =
+      if !js.isUndefined(owner.caretPositionFromPoint) then
+        Option(owner.caretPositionFromPoint(x, y))
+          .filterNot(js.isUndefined)
+          .map(p => (p.offsetNode.asInstanceOf[dom.Node], p.offset.asInstanceOf[Int]))
+      else if !js.isUndefined(owner.caretRangeFromPoint) then
+        Option(owner.caretRangeFromPoint(x, y))
+          .filterNot(js.isUndefined)
+          .map(r => (r.startContainer.asInstanceOf[dom.Node], r.startOffset.asInstanceOf[Int]))
+      else None
+    found
+      .filter((node, _) => node.isInstanceOf[dom.Text] && element.contains(node))
+      .orElse {
+        val texts = textNodes(element).filter(_.data.nonEmpty)
+        texts.headOption.map(_ -> 0).orElse(Some(element -> 0))
+      }
+
+  // -----------------------------------------------------------------------------------------
+  // Fields (WL6)
+  // -----------------------------------------------------------------------------------------
+
+  // Where the fields of the last layout find their pages.
+  private var pageFields: PageFields | Null = null
+
+  /** Gives the fields their pages from the layout, and draws again the blocks whose page fields or
+    * tables of contents now show something else; a value that keeps changing stops after a few
+    * passes.
+    */
+  private def fieldPasses(): Unit =
+    var passes = 0
+    var stale  = followFields()
+    while stale.nonEmpty && passes < 3 do
+      passes += 1
+      val document = this.document
+      val tops     = stale.flatMap(topOf)
+      refreshing = stale
+      try
+        tops.foreach(measures.remove)
+        compose(layoutInput(tops), tops, fresh = false)
+        place(current, tops)
+      finally refreshing = Set.empty
+      stale = followFields()
+
+  // The fields and tables of contents that the layout's pages would draw otherwise.
+  private def followFields(): Set[NodeId] =
+    val document = this.document
+    val pages    = new PageFields(current, document)
+    pageFields = pages
+    val now = Some(PageView.now())
+    stories.fields.follow { (id, read) =>
+      if pages.inHeaderOrFooter(id) then
+        pages.contextOn(livePage.get(Flow.storyOf(read, id)), language, now)
+      else pages.contextOf(id, language, now)
+    }
+    areas.foreach { case ((page, _), area) => if !area.live then pageNumbers(area, page) }
+    stories.staleFields(document) ++
+      TocEntries.tocsOf(document).filter(id => stories.tocChanged(id, document))
+
+  // -----------------------------------------------------------------------------------------
+  // Story heights (WL6)
+  // -----------------------------------------------------------------------------------------
+
+  // A header's or footer's blocks whole in the measuring box, kept while the story is there.
+  private val storyTwins = mutable.HashMap.empty[NodeId, Twin]
+
+  private def storyHeightOf(story: NodeId, width: Double): Double =
+    val document = this.document
+    if !document.contains(story) then 0.0
+    else
+      val twin = storyTwins.getOrElseUpdate(
+        story, {
+          val column = Runtime.mount(new PageElement("div"), measureBody)
+          column.setAttribute("class", "ember-page-column")
+          new Twin(column)
+        }
+      )
+      if twin.width != width then
+        twin.column.setStyle("width", px(width))
+        twin.width = width
+      twin.used.clear()
+      document.childrenOf(story).zipWithIndex.foreach { (block, at) =>
+        build(PageSpecs.whole(document, block), twin.column, at, twin)
+      }
+      twin.components.filterInPlace { (id, made) =>
+        val keep = twin.used.contains(id)
+        if !keep && made._1.isBound && !made._1.isDisposed then Runtime.unmount(made._1)
+        keep
+      }
+      storyTwins.filterInPlace { (id, kept) =>
+        val stays = document.contains(id)
+        if !stays && kept.column.isBound && !kept.column.isDisposed then
+          Runtime.unmount(kept.column)
+        stays
+      }
+      elementOf(twin.column).fold(0.0)(_.getBoundingClientRect().height / zoomFactor)
 
   // Where the section breaks stand: behind the block before each, or before every block. Read from
   // the sections, not from every block, and again only for other sections (WL5.6).
@@ -2080,8 +2617,14 @@ final class PageView private (
     composedInput = input
     compositions += 1
 
-  private val measurer: BlockMeasurer = new BlockMeasurer:
+  private val measurer: BlockMeasurer = new BlockMeasurer with StoryMeasurer:
     def extent(block: NodeId, width: Double): BlockExtent = measure(block, width).extent
+
+    def storyHeight(story: NodeId, width: Double): Double = storyHeightOf(story, width)
+
+    def noteLine(block: NodeId, note: NodeId, width: Double): Option[Int] =
+      breakPoints(block, width): Unit
+      measures.get(block).flatMap(_.notes.get(note))
 
     def breakPoints(block: NodeId, width: Double): IndexedSeq[BreakPoint] =
       val known = measure(block, width)
@@ -2268,6 +2811,10 @@ final class PageView private (
                 if withStarts || hasForced(id) then Some(startsOf(id, find, boxes)) else None
               starts.foreach(into.starts.update(id, _))
               val forced = starts.fold(Map.empty[Int, ForcedBreak])(forcedLines(id, _))
+              val first  = points.length
+              notesIn(id, found, boxes, find).foreach((note, line) =>
+                into.notes.update(note, first + line)
+              )
               boxes.zipWithIndex.foreach { case ((top, bottom), line) =>
                 points += BreakPoint(
                   (top - origin) / scale,
@@ -2303,6 +2850,27 @@ final class PageView private (
           marks += block -> 0
         into.points = points.toIndexedSeq
         into.marks = marks.result()
+
+  // The line each note reference of a text block stands on: the box its middle falls in.
+  private def notesIn(
+      block: NodeId,
+      element: dom.Element,
+      boxes: Vector[(Double, Double)],
+      find: NodeId => Option[AbstractComponent]
+  ): Vector[(NodeId, Int)] =
+    if noteBlockSet.isEmpty && notesOf(document).isEmpty then Vector.empty
+    else
+      PageSpecs.leaves(document, block).collect { case (note: NoteNode, _) => note.id }.flatMap {
+        note =>
+          find(note).flatMap(elementOf).filter(element.contains).map { found =>
+            val rect   = found.getBoundingClientRect()
+            val middle = (rect.top + rect.bottom) / 2
+            val line   = boxes.indexWhere((top, bottom) => middle >= top && middle <= bottom) match
+              case -1 => math.max(0, boxes.lastIndexWhere(_._1 <= middle))
+              case at => at
+            note -> line
+          }
+      }
 
   private def hasForced(block: NodeId): Boolean =
     PageSpecs.leaves(document, block).exists {
@@ -2495,6 +3063,31 @@ object PageView:
       options: PageOptions = PageOptions(),
       environment: UiEnvironment = UiBrowser.environment()
   ): PageView =
+    mountIn(session, surface, profile, options, "en", environment)
+
+  /** [[mount]] with the language the page fields are drawn in (WL6). */
+  def mountIn(
+      session: EditorSession,
+      surface: dom.Element,
+      profile: DocumentProfile,
+      options: PageOptions,
+      language: String,
+      environment: UiEnvironment = UiBrowser.environment()
+  ): PageView =
     val view = new PageView(session, surface, profile, options, environment)
+    view.language = language
     view.mount()
     view
+
+  /** Now, for the date and time fields. */
+  private[page] def now(): DateParts =
+    val at = new js.Date()
+    DateParts(
+      at.getFullYear().toInt,
+      at.getMonth().toInt + 1,
+      at.getDate().toInt,
+      at.getHours().toInt,
+      at.getMinutes().toInt,
+      at.getSeconds().toInt,
+      at.getDay().toInt
+    )

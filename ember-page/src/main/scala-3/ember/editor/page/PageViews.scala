@@ -5,7 +5,7 @@ import ember.editor.document.{DocumentPages, DocumentProfile, DocumentViews, Pag
 import ember.editor.html.{HtmlAttribute, RenderProfile}
 import ember.editor.layout.Pages
 import ember.editor.section.{SectionLabels, SectionNode}
-import ember.editor.ui.{NodeView, OpaqueElement, ViewSupport}
+import ember.editor.ui.{DocumentView, NodeView, OpaqueElement, ProjectedView, ViewSupport}
 import com.anjunar.scalaee.ui.component.AbstractComponent
 import org.scalajs.dom
 
@@ -79,13 +79,21 @@ object PageViews:
 
   /** The page view's views of a profile: its flow views with the section break hidden. */
   def paged(profile: DocumentProfile): ViewSupport =
-    ViewSupport.of(hiddenSection) ++ DocumentViews.of(profile)
+    paged(profile, new StoryViews(new FieldPages()))
 
-  /** The flow view's views of a profile with pages: a section break is a named line. Install
-    * [[rules]] on the page once with [[installLine]].
+  /** The page view's views of a profile, with `stories` for notes, fields and tables of contents,
+    * whose fields the page view gives their pages (WL6).
+    */
+  def paged(profile: DocumentProfile, stories: StoryViews): ViewSupport =
+    ViewSupport.of(hiddenSection) ++ stories.views ++ DocumentViews.of(profile)
+
+  /** The flow view's views of a profile with pages: a section break is a named line; notes, fields
+    * and tables of contents as [[StoryViews]] draws them. Install [[rules]] on the page once with
+    * [[installLine]].
     */
   def flow(profile: DocumentProfile, language: String = "en"): ViewSupport =
-    ViewSupport.of(sectionLine(language)) ++ DocumentViews.of(profile)
+    ViewSupport.of(sectionLine(language)) ++ new StoryViews(new FieldPages(language)).views ++
+      DocumentViews.of(profile)
 
   /** The rules of a section break's line in the flow view. */
   val rules: String =
@@ -110,13 +118,29 @@ object PageViews:
   /** What the pages hand a `DocumentEditor` (D-WL109): the sections added to its profile, the
     * section line in its continuous surface, and a [[PageView]] with `options` to show instead.
     */
-  def pages(options: PageOptions = PageOptions()): DocumentPages = new DocumentPages:
+  def pages(options: PageOptions = PageOptions()): DocumentPages = pages(options, "en")
+
+  /** [[pages]] with the language the page view's fields are drawn in (WL6). The continuous view's
+    * gets its own from the control. Both list a document's notes after the body in the continuous
+    * view.
+    */
+  def pages(options: PageOptions, language: String): DocumentPages = new DocumentPages:
     def profile(base: DocumentProfile): DocumentProfile = Pages.profile(base)
 
-    def flowViews(language: String): ViewSupport = ViewSupport.of(sectionLine(language))
+    def flowViews(language: String): ViewSupport =
+      ViewSupport.of(sectionLine(language)) ++ new StoryViews(new FieldPages(language)).views
 
     def mount(
         session: EditorSession,
         surface: dom.Element,
         profile: DocumentProfile
-    ): PagedDocumentView = PageView.mount(session, surface, profile, options)
+    ): PagedDocumentView = PageView.mountIn(session, surface, profile, options, language)
+
+    override def attachFlow(
+        view: ProjectedView,
+        session: EditorSession,
+        profile: DocumentProfile
+    ): Subscription =
+      view match
+        case flow: DocumentView => FlowNotes.attach(flow, session, profile)
+        case _                  => Subscription.cancelled

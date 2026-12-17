@@ -136,6 +136,23 @@ final class IncrementalSpec extends AnyFlatSpec with Matchers:
     counter.measured.size should be < 20
   }
 
+  it should "lay out a new first block that only it touched" in {
+    // A table of contents put before the first block: the new block is the change, and nothing
+    // stands before it (WL6).
+    val specs       = (0 until 30).map(index => NodeId(s"b$index") -> Spec(lines = 5)).toMap
+    val blocks      = (0 until 30).map(index => text(s"b$index")).toVector
+    val before      = LayoutInput(Vector(section(blocks)))
+    val after       = LayoutInput(Vector(section(atom("toc") +: blocks)))
+    val grown       = specs.updated(NodeId("toc"), Spec(lines = 4))
+    val old         = PageComposer.compose(before, FixedMeasurer(specs))
+    val composition =
+      PageComposer.start(after, FixedMeasurer(grown), Some(old), Set(NodeId("toc")))
+    composition.advance(Int.MaxValue)
+
+    composition.layout.pagesOf(NodeId("toc")) shouldBe Vector(0)
+    composition.layout shouldBe PageComposer.compose(after, FixedMeasurer(grown))
+  }
+
   it should "compose everything again when a section changed" in {
     val specs       = Map(NodeId("a") -> Spec(lines = 3))
     val before      = LayoutInput(Vector(section(Vector(text("a")))))

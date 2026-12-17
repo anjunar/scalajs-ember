@@ -201,6 +201,11 @@ final class DocumentEditor private (
       )
     )
 
+    // The notes after the body, in the continuous surface (WL6).
+    private val flowNotes =
+      if pages.isDefined then Subscription.cancelled
+      else pageSupport.fold(Subscription.cancelled)(_.attachFlow(view, session, profile))
+
     // The page view lays its tab stops out itself.
     private val tabs =
       if pages.isEmpty then Some(DocumentTabs.attach(view, session, profile)) else None
@@ -251,6 +256,7 @@ final class DocumentEditor private (
 
     def dispose(): Unit =
       holder.release()
+      flowNotes.dispose()
       clipboard.dispose()
       compositions.dispose()
       Runtime.unmount(toolbar)

@@ -14,7 +14,10 @@ import ember.editor.layout.{PageLayout, Pages}
 import ember.editor.page.PageView
 import ember.editor.richtext.{Flow, HeadingNode, ParagraphNode, RichText, StandardMarks}
 import ember.editor.search.{FindReplace, SearchQuery}
-import ember.editor.section.SectionStart
+import ember.editor.section.{HeaderFooterNode, HeaderFooterRole, HeaderFooterTarget, HeaderFooterVariant, SectionCommands, SectionStart}
+import ember.editor.field.{FieldCommands, FieldKind, TocNode, TocSpec}
+import ember.editor.format.PageBreakBefore
+import ember.editor.note.{NoteCommands, NoteKind, NoteNode}
 import org.scalajs.dom
 
 import scala.scalajs.js
@@ -478,7 +481,8 @@ object PageFixtures:
     node match
       case text: dom.Text => text.data
       case element: dom.Element
-          if element.hasAttribute("data-ember-header-copy") || element.hasAttribute("hidden") =>
+          if element.hasAttribute("data-ember-header-copy") || element.hasAttribute("hidden") ||
+            element.classList.contains("ember-page-story") =>
         ""
       case _ =>
         val children = node.childNodes
@@ -486,6 +490,206 @@ object PageFixtures:
           + (node match
             case element: dom.Element if element.tagName == "P" || element.tagName == "LI" => " "
             case _                                                                         => "")
+
+  // ---------------------------------------------------------------------------------------------
+  // Stories on pages (WL6), for page-stories.spec.mjs
+  // ---------------------------------------------------------------------------------------------
+
+  /** Inserts a note (`footnote` or `endnote`) at an offset of the `paragraph`th text block with
+    * `text` in it, through the commands the Insert group uses; the caret stays in the note.
+    */
+  @JSExport
+  def note(paragraph: Int, offset: Int, text: String, kind: String): Boolean =
+    select(paragraph, offset) &&
+      session
+        .dispatch(
+          NoteCommands.InsertNote,
+          if kind == "endnote" then NoteKind.Endnote else NoteKind.Footnote
+        )
+        .isRight && insertText(text)
+
+  /** Makes the first section's header "Seite <page> von <pages>" through the commands, with the
+    * caret in it.
+    */
+  @JSExport
+  def pagedHeader(): Boolean =
+    val done = select(0, 0) &&
+      session
+        .dispatch(
+          SectionCommands.EditHeaderFooter,
+          HeaderFooterTarget(HeaderFooterRole.Header, HeaderFooterVariant.Default, 0)
+        )
+        .isRight &&
+      insertText("Seite ") &&
+      session.dispatch(FieldCommands.InsertField, FieldKind.PageNumber).isRight &&
+      insertText(" von ") &&
+      session.dispatch(FieldCommands.InsertField, FieldKind.PageCount).isRight
+    port.sync(WriteIntent.Explicit): Unit
+    done
+
+  /** Inserts a new paragraph at the caret, through the command Enter uses. */
+  @JSExport
+  def newParagraph(): Boolean =
+    val done = session.dispatch(RichText.InsertParagraph, ()).isRight
+    port.sync(WriteIntent.Explicit): Unit
+    done
+
+  /** Inserts a table of contents before the first block. */
+  @JSExport
+  def tableOfContents(): Boolean =
+    select(0, 0) && session.dispatch(FieldCommands.InsertTableOfContents, TocSpec()).isRight
+
+  /** Starts the `paragraph`th text block on a new page, or not. */
+  @JSExport
+  def breakBefore(paragraph: Int, on: Boolean = true): Boolean =
+    textBlockAt(paragraph).exists { block =>
+      session.update { tx =>
+        tx.document.node(block) match
+          case Some(node: ParagraphNode) =>
+            tx.replace(block, node.copy(format = node.format + PageBreakBefore(on))): Unit
+          case Some(node: HeadingNode) =>
+            tx.replace(block, node.copy(format = node.format + PageBreakBefore(on))): Unit
+          case _ => ()
+      }.isRight
+    }
+
+  /** Where the selection is: `body`, `header`, `footer`, `note` or empty. */
+  @JSExport
+  def selectionStory(): String =
+    val document = session.document
+    session.selection
+      .collect { case range: RangeSelection => Flow.storyOfPoint(document, range.focus) }
+      .fold("") { story =>
+        document.node(story) match
+          case Some(node: HeaderFooterNode) => node.role.toString.toLowerCase
+          case Some(_: NoteNode)            => "note"
+          case _                            => "body"
+      }
+
+  private def notesOfBody: Vector[NoteNode] =
+    val document = session.document
+    blocks.flatMap(block =>
+      document.subtreeOf(block).flatMap(id => document.node(id).collect { case n: NoteNode => n })
+    )
+
+  private def pageIndexOf(element: dom.Element): Int =
+    (0 until view.pageCount)
+      .find(at => view.pageElement(at).exists(_.contains(element)))
+      .getOrElse(-1)
+
+  /** The notes of the document in order: each with its kind, the label of its reference, the label
+    * in front of its text, the pages its parts stand on, the page of its reference and its text.
+    */
+  @JSExport
+  def notes(): js.Array[js.Dictionary[Any]] =
+    val document = session.document
+    val layout   = view.layout
+    js.Array(notesOfBody.map { note =>
+      val parts     = document.childrenOf(note.id).flatMap(layout.pagesOf).distinct
+      val reference = view.elementsOf(note.id).headOption
+      val first     = document.childrenOf(note.id).headOption.flatMap(view.elementsOf(_).headOption)
+      js.Dictionary[Any](
+        "kind"   -> note.kind.toString.toLowerCase,
+        "label"  -> reference.fold("")(_.textContent),
+        "marker" -> first
+          .flatMap(e => Option(e.getAttribute("data-ember-note-label")))
+          .getOrElse(""),
+        "pages"     -> js.Array(parts*),
+        "reference" -> reference.fold(-1)(pageIndexOf),
+        "text"      -> document
+          .childrenOf(note.id)
+          .flatMap(view.elementsOf)
+          .map(_.textContent)
+          .mkString
+      )
+    }*)
+
+  /** Whether the footnotes stand below the body of their column, under a separator, in the layout
+    * and on screen. Empty when they do, else the first place that does not.
+    */
+  @JSExport
+  def notesBelowBody(): String =
+    val document   = session.document
+    val noteBlocks = notesOfBody
+      .filter(_.kind == NoteKind.Footnote)
+      .flatMap(note => document.childrenOf(note.id))
+      .toSet
+    view.layout.pages.iterator
+      .flatMap { page =>
+        page.regions.flatMap(_.columns).iterator.flatMap { column =>
+          val (notes, body) = column.fragments.partition(fragment => noteBlocks(fragment.block))
+          val lowest        = body.map(_.bottom).maxOption.getOrElse(0.0)
+          def onPage(fragments: Vector[ember.editor.layout.Fragment]) =
+            fragments
+              .flatMap(fragment => view.elementsOf(fragment.block))
+              .filter(element => pageIndexOf(element) == page.index)
+          val bodyBottom = onPage(body).map(_.getBoundingClientRect().bottom).maxOption
+          val noteTop    = onPage(notes).map(_.getBoundingClientRect().top).minOption
+          val spaced     = view
+            .pageElement(page.index)
+            .exists(element => element.querySelector(".ember-note-space") != null)
+          if notes.exists(_.top < lowest) then Some(s"page ${page.index}: notes above the body")
+          else if notes.nonEmpty && !spaced then Some(s"page ${page.index}: no separator")
+          else
+            (bodyBottom, noteTop) match
+              case (Some(bottom), Some(top)) if top < bottom - 0.5 =>
+                Some(s"page ${page.index}: note at $top above $bottom")
+              case _ => None
+        }
+      }
+      .nextOption()
+      .getOrElse("")
+
+  private def headerOf(page: Int): Option[dom.Element] =
+    view
+      .pageElement(page)
+      .flatMap(element =>
+        Option(element.querySelector(".ember-page-story[data-ember-story=header]"))
+      )
+
+  /** What each page shows as its header: the text of its area, or empty. */
+  @JSExport
+  def headerTexts(): js.Array[String] =
+    js.Array((0 until view.pageCount).map { at =>
+      headerOf(at).fold("")(_.textContent.replaceAll("\\s+", " ").trim)
+    }*)
+
+  /** The page whose header is the live one, -1 if none. */
+  @JSExport
+  def liveHeaderPage(): Int =
+    (0 until view.pageCount)
+      .find(at => headerOf(at).exists(!_.hasAttribute("data-ember-header-copy")))
+      .getOrElse(-1)
+
+  /** Whether each page's header is drawn as the one the selection is in. */
+  @JSExport
+  def headerActive(): js.Array[Boolean] =
+    js.Array(
+      (0 until view.pageCount).map(at =>
+        headerOf(at).exists(_.hasAttribute("data-ember-story-active"))
+      )*
+    )
+
+  /** The first page's body top and header distance in the layout, and its header's height. */
+  @JSExport
+  def headerGeometry(): js.Dictionary[Double] =
+    val page   = view.layout.pages.head
+    val height = headerOf(0).fold(0.0)(_.getBoundingClientRect().height / view.zoom)
+    js.Dictionary("top" -> page.geometry.top, "header" -> page.geometry.header, "height" -> height)
+
+  /** The pages a table of contents shows, and the pages of the headings, 1-based. */
+  @JSExport
+  def tocPages(): js.Dictionary[js.Array[String]] =
+    val document = session.document
+    val toc      = blocks.find(id => document.node(id).exists(_.isInstanceOf[TocNode]))
+    val shown = toc.flatMap(view.elementsOf(_).headOption).fold(Vector.empty[String]) { element =>
+      val rows = element.querySelectorAll(".ember-toc-page")
+      (0 until rows.length).map(i => rows(i).textContent).toVector
+    }
+    val headings = blocks
+      .filter(id => document.node(id).exists(_.isInstanceOf[HeadingNode]))
+      .map(id => view.layout.pagesOf(id).headOption.fold("-")(at => (at + 1).toString))
+    js.Dictionary("shown" -> js.Array(shown*), "headings" -> js.Array(headings*))
 
   /** What this view and a new one measured of the root's `index`th child, for a failing test. */
   @JSExport

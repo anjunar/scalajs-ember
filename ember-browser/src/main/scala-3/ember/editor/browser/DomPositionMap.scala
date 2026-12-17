@@ -167,7 +167,13 @@ final class DomPositionMap(view: ProjectedView, scope: BrowserScope):
       val roots = hostsOf(document.rootId)
       if !roots.exists(root => (root eq target) || root.contains(target)) then None
       else
-        var current = document.rootId
+        // A story shown apart from the root's tree (a note, a header) is looked up from its root:
+        // the innermost whose elements hold the target.
+        def holds(id: NodeId) =
+          document.contains(id) && hostsOf(id).exists(host =>
+            (host eq target) || host.contains(target)
+          )
+        var current = view.storyRoots.filter(holds).lastOption.getOrElse(document.rootId)
         var settled = false
         while !settled do
           val next = childrenOf(current, document).find { child =>
@@ -218,8 +224,10 @@ final class DomPositionMap(view: ProjectedView, scope: BrowserScope):
     * the difference between a table and a guess.
     */
   private def contentElementOf(id: NodeId): Either[PositionProblem, dom.Element] =
-    view.componentFor(id) match
-      case Some(container: ContainerElement) if container.isBound =>
+    view.componentsFor(id).collectFirst {
+      case found: ContainerElement if found.isBound => found
+    } match
+      case Some(container) =>
         DomNodes.option(container.contentHost).flatMap(DomKinds.asElement) match
           case Some(element) => Right(element)
           case None          => Left(PositionProblem.NotProjected(id))

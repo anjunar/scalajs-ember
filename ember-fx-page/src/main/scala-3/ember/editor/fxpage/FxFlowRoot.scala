@@ -81,44 +81,12 @@ final class FxFlowRoot(
     val tocs     = FxFlowRoot.tocsOf(document)
     if tocs.nonEmpty then
       val changes = commit.changes
-      if FxFlowRoot.listedChange(commit, changes.changedNodes, resolver.contextOf) then
-        view.refresh(tocs)
+      if ember.editor.field.TocEntries
+          .listedChange(commit, changes.changedNodes, resolver.contextOf)
+      then view.refresh(tocs)
 
 object FxFlowRoot:
 
   /** The tables of contents among the body's blocks. */
   private[fxpage] def tocsOf(document: DocumentRead): Set[NodeId] =
-    document
-      .childrenOf(document.rootId)
-      .filter(id => document.node(id).exists(_.isInstanceOf[TocNode]))
-      .toSet
-
-  /** Whether a commit changed a block that a table of contents may list: a heading, or a paragraph
-    * with an outline level, as it was or is now.
-    */
-  private[fxpage] def listedChange(
-      commit: Commit,
-      ids: Iterable[NodeId],
-      contextOf: DocumentRead => ember.editor.format.FormatContext
-  ): Boolean =
-    lazy val before = contextOf(commit.previous.document)
-    lazy val after  = contextOf(commit.current.document)
-    def listed(document: DocumentRead, format: => ember.editor.format.FormatContext, id: NodeId) =
-      blockOf(document, id).exists(block =>
-        ember.editor.field.TocEntries.levelOf(document, format, block).isDefined
-      )
-    ids.exists(id =>
-      listed(commit.current.document, after, id) || listed(commit.previous.document, before, id)
-    )
-
-  // The paragraph or heading a node is in, or is.
-  private def blockOf(document: DocumentRead, id: NodeId): Option[NodeId] =
-    var current = Option(id)
-    var found   = Option.empty[NodeId]
-    while found.isEmpty && current.nonEmpty do
-      document.node(current.get) match
-        case Some(_: ember.editor.richtext.HeadingNode | _: ember.editor.richtext.ParagraphNode) =>
-          found = current
-        case Some(_) => current = document.parentOf(current.get)
-        case None    => current = None
-    found
+    ember.editor.field.TocEntries.tocsOf(document)

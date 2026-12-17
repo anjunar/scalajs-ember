@@ -196,10 +196,17 @@ final class Composition private[layout] (
 
   base.foreach { old =>
     // The first old page that holds a touched block or the block before one, one page earlier:
-    // keep with next and widow control reach back one page.
-    val near = touched.flatMap(id =>
-      Vector(Some(id), newPosition.get(id).filter(_ > 0).map(p => input.order(p - 1))).flatten
-    )
+    // keep with next and widow control reach back one page. A new block was on no old page: the
+    // block after it was, where nothing stands before it (a table of contents put first, WL6).
+    val near = touched.flatMap { id =>
+      val at = newPosition.get(id)
+      Vector(
+        Some(id),
+        at.filter(_ > 0).map(p => input.order(p - 1)),
+        at.filter(p => !oldPosition.contains(id) && p + 1 < input.order.length)
+          .map(p => input.order(p + 1))
+      ).flatten
+    }
     // Found by halving the old pages where every near block stood on them; else page by page (WL5.6).
     val parts = near.toVector.map(id => old.partsOf(id, oldPosition))
     val first =
@@ -210,10 +217,12 @@ final class Composition private[layout] (
           page.fragments.exists(fragment => near(fragment.block)) ||
             old.starts(page.index).block.exists(near)
         )
-    val near0   = if first < 0 then old.pages.length - 1 else math.max(0, first - 1)
-    val from    = math.min(near0, stale._1)
+    val near0 = if first < 0 then old.pages.length - 1 else math.max(0, first - 1)
+    val from  = math.min(near0, stale._1)
+    // Not from the first page: it begins where the body begins, and a block put before the first one
+    // would be left out by a start that names the first block (WL6).
     val resumed =
-      (from to 0 by -1).iterator
+      (from to 1 by -1).iterator
         .filterNot(index => index < old.pages.length && beganWithCarry(old.pages(index)))
         .flatMap(index => resume(old.starts(index)).map((index, _)))
     resumed.nextOption() match

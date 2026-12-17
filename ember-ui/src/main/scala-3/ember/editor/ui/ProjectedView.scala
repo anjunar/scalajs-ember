@@ -55,6 +55,13 @@ trait ProjectedView:
   def runPieces(nodeId: NodeId): Vector[(TextRunElement, Int)] =
     componentFor(nodeId).collect { case run: TextRunElement => (run, 0) }.toVector
 
+  /** The nodes whose subtrees the view shows apart from the root's tree (docs/WORD-LEVEL-PLAN.md,
+    * 5.7.6; WL6): a note's text listed after the body or set at the foot of a page, a header in its
+    * area. A DOM position in one of their elements is looked up from there, as the root's tree does
+    * not hold it. None by default.
+    */
+  def storyRoots: Vector[NodeId] = Vector.empty
+
   /** Builds a node's view again from the document (§15.4). */
   def rebuild(nodeId: NodeId): Boolean
 

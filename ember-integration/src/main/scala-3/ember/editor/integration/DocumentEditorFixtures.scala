@@ -12,6 +12,7 @@ import ember.editor.json.DocumentJson
 import ember.editor.layout.Pages
 import ember.editor.page.{PageView, PageViews}
 import ember.editor.pageactions.PageActions
+import ember.editor.note.{NoteCommands, NoteKind, NoteNode}
 import ember.editor.section.SectionStart
 import ember.editor.richtext.Flow
 import org.scalajs.dom
@@ -206,6 +207,33 @@ object DocumentEditorFixtures:
     yield editor.session.update(_.select(RangeSelection(from, to)): Unit).isRight &&
       editor.selection.write(editor.session.selection, WriteIntent.Explicit) != null)
       .getOrElse(false)
+
+  /** Inserts a footnote at an offset of a block's text with `text` in it, through the command of
+    * the Insert group; the caret stays in the note (WL6).
+    */
+  @JSExport
+  def footnote(block: Int, offset: Int, text: String): Boolean =
+    select(block, offset, block, offset) &&
+      editor.session.dispatch(NoteCommands.InsertNote, NoteKind.Footnote).isRight &&
+      editor.session.dispatch(ember.editor.richtext.RichText.InsertText, text).isRight &&
+      editor.selection.write(editor.session.selection, WriteIntent.Explicit) != null
+
+  /** The text of each note of the document, in order. */
+  @JSExport
+  def noteTexts(): js.Array[String] =
+    val document = editor.session.document
+    val notes    = document
+      .subtreeOf(document.rootId)
+      .filter(id => document.node(id).exists(_.isInstanceOf[NoteNode]))
+    js.Array(
+      notes.toVector.map(note =>
+        document
+          .subtreeOf(note)
+          .flatMap(document.node)
+          .collect { case t: TextNode => t.text }
+          .mkString
+      )*
+    )
 
   /** The resolved format of a block's first run and the block, as JSON. */
   @JSExport

@@ -5,6 +5,8 @@ import ember.editor.html.RenderProfile
 import ember.editor.view.{KeyedProjection, ProjectionBackend}
 import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
 
+import scala.collection.mutable
+
 /** Projiziert Dokumentaenderungen in den UI-Komponentenbaum.
   *
   * ==Was hier bewusst nicht steht==
@@ -41,13 +43,66 @@ final class DocumentProjection private[ui] (
 
   private type Group = KeyedChildren[NodeId, EditorNode, AbstractComponent]
 
-  private val engine = new KeyedProjection[AbstractComponent, Group](Backend)
+  private val main                             = new Backend(None)
+  private val engine                           = new KeyedProjection[AbstractComponent, Group](main)
   private var rootComponent: AbstractComponent = null
+  main.engine = engine
+
+  // The stories shown apart from the root's tree, each through a projection of its own over the same
+  // commits: a note's text listed after the body (WL6). Its root's view is the caller's container,
+  // which the caller places.
+  private val stories =
+    mutable.LinkedHashMap.empty[NodeId, KeyedProjection[AbstractComponent, Group]]
 
   /** Die Komponente zu einer Knoten-ID, sofern projiziert. */
-  def componentFor(nodeId: NodeId): Option[AbstractComponent] = engine.viewFor(nodeId)
+  def componentFor(nodeId: NodeId): Option[AbstractComponent] =
+    engine.viewFor(nodeId).orElse(stories.valuesIterator.flatMap(_.viewFor(nodeId)).nextOption())
+
+  /** Every component of a node: the one of the root's tree, then a story's (a note's reference in
+    * its paragraph and its text after the body).
+    */
+  def componentsFor(nodeId: NodeId): Vector[AbstractComponent] =
+    engine.viewFor(nodeId).toVector ++ stories.valuesIterator.flatMap(_.viewFor(nodeId))
 
   def size: Int = engine.size
+
+  /** The roots of the stories shown apart, in the order they were mounted. */
+  def storyRoots: Vector[NodeId] = stories.keys.toVector
+
+  /** Builds the views of a story apart from the root's tree: `at`'s subtree, with `root()` as the
+    * view of `at` itself, holding its children. The caller places it, and takes it down with
+    * [[unmountStory]]. The views follow every commit from then on. `None` if the document has no
+    * such node; the views already built if the story is shown.
+    */
+  private[ui] def mountStory(
+      document: Document,
+      at: NodeId,
+      root: () => AbstractComponent
+  ): Option[AbstractComponent] =
+    stories.get(at).flatMap(_.viewFor(at)).orElse {
+      document.node(at).map { _ =>
+        val backend = new Backend(Some(at -> root))
+        val story   = new KeyedProjection[AbstractComponent, Group](backend)
+        backend.engine = story
+        val view = story.mount(document, Some(at))
+        stories.update(at, story)
+        view
+      }
+    }
+
+  /** Takes a story's views down: its root's view is unmounted. */
+  private[ui] def unmountStory(at: NodeId): Unit =
+    stories.remove(at).foreach { story =>
+      story
+        .viewFor(at)
+        .foreach(view => if view.isBound && !view.isDisposed then Runtime.unmount(view))
+      story.clear()
+    }
+
+  /** Brings the views of nodes up to date without a change: data they show from elsewhere. */
+  private[ui] def refresh(nodes: Iterable[NodeId]): Unit =
+    engine.refresh(nodes)
+    stories.valuesIterator.foreach(_.refresh(nodes))
 
   /** Baut die erste Ansicht auf. `place` montiert die Wurzel: als Wurzel eines Baums oder unter
     * einer Komponente. Was 1.x der Cursor sagte, sagt jetzt der Ort, an dem montiert wird.
@@ -62,11 +117,17 @@ final class DocumentProjection private[ui] (
     // Der Elternknoten darf denselben Baum abgeraeumt haben -- eine Ansicht, die in einer
     // Komponente haengt, wird mit ihr entsorgt. Ein zweiter Aufruf ist deshalb kein Fehler.
     if rootComponent != null && !rootComponent.isDisposed then Runtime.unmount(rootComponent)
+    stories.keys.toVector.foreach(unmountStory)
     engine.clear()
     rootComponent = null
 
-  /** Traegt einen Commit nach. */
-  private[ui] def apply(commit: Commit): Unit = engine.apply(commit)
+  /** Traegt einen Commit nach: in den Baum der Wurzel und in jede Geschichte, die nicht mehr fehlt.
+    */
+  private[ui] def apply(commit: Commit): Unit =
+    engine.apply(commit)
+    stories.foreach { (at, story) =>
+      if commit.current.document.contains(at) then story.apply(commit)
+    }
 
   /** Rebuilds one node's view from the current document (§15.4).
     *
@@ -81,13 +142,17 @@ final class DocumentProjection private[ui] (
   /** Scan backwards to the last visible leaf. Empty runs and inline wrappers must not hide an
     * earlier break; normal typing stops at the final nonempty run.
     */
-  private def terminalLine(id: NodeId): Option[Boolean] =
+  private def terminalLine(
+      engine: KeyedProjection[AbstractComponent, Group],
+      id: NodeId
+  ): Option[Boolean] =
     engine.document.flatMap(_.node(id)) match
       case Some(text: TextNode) =>
         Option.when(text.text.nonEmpty)(text.text.endsWith("\n"))
       case Some(element: ElementNode) =>
-        element.children.reverseIterator.map(terminalLine).collectFirst { case Some(value) =>
-          value
+        element.children.reverseIterator.map(terminalLine(engine, _)).collectFirst {
+          case Some(value) =>
+            value
         }
       case Some(_) =>
         engine.viewFor(id) match
@@ -96,8 +161,13 @@ final class DocumentProjection private[ui] (
           case _                                                            => Some(false)
       case _ => None
 
-  /** The browser half of the projection: components, [[KeyedChildren]] groups, DOM splices. */
-  private object Backend extends ProjectionBackend[AbstractComponent, Group]:
+  /** The browser half of the projection: components, [[KeyedChildren]] groups, DOM splices. A
+    * story's has its root's view from the caller.
+    */
+  private final class Backend(root: Option[(NodeId, () => AbstractComponent)])
+      extends ProjectionBackend[AbstractComponent, Group]:
+
+    var engine: KeyedProjection[AbstractComponent, Group] = null
 
     // The document the engine is bringing the views to: set before it builds or updates a view.
     private def current: DocumentRead =
@@ -105,10 +175,14 @@ final class DocumentProjection private[ui] (
         throw EditorContractViolation("The projection builds a view before it has a document.")
       )
 
-    def create(node: EditorNode): AbstractComponent = support.create(node, current, profile)
+    def create(node: EditorNode): AbstractComponent = root match
+      case Some((id, made)) if id == node.id => made()
+      case _                                 => support.create(node, current, profile)
 
     def update(view: AbstractComponent, node: EditorNode): Boolean =
-      support.update(view, node, current, profile)
+      root match
+        case Some((id, _)) if id == node.id => true
+        case _                              => support.update(view, node, current, profile)
 
     /** `create` und `update` greifen auf denselben Index zu wie die Projektion -- darueber findet
       * ein spaeteres `transferTo` seine Komponenten wieder.
@@ -129,7 +203,7 @@ final class DocumentProjection private[ui] (
             update
           )
           container.attach(group)
-          container.setCaretProbe(() => terminalLine(element.id).getOrElse(true))
+          container.setCaretProbe(() => terminalLine(engine, element.id).getOrElse(true))
           group
         case _ =>
           throw EditorContractViolation(

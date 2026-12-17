@@ -50,3 +50,12 @@ trait DocumentPages:
       surface: dom.Element,
       profile: DocumentProfile
   ): PagedDocumentView
+
+  /** Makes the continuous view show what the pages add beyond the body, and follow `session`: the
+    * notes listed after it (WL6). Nothing by default.
+    */
+  def attachFlow(
+      view: ProjectedView,
+      session: EditorSession,
+      profile: DocumentProfile
+  ): Subscription = Subscription.cancelled
