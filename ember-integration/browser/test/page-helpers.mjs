@@ -27,12 +27,16 @@ export const nextFrame = (page) =>
   */
 export const EDGES = ['inside a run', 'at a run boundary']
 
-/** The first text block that stands on two pages, with the offset its second part begins at. */
+/** The first paragraph of the body that stands on two pages, with the offset its second part begins
+  * at. A paragraph in a table cell is not one: since WL9 a row breaks across pages, and a cell is
+  * narrow and has neighbours on its page, which the caret keys and the mouse reach first (F-WL10-1).
+  */
 export async function divided(page, kind = 'any') {
   const count = (await call(page, 'texts')).length
   for (let at = 0; at < count; at++) {
     const parts = await call(page, 'parts', at)
     if (parts.length !== 2) continue
+    if (await page.evaluate((index) => window.pages.partElements(index)[0].closest('table') !== null, at)) continue
     const edge = parts[0].length
     const runs = await call(page, 'runLengths', at)
     const boundaries = []

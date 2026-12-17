@@ -71,6 +71,8 @@ async function openAtLongNode(page) {
       for (let at = 0; at < count; at++) {
         const parts = window.pages.parts(at)
         if (parts.length !== 2) continue
+        // A paragraph of the body: a cell's may break with its row since WL9 (F-WL10-1).
+        if (window.pages.partElements(at)[0].closest('table') !== null) continue
         const walker = document.createTreeWalker(window.pages.partElements(at)[0], NodeFilter.SHOW_TEXT)
         let offset = 0
         for (let node = walker.nextNode(); node; node = walker.nextNode()) {
