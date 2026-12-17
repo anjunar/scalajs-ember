@@ -73,10 +73,10 @@ view.dispose()
 
 ## Installation
 
-Available from 3.1.0:
+Available from 3.0.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-page" % "3.1.0"
+libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-page" % "3.0.0"
 ```
 
 ## Tests
