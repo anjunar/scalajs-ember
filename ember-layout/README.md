@@ -28,6 +28,9 @@ This is part of phases WL5 and WL6 of [the Word-level plan](../docs/WORD-LEVEL-P
 | `StoryMeasurer` (3.1) | What a measurer adds for stories: the height of a header or footer at a width, the line of a block that holds a note's reference |
 | `PageFields` (3.1) | The page fields of a layout: the label of each page, the page of a node, the `FieldContext` on a page, running titles |
 | `NoteArea` | The gap above the notes of a column |
+| `LineNumbers`, `LineLabel` (3.3) | The numbered lines of each page, beside the composer, for a section's `LineNumbering` |
+| `Floats`, `FloatBox`, `FloatBand`, `FloatingObject`, `FloatMeasurer` (3.3) | Where each floating picture and text box stands on its page, and the bands of a block it keeps free; a measurer that is a `FloatMeasurer` composes around them |
+| `RowBands` (3.3) | The bands between the lines of a row's cells, where a row that may break is cut across pages |
 
 The composer breaks between lines and rows and where the text asks for a page or column break. It keeps a chain
 of keep-with-next blocks with the start of the block after it, unless the chain would not fit on an empty page;

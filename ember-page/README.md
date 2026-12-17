@@ -79,6 +79,18 @@ are listed after the body, where they are edited too. A table of contents shows 
 stand on, and follows them. A section whose columns have `separator` gets a line in the middle of each gap between
 its columns, as long as the region (`data-ember-column-line`).
 
+### Line numbers, floating objects and rows across pages (3.3)
+
+A section that numbers its lines gets the numbers beside them, in a layer of each page that is no part of the text
+(`.ember-page-line-numbers`), counted as `LineNumbers` of `ember-layout` says. Where the document hyphenates, the
+pages tell the browser so in the document's language (`data-ember-hyphenate`), a paragraph that leaves itself out
+is marked (`data-ember-no-hyphens`), and a part of a paragraph that ends inside a word shows the hyphen its line had
+(`data-ember-hyphen`). A floating picture stands in a layer over or under the text of its page (`data-ember-float`,
+`data-ember-float-behind`), its place in the line empty, and the text it wraps keeps above and below it
+(`.ember-float-gap`). A text box stands on its page as a frame of its own text (`.ember-text-box`) and is edited
+there; the continuous view shows it as a framed box in its line. A table row that may break is cut between the
+lines of its cells, with every cell in each part.
+
 ## Example
 
 ```scala

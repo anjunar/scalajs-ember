@@ -52,6 +52,15 @@ at the foot of the column its reference is on, numbered, and moves with it; endn
 continuous view lists the notes after the body (`FxDocumentPages.attachFlow`). A table of contents shows the pages
 of its headings and follows them.
 
+### Line numbers, floating objects and rows across pages (3.3)
+
+The chrome of a page holds the numbers of a section that numbers its lines (`ember-fx-line-number`). A floating
+picture stands over or under the text of its page (`FxFloatingPicture`, `ember-fx-floating-picture`), its place in
+the line empty and the text it wraps above and below it; the mouse passes through it, so it is selected through its
+place in the line or the keyboard. A text box stands on its page as a frame of its story (`FxTextBoxStory`,
+`ember-fx-text-box`) and is edited there; the continuous view shows it as a framed label (`FxTextBoxLabel`). A row
+that breaks across pages shows each part as a window over the table. JavaFX does not hyphenate.
+
 ## Example
 
 ```scala

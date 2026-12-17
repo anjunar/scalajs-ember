@@ -13,8 +13,8 @@ checklist's own updates included. The release is made on a branch `release/3.2.x
 version, the signed artifacts and the tag `v3.2.0`; nothing else goes onto it. A fix for 3.2 is made on
 `release/3.2.x` and brought to `master` as well.
 
-The base is not pushed: `origin/master` is `74af581`, the base of 3.1.0. Pushing `master` up to the base, on the
-owner's word, runs the CI at it (decision 2).
+The base is pushed: on the owner's word ("ja, pushen bis 0d3a927") `master` went up to `0d3a927` on 2026-12-17, and
+its run 50083798388 passed every job, the Scala job, the browser suite, the Pages build and the deploy (decision 2).
 
 ## What 3.2.0 is
 

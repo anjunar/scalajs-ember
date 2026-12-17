@@ -63,8 +63,8 @@ it, it marks those fields for Word to update.
 
 Text, run and paragraph formatting, styles with the theme's fonts and colours, hyperlinks, document properties,
 tables with merged cells and table styles, numbering with lists where numbered paragraphs nest cleanly, and
-pictures in the line and floating ones (shown in the line until floating objects come). Equations, charts,
-diagrams, shapes, text boxes, VML, embedded objects and alternative content are foreign objects: kept where they
+pictures in the line and floating ones (in the line until 3.3). Equations, charts, diagrams, shapes, text boxes
+Ember does not edit, VML, embedded objects and alternative content are foreign objects: kept where they
 stand, written back as they came, and shown by the picture the file has for them or as a box with their name.
 
 Since DX3, sections with their page setup and breaks, headers and footers with their first-page and even
@@ -85,6 +85,13 @@ character holds, as in a paragraph without text, is dropped and reported; a chan
 properties and a cell inserted, deleted or merged stay as Word wrote them; comments in headers and footers are
 left out, as Word has none there. A profile without the review keeps all of it as DX1 did. Appendix B of the plan
 has every element.
+
+Since WL9 (3.3), where the profile has pages: line numbers (`w:lnNumType`, `w:suppressLineNumbers`), the
+document's hyphenation (`w:autoHyphenation` with its zone, limit and capitals, `w:suppressAutoHyphens`), floating
+pictures in the body (`wp:anchor` as `Floating`, the file's anchor written back while it says the same), and Word's
+text boxes (`wps:txbx`) as `TextBoxNode`, their fallback kept while it says what the box says. A text box whose
+content holds notes, comments, other boxes, floating drawings, a section's end or tracked changes stays a foreign
+object; a floating picture outside the body stays in its line.
 
 What Ember maps is written back into the elements the file had: a value Ember does not change is written as the
 file wrote it, so that a document read and written again is the same file in everything Ember did not touch.

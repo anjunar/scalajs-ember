@@ -43,6 +43,10 @@ Every change is one step of the history.
 The ruler of the editors stands over the page of the section the caret is in: its width, and its body between the
 margins (the gutter on the start side); in a section of several columns the body is the first column.
 
+The Layout group has, besides the page setup (3.3), Word's Line Numbers list with "Suppress for Current Paragraph",
+the Hyphenation list, the Text Box button, and for a selected picture the Wrap Text and Position lists. Each choice
+is one step of the history.
+
 Header puts the caret into the header the caret's page shows, made where the section has none; Close puts it
 back where it was in the body. The tools act on the section the header was opened for. A page number in the header
 or footer is one step of the history with the header it makes. Insert Footnote puts the reference at the caret and

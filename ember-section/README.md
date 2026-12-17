@@ -28,6 +28,10 @@ headers and footers D-WL161 to D-WL163, from 3.1.0).
 | `HeaderFooterNode`, `HeaderFooterRole`, `HeaderFooterVariant` | A header or a footer: a story under a section node, for the default, the first or the even pages |
 | `HeaderFooters`, `HeaderFooterTarget`, `OddEvenPages` | Which story a page shows: its section's own or the nearest earlier section's; different odd and even pages for the whole document |
 | `EditHeaderFooter`, `LinkHeaderFooter`, `RemoveHeaderFooter`, `SetOddEvenPages` | Edit a header or footer (made where there is none), link it to the previous section or give the section its own, remove it, switch odd and even pages |
+| `LineNumbering`, `LineNumberRestart`, `SuppressLineNumbers` (3.3) | A section's line numbers, inherited by the sections after it as the page setup is, and a paragraph that leaves itself out |
+| `Hyphenation` (3.3) | Automatic hyphenation of the document, on the first section's setup; `SectionCommands.SetHyphenation` switches it |
+| `Floating`, `FloatAxis`, `FloatFrom`, `FloatAlign`, `FloatWrap`, `FloatDistances` (3.3) | Where a picture or a text box floats and how the text goes around it, in its format |
+| `TextBoxNode`, `TextBoxInsert` (3.3) | A text box: an opaque atom of the paragraph that anchors it, whose blocks are a story of its own; `SectionCommands.InsertTextBox` puts one in |
 | `SectionExtension` | The nodes, properties and commands as an extension |
 | `SectionJsonCodecs`, `SectionHtml`, `SectionLabels` | Their JSON and HTML, and the labels of breaks in German and English |
 

@@ -13,8 +13,8 @@ updates included. The release is made on a branch `release/3.1.x` cut at the bas
 the version, the signed artifacts and the tag `v3.1.0`; nothing else goes onto it. A fix for 3.1 is made on
 `release/3.1.x` and brought to `master` as well.
 
-The base is not pushed: `origin/master` is `de88925`, the base of 3.0.0. Pushing `master` up to the base, on the
-owner's word, runs the CI at it (decision 2).
+The base is pushed: on the owner's word ("ja, pushen bis 74af581") `master` went up to `74af581` on 2026-12-17, and
+its run 50006627461 passed every job, the Scala job, the browser suite, the Pages build and the deploy (decision 2).
 
 ## What 3.1.0 is
 
