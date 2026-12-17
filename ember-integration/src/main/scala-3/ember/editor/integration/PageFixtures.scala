@@ -17,6 +17,8 @@ import ember.editor.search.{FindReplace, SearchQuery}
 import ember.editor.section.{HeaderFooterNode, HeaderFooterRole, HeaderFooterTarget, HeaderFooterVariant, Hyphenation, LineNumberRestart, LineNumbering, PageSetupChange, SectionCommands, SectionScope, SectionStart}
 import ember.editor.field.{FieldCommands, FieldKind, TocNode, TocSpec}
 import ember.editor.format.{PageBreakBefore, SuppressHyphenation}
+import ember.editor.image.{ImageCommands, ImageNode, MediaReference, MediaUrlPolicy, PositivePixels}
+import ember.editor.section.{FloatAlign, FloatAxis, FloatFrom, FloatWrap, Floating}
 import ember.editor.note.{NoteCommands, NoteKind, NoteNode}
 import org.scalajs.dom
 
@@ -694,6 +696,99 @@ object PageFixtures:
         dom.window.getComputedStyle(element, "::after").getPropertyValue("content")
       )
     }*)
+
+  // The floating pictures the fixture put in, newest last.
+  private var floated = Vector.empty[NodeId]
+
+  /** Puts a floating picture of 120 by 80 px at the start of the `paragraph`th text block (WL9): at
+    * the end of the margin across, `down` px below the paragraph's top, wrapped as `wrap` names it
+    * (topAndBottom, square, tight, through, inFront, behind).
+    */
+  @JSExport
+  def floatPicture(paragraph: Int, down: Int, wrap: String): Boolean =
+    FloatWrap.values.find(_.toString.equalsIgnoreCase(wrap)).exists { kind =>
+      caret(paragraph, 0, after = false) && {
+        val id     = NodeId(s"floating-${floated.length + 1}")
+        val source = MediaReference(
+          MediaUrlPolicy.default.parse("/media/assets/fixture.png").toOption.get,
+          None
+        )
+        val image = ImageNode(
+          id,
+          source,
+          "Bild",
+          None,
+          PositivePixels.parse(120),
+          PositivePixels.parse(80),
+          FormatSet.of(
+            Floating(
+              FloatAxis(FloatFrom.Margin, align = Some(FloatAlign.End)),
+              FloatAxis(FloatFrom.Paragraph, Length.emu(down * 9525)),
+              kind
+            )
+          )
+        )
+        val done = session.dispatch(ImageCommands.InsertImage, image).exists(_.wasHandled)
+        if done then floated :+= id
+        done
+      }
+    }
+
+  /** Where each floating picture stands, from the top start corner of its page: its page, left,
+    * top, width and height, whether the text stands over it, and its computed `z-index`.
+    */
+  @JSExport
+  def floatBoxes(): js.Array[js.Array[Any]] =
+    val all   = surface.querySelectorAll("[data-ember-float]")
+    val found = (0 until all.length)
+      .map(all(_).asInstanceOf[dom.Element])
+      .filter(_.closest(".ember-page-measure") == null)
+    js.Array(found.map { element =>
+      val (index, sheet) = pageOf(element)
+      val box            = element.getBoundingClientRect()
+      js.Array[Any](
+        index,
+        box.left - sheet.left,
+        box.top - sheet.top,
+        box.width,
+        box.height,
+        element.hasAttribute("data-ember-float-behind"),
+        dom.window.getComputedStyle(element).getPropertyValue("z-index")
+      )
+    }*)
+
+  /** The parts of the `paragraph`th text block on the pages: each one's page, top and bottom, from
+    * its page's top.
+    */
+  @JSExport
+  def partBoxes(paragraph: Int): js.Array[js.Array[Double]] =
+    js.Array(textBlockAt(paragraph).toVector.flatMap(view.elementsOf).map { element =>
+      val (index, sheet) = pageOf(element)
+      val box            = element.getBoundingClientRect()
+      js.Array[Double](index, box.top - sheet.top, box.bottom - sheet.top)
+    }*)
+
+  /** The body of the `at`th page from its top start corner: left, top, right and bottom. */
+  @JSExport
+  def bodyBox(at: Int): js.Array[Double] =
+    view.pageElement(at).fold(js.Array[Double]()) { sheet =>
+      val page = sheet.getBoundingClientRect()
+      Option(sheet.querySelector(".ember-page-body")).fold(js.Array[Double]()) { body =>
+        val box = body.getBoundingClientRect()
+        js.Array(
+          box.left - page.left,
+          box.top - page.top,
+          box.right - page.left,
+          box.bottom - page.top
+        )
+      }
+    }
+
+  // The page an element stands on, with the page's box.
+  private def pageOf(element: dom.Element): (Int, dom.DOMRect) =
+    val sheet = element.closest(".ember-page")
+    val index = (0 until view.pageCount).find(at => view.pageElement(at).exists(_ eq sheet))
+    (index.getOrElse(-1), sheet.getBoundingClientRect())
 
   /** Starts the `paragraph`th text block on a new page, or not. */
   @JSExport

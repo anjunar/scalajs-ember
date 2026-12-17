@@ -8,7 +8,8 @@ import ember.editor.field.{DateParts, FieldNode, FieldValues, TocEntries}
 import ember.editor.layout.*
 import ember.editor.note.{NoteIndex, NoteLabels, NoteNode, NoteValue}
 import ember.editor.richtext.{BreakKind, BreakNode, Flow, StructuralElementNode}
-import ember.editor.section.{HeaderFooterNode, Hyphenation, LineNumbering, Section, SectionNode, Sections}
+import ember.editor.image.ImageNode
+import ember.editor.section.{FloatWrap, Floating, HeaderFooterNode, Hyphenation, LineNumbering, Section, SectionNode, Sections}
 import ember.editor.ui.{ContainerElement, OpaqueElement, ProjectedView, TextRunElement, ViewSupport}
 import com.anjunar.scalaee.ui.browser.{DomNodes, DomRoot, UiBrowser}
 import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime, UiEnvironment}
@@ -1796,6 +1797,13 @@ final class PageView private (
         // A paragraph that leaves itself out of the document's hyphenation (WL9).
         if hyphenating._1 && PageSpecs.isTextBlock(document, id) then
           mark(element, PageStyle.NoHyphens, formats.block(document, id).suppressHyphenation)
+        // A floating picture leaves its line (WL9): [[placeFloats]] puts it where it stands.
+        document.node(id) match
+          case Some(image: ImageNode) =>
+            val floating = Floats.of(image).map(_._2)
+            mark(element, PageStyle.Float, floating.isDefined)
+            mark(element, PageStyle.FloatBehind, floating.exists(_.wrap == FloatWrap.Behind))
+          case _ => ()
       case _ => ()
 
   // -----------------------------------------------------------------------------------------
@@ -2018,6 +2026,7 @@ final class PageView private (
       widthOf.remove(column)
       placeOf.remove(column)
       ruleOf.remove(column)
+      gaps.remove(column)
       if column.isBound && !column.isDisposed then Runtime.unmount(column)
       boxesWent = true
 
@@ -2110,6 +2119,7 @@ final class PageView private (
 
     val trimmed = mutable.ArrayBuffer.empty[(PageBox, Int)]
     usedSpacers.clear()
+    usedGaps.clear()
     stale.foreach { at =>
       val target = layout.pages(at)
       val page   = pageBox(at, Some(target.geometry))
@@ -2152,6 +2162,10 @@ final class PageView private (
             spacer(holder, slot, math.max(0.0, fragment.top - above))
             usedSpacers += holder
             slot += 1
+          else if i > 0 && fragment.top - column.fragments(i - 1).bottom > Px.Slack then
+            // The stretch a floating picture keeps free of text between two parts (WL9).
+            gap(holder, slot, fragment.top - column.fragments(i - 1).bottom)
+            slot += 1
           val repeats = headerRows(fragment)
           val made    = standing(fragment, holder, slot).getOrElse(
             realizeTop(
@@ -2179,6 +2193,7 @@ final class PageView private (
       }
       page.shown = target
       trimmed += page -> boxes.length
+      page.columns.foreach(dropGaps)
       // A column that has no note area any more lets its spacer go.
       page.columns.foreach { column =>
         if !usedSpacers.contains(column) then
@@ -2210,6 +2225,7 @@ final class PageView private (
       }
       if page.element.isBound && !page.element.isDisposed then Runtime.unmount(page.element)
       boxesWent = true
+    placeFloats(layout)
     if boxesWent then
       boxesWent = false
       sweepAll()
@@ -2270,6 +2286,92 @@ final class PageView private (
     mark(element, Endnotes, fragment.part == 0 && firstEndnote.contains(fragment.block))
 
   private val Endnotes = "data-ember-endnotes"
+
+  // -----------------------------------------------------------------------------------------
+  // Floating pictures (WL9)
+  // -----------------------------------------------------------------------------------------
+
+  // The floating pictures of each block of the body that has some, as the last composition knew
+  // them: all blocks read again for a fresh one, the touched ones for the others.
+  private val floatAnchors = mutable.HashMap.empty[NodeId, Vector[(ImageNode, Floating)]]
+  private var floatsRead   = false
+
+  private def anchorFloats(touched: Set[NodeId], fresh: Boolean): Unit =
+    val document = this.document
+    if fresh || !floatsRead then
+      floatAnchors.clear()
+      document.childrenOf(document.rootId).foreach(top => anchorFloat(document, top))
+      floatsRead = true
+    else
+      touched.foreach(top => anchorFloat(document, top))
+      if floatAnchors.nonEmpty then floatAnchors.filterInPlace((top, _) => document.contains(top))
+
+  private def anchorFloat(document: DocumentRead, top: NodeId): Unit =
+    val found = if document.contains(top) then Floats.in(document, top) else Vector.empty
+    if found.isEmpty then floatAnchors.remove(top): Unit
+    else floatAnchors.update(top, found)
+
+  // The gaps a column holds, in their order, and how many the column uses on its page now.
+  private val gaps     = mutable.HashMap.empty[AbstractComponent, mutable.ArrayBuffer[PageElement]]
+  private val usedGaps = mutable.HashMap.empty[AbstractComponent, Int]
+
+  private def gap(column: AbstractComponent, at: Int, height: Double): Unit =
+    val known = gaps.getOrElseUpdate(column, mutable.ArrayBuffer.empty)
+    val index = usedGaps.getOrElse(column, 0)
+    usedGaps.update(column, index + 1)
+    val kept = known.lift(index).filterNot(_.isDisposed)
+    val made = kept.getOrElse(new PageElement("div"))
+    put(made, column, at)
+    if kept.isEmpty then
+      made.setAttribute("class", "ember-float-gap")
+      made.setAttribute("contenteditable", "false")
+      made.setAttribute("aria-hidden", "true")
+      if index < known.length then known(index) = made else known += made
+    made.setStyle("height", px(height))
+
+  // The gaps of a column that its page no longer uses.
+  private def dropGaps(column: AbstractComponent): Unit =
+    gaps.get(column).foreach { known =>
+      val keep = usedGaps.getOrElse(column, 0)
+      while known.length > keep do
+        val old = known.remove(known.length - 1)
+        if old.isBound && !old.isDisposed then Runtime.unmount(old)
+      if known.isEmpty then gaps.remove(column): Unit
+    }
+
+  // Where each floating picture stands, from the containing box of its column: the body for the one
+  // column of a page in the body's flow, else the column (WL9).
+  private def placeFloats(layout: PageLayout): Unit =
+    if floatAnchors.nonEmpty then
+      val boxes  = Floats.boxes(layout, block => floatAnchors.getOrElse(block, Vector.empty))
+      val homeOf = mutable.HashMap.empty[AbstractComponent, (PageBox, Int)]
+      pages.foreach(page =>
+        page.columns.zipWithIndex.foreach((c, i) => homeOf.update(c, (page, i)))
+      )
+      boxes.zipWithIndex.foreach { (onPage, at) =>
+        onPage.foreach { box =>
+          index.get(box.image).iterator.flatten.map(_.component).find(_.isBound).foreach {
+            picture =>
+              // The column the picture stands in, and its page.
+              var holder = picture.parent
+              while holder.exists(found => !homeOf.contains(found)) do
+                holder = holder.flatMap(_.parent)
+              holder.flatMap(homeOf.get).foreach { (page, column) =>
+                val shown    = layout.pages.lift(pages.indexOf(page)).getOrElse(layout.pages(at))
+                val geometry = shown.geometry
+                val c        = page.columns(column)
+                val origin   =
+                  if c.attribute(PageStyle.InFlow).isDefined then (0.0, 0.0)
+                  else placeOf.getOrElse(c, (0.0, 0.0))
+                picture match
+                  case element: ElementComponent =>
+                    element.setStyle("left", px(box.x - geometry.start - origin._1))
+                    element.setStyle("top", px(box.y - geometry.top - origin._2))
+                  case _ => ()
+              }
+          }
+        }
+      }
 
   // -----------------------------------------------------------------------------------------
   // Line numbers (WL9)
@@ -2831,6 +2933,7 @@ final class PageView private (
   // -----------------------------------------------------------------------------------------
 
   private def compose(input: LayoutInput, touched: Set[NodeId], fresh: Boolean): Unit =
+    anchorFloats(touched, fresh)
     lastMeasured = 0
     lastBoxMeasured = 0
     val composition =
@@ -2842,8 +2945,11 @@ final class PageView private (
     composedInput = input
     compositions += 1
 
-  private val measurer: BlockMeasurer = new BlockMeasurer with StoryMeasurer:
+  private val measurer: BlockMeasurer = new BlockMeasurer with StoryMeasurer with FloatMeasurer:
     def extent(block: NodeId, width: Double): BlockExtent = measure(block, width).extent
+
+    def floatBands(block: NodeId, geometry: PageGeometry): Vector[FloatBand] =
+      floatAnchors.get(block).fold(Vector.empty)(Floats.bands(_, geometry))
 
     def storyHeight(story: NodeId, width: Double): Double = storyHeightOf(story, width)
 

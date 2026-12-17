@@ -63,6 +63,12 @@ object PageStyle:
     */
   val Hyphen: String = "data-ember-hyphen"
 
+  /** On a floating picture (WL9): it leaves its line and stands where [[PageView]] places it. */
+  val Float: String = "data-ember-float"
+
+  /** On a floating picture the text stands over (WL9). */
+  val FloatBehind: String = "data-ember-float-behind"
+
   /** On the one column of a page that has one: it stands in the body's flow rather than at a place.
     * A caret moved by the keys goes from line to line through the flow, and Firefox misses a line
     * in a positioned box at a page edge.
@@ -112,6 +118,9 @@ object PageStyle:
        |[$Hyphenate] .ember-page-column{hyphens:auto;-webkit-hyphens:auto}
        |[$Hyphenate] [$NoHyphens]{hyphens:manual;-webkit-hyphens:manual}
        |[$Hyphen]::after{content:"-"}
+       |.ember-page [$Float]{position:absolute;margin:0;max-width:none}
+       |.ember-page [$FloatBehind]{z-index:-1}
+       |.ember-float-gap{flex:none;user-select:none;-webkit-user-select:none}
        |.ember-page-line-numbers{position:absolute;width:0;height:0;pointer-events:none;
        |user-select:none;-webkit-user-select:none}
        |.ember-page-line-numbers>span{position:absolute;white-space:nowrap;text-align:right}
