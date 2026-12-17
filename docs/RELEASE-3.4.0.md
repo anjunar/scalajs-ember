@@ -7,11 +7,12 @@ owner's: nothing of it is tagged, signed or published. 3.4.0 follows 3.0.0, 3.1.
 
 ## The release base
 
-**3.4.0 is the commit that added this checklist** ("Plan 0.24: WL10 recorded, the 3.4.0 checklist (release
-base)"), the last commit of 3.4 on `master`; the commit after it names its hash here and moves `master` on. No commit
-after the base is part of 3.4.0, this checklist's own updates included. The release is made on a branch
-`release/3.4.x` cut at the base, which takes the version, the signed artifacts and the tag `v3.4.0`; nothing else
-goes onto it. A fix for 3.4 is made on `release/3.4.x` and brought to `master` as well.
+**3.4.0 is `12dee94`** (`12dee944930755b2fa8b126d4d32f49778893911`, "Plan 0.24: WL10 recorded, the 3.4.0 checklist
+(release base)"), the last commit of 3.4 on `master`, the one that added this checklist. `master` goes on: it is
+`3.5.0-SNAPSHOT` since the commit after it, and no commit after `12dee94` is part of 3.4.0, this checklist's own
+updates included. The release is made on a branch `release/3.4.x` cut at the base, which takes the version, the
+signed artifacts and the tag `v3.4.0`; nothing else goes onto it but the test fix of decision 2. A fix for 3.4 is
+made on `release/3.4.x` and brought to `master` as well.
 
 The base is not pushed: `origin/master` is `63156c8`, which the owner's word ("ja, pushen bis 63156c8") put there
 on 2026-12-17 with WL10's mail merge and F-WL10-1. Pushing `master` up to the base, on the owner's word, runs the CI
@@ -55,7 +56,10 @@ What is in it, by feature (section 5.13 and appendix W of the plan):
    they move from, and Central should not have 3.4.0 without the versions it builds on. 3.3.0's base had a CI that
    failed in two tests, not in the editor; [RELEASE-3.3.0.md](RELEASE-3.3.0.md) says how to release it.
 2. **Push and CI at the base.** As for 3.3.0, the release base should be a commit the CI ran green: push `master`
-   exactly up to the base first, then later commits. The words that do it are the owner's own, "ja, pushen bis"
+   exactly up to the base first, then later commits. The base's tests have the two faults the CI found at
+   `63156c8` (F-WL10-10, F-WL10-11), fixed after it in `812f74a`, tests only: put that commit onto
+   `release/3.4.x` before the release commit (`git cherry-pick 812f74a`, which applies cleanly), so that the branch's
+   CI is the one to wait for. The words that do it are the owner's own, "ja, pushen bis"
    and the base's hash; the CI then runs the Scala job, the browser suite, the Pages build and the deploy at it.
 3. **Word.** It is still not on this machine. Besides what the checklists before list, what only Word can confirm
    for 3.4:
@@ -112,7 +116,7 @@ In order, after 3.3.0 is released. PowerShell, not Git Bash: in Git Bash sbt fin
    the option writes every file it touches with CRLF.
 
    ```powershell
-   git -c core.autocrlf=false switch -c release/3.4.x <base>
+   git -c core.autocrlf=false switch -c release/3.4.x 12dee94
    ```
 
    ```powershell
