@@ -6,9 +6,10 @@ yet either.
 
 ## The release base
 
-**3.1.0 is the commit that adds this checklist**, the last commit of 3.1 on `master`. The commit after it moves
-`master` to `3.2.0-SNAPSHOT` for WL8 and names the base here by its hash; no commit after the base is part of 3.1.0,
-this checklist's own updates included. The release is made on a branch `release/3.1.x` cut at the base, which takes
+**3.1.0 is `74af581`** (`74af5819420d974526b36bf1d4b9215c089c9be4`, "Release checklist for 3.1.0; F-DX3-5 in the
+plan"), the last commit of 3.1 on `master`, the one that added this checklist. `master` goes on with WL8 for 3.2: it
+is `3.2.0-SNAPSHOT` since the commit after it, and no commit after `74af581` is part of 3.1.0, this checklist's own
+updates included. The release is made on a branch `release/3.1.x` cut at the base, which takes
 the version, the signed artifacts and the tag `v3.1.0`; nothing else goes onto it. A fix for 3.1 is made on
 `release/3.1.x` and brought to `master` as well.
 
@@ -49,7 +50,7 @@ What is in it, by phase of the plan (section 9 and its appendices):
    move from, and Central should not have 3.1.0 without the 3.0.0 it builds on. RELEASE-3.0.0.md has those steps.
 2. **Push and CI at the base.** As for 3.0.0, the release base should be a commit the CI ran green: push `master`
    exactly up to the base first, then later commits. The words that do it are the owner's own, "ja, pushen bis
-   <base>"; the CI then runs the Scala job, the browser suite, the Pages build and the deploy at the base.
+   74af581"; the CI then runs the Scala job, the browser suite, the Pages build and the deploy at the base.
 3. **Word.** It is still not on this machine. Besides what RELEASE-3.0.0.md's decision 1 lists for 3.0, what only
    Word can confirm for 3.1:
    * that the hand-check files 06 to 08 open in Word without a repair prompt, and look as their text says: the
@@ -117,14 +118,14 @@ In order, after 3.0.0 is released. PowerShell, not Git Bash: in Git Bash sbt fin
    the option writes every file it touches with CRLF.
 
    ```powershell
-   git -c core.autocrlf=false switch -c release/3.1.x <base>
+   git -c core.autocrlf=false switch -c release/3.1.x 74af581
    ```
 
    ```powershell
    git log -1 --format=%H
    ```
 
-   It prints the base's full hash. Everything from here to step 6 runs on this branch.
+   It prints `74af5819420d974526b36bf1d4b9215c089c9be4`. Everything from here to step 6 runs on this branch.
 2. **Version.** In `build.sbt`, line 6: `version := "3.1.0-SNAPSHOT"` becomes `version := "3.1.0"`. The READMEs of the
    modules already name `3.1.0` where 3.1 brings something (`git grep -n '3\.1\.0' -- '*README.md'` lists them); in
    `README.md` the row "3.1.0 (in development)" loses "(in development)", and so does the 3.0.0 row if its release
