@@ -6,7 +6,8 @@ import { SURFACE, open, call, nextFrame, expectSound } from './page-helpers.mjs'
 // with it and numbered in order; a header on every page with each page's number, made live on any
 // page by a double click and edited there; a header that pushes the body down; an endnote after
 // the last block; the notes after the body in the continuous view, edited there; a table of
-// contents with the pages of its headings. Every test ends with the pages a new view lays out.
+// contents with the pages of its headings; a line between the columns of a section. Every test
+// ends with the pages a new view lays out.
 
 async function settle(page) {
   await page.waitForFunction(() => !window.pages.composing())
@@ -211,4 +212,25 @@ test('the continuous view lists the notes after the body, where they are edited'
   await expect(page.locator('.ember-page-column [data-ember-note-label="1"]')).toHaveText('Notiz!?')
   expect(await editor(page, 'showPages', false)).toBe(false)
   await expect(page.locator('.ember-flow-notes .ember-flow-note')).toHaveText(['Notiz!?'])
+})
+
+test('a line stands in the middle of the gap between columns where the section wants one', async ({ page }) => {
+  await open(page, 'prose', 6, { breaks: true, columns: 2 })
+  expect((await call(page, 'columnLineBoxes')).flat().length).toBe(0)
+  expect(await call(page, 'columnLines', true)).toBe(true)
+  await settle(page)
+  const lines = (await call(page, 'columnLineBoxes')).flat()
+  expect(lines.length).toBeGreaterThan(0)
+  for (const [x, height, before, after] of lines) {
+    expect(height).toBeGreaterThan(20)
+    expect(x).toBeGreaterThan(before)
+    expect(x).toBeLessThan(after)
+    expect(Math.abs(x - before - (after - x))).toBeLessThan(1.5)
+  }
+  // A change of the page setup that moves no block still shows each page as a new view would.
+  await expectSound(page)
+  expect(await call(page, 'columnLines', false)).toBe(true)
+  await settle(page)
+  expect((await call(page, 'columnLineBoxes')).flat().length).toBe(0)
+  await expectSound(page)
 })

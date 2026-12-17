@@ -133,6 +133,7 @@ final class PageView private (
   private val pageOf   = mutable.HashMap.empty[AbstractComponent, PageBox]
   private val widthOf  = mutable.HashMap.empty[AbstractComponent, Double]
   private val placeOf  = mutable.HashMap.empty[AbstractComponent, (Double, Double)]
+  private val ruleOf   = mutable.HashMap.empty[AbstractComponent, Option[(Double, Double, Double)]]
   private val measures = mutable.HashMap.empty[NodeId, Measure]
   private val twins    = mutable.HashMap.empty[NodeId, Twin]
   private val headers  =
@@ -476,7 +477,7 @@ final class PageView private (
     page.element.setStyle("content-visibility", "visible")
     first.foreach { geometry =>
       val box = input.sections.head.columns.headOption.getOrElse(ColumnBox(0, geometry.bodyWidth))
-      columns(page, Vector(box -> 0.0))
+      columns(page, Vector((box, 0.0, None)))
     }
     val tops    = document.childrenOf(document.rootId)
     val loading = new Pass
@@ -1834,14 +1835,26 @@ final class PageView private (
       val known = printSheet
       if known != null then known.textContent = PageStyle.sheets(sheetSizes)
 
-  // The columns of a page: one element per region and column, at its place.
-  private def columns(page: PageBox, wanted: Vector[(ColumnBox, Double)]): Unit =
+  // The columns of a page: one element per region and column, at its place, with the line in the
+  // gap before it where its section wants one (left of it, from its top, and how long).
+  private def columns(
+      page: PageBox,
+      wanted: Vector[(ColumnBox, Double, Option[(Double, Double, Double)])]
+  ): Unit =
     while page.columns.length < wanted.length do
       val column = Runtime.mount(new PageElement("div"), page.body)
       column.setAttribute("class", "ember-page-column")
       page.columns += column
-    wanted.zipWithIndex.foreach { case ((box, top), at) =>
+    wanted.zipWithIndex.foreach { case ((box, top, line), at) =>
       val column = page.columns(at)
+      mark(column, PageStyle.ColumnLine, line.isDefined)
+      if !ruleOf.get(column).contains(line) then
+        line.foreach { (left, from, height) =>
+          column.setStyle("--ember-column-line-left", px(left))
+          column.setStyle("--ember-column-line-top", px(from))
+          column.setStyle("--ember-column-line-height", px(height))
+        }
+        ruleOf.update(column, line)
       // The one column of a page that has one stands in the body's flow, as the body in the page's;
       // columns side by side or under a continuous section break are placed.
       mark(column, PageStyle.InFlow, wanted.length == 1 && box.x == 0 && top == 0)
@@ -1854,6 +1867,29 @@ final class PageView private (
         placeOf.update(column, (box.x, top))
     }
 
+  // The columns a page of the layout wants: their boxes, their tops and the line in the gap before
+  // each, where the section wants lines between its columns (WL6): in the middle of the gap, as
+  // long as the region.
+  private def wantedColumns(
+      target: Page,
+      sections: Vector[Section]
+  ): Vector[(ColumnBox, Double, Option[(Double, Double, Double)])] =
+    target.regions.flatMap { region =>
+      val lines = sections.lift(region.section).exists(_.setup.columns.separator)
+      region.columns.zipWithIndex.map { (column, i) =>
+        val first = column.fragments.headOption.fold(region.top)(_.top)
+        val line  = Option.when(lines && i > 0) {
+          val before = region.columns(i - 1).box
+          val gap    = column.box.x - (before.x + before.width)
+          (-gap / 2, region.top - first, region.height)
+        }
+        (column.box, first, line)
+      }
+    }
+
+  // The sections whose lines between columns the pages show.
+  private var linesFrom: Vector[Section] | Null = null
+
   // Whether a page or a column went since the last full sweep.
   private var boxesWent = false
 
@@ -1863,6 +1899,7 @@ final class PageView private (
       val column = page.columns.remove(page.columns.length - 1)
       widthOf.remove(column)
       placeOf.remove(column)
+      ruleOf.remove(column)
       if column.isBound && !column.isDisposed then Runtime.unmount(column)
       boxesWent = true
 
@@ -1909,6 +1946,16 @@ final class PageView private (
         stale += at
     }
     dirty.foreach(block => fragmentsOf(block).foreach(_.foreach(stale += _._1)))
+    // A section break stands behind the block before it; one that changed makes that page stale.
+    val sections             = Sections.of(document)
+    val (sectionAt, leading) = breaksOf(sections)
+    lazy val tops            = document.childrenOf(document.rootId)
+    dirty.filterNot(layoutBlock).foreach { section =>
+      val block = tops.takeWhile(_ != section).reverse.find(layoutBlock)
+      block.flatMap(fragmentsOf).flatMap(_.lastOption) match
+        case Some((page, _)) => stale += page
+        case None            => if layout.pages.nonEmpty then stale += 0
+    }
     // The pages of a block that a stale page shows a part of: its parts are realized together.
     var grown = true
     while grown do
@@ -1919,15 +1966,6 @@ final class PageView private (
         }
       }
       grown = stale.size != before
-    // A section break stands behind the block before it; one that changed makes that page stale.
-    val (sectionAt, leading) = breaksOf(Sections.of(document))
-    lazy val tops            = document.childrenOf(document.rootId)
-    dirty.filterNot(layoutBlock).foreach { section =>
-      val block = tops.takeWhile(_ != section).reverse.find(layoutBlock)
-      block.flatMap(fragmentsOf).flatMap(_.lastOption) match
-        case Some((page, _)) => stale += page
-        case None            => if layout.pages.nonEmpty then stale += 0
-    }
 
     // Reads first: where the lines begin that the stale pages divide.
     stale.foreach(at =>
@@ -1957,12 +1995,7 @@ final class PageView private (
     stale.foreach { at =>
       val target = layout.pages(at)
       val page   = pageBox(at, Some(target.geometry))
-      val boxes  = target.regions.flatMap(region =>
-        region.columns.map(column =>
-          val first = column.fragments.headOption.fold(region.top)(_.top)
-          (column.box, first)
-        )
-      )
+      val boxes  = wantedColumns(target, sections)
       columns(page, boxes)
       val columnsOf = target.regions.flatMap(_.columns)
       if at == 0 then
@@ -2037,6 +2070,14 @@ final class PageView private (
       }
     }
     trimmed.foreach((page, keep) => trim(page, keep))
+    // A section's lines between its columns stand on each of its pages, also on those the layout
+    // left as they were (WL6).
+    if !(sections eq linesFrom) then
+      linesFrom = sections
+      layout.pages.indices.foreach(at =>
+        if !stale.contains(at) && at < pages.length then
+          columns(pages(at), wantedColumns(layout.pages(at), sections))
+      )
     placeStories(layout, pass)
     collect(pass)
     // Pages the layout no longer has: their parts were taken by the pages before.
@@ -2046,6 +2087,7 @@ final class PageView private (
       page.columns.foreach { column =>
         widthOf.remove(column)
         placeOf.remove(column)
+        ruleOf.remove(column)
       }
       if page.element.isBound && !page.element.isDisposed then Runtime.unmount(page.element)
       boxesWent = true

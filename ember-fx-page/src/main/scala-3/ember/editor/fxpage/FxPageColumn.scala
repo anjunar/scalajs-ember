@@ -7,7 +7,7 @@ import ember.editor.field.{DateParts, FieldContext, FieldNode, FieldValues, TocN
 import ember.editor.layout.*
 import ember.editor.note.{NoteIndex, NoteKind, NoteNode, NoteValue}
 import ember.editor.richtext.{BreakKind, BreakNode, Flow, StructuralElementNode}
-import ember.editor.section.HeaderFooterNode
+import ember.editor.section.{HeaderFooterNode, Sections}
 import javafx.application.Platform
 import javafx.collections.{FXCollections, ObservableList}
 import javafx.event.EventHandler
@@ -721,6 +721,7 @@ final class FxPageColumn(
   // and a short line above the notes of each column and above the endnotes.
   private def placeChrome(composed: PageLayout): Unit =
     val document = view.session.document
+    val sections = Sections.of(document)
     val input    = lastInput
     val shownBy  = mutable.HashMap.empty[NodeId, Vector[Int]]
     val wanted   = composed.pages.map(page => storiesOf(input, page))
@@ -734,7 +735,11 @@ final class FxPageColumn(
     shownBy.foreach((story, pages) =>
       if !livePage.get(story).exists(pages.contains) then livePage(story) = pages.head
     )
-    val usedMirrors  = mutable.HashSet.empty[(NodeId, Int)]
+    val usedMirrors                = mutable.HashSet.empty[(NodeId, Int)]
+    val usedLines                  = mutable.HashSet.empty[Region]
+    def used(line: Region): Region =
+      usedLines += line
+      line
     val firstEndnote = noteValue match
       case null  => None
       case value =>
@@ -771,7 +776,7 @@ final class FxPageColumn(
               .map(_.top - NoteArea.Gap / 2)
           above.map(y =>
             (
-              separator(index, region.top + y, column.box.x),
+              used(separator(index, region.top + y, column.box.x)),
               geometry.start + column.box.x,
               geometry.top + y,
               math.min(144.0, column.box.width / 3),
@@ -780,10 +785,27 @@ final class FxPageColumn(
           )
         }
       }
+      // A line in the middle of each gap between columns where the section wants one, as long as
+      // the region.
+      val columnLines = page.regions.flatMap { region =>
+        if !sections.lift(region.section).exists(_.setup.columns.separator) then Vector.empty
+        else
+          region.columns.sliding(2).collect { case Vector(before, after) =>
+            val x =
+              before.box.x + before.box.width + (after.box.x - before.box.x - before.box.width) / 2
+            (
+              used(columnLine(index, region.top, x)),
+              geometry.start + x,
+              geometry.top + region.top,
+              1.0,
+              region.height
+            )
+          }
+      }
       pageBoxes(index).showChrome(
         header.flatMap(area(_, top = true)).toVector ++ footer
           .flatMap(area(_, top = false))
-          .toVector ++ lines
+          .toVector ++ lines ++ columnLines
       )
     }
     mirrorsOf.filterInPlace { (key, mirror) =>
@@ -792,10 +814,25 @@ final class FxPageColumn(
       if !keep then mirror.dispose()
       keep
     }
+    // Lines of places no page has any more go.
+    separators.filterInPlace((_, line) => usedLines(line))
+    columnLines.filterInPlace((_, line) => usedLines(line))
     pageNumbersInMirrors()
     dimChrome()
 
-  private val separators = mutable.HashMap.empty[(Int, Double, Double), Region]
+  private val separators  = mutable.HashMap.empty[(Int, Double, Double), Region]
+  private val columnLines = mutable.HashMap.empty[(Int, Double, Double), Region]
+
+  // The line between two columns (`SectionColumns.separator`, WL6): black, as Word draws it.
+  private def columnLine(page: Int, y: Double, x: Double): Region =
+    columnLines.getOrElseUpdate(
+      (page, y, x), {
+        val line = new Region()
+        line.setBackground(new Background(new BackgroundFill(Color.BLACK, null, null)))
+        line.getStyleClass.add("ember-fx-column-line")
+        line
+      }
+    )
 
   private def separator(page: Int, y: Double, x: Double): Region =
     separators.getOrElseUpdate(

@@ -14,7 +14,7 @@ import ember.editor.layout.{PageLayout, Pages}
 import ember.editor.page.PageView
 import ember.editor.richtext.{Flow, HeadingNode, ParagraphNode, RichText, StandardMarks}
 import ember.editor.search.{FindReplace, SearchQuery}
-import ember.editor.section.{HeaderFooterNode, HeaderFooterRole, HeaderFooterTarget, HeaderFooterVariant, SectionCommands, SectionStart}
+import ember.editor.section.{HeaderFooterNode, HeaderFooterRole, HeaderFooterTarget, HeaderFooterVariant, PageSetupChange, SectionCommands, SectionScope, SectionStart}
 import ember.editor.field.{FieldCommands, FieldKind, TocNode, TocSpec}
 import ember.editor.format.PageBreakBefore
 import ember.editor.note.{NoteCommands, NoteKind, NoteNode}
@@ -538,6 +538,47 @@ object PageFixtures:
   @JSExport
   def tableOfContents(): Boolean =
     select(0, 0) && session.dispatch(FieldCommands.InsertTableOfContents, TocSpec()).isRight
+
+  /** Draws a line between the columns of every section, or takes it away (WL6). */
+  @JSExport
+  def columnLines(on: Boolean): Boolean =
+    val change = PageSetupChange(
+      scope = SectionScope.Whole,
+      each = setup =>
+        val after = setup.copy(columns = setup.columns.copy(separator = on)).properties
+        FormatSet.from(
+          after.properties.filterNot(property =>
+            setup.properties.get(property.propertyId).contains(property)
+          )
+        )
+    )
+    session.dispatch(SectionCommands.ChangePageSetup, change).exists(_.wasHandled)
+
+  /** The lines between columns, per page: where each stands across the page and how long it is,
+    * with the right edge of the column before it and the left edge of the column after it.
+    */
+  @JSExport
+  def columnLineBoxes(): js.Array[js.Array[js.Array[Double]]] =
+    js.Array((0 until view.pageCount).map { at =>
+      view.pageElement(at).fold(js.Array[js.Array[Double]]()) { sheet =>
+        val columns = sheet
+          .querySelectorAll(".ember-page-column")
+          .toVector
+          .map(_.asInstanceOf[dom.HTMLElement])
+        js.Array(columns.zipWithIndex.collect {
+          case (column, i) if i > 0 && column.hasAttribute("data-ember-column-line") =>
+            val line   = dom.window.getComputedStyle(column, "::before")
+            val box    = column.getBoundingClientRect()
+            val before = columns(i - 1).getBoundingClientRect()
+            js.Array(
+              box.left + line.left.stripSuffix("px").toDouble,
+              line.height.stripSuffix("px").toDouble,
+              before.right,
+              box.left
+            )
+        }*)
+      }
+    }*)
 
   /** Starts the `paragraph`th text block on a new page, or not. */
   @JSExport

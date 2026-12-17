@@ -333,7 +333,6 @@ object DocumentEditorFixtures:
               .sum
           )
         })
-      case _ => None
     editor.session.selection match
       case Some(range: RangeSelection) =>
         (for

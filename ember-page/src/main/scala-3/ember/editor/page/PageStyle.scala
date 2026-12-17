@@ -66,6 +66,12 @@ object PageStyle:
     */
   val HeaderCopy: String = "data-ember-header-copy"
 
+  /** The attribute of a column with a line in the gap before it (`SectionColumns.separator`, WL6):
+    * the line's place and length are the custom properties `--ember-column-line-left`, `-top` and
+    * `-height`.
+    */
+  val ColumnLine: String = "data-ember-column-line"
+
   private val Owner = "data-ember-page-style"
 
   /** The rules, without the sizes of pages. */
@@ -79,6 +85,9 @@ object PageStyle:
        |.ember-page-column[$InFlow]{position:static}
        |.ember-page-column>*{flex:none}
        |.ember-page-column *{text-wrap-style:stable}
+       |.ember-page-column[$ColumnLine]::before{content:"";position:absolute;
+       |left:var(--ember-column-line-left);top:var(--ember-column-line-top);
+       |height:var(--ember-column-line-height);border-left:1px solid currentColor;pointer-events:none}
        |[$Continued]{margin-top:0!important;padding-top:0!important;text-indent:0!important}
        |[$Continues]{margin-bottom:0!important;padding-bottom:0!important}
        |[$PageTop]{margin-top:0!important}

@@ -46,8 +46,8 @@ final class FxPagesPane(column: FxPageColumn) extends Region:
     }
 
 /** One page: a sheet of its section's size with the boxes of the fragments the composer placed on
-  * it, and its chrome: the header and footer the page shows, the separators of its note areas
-  * (WL6).
+  * it, and its chrome: the header and footer the page shows, the separators of its note areas and
+  * the lines between its columns (WL6).
   */
 final class FxPageBox(options: FxPageOptions) extends Region:
 

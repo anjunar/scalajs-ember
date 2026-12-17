@@ -6,7 +6,7 @@ import ember.editor.format.PageBreakBefore
 import ember.editor.fx.FxContainerView
 import ember.editor.note.{NoteCommands, NoteKind, NoteNode}
 import ember.editor.richtext.{HeadingNode, ParagraphNode, RichText}
-import ember.editor.section.{HeaderFooterRole, HeaderFooterTarget, HeaderFooterVariant, SectionCommands}
+import ember.editor.section.{HeaderFooterRole, HeaderFooterTarget, HeaderFooterVariant, PageSetupChange, SectionColumns, SectionCommands, SectionScope}
 import javafx.scene.input.{MouseButton, MouseEvent}
 import javafx.scene.text.TextFlow
 import org.scalatest.funsuite.AnyFunSuite
@@ -357,6 +357,49 @@ final class FxStorySpec extends AnyFunSuite:
         assert(f.column.boxOf(block, 0).get.marker.isDefined)
         assert(f.column.page(page).chromeNodes.nonEmpty, "no line above the endnotes")
       }
+      assert(f.sound().isEmpty, f.sound())
+    }
+  }
+
+  test("a line stands in the middle of the gap between columns where the section wants one") {
+    using(new FxPageFixture(3)) { f =>
+      def lines(): Vector[(Double, Double, Double, Double)] = f.fx {
+        val layout = f.column.layout
+        layout.pages.indices.toVector.flatMap { at =>
+          f.column
+            .page(at)
+            .chromeNodes
+            .collect { case line: javafx.scene.layout.Region => line }
+            .filter(_.getStyleClass.contains("ember-fx-column-line"))
+            .map(line => (line.getLayoutX, line.getLayoutY, line.getWidth, line.getHeight))
+        }
+      }
+      def columns(separator: Boolean): Unit =
+        f.dispatch(
+          SectionCommands.ChangePageSetup,
+          PageSetupChange(
+            FormatSet.of(SectionColumns(2, separator = separator)),
+            scope = SectionScope.Whole
+          )
+        )
+      columns(separator = false)
+      assert(lines().isEmpty)
+      columns(separator = true)
+      val drawn = lines()
+      assert(drawn.length == f.fx(f.column.layout.pages.length), s"$drawn")
+      f.fx {
+        val page                  = f.column.layout.pages.head
+        val geometry              = page.geometry
+        val region                = page.regions.head
+        val Vector(left, right)   = region.columns.map(_.box)
+        val middle                = geometry.start + (left.x + left.width + right.x) / 2
+        val (x, y, width, height) = drawn.head
+        assert(math.abs(x - middle) < 0.5, s"$x against $middle")
+        assert(math.abs(y - geometry.top - region.top) < 0.5 && width == 1.0)
+        assert(math.abs(height - region.height) < 0.5, s"$height against ${region.height}")
+      }
+      columns(separator = false)
+      assert(lines().isEmpty)
       assert(f.sound().isEmpty, f.sound())
     }
   }
