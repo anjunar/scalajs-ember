@@ -69,9 +69,10 @@ libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-note" % "3.1.0"
 
 ## Tests
 
-On both platforms: `NoteSpec` (13: inserting a footnote, one undo step, none in a note, numbers of both kinds, the
+On both platforms: `NoteSpec` (14: inserting a footnote, one undo step, none in a note, numbers of both kinds, the
 notes the index invalidates, the same index while typing, deleting a reference and undoing it, converting, going
-to a note and back, where a note may stand, a JSON round trip, the HTML, the index over random edits).
+to a note and back, going in right after a reference, where a note may stand, a JSON round trip, the HTML, the index
+over random edits).
 
 ## Related modules
 

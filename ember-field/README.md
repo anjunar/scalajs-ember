@@ -83,7 +83,7 @@ libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-field" % "3.1.0"
 
 ## Tests
 
-On both platforms: `FieldSpec` (15: inserting a field, one undo step, the cached result without pages, dates in
+On both platforms: `FieldSpec` (16: inserting a field, one undo step, after a field or a note between two atoms, the cached result without pages, dates in
 English and German, document properties, running titles, merge fields, captions per label, cross-references of each
 kind and a missing target, the table of contents and where it goes, where fields may stand, a JSON round trip of every
 kind, the HTML with and without a clock, the sequence index over random edits).

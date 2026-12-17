@@ -10,10 +10,10 @@ Pages are printed through `PrinterJob`.
 | Artifact | `com.anjunar:scala-ee-ui-ember-fx-page` |
 | Platforms | JVM (`_3`) |
 | Scala package | `ember.editor.fxpage` |
-| Production dependencies | `scala-ee-ui-ember-fx`, the JVM rows of `-core`, `-rich-text`, `-format`, `-section`, `-layout`, `-document-formats` |
+| Production dependencies | `scala-ee-ui-ember-fx`, `-fx-document`, the JVM rows of `-core`, `-rich-text`, `-format`, `-section`, `-note`, `-field`, `-layout`, `-document-formats` |
 
-This is part of phase WL5 of [the Word-level plan](../docs/WORD-LEVEL-PLAN.md) (sections 5.7.5 and 5.7.7, spike
-S-WL3 in appendix I).
+This is part of phases WL5 and WL6 of [the Word-level plan](../docs/WORD-LEVEL-PLAN.md) (sections 5.7.5, 5.7.6 and
+5.7.7, spike S-WL3 in appendix I).
 
 ## Overview
 
@@ -41,6 +41,17 @@ column widths, the numbering and the indents are the same on every page. A table
 the header row itself). Caret, hit, selection and node highlights work in every part. A row taller than a page is
 not split (WL9), and a control or picture in a later part is a snapshot.
 
+### Stories on pages (3.1)
+
+Every page shows the header and footer its section gives it. A story is mounted once (`FxDocumentView.mountStory`)
+and stands live on one page; the other pages show `FxContainerMirror` copies whose page fields show their own page's
+number. A double click on a copy makes the story live there; while the selection is outside it, it is drawn faint.
+The chrome of a page (`FxPageBox.showChrome`) holds these areas, the short line above the notes of a column and the
+lines between columns where a section wants them; assistive technology reads the live areas only. A footnote stands
+at the foot of the column its reference is on, numbered, and moves with it; endnotes follow the last block; the
+continuous view lists the notes after the body (`FxDocumentPages.attachFlow`). A table of contents shows the pages
+of its headings and follows them.
+
 ## Example
 
 ```scala
@@ -63,10 +74,10 @@ the breaks are drawn there too.
 
 ## Installation
 
-Available from 3.0.0:
+Available from 3.0.0; stories on pages from 3.1.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-fx-page" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-fx-page" % "3.1.0"
 ```
 
 ## Tests
@@ -75,12 +86,17 @@ libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-fx-page" % "3.0.0"
 and line spacing, a shaded paragraph, the cull over 25 pages, odd-page and landscape sections),
 `FxPageGeometrySpec` (9: caret, hit, selection and decorations across the edge), `FxPageInputSpec` (5: typing,
 keys, a composition, mouse and copy across the edge), `FxPageSwapSpec` (1: page view and flow view over one
-session), `FxSectionLineSpec` (1) and `FxPagePrintSpec` (2: three pages to PDF; paper). Every test that edits ends
-with the check that the pages equal a fresh layout of the same document in a scene of its own (F-WL3-8). They
-open JavaFX windows; without a display they are cancelled. `FxPagePrintSpec` needs "Microsoft Print to PDF".
+session), `FxSectionLineSpec` (1), `FxPagePrintSpec` (2: three pages to PDF; paper), `FxPageContainerSpec` (8: lists,
+quotes and tables over pages) and `FxStorySpec` (9: a footnote at the foot of its page, moving with its reference;
+a header with each page's number, read once by assistive technology; made live on another page by a double click;
+a header taller than the margin; the notes in the flow view; a table of contents with its pages; an endnote; lines
+between columns). Every test that edits ends with the check that the pages equal a fresh layout of the same
+document in a scene of its own (F-WL3-8). They open JavaFX windows; without a display they are cancelled.
+`FxPagePrintSpec` needs "Microsoft Print to PDF".
 
 ## Related modules
 
 - [`ember-layout`](../ember-layout/README.md) — the composer.
-- [`ember-section`](../ember-section/README.md) — sections and page setup.
+- [`ember-section`](../ember-section/README.md) — sections, page setup, headers and footers.
+- [`ember-note`](../ember-note/README.md), [`ember-field`](../ember-field/README.md) — notes, fields and the table of contents.
 - [`ember-fx`](../ember-fx/README.md) — the document view, text blocks and their fragments.

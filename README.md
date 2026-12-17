@@ -8,6 +8,7 @@ hydrated editor in the browser; there is no `contenteditable` command layer unde
 | 2.0.0 | Scala.js | 3.9 | MIT |
 | 2.1.0 | Scala.js; the headless modules also on the JVM; a JavaFX editor (JVM) | 3.9 | MIT |
 | 3.0.0 (in development) | as 2.1, now as `com.anjunar:scala-ee-ui-ember-*` ([migration guide](docs/MIGRATION-3.0.md)) | 3.9 | MIT |
+| 3.1.0 (in development) | as 3.0, with headers, footers, notes, fields and the table of contents on pages ([moving from 3.0](docs/MIGRATION-3.1.md)) | 3.9 | MIT |
 
 2.0 renders through [Scala EE UI](https://github.com/anjunar/scala-ee-ui) 1.1 instead of `scalajs-ui` 1.1, and takes
 in the editor as a form control (`scalajs-ember-control` in 2.x, `scala-ee-ui-ember-control` from 3.0, formerly
@@ -192,8 +193,8 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-section`](ember-section/README.md) | JS + JVM | `section` | core, rich-text, format, json, html | Sections, page setup, section breaks, headers and footers; an addition to the Word profile |
 | [`ember-note`](ember-note/README.md) | JS + JVM | `note` | core, rich-text, format, json, html | Footnotes and endnotes; an addition to the Word profile |
 | [`ember-field`](ember-field/README.md) | JS + JVM | `field` | core, rich-text, format, list, note, json, html | Fields, the table of contents, captions and cross-references; an addition to the Word profile |
-| [`ember-layout`](ember-layout/README.md) | JS + JVM | `layout` | core, rich-text, format, section, document-formats | The page composer: blocks and sections in, pages out |
-| [`ember-page-actions`](ember-page-actions/README.md) | JS + JVM | `pageactions` | core, rich-text, section, actions, toolbar-core | Word's Layout group: margins, orientation, size, columns, breaks, the Page Setup dialog |
+| [`ember-layout`](ember-layout/README.md) | JS + JVM | `layout` | core, rich-text, format, section, note, field, document-formats | The page composer: blocks and sections in, pages out, with headers, footers and notes |
+| [`ember-page-actions`](ember-page-actions/README.md) | JS + JVM | `pageactions` | core, rich-text, section, note, field, actions, toolbar-core | Word's Layout group (margins, orientation, size, columns, breaks, the Page Setup dialog), its Header & Footer group and tools and its References group |
 | [`ember-json`](ember-json/README.md) | JS + JVM | `json` | core | Versioned JSON wire format, schema migration |
 | [`ember-html`](ember-html/README.md) | JS + JVM | `html` | core | Semantic HTML contract, fragment import/export |
 | [`ember-markdown`](ember-markdown/README.md) | JS + JVM | `markdown` | core | CommonMark 0.31.2 parser, writer, source maps |
@@ -219,14 +220,14 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-standard`](ember-standard/README.md) | JS | `standard` | standard-formats and nearly everything | The one place node types and renderers meet |
 | [`ember-document`](ember-document/README.md) | JS | `document` | document-formats, format, ui | The Word profile in the browser: formatted text as typed CSS |
 | [`ember-document-control`](ember-document-control/README.md) | JS | `documentcontrol` | document, actions, toolbar, browser-support, clipboard, history, browser-decoration, search | The Word profile's editor in the browser: toolbar and document, find and replace, spelling, Ember JSON as its value |
-| [`ember-page`](ember-page/README.md) | JS | `page` | ui, document, section, layout, document-formats | The page view in the browser: pages of the sections' size in one editable host, a paragraph or table across an edge |
+| [`ember-page`](ember-page/README.md) | JS | `page` | ui, document, section, note, field, layout, document-formats | The page view in the browser: pages of the sections' size in one editable host, a paragraph or table across an edge, headers, footers and notes on pages |
 | [`ember-control`](ember-control/README.md) | JS | `control` | control-core, browser-support, standard, toolbar, forms, table, code-highlighting, `scala-ee-ui-browser-forms`, `scala-ee-ui-browser-viewport` | The editor as a form control of Scala EE UI, Markdown as its value |
 | [`ember-fx`](ember-fx/README.md) | JVM | `fx` | core, view, `scala-ee-ui-javafx`, JavaFX 25 | The document view on JavaFX: text blocks, position map, caret and selection, viewport cull, accessibility |
 | [`ember-fx-standard`](ember-fx-standard/README.md) | JVM | `fxstandard` | fx and the standard node modules | JavaFX views of the standard nodes and marks |
 | [`ember-fx-document`](ember-fx-document/README.md) | JVM | `fxdocument` | fx, fx-standard, format, document-formats | The Word profile on JavaFX: paragraphs, headings and cells with their resolved formatting, section 8's emulations |
 | [`ember-fx-decoration`](ember-fx-decoration/README.md) | JVM | `fxdecoration` | fx, decoration | Paints decorations on JavaFX: paths in the view's overlay |
 | [`ember-fx-spelling`](ember-fx-spelling/README.md) | JVM | `fxspelling` | decoration, Apache Lucene's Hunspell | Hunspell dictionaries for the spell check; the only module with a third-party dependency |
-| [`ember-fx-page`](ember-fx-page/README.md) | JVM | `fxpage` | fx, section, layout, document-formats | The page view on JavaFX: pages of the sections' size, a paragraph across an edge, printing |
+| [`ember-fx-page`](ember-fx-page/README.md) | JVM | `fxpage` | fx, fx-document, section, note, field, layout, document-formats | The page view on JavaFX: pages of the sections' size, a paragraph across an edge, headers, footers and notes on pages, printing |
 | [`ember-fx-input`](ember-fx-input/README.md) | JVM | `fxinput` | fx, input-support, clipboard-core, history | Keyboard, mouse, input methods, clipboard and drag and drop on JavaFX |
 | [`ember-fx-toolbar`](ember-fx-toolbar/README.md) | JVM | `fxtoolbar` | toolbar-core, `scala-ee-ui-javafx-controls` | The command toolbar, its fields and dialogs, the link and image dialogs on JavaFX |
 | [`ember-fx-control`](ember-fx-control/README.md) | JVM | `fxcontrol` | fx-input, fx-standard, fx-toolbar, control-core, `scala-ee-ui-forms` | The editor as a form control of Scala EE UI on JavaFX, Markdown as its value |
