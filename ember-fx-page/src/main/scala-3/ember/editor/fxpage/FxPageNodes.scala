@@ -3,11 +3,14 @@ package ember.editor.fxpage
 import ember.editor.core.NodeId
 import ember.editor.fx.FxTextFragment
 import ember.editor.layout.{Fragment, Page, PageGeometry}
+import javafx.collections.FXCollections
 import javafx.geometry.Insets
-import javafx.scene.{Node, Scene}
+import javafx.scene.{AccessibleAttribute, Node, Scene}
 import javafx.scene.layout.{Background, BackgroundFill, Border, BorderStroke, BorderStrokeStyle, BorderWidths, CornerRadii, Region}
 import javafx.scene.paint.Color
 import javafx.scene.shape.Rectangle
+
+import scala.jdk.CollectionConverters.*
 
 /** The pages, one under the other, each centred in the column's width, on the desk's colour. */
 final class FxPagesPane(column: FxPageColumn) extends Region:
@@ -296,10 +299,30 @@ final class FxFragmentBox(val block: NodeId, val part: Int, sheet: Color = Color
     window.setWidth(pageWidth)
     window.setHeight(getHeight)
 
-/** The chrome of a page: nodes the page places itself. */
+/** The chrome of a page: nodes the page places itself. Assistive technology sees the live header
+  * and footer only, not their copies on the other pages nor the lines (5.12).
+  */
 private[fxpage] final class FxChromeLayer extends javafx.scene.layout.Pane:
 
   override protected def layoutChildren(): Unit = ()
+
+  override def queryAccessibleAttribute(
+      attribute: AccessibleAttribute,
+      parameters: Object*
+  ): Object =
+    attribute match
+      case AccessibleAttribute.CHILDREN =>
+        FXCollections.observableArrayList(
+          getChildren.asScala.filter(FxChromeLayer.read).asJava
+        )
+      case _ => super.queryAccessibleAttribute(attribute, parameters*)
+
+private[fxpage] object FxChromeLayer:
+
+  /** Whether assistive technology reads a node of the chrome: a live story, not a copy or a line.
+    */
+  def read(node: Node): Boolean =
+    !node.isInstanceOf[FxContainerMirror] && node.getClass != classOf[Region]
 
 /** A region that holds one node and leaves where it stands to its parent. */
 private[fxpage] final class FxLayer extends Region:

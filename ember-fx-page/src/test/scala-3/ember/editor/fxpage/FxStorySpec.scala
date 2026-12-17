@@ -146,6 +146,17 @@ final class FxStorySpec extends AnyFunSuite:
       val count = f.fx(f.column.pageCount)
       assert(count >= 3, s"$count pages")
       assert(f.fx(f.column.livePageOf(story)).contains(0))
+      // Assistive technology reads the live header only, not its copies on the other pages.
+      f.fx {
+        (0 until count).foreach { page =>
+          val layer = f.column.page(page).getChildrenUnmodifiable.get(0)
+          val read  = layer
+            .queryAccessibleAttribute(javafx.scene.AccessibleAttribute.CHILDREN)
+            .asInstanceOf[java.util.List[?]]
+            .asScala
+          assert(read.length == (if page == 0 then 1 else 0), s"page $page: $read")
+        }
+      }
       (0 until count).foreach { page =>
         assert(
           headerLabels(f, story, page) == Vector((page + 1).toString, count.toString),

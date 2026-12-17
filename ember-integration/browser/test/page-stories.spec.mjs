@@ -60,6 +60,12 @@ test('a header shows on every page with that page\'s number, and a new page coun
     Array.from({ length: count }, (_, at) => `Seite ${at + 1} von ${count}`)
   )
   expect(await call(page, 'liveHeaderPage')).toBe(0)
+  // Assistive technology reads the live header once: the copies on the other pages are hidden.
+  expect(
+    await page.evaluate(() =>
+      [...document.querySelectorAll('.ember-page-story[data-ember-story=header]')].map((area) => area.getAttribute('aria-hidden'))
+    )
+  ).toEqual(Array.from({ length: count }, (_, at) => (at === 0 ? null : 'true')))
   // Drawn in full while the caret is in it, faint once it is in the body.
   expect((await call(page, 'headerActive')).every((on) => on)).toBe(true)
   expect(await call(page, 'select', 0, 0)).toBe(true)

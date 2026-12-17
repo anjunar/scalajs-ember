@@ -2357,6 +2357,7 @@ final class PageView private (
         area.live = true
         area.element.removeAttribute(PageStyle.HeaderCopy)
         area.element.removeAttribute("contenteditable")
+        area.element.removeAttribute("aria-hidden")
         // On another page, its page fields show that page's values: they are drawn again.
         val before = refreshing
         if moved then
@@ -2388,6 +2389,8 @@ final class PageView private (
         area.live = false
         area.element.setAttribute(PageStyle.HeaderCopy, "")
         area.element.setAttribute("contenteditable", "false")
+        // A copy is read once, where the story is live (5.12).
+        area.element.setAttribute("aria-hidden", "true")
         val made = mutable.HashMap.empty[NodeId, AbstractComponent]
         document.childrenOf(story).zipWithIndex.foreach { (block, at) =>
           val (built, found) = scratch(PageSpecs.whole(document, block), area.element, at)
@@ -2663,6 +2666,7 @@ final class PageView private (
             elementOf(built).foreach { element =>
               element.setAttribute("contenteditable", "false")
               element.setAttribute(PageStyle.HeaderCopy, "")
+              element.setAttribute("aria-hidden", "true")
               element.removeAttribute("data-ember-node")
               val named = element.querySelectorAll("[data-ember-node]")
               (0 until named.length).foreach(i =>
