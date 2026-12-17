@@ -1,10 +1,13 @@
 package ember.editor.docx
 
 import ember.editor.core.*
+import ember.editor.field.{FieldKind, FieldNode, ReferenceShow, TocNode, TocSpec}
 import ember.editor.format.*
 import ember.editor.image.{ImageNode, PositivePixels}
 import ember.editor.list.{ListItemNode, ListKind, ListNode, ListNumbering}
-import ember.editor.richtext.{HeadingLevel, HeadingNode, ParagraphNode, StandardMarks}
+import ember.editor.note.{NoteKind, NoteNode}
+import ember.editor.richtext.{BreakKind, BreakNode, HeadingLevel, HeadingNode, ParagraphNode, StandardMarks}
+import ember.editor.section.{FirstSectionNode, HeaderFooterNode, HeaderFooterRole, HeaderFooterVariant, OddEvenPages, PageNumbering, PageSize, SectionBreak, SectionNode, SectionStart, TitlePage}
 import ember.editor.table.*
 
 import java.awt.image.BufferedImage
@@ -18,10 +21,11 @@ import scala.concurrent.{Await, ExecutionContext, Future}
 /** DOCX files made in Ember, for the check by hand in Word and LibreOffice
   * (docs/WORD-LEVEL-PLAN.md, Q-WL5, appendices P.6 and Q.8; docs/RELEASE-3.0.0.md, decision 2):
   * styles with run and paragraph formatting, tables with merged cells and a table style, lists,
-  * pictures, and the page setup of a file Ember read and wrote again, which it keeps until DX3 maps
-  * sections. Each document says in its own text what a reader should see. Every file is read back
-  * with Ember's own reader before it is kept; the losses of the export and of that import are
-  * printed, by kind.
+  * pictures, the page setup of a file Ember read and wrote again; and since DX3
+  * (docs/RELEASE-3.1.0.md) headers and footers with their variants and page fields, footnotes and
+  * endnotes, and a table of contents with captions and cross-references. Each document says in its
+  * own text what a reader should see. Every file is read back with Ember's own reader before it is
+  * kept; the losses of the export and of that import are printed, by kind.
   *
   * `ember-docxJVM/Test/runMain ember.editor.docx.WordHandcheck [<folder>]` writes the files into
   * `<folder>`, by default `target/word-handcheck`.
@@ -47,11 +51,14 @@ object WordHandcheck:
         Files.createDirectories(folder)
         val media = DocxMediaStore.inMemory()
         Vector(
-          "01-formatvorlagen.docx"    -> styles,
-          "02-tabellen.docx"          -> tables,
-          "03-listen.docx"            -> lists,
-          "04-bilder.docx"            -> pictures(media),
-          "05-seiteneinrichtung.docx" -> pageSetup(media)
+          "01-formatvorlagen.docx"      -> styles,
+          "02-tabellen.docx"            -> tables,
+          "03-listen.docx"              -> lists,
+          "04-bilder.docx"              -> pictures(media),
+          "05-seiteneinrichtung.docx"   -> pageSetup(media),
+          "06-kopf-und-fusszeilen.docx" -> headersAndFooters,
+          "07-fussnoten.docx"           -> notes,
+          "08-verzeichnis.docx"         -> contents
         ).foreach((name, document) => keep(folder.resolve(name), document, media))
 
   // -------------------------------------------------------------------------------------------
@@ -139,15 +146,34 @@ object WordHandcheck:
     def heading(level: HeadingLevel, value: String): NodeId =
       add(HeadingNode(id(), Vector(text(value)), level))
 
+    /** A paragraph that ends its page: its text, then a page break. */
+    def lastOnPage(value: String): NodeId =
+      paragraph(FormatSet.empty, text(value), add(BreakNode(id(), BreakKind.Page)))
+
+    /** A header or footer whose one paragraph has `inlines`. */
+    def story(role: HeaderFooterRole, variant: HeaderFooterVariant, inlines: NodeId*): NodeId =
+      add(HeaderFooterNode(id(), role, variant, Vector(paragraph(FormatSet.empty, inlines*))))
+
+    def field(kind: FieldKind): NodeId = add(FieldNode(id(), kind))
+
+    /** A note of `kind` whose one paragraph says `value`. */
+    def note(kind: NoteKind, value: String): NodeId =
+      add(NoteNode(id(), kind, Vector(para(value))))
+
     /** The document of the blocks, with the template's styles and numbering and `styles` beside
-      * them.
+      * them, and `first`, the first section's setup, in the head.
       */
-    def document(blocks: Vector[NodeId], styles: Vector[StyleNode] = Vector.empty): Document =
+    def document(
+        blocks: Vector[NodeId],
+        styles: Vector[StyleNode] = Vector.empty,
+        first: Option[FirstSectionNode] = None
+    ): Document =
       val sheet = StyleSheetNode.of(DefaultTemplate.defaults, DefaultTemplate.styles ++ styles)
       val root  = RootNode(id(), blocks)
-      val head  = DefaultTemplate.headOf(id())
+      val bare  = DefaultTemplate.headOf(id())
+      val head  = bare.copy(children = bare.children ++ first.map(_.id))
       val nodes = built.result() ++ Vector(root, head, sheet) ++ DefaultTemplate.styles ++ styles ++
-        (DefaultTemplate.numberingNode +: DefaultTemplate.definitions)
+        (DefaultTemplate.numberingNode +: DefaultTemplate.definitions) ++ first
       Document
         .build(schema, root.id, nodes, Some(head.id))
         .fold(errors => throw new IllegalStateException(errors.mkString("; ")), identity)
@@ -486,7 +512,7 @@ object WordHandcheck:
     out.toByteArray
 
   /** A file with two sections, read by Ember, a paragraph added in Ember, and written again: Ember
-    * 3.0 keeps the page setup a file has (DX1) and does not yet write its own (DX3).
+    * reads the page setup a file has as its sections (DX3) and writes it back.
     */
   def pageSetup(media: DocxMediaStore): Document =
     def p(text: String, properties: String = ""): String =
@@ -500,7 +526,7 @@ object WordHandcheck:
       p(
         "Abschnitt 1: A4 hoch, Ränder oben, unten und rechts 2 cm, links 3 cm. Ember hat diese " +
           "Datei gelesen und wieder geschrieben; die Seiteneinrichtung kam aus der Datei, Ember " +
-          "3.0 behält sie, schreibt aber noch keine eigene (das kommt mit DX3 in 3.1)."
+          "liest sie seit 3.1 als seine Abschnitte und schreibt sie zurück."
       ),
       p(
         "Nach diesem Absatz endet Abschnitt 1 mit einem Abschnittswechsel (nächste Seite).",
@@ -536,3 +562,204 @@ object WordHandcheck:
         document.headId
       )
       .fold(errors => throw new IllegalStateException(errors.mkString("; ")), identity)
+
+  /** Headers and footers (DX3): a first page of its own, odd and even pages, "Seite X von Y" in the
+    * footer, and a second section in landscape with footers of its own, numbered i and ii, that
+    * takes the headers of the first section.
+    */
+  def headersAndFooters: Document =
+    val b     = new Blocks
+    val first = FirstSectionNode(
+      FirstSectionNode.fixedId,
+      FormatSet.of(TitlePage(true), OddEvenPages(true)),
+      Vector(
+        b.story(
+          HeaderFooterRole.Header,
+          HeaderFooterVariant.First,
+          b.text("Kopfzeile der ersten Seite: nur auf Seite 1")
+        ),
+        b.story(
+          HeaderFooterRole.Header,
+          HeaderFooterVariant.Default,
+          b.text("Kopfzeile der ungeraden Seiten (3, 5, ...)")
+        ),
+        b.story(
+          HeaderFooterRole.Header,
+          HeaderFooterVariant.Even,
+          b.text("Kopfzeile der geraden Seiten (2, 4, ...)")
+        ),
+        b.story(
+          HeaderFooterRole.Footer,
+          HeaderFooterVariant.First,
+          b.text("Fußzeile der ersten Seite, ohne Seitenzahl")
+        ),
+        b.story(
+          HeaderFooterRole.Footer,
+          HeaderFooterVariant.Default,
+          b.text("Seite "),
+          b.field(FieldKind.PageNumber),
+          b.text(" von "),
+          b.field(FieldKind.PageCount),
+          b.text(" (ungerade)")
+        ),
+        b.story(
+          HeaderFooterRole.Footer,
+          HeaderFooterVariant.Even,
+          b.text("Seite "),
+          b.field(FieldKind.PageNumber),
+          b.text(" von "),
+          b.field(FieldKind.PageCount),
+          b.text(" (gerade)")
+        )
+      )
+    )
+    val second = b.add(
+      SectionNode(
+        b.id(),
+        FormatSet.of(
+          SectionBreak(SectionStart.NextPage),
+          PageSize.A4.turned,
+          PageNumbering(NumberFormat.LowerRoman, Some(1)),
+          TitlePage(false)
+        ),
+        Vector(
+          b.story(
+            HeaderFooterRole.Footer,
+            HeaderFooterVariant.Default,
+            b.text("Abschnitt 2, Seite "),
+            b.field(FieldKind.PageNumber),
+            b.text(" (eigene Fußzeile, ungerade)")
+          ),
+          b.story(
+            HeaderFooterRole.Footer,
+            HeaderFooterVariant.Even,
+            b.text("Abschnitt 2, Seite "),
+            b.field(FieldKind.PageNumber),
+            b.text(" (eigene Fußzeile, gerade)")
+          )
+        )
+      )
+    )
+    b.document(
+      Vector(
+        b.heading(HeadingLevel.H1, "Kopf- und Fußzeilen"),
+        b.para(
+          "Abschnitt 1 hat vier Seiten A4 hoch: eine eigene erste Seite und verschiedene gerade " +
+            "und ungerade Seiten. Oben und unten auf jeder Seite steht, was dort zu sehen sein soll."
+        ),
+        b.lastOnPage(
+          "Seite 1: oben „Kopfzeile der ersten Seite“, unten „Fußzeile der ersten Seite“."
+        ),
+        b.lastOnPage(
+          "Seite 2: oben „Kopfzeile der geraden Seiten“, unten „Seite 2 von 6 (gerade)“."
+        ),
+        b.lastOnPage(
+          "Seite 3: oben „Kopfzeile der ungeraden Seiten“, unten „Seite 3 von 6 (ungerade)“."
+        ),
+        b.para(
+          "Seite 4: oben „Kopfzeile der geraden Seiten“, unten „Seite 4 von 6 (gerade)“. Danach " +
+            "beginnt Abschnitt 2 auf einer neuen Seite."
+        ),
+        second,
+        b.lastOnPage(
+          "Abschnitt 2 ist A4 quer und hat keine eigene erste Seite. Seite 5 des Dokuments: " +
+            "unten „Abschnitt 2, Seite i (eigene Fußzeile, ungerade)“, die Seitenzahl beginnt neu " +
+            "und ist römisch. Oben steht die Kopfzeile der ungeraden Seiten aus Abschnitt 1, denn " +
+            "Abschnitt 2 hat keine eigene Kopfzeile („Mit vorheriger verknüpfen“)."
+        ),
+        b.para(
+          "Seite 6 des Dokuments: unten „Abschnitt 2, Seite ii (eigene Fußzeile, gerade)“, oben " +
+            "die Kopfzeile der geraden Seiten aus Abschnitt 1."
+        )
+      ),
+      first = Some(first)
+    )
+
+  /** Footnotes and endnotes (DX3): numbered 1, 2, 3 across pages, and endnotes i, ii at the end. */
+  def notes: Document =
+    val b = new Blocks
+    b.document(
+      Vector(
+        b.heading(HeadingLevel.H1, "Fuß- und Endnoten"),
+        b.paragraph(
+          FormatSet.empty,
+          b.text("Dieser Satz hat Fußnote 1."),
+          b.note(NoteKind.Footnote, "Fußnote 1: sie steht unten auf Seite 1."),
+          b.text(" Dieser hat Fußnote 2."),
+          b.note(
+            NoteKind.Footnote,
+            "Fußnote 2: über ihr steht der kurze Trennstrich, den Word über Fußnoten zeichnet."
+          )
+        ),
+        b.paragraph(
+          FormatSet.empty,
+          b.text("Dieser Satz hat Endnote i."),
+          b.note(
+            NoteKind.Endnote,
+            "Endnote i: sie steht am Ende des Dokuments, nicht auf Seite 1."
+          ),
+          b.text(" Nach diesem Absatz folgt ein Seitenumbruch."),
+          b.add(BreakNode(b.id(), BreakKind.Page))
+        ),
+        b.paragraph(
+          FormatSet.empty,
+          b.text("Seite 2: dieser Satz hat Fußnote 3, die Zählung geht weiter."),
+          b.note(NoteKind.Footnote, "Fußnote 3: unten auf Seite 2."),
+          b.text(" Und dieser Endnote ii."),
+          b.note(NoteKind.Endnote, "Endnote ii: nach Endnote i, am Ende des Dokuments.")
+        ),
+        b.para(
+          "Die Nummern im Text sind hochgestellt. In jeder Notiz steht die Nummer vor dem Text; " +
+            "Ember schreibt kein Leerzeichen dahinter, Word fügt beim Einfügen eines an."
+        )
+      )
+    )
+
+  /** A table of contents with three headings on three pages, a caption numbered by a sequence
+    * field, cross-references to a heading's text and page and to the caption's number, and the date
+    * (DX3).
+    */
+  def contents: Document =
+    val b       = new Blocks
+    val result  = b.heading(HeadingLevel.H1, "Ergebnis")
+    val caption = b.paragraph(
+      FormatSet.empty,
+      b.text("Tabelle "),
+      b.field(FieldKind.Sequence("Tabelle")),
+      b.text(": Ein Beispiel")
+    )
+    b.document(
+      Vector(
+        b.para("Inhalt"),
+        b.add(TocNode(b.id(), TocSpec(3))),
+        b.para(
+          "Ember schreibt das Verzeichnis und den Seitenverweis ohne Seitenzahlen und markiert " +
+            "sie zum Aktualisieren. Wenn Word sie nicht selbst aktualisiert: Strg+A, dann F9. " +
+            "Danach zeigt das Verzeichnis „Einleitung 2“, eingerückt „Hintergrund 2“ und " +
+            "„Ergebnis 3“, jeder Eintrag ein Link zu seiner Überschrift."
+        ),
+        b.lastOnPage("Ende von Seite 1."),
+        b.heading(HeadingLevel.H1, "Einleitung"),
+        b.paragraph(
+          FormatSet.empty,
+          b.text("Siehe das Kapitel „"),
+          b.field(FieldKind.CrossReference(result, ReferenceShow.Text)),
+          b.text("“ auf Seite "),
+          b.field(FieldKind.CrossReference(result, ReferenceShow.Page)),
+          b.text(" (soll „Ergebnis“ und „3“ zeigen) und auf "),
+          b.field(FieldKind.CrossReference(caption, ReferenceShow.Number)),
+          b.text(" (soll „Tabelle 1“ zeigen).")
+        ),
+        b.heading(HeadingLevel.H2, "Hintergrund"),
+        b.paragraph(
+          FormatSet.empty,
+          b.text("Heute ist der "),
+          b.field(FieldKind.DateTime("dd.MM.yyyy")),
+          b.text(" (das Datum des Öffnens). Nach diesem Absatz folgt ein Seitenumbruch."),
+          b.add(BreakNode(b.id(), BreakKind.Page))
+        ),
+        result,
+        caption,
+        b.para("Über diesem Absatz steht „Tabelle 1: Ein Beispiel“.")
+      )
+    )

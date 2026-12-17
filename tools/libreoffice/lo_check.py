@@ -344,8 +344,12 @@ def check(office, path, out, cases, pages):
         sizes = page_sizes(doc, result["pages"])
         result["page_sizes_mm"] = [[round(w / 100, 1), round(h / 100, 1)] for w, h in sizes]
         if pages or name in cases:
+            cursor = doc.getCurrentController().getViewCursor()
             for page, (width, height) in enumerate(sizes, 1):
                 png = os.path.join(out, "%s-%d.png" % (name, page))
+                # The PNG filter draws the page the view cursor is on and passes PageRange by, so the
+                # cursor goes there first; page_sizes left it on the last page.
+                cursor.jumpToPage(page)
                 # 144 dpi in the page's own size, so that a page across or of another format is not
                 # squeezed.
                 filter_data = uno.Any(
