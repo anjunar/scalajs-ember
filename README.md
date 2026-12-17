@@ -11,6 +11,7 @@ hydrated editor in the browser; there is no `contenteditable` command layer unde
 | 3.1.0 (in development) | as 3.0, with headers, footers, notes, fields and the table of contents on pages ([moving from 3.0](docs/MIGRATION-3.1.md)) | 3.9 | MIT |
 | 3.2.0 (in development) | as 3.1, with comments and tracked changes in both editors and in DOCX ([moving from 3.1](docs/MIGRATION-3.2.md)) | 3.9 | MIT |
 | 3.3.0 (in development) | as 3.2, with line numbers, hyphenation, floating pictures, text boxes and rows across pages ([moving from 3.2](docs/MIGRATION-3.3.md)) | 3.9 | MIT |
+| 3.4.0 (in development) | as 3.3, with mail merge, compare documents, AutoCorrect, Restrict Editing, ODT and a template gallery ([moving from 3.3](docs/MIGRATION-3.4.md)) | 3.9 | MIT |
 
 2.0 renders through [Scala EE UI](https://github.com/anjunar/scala-ee-ui) 1.1 instead of `scalajs-ui` 1.1, and takes
 in the editor as a form control (`scalajs-ember-control` in 2.x, `scala-ee-ui-ember-control` from 3.0, formerly

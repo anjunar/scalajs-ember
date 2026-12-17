@@ -13,8 +13,22 @@ own updates included. The release is made on a branch `release/3.3.x` cut at the
 version, the signed artifacts and the tag `v3.3.0`; nothing else goes onto it. A fix for 3.3 is made on
 `release/3.3.x` and brought to `master` as well.
 
-The base is not pushed: `origin/master` is `0d3a927`, the base of 3.2.0. Pushing `master` up to the base, on the
-owner's word, runs the CI at it (decision 2).
+The base is pushed: on the owner's word ("ja, pushen bis 78a883d") `master` went up to `78a883d` on 2026-12-17. Its
+run 50103260592 passed the Scala job; the browser suite failed 14 tests and the Pages build its demo test, so the
+deploy did not run. Both were the tests, not the editor, and both are fixed on `master` after the base:
+
+* The 14 were page edge tests of Chromium on Linux (`page-keys`, `page-input`, `page-print`). They look for the
+  first paragraph that stands on two pages; since WL9 a table row breaks across pages, and with the CI's fonts the
+  first was one in a table cell, where the caret keys go to the neighbouring cell and not on in the cell as in Word.
+  `e9552a1` makes the tests take a paragraph of the body, as they mean to; that the keys went to the neighbouring
+  cell is finding F-WL10-1 of 3.4 (fixed in `63156c8`, in 3.4.0).
+* The demo test found the merged row of the Word sample twice, as the row now breaks across pages: in `a2ad21c`
+  the locator takes its first part (`td[colspan="3"]`, then `.first()`).
+
+Recommended for the release: cut `release/3.3.x` at `78a883d` as below, put the two test fixes onto it as one
+commit of their own before the release commit (`ember-integration/browser/test/page-helpers.mjs` and
+`page-input.spec.mjs` as in `e9552a1`, and the one line of `ember-demo/test/word.spec.mjs`), push the branch, and
+release once its CI is green. In 3.3.0 the caret keys in a cell a page cuts go to the neighbouring cell (F-WL10-1).
 
 ## What 3.3.0 is
 
