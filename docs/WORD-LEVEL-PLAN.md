@@ -1048,8 +1048,8 @@ The order inside each stage is in appendix G.5, with the counts it rests on.
   Paste from Google Docs and LibreOffice goes through the general path. Pictures from Word's clipboard need its
   RTF part and come later.
 - **Markdown** is unchanged and reports the loss for formatted documents.
-- **ODT** later. The model is neutral where it matters; covered cells and section start markers are in fact
-  closer to ODF than to DOCX.
+- **ODT** since WL10 (5.13): `ember-odt`, import and export. The model was neutral where it mattered; covered cells
+  and section start markers are in fact closer to ODF than to DOCX.
 
 ### 5.11 History, and why there is no co-editing
 
@@ -1142,6 +1142,17 @@ styles; the file's value is kept), no editable ranges made in Ember (those a fil
 shading of the editable ranges, no form fields to fill in (Forms locks the document as read only does), and no
 groups of people but everyone: a range for a named editor is matched by the author's name or id. The protection is
 a lock on the editor as Word's is, not encryption: whoever has the file can read it, and another program can edit it.
+
+| Feature | Model | Views | Actions | DOCX |
+| --- | --- | --- | --- | --- |
+| ODT | `ember-odt`, a module beside `ember-docx` on its ZIP and XML layer, with its errors, limits, media store and loss report (D-WL248): `OdtExport.write` writes OpenDocument text 1.3 of the Word profile, `OdtImport.read` reads it into the profile's nodes, both on JVM and Scala.js. Styles as LibreOffice names its own, Normal as `Standard` and Heading 1 as `Heading_20_1` (D-WL254); numbering definitions as list styles (D-WL253); sections as page styles whose headers and footers carry over as Word's do (D-WL255); fields, the table of contents and date pictures (D-WL252); pictures and text boxes in the line (D-WL251); breaks and tab stops as LibreOffice reads them (D-WL249, D-WL250); what a table style gives written on the cells and their text (D-WL256) | nothing new: an imported document is a document of the profile | none of its own: the application offers ODT beside DOCX where it opens and saves files; the browser harness reads ODT as it reads DOCX (`mountOdt`) | nothing: ODT is a format of its own; a DOCX file read into Ember and written as ODT reports what DOCX's import kept and ODT cannot carry |
+
+What ODT does not do, by decision: no comments (reported), no tracked changes (written as accepted, read as accepted,
+reported), no document protection, no mail merge data, no table or list styles as styles (their effect is written on
+the tables, lists and text), no numbered headings through LibreOffice's chapter numbering (reported), no floating
+places of pictures and text boxes (written and read in the line, reported), no bookmarks, no embedded objects or
+drawings but a shape with text, no `.ott` written (a template is read as a document), no flat XML (`.fodt`) and no encrypted files (refused as
+protected). Nothing a file names outside the package is ever fetched.
 
 ## 6. Changes to existing code
 
@@ -1313,6 +1324,7 @@ Names are proposals. "Cross" means built for JS and JVM, like the headless modul
 | `ember-page-actions` | cross | the Layout group and the Page Setup dialog, as an `EditorAddition` (D-WL112); the Header & Footer and References groups (WL6, D-WL174); the Mailings group (WL10, D-WL230) | new (WL5) |
 | `ember-merge` | cross | Finish & Merge (`MailMerge`) and recipients from CSV (`MergeTable`); the mail merge's model is `ember-field`'s (D-WL227 to D-WL229) | new (WL10) |
 | `ember-autocorrect` | cross | Word's AutoCorrect and AutoFormat As You Type, the options dialog; an addition to the mail and the Word profile (D-WL238 to D-WL241) | new (WL10) |
+| `ember-odt` | cross | ODT import and export of the Word profile on `ember-docx`'s ZIP and XML layer (D-WL248 to D-WL256) | new (WL10) |
 | `ember-json`, `ember-html`, `ember-markdown`, `ember-clipboard`, `ember-history`, `ember-input` | cross | as in 6.1 | extended |
 | `ember-view` | cross | the platform-neutral projection that FX3 is building; + mount at a node, refresh for derived changes, fragments | extended |
 | `ember-document-formats` | cross | the Word profile, headless half: its extension set and format supports (the twin of `ember-standard-formats`) | new |
@@ -1329,7 +1341,7 @@ Names are proposals. "Cross" means built for JS and JVM, like the headless modul
 | `ember-fx-document`, `ember-fx-document-control` | JVM | the Word profile and `DocumentEditor` on JavaFX | new |
 
 ```text
-core ◄─ rich-text ◄─ format ◄─ list, table, review ◄─ document-formats ◄─ docx
+core ◄─ rich-text ◄─ format ◄─ list, table, review ◄─ document-formats ◄─ docx ◄─ odt
 format ◄─ section, note ◄─ field          section, note, field, document-formats ◄─ layout ◄─ page, fx-page
 field, section ◄─ merge
 section, note, field, merge, actions ◄─ page-actions
@@ -1800,6 +1812,15 @@ S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-W
 | D-WL245 | a pre-commit rule of the review enforces the protection for the user's edits and for undo and redo; imports, other participants and the program pass. Read only and forms compare the document outside the editable ranges as tokens without node ids before and after an edit (`LockedView`), the head with it but the protection itself; comments leave out the comment threads and their ranges; tracked changes refuse switching tracking off, accepting and rejecting, and an edit the original shows (`OriginalView`, the safety net's view, whatever the tracking policy). An editable range is a pair of the import's hidden markers, `w:permStart` with `w:edGrp="everyone"` or a `w:ed` the author's name or id matches, and the `w:permEnd` of its id; the markers themselves stay locked. The comparison reads the whole document on every edit of a protected one (WL10) | a list of commands each restriction allows, which misses every command a module adds; refusing in the views, which the headless editor and the history would pass | 5.9, 5.13 |
 | D-WL246 | DOCX: `w:documentProtection` is read where the schema has the protection, its hash in the transitional form (`w:cryptAlgorithmSid`, `w:cryptSpinCount`, `w:hash`, `w:salt`) or the newer one (`w:algorithmName`, `w:spinCount`, `w:hashValue`, `w:saltValue`); a hash of an algorithm Ember does not know is kept and matches no password. The export writes the file's element back while the protection says the same, else one as Word 2013 writes it, with the file's other attributes such as `w:formatting`; none where the document has no protection. `w:permStart` and `w:permEnd` stay hidden markers, written back where they stood (WL10) | mapping the editable ranges to marks of their own, which Ember makes none of yet | appendix B |
 | D-WL247 | the Protect group (`ProtectAddition`, `ProtectActions`) in `ember-review-actions`: one Restrict Editing button, pressed while a protection is enforced, whose dialog starts the protection (the restriction, the password twice) or stops it (the password, where there is one); the restriction kept unenforced is offered again. `FormField.Secret`, new in `ember-toolbar-core`: a password field that starts empty and that the browser does not keep (`autocomplete="new-password"`), JavaFX's `PasswordField` (WL10) | Word's Restrict Editing pane, a side pane of its own; a password in a text field that shows it | 5.12, 5.13 |
+| D-WL248 | ODT is a module of its own, `ember-odt`, on `ember-docx`'s ZIP and XML layer, which WL10 opens to the editor's modules (`private[editor]`: the ZIP reader and writer, the XML tree, reader and writer, `Step`, the UTF-8 codec, the loss report and the picture sniffing). It shares DOCX's errors (`DocxError`), limits, media store and loss report, so that an application handles both formats alike. `OdtExport.write(document, media)` and `OdtImport.read(bytes, schema, media, generator, links)` mirror DOCX's. ODF 1.3: `mimetype` stored first, the manifest, content, styles, meta and settings, pictures under `Pictures/`; an encrypted file is refused as protected, another kind of package as not a text document (WL10) | a ZIP and XML layer of its own; a format SPI that both formats implement | 5.13 |
+| D-WL249 | Tab stops stand from the margin, as Word's: the export writes LibreOffice's `TabsRelativeToIndent` as false, and the import moves a file's tab stops by the paragraph's indent where it says true, as LibreOffice's own documents do. Default tab stops stand every half inch (`TabLayout.DefaultInterval`): the export writes that distance, and the import reports another as a loss (LibreOffice's 1.25 cm) | tab stops written relative to the indent; the file's default distance as a model property | 5.13 |
+| D-WL250 | OpenDocument has no break inside a paragraph: a page or column break splits the paragraph, the part after it beginning with `fo:break-before`. A break that ends a paragraph goes to the next paragraph of the story, as LibreOffice writes it, and leaves no empty paragraph; at the end of a story the empty paragraph stays. The import reads a page break before a paragraph as `PageBreakBefore`, a column break as a break at its start | an empty paragraph after every break; breaks as soft page breaks | 5.13 |
+| D-WL251 | Pictures and text boxes are written as frames in the line (`as-char`), on LibreOffice's graphic styles `Graphics` and `Frame`, without which LibreOffice reads a picture as a drawing; the place of a floating one is lost both ways, and reported. A shape with text (`draw:custom-shape`, `draw:rect`), the form LibreOffice gives a Word text box it read from DOCX, is read as a text box and its outline reported; other drawings and embedded objects are lost, and a picture outside the package is never fetched | floating frames anchored to the paragraph; drawings as preserved XML | 5.13 |
+| D-WL252 | Fields: page number, page count, date and time with a date style made from Word's picture and read back into one (`number:date-style`), title, subject, comments, keywords, author, and sequences with their declarations; a field Ember knows but ODT has no element for is written as its text and reported, a field of ODT Ember has no kind for is read as its text and reported. The table of contents is `text:table-of-content` with its levels, page numbers and links and its entries as the index body | every field as its text; fields kept as preserved XML | 5.13 |
+| D-WL253 | Numbering definitions are named list styles: the name from the definition's id, the display name the definition's, but not `Outline`, the name of LibreOffice's chapter numbering, which LibreOffice would number the headings with (written `Outline list`); levels in the label-alignment mode, a list's start as the first item's start value, a continued list as `continue-numbering`. The import reads named and automatic list styles as definitions, gives a list without a style the one its first paragraph's style names (as OpenDocument says of `text:list`), and reports numbered headings of LibreOffice's chapter numbering as lost | automatic list styles per list; heading numbering mapped to a definition linked to the heading styles | 5.13 |
+| D-WL254 | Styles: Word's Normal and Heading 1 to 6 are LibreOffice's `Standard` and `Heading_20_1` to `Heading_20_6` both ways, unless a file has styles of those names already; other names are encoded as ODF encodes them (`_20_` for a space), the display name where it differs. The import keeps the gallery, priority, hidden flag and links of the template's built-in styles and shows a file's own styles in the gallery. Table and list styles are not OpenDocument's: their effect is written on the tables, lists and text, reported where a style is not the template's own, whose table styles the import adds again | table styles as LibreOffice's table templates; every style under its encoded id | 5.13 |
+| D-WL255 | Sections are page styles (`Standard`, then `Section_1` and on) with their page layouts. Word's top margin is where the text begins, OpenDocument's where the header begins: the export writes the header distance as the margin and the rest as the header's height, and the import adds them up again. Word's headers and footers carry over from the section before, OpenDocument's page styles stand alone: the export writes every page style with its resolved stories, all bands of a role some page shows (an empty one where a page shows none, as OpenDocument shows the plain band where a left or first one is missing); the import writes a section's story only where it differs from what Word would carry over, comparing the bands without the values of their fields and the names of automatic styles, as LibreOffice writes each page style with its own field values | a section's stories always written; headers compared as written | 5.13 |
+| D-WL256 | What a table style gives a region (the header row's bold white text, banded shading) is written where OpenDocument can carry it: shading, borders and margins on the cells, and on the paragraphs and runs of a cell the difference between their formatting resolved with and without their place in the table, so that a paragraph style keeps its precedence over the table style. A note or text box in a cell gets nothing from it, as in Word | the table style's region formatting laid on directly; the table style lost | 5.13 |
 
 ## 14. Questions and decisions
 
@@ -5990,3 +6011,54 @@ adds to 3.2 and breaks nothing an application calls ([MIGRATION-3.3.md](MIGRATIO
   is clipped (D-WL225).
 * Hyphenation: none on JavaFX and in the flow views; the zone, the limit of consecutive hyphens and the capitals
   are kept for the file and not shown (D-WL218).
+
+## Appendix W. WL10: evidence
+
+WL10 is being built on 2026-12-17, locally on `master` after 3.3.0's base, on the owner's "Dann zieh mal bis ende
+durch" and the coordinator's brief to finish the plan in order. Ordinary design questions are decided by
+recommendation and recorded in section 13. Findings are numbered F-WL10-1 on. The gate and the rest of this
+appendix follow when WL10 is complete; this section holds what the features left as they were built.
+
+### W.5 ODT
+
+`ember-odt` writes and reads OpenDocument text of the Word profile (5.13, D-WL248 to D-WL256). Checked on
+2026-12-17:
+
+* **Specs, both rows, 23 green.** `OdtRoundTripSpec`: the package (the `mimetype` first and stored, the manifest),
+  the elements and styles as LibreOffice names them, a sample with a heading, runs, a style of its own, a break
+  inside a paragraph, nested and numbered lists, merged cells, a footnote, a link, fields with a date picture, a
+  table of contents, a section across the page with a picture, a header and metadata read back as it was, the
+  picture's bytes, a second round giving the same, and no loss for the sample; then the cases LibreOffice reads
+  otherwise (below). `OdtImportSpec`: a file as LibreOffice writes one, its built-in styles as Word's, white space
+  collapsed, tab stops relative to the indent, automatic list styles, the page style with its header, data styles,
+  the losses, an encrypted file, a spreadsheet, the smallest file; headers carried over between page styles, a
+  list's style from its first paragraph, a shape with text. `OdtFuzzSpec`: 400 damaged files read or refused, none
+  with an exception.
+* **Ember's ODT in LibreOffice 26.8, headless** (`tools/libreoffice`, only Ember's files): the sample and the ten
+  hand-check documents made in Ember (`target/word-handcheck`, read with `ember-docx` and written as ODT) all open
+  without repair, with the page counts of their DOCX in LibreOffice but one (`10-objekte-und-zeilen`: 3 pages
+  against 2, its floating picture and text box in the line, D-WL251), the same paragraphs and tables, and their
+  pictures as pictures. Pages looked at: lists (every number as the text says it should be), tables (merged cells,
+  the table style's header row and first column), pictures, the landscape section with its own footer and the
+  header carried over, page numbers in roman figures.
+* **Back from LibreOffice.** LibreOffice's ODT of each of those files, and LibreOffice's ODT of Ember's DOCX files,
+  read by Ember: the same text as the file it came from in all of them but the documented losses (a cross-reference
+  read as its text, tracked deletions accepted, a text box's place); no loss at all for the files LibreOffice wrote
+  from Ember's ODT.
+* **Ember's page view of ODT** (`mountOdt` of the browser harness, `ember-pages.mjs`): the sample's first page as
+  LibreOffice draws it, the tab stops included.
+
+Findings, all fixed before the commit, with a spec each:
+
+| Finding | What | Fix |
+| --- | --- | --- |
+| F-WL10-3 | A page break that ends a paragraph left an empty paragraph at the top of the next page | the break goes to the next paragraph (D-WL250) |
+| F-WL10-4 | Reading headers back, every later section got empty first-page stories, and Word's carrying over was compared on the XML as written | what Word shows so far is tracked per story; bands compared without field values and style names (D-WL255) |
+| F-WL10-5 | LibreOffice read Ember's pictures as drawings | frames on LibreOffice's `Graphics` and `Frame` styles (D-WL251) |
+| F-WL10-6 | A table style's text formatting (the header row's bold white text) was lost | written as the difference on the cell's text (D-WL256) |
+| F-WL10-7 | LibreOffice took the list style named `Outline` for its chapter numbering, numbered the headings and counted the list on from them | the display name `Outline list` (D-WL253) |
+| F-WL10-8 | LibreOffice's default tab stops (1.25 cm) instead of Word's 12.7 mm | `style:tab-stop-distance` written; another distance reported on import (D-WL249) |
+| F-WL10-9 | LibreOffice's ODT of a Word text box (a shape with text) lost its text; a list styled through its paragraphs lost its numbering definition | read as a text box; the first paragraph's list style (D-WL251, D-WL253) |
+
+Not verified: Word itself reading Ember's ODT, other programs than LibreOffice, and the corpus (its files are not
+ODT, and only Ember's own exports go to LibreOffice).

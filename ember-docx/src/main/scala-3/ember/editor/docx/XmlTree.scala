@@ -14,7 +14,7 @@ package ember.editor.docx
   * turns them back into the prefixes it declares. A token whose prefix is not declared stays as it
   * was.
   */
-private[docx] object XmlTree:
+private[editor] object XmlTree:
 
   /** The namespace of markup compatibility. */
   val Mc = "http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -126,7 +126,7 @@ private[docx] object XmlTree:
   * written; an attribute in that namespace still gets a prefix of its own. Characters XML does not
   * allow are left out: the mapping above has reported them.
   */
-private[docx] object XmlWriter:
+private[editor] object XmlWriter:
 
   val declaration = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n"
 

@@ -5,7 +5,7 @@ import scala.concurrent.{ExecutionContext, Future}
 /** A piece of work that may finish later (inflating and deflating are streams in the browser) and
   * may be refused (F-WL4-1). On the JVM it is complete when it returns.
   */
-private[docx] final class Step[+A](val run: Future[Either[DocxError, A]]):
+private[editor] final class Step[+A](val run: Future[Either[DocxError, A]]):
 
   def map[B](f: A => B)(using ExecutionContext): Step[B] = new Step(run.map(_.map(f)))
 
@@ -15,7 +15,7 @@ private[docx] final class Step[+A](val run: Future[Either[DocxError, A]]):
       case Right(value) => f(value).run
     })
 
-private[docx] object Step:
+private[editor] object Step:
 
   def pure[A](value: A): Step[A] = new Step(Future.successful(Right(value)))
 

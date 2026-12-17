@@ -3,7 +3,7 @@ package ember.editor.docx
 import scala.concurrent.{ExecutionContext, Future}
 
 /** One entry of a ZIP archive as its central directory describes it. */
-private[docx] final case class ZipEntry(
+private[editor] final case class ZipEntry(
     name: String,
     method: Int,
     compressedSize: Long,
@@ -24,7 +24,7 @@ private[docx] final case class ZipEntry(
   * ([[DeflatePlatform]]), which stops as soon as more bytes come out than the directory names or
   * the limits allow.
   */
-private[docx] final class ZipArchive private (
+private[editor] final class ZipArchive private (
     bytes: Array[Byte],
     val entries: Vector[ZipEntry],
     limits: DocxLimits
@@ -73,12 +73,12 @@ private[docx] final class ZipArchive private (
         if start + entry.compressedSize > bytes.length then Left(DocxError.Truncated("entry"))
         else Right(start.toInt)
 
-private[docx] object ZipArchive:
+private[editor] object ZipArchive:
 
-  private[docx] def short(bytes: Array[Byte], at: Int): Int =
+  private[editor] def short(bytes: Array[Byte], at: Int): Int =
     (bytes(at) & 0xff) | ((bytes(at + 1) & 0xff) << 8)
 
-  private[docx] def int(bytes: Array[Byte], at: Int): Int =
+  private[editor] def int(bytes: Array[Byte], at: Int): Int =
     (bytes(at) & 0xff) | ((bytes(at + 1) & 0xff) << 8) | ((bytes(at + 2) & 0xff) << 16) |
       ((bytes(at + 3) & 0xff) << 24)
 
@@ -215,7 +215,11 @@ private[docx] object ZipArchive:
 /** An item to be written into an archive. `compress` is false for data that is compressed already,
   * such as a PNG or a JPEG: deflating it again costs time and gains nothing.
   */
-private[docx] final case class ZipItem(name: String, content: Array[Byte], compress: Boolean = true)
+private[editor] final case class ZipItem(
+    name: String,
+    content: Array[Byte],
+    compress: Boolean = true
+)
 
 /** Writes a ZIP archive: the same part of the format the reader takes, and nothing more.
   *
@@ -224,7 +228,7 @@ private[docx] final case class ZipItem(name: String, content: Array[Byte], compr
   * first moment DOS time can say, so that the same document gives the same bytes. Zip64 is not
   * written: an archive that would need it is refused, as the reader would refuse it.
   */
-private[docx] object ZipWriter:
+private[editor] object ZipWriter:
 
   def write(items: Seq[ZipItem])(using ExecutionContext): Future[Either[DocxError, Array[Byte]]] =
     if items.length >= 0xffff then Future.successful(Left(DocxError.Zip64))

@@ -5,6 +5,7 @@ import ember.editor.core.*
 import ember.editor.decoration.SpellChecker
 import ember.editor.document.{DocumentProfile, DocumentSample}
 import ember.editor.docx.{DocxFormat, DocxImport, DocxMediaStore}
+import ember.editor.odt.OdtImport
 import ember.editor.documentcontrol.{DocumentEditor, DocumentEditorOptions}
 import ember.editor.format.*
 import ember.editor.input.WriteIntent
@@ -153,6 +154,28 @@ object DocumentEditorFixtures:
       base64: String,
       language: String = "de"
   ): js.Promise[String] =
+    mountWord(container, base64, language)((bytes, schema, store, generator) =>
+      DocxImport.read(bytes, schema, store, generator).map(_.map(_.document).left.map(_.kind))
+    )
+
+  /** Mounts the editor with pages over an ODT file that `ember-odt` reads in the browser, as
+    * [[mountDocx]] does a DOCX file (docs/WORD-LEVEL-PLAN.md, 5.13 and appendix W).
+    */
+  @JSExport
+  def mountOdt(
+      container: dom.Element,
+      base64: String,
+      language: String = "de"
+  ): js.Promise[String] =
+    mountWord(container, base64, language)((bytes, schema, store, generator) =>
+      OdtImport.read(bytes, schema, store, generator).map(_.map(_.document).left.map(_.kind))
+    )
+
+  private def mountWord(container: dom.Element, base64: String, language: String)(
+      read: (Array[Byte], Schema, DocxMediaStore, NodeIdGenerator) => scala.concurrent.Future[
+        Either[String, Document]
+      ]
+  ): js.Promise[String] =
     dispose()
     val pages   = PageViews.pages()
     val options = DocumentEditorOptions(
@@ -170,25 +193,22 @@ object DocumentEditorFixtures:
     ExtensionResolver.resolve(profile.extensions(generator)) match
       case Left(errors)    => js.Promise.resolve[String](errors.map(_.render).mkString("; "))
       case Right(resolved) =>
-        DocxImport
-          .read(bytes, resolved.schema, docxStore, generator)
-          .map {
-            case Left(error)     => s"import: ${error.kind}"
-            case Right(imported) =>
-              DocumentJson.encodeToString(imported.document, profile.json) match
-                case Left(error) => s"json: $error"
-                case Right(json) =>
-                  DocumentEditor.mount(container, Some(json), options) match
-                    case Right(mounted) =>
-                      editor = mounted
-                      changes = 0
-                      editor.onChange(_ => changes += 1)
-                      ""
-                    case Left(error) => error
-          }
-          .toJSPromise
+        read(bytes, resolved.schema, docxStore, generator).map {
+          case Left(error)     => s"import: $error"
+          case Right(imported) =>
+            DocumentJson.encodeToString(imported, profile.json) match
+              case Left(error) => s"json: $error"
+              case Right(json) =>
+                DocumentEditor.mount(container, Some(json), options) match
+                  case Right(mounted) =>
+                    editor = mounted
+                    changes = 0
+                    editor.onChange(_ => changes += 1)
+                    ""
+                  case Left(error) => error
+        }.toJSPromise
 
-  /** The pictures of the file [[mountDocx]] read last: address to Base64. */
+  /** The pictures of the file [[mountDocx]] or [[mountOdt]] read last: address to Base64. */
   @JSExport
   def docxMedia(): js.Dictionary[String] =
     js.Dictionary(

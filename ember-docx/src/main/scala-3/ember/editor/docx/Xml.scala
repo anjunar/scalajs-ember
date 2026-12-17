@@ -1,15 +1,15 @@
 package ember.editor.docx
 
 /** An expanded name: the namespace a prefix stood for, and the local part. */
-private[docx] final case class XName(namespace: String, local: String):
+private[editor] final case class XName(namespace: String, local: String):
   override def toString: String = if namespace.isEmpty then local else s"{$namespace}$local"
 
-private[docx] final case class XAttr(name: XName, value: String)
+private[editor] final case class XAttr(name: XName, value: String)
 
 /** A node of an XML tree: an element or text. Comments and processing instructions are not kept. */
-private[docx] sealed trait XNode
+private[editor] sealed trait XNode
 
-private[docx] final case class XText(value: String) extends XNode
+private[editor] final case class XText(value: String) extends XNode
 
 /** An element of an XML tree.
   *
@@ -18,7 +18,7 @@ private[docx] final case class XText(value: String) extends XNode
   *   empty prefix for the default namespace). The writer takes them as the preferred prefixes, so
   *   that a preserved fragment comes back with the prefixes it had.
   */
-private[docx] final case class XElem(
+private[editor] final case class XElem(
     name: XName,
     attributes: Vector[XAttr] = Vector.empty,
     children: Vector[XNode] = Vector.empty,
@@ -75,6 +75,6 @@ private[docx] final case class XElem(
       }
     }
 
-private[docx] object XElem:
+private[editor] object XElem:
   def of(name: XName, attributes: (XName, String)*)(children: XNode*): XElem =
     XElem(name, attributes.map((key, value) => XAttr(key, value)).toVector, children.toVector)

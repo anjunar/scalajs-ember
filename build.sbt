@@ -1455,6 +1455,50 @@ lazy val emberDocx = projectMatrix
     )
   )
 
+// WL10: ODT (docs/WORD-LEVEL-PLAN.md, 5.13): OpenDocument text of the Word profile, import and export, on the ZIP and
+// XML layer of `ember-docx` (D-WL248).
+lazy val emberOdt = projectMatrix
+  .in(file("ember-odt"))
+  .withId("ember-odt")
+  .dependsOn(
+    emberDocx,
+    emberHistory % "test->compile"
+  )
+  .settings(
+    name        := "scala-ee-ui-ember-odt",
+    moduleName  := "scala-ee-ui-ember-odt",
+    description := "ODT import and export of Ember's Word profile: OpenDocument text for LibreOffice and others."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "ember-core",
+        "ember-rich-text",
+        "ember-format",
+        "ember-list",
+        "ember-link",
+        "ember-code",
+        "ember-image",
+        "ember-table",
+        "ember-markdown",
+        "ember-json",
+        "ember-html",
+        "ember-standard-formats",
+        "ember-history",
+        "ember-decoration",
+        "ember-document-formats",
+        "ember-section",
+        "ember-note",
+        "ember-field",
+        "ember-review",
+        "ember-docx"
+      ),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports
+    )
+  )
+
 // FX4 of docs/JAVAFX-PLAN.md: the platform-neutral half of `ember-browser-support`, as `ember-standard-formats` is of
 // `ember-standard`. The binding tables of every feature over `ember-input`'s intents and key chords, and the caret
 // motion by visual line (XT-WL3 and XT-WL6 of the word-processor plan), for the browser and JavaFX alike.
@@ -1762,6 +1806,7 @@ lazy val emberInputJS           = emberInput.js(scalaV)
 lazy val emberStandardFormatsJS = emberStandardFormats.js(scalaV)
 lazy val emberDocumentFormatsJS = emberDocumentFormats.js(scalaV)
 lazy val emberDocxJS            = emberDocx.js(scalaV)
+lazy val emberOdtJS             = emberOdt.js(scalaV)
 lazy val emberInputSupportJS    = emberInputSupport.js(scalaV)
 lazy val emberClipboardCoreJS   = emberClipboardCore.js(scalaV)
 lazy val emberFormsCoreJS       = emberFormsCore.js(scalaV)
@@ -1799,6 +1844,7 @@ lazy val crossModules = Seq(
   emberStandardFormats,
   emberDocumentFormats,
   emberDocx,
+  emberOdt,
   emberInputSupport,
   emberClipboardCore,
   emberFormsCore,
@@ -2230,6 +2276,7 @@ lazy val emberIntegration =
       emberControl,
       emberDecorationJS,
       emberDocxJS,
+      emberOdtJS,
       emberReviewJS,
       emberReviewActionsJS,
       emberBrowserReview
@@ -2292,6 +2339,7 @@ lazy val emberIntegration =
           "ember-page",
           "ember-page-actions",
           "ember-docx",
+          "ember-odt",
           "ember-review",
           "ember-review-actions",
           "ember-browser-review"

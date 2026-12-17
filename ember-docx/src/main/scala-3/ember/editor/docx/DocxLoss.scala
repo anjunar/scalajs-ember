@@ -26,7 +26,7 @@ enum DocxLossKind:
 /** One loss, with how often it happened. */
 final case class DocxLoss(kind: DocxLossKind, what: String, count: Int = 1)
 
-private[docx] object DocxLoss:
+private[editor] object DocxLoss:
 
   /** The losses of a run, one entry per kind and subject, in the order first seen. */
   final class Report:

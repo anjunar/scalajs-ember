@@ -4,7 +4,7 @@ import java.nio.ByteBuffer
 import java.nio.charset.{CharacterCodingException, CodingErrorAction, StandardCharsets}
 
 /** Strict UTF-8: a malformed sequence is an error and not a replacement character. */
-private[docx] object Utf8:
+private[editor] object Utf8:
 
   def decode(bytes: Array[Byte]): Either[DocxError, String] =
     val decoder = StandardCharsets.UTF_8
@@ -22,7 +22,7 @@ private[docx] object Utf8:
   * meant is ASCII's: a mapping by a locale would make an `I` something else on a Turkish machine,
   * and Scala.js has no locales at all (F-WL4-4).
   */
-private[docx] object Ascii:
+private[editor] object Ascii:
 
   def lower(text: String): String =
     var index = 0
@@ -40,7 +40,7 @@ private[docx] object Ascii:
       out.toString
 
 /** CRC-32 as ZIP uses it (polynomial 0xEDB88320, reflected). */
-private[docx] object Crc32:
+private[editor] object Crc32:
 
   private val table: Array[Int] =
     Array.tabulate(256) { index =>
