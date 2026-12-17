@@ -45,6 +45,11 @@ final class Transaction private[core] (
   private var alive            = true
   private var bookmarks        = Vector.empty[DraftBookmark]
 
+  /** The interceptors of the session, the outermost first (C-WL15). The session sets them before
+    * the body runs; a transaction made elsewhere has none.
+    */
+  private[core] var interceptors: Vector[CommandInterceptor] = Vector.empty
+
   def track(point: Point): DraftBookmark =
     requireAlive()
     val bookmark = new DraftBookmark(point, () => requireAlive())
@@ -233,7 +238,53 @@ final class Transaction private[core] (
     requireAlive()
     if latched.isDefined then CommandResult.Pass
     else
-      val scope    = new TransformScope(this)
+      val scope = new TransformScope(this)
+      if interceptors.isEmpty then handle(scope, command, payload)
+      else around(scope, command, payload, 0)
+
+  /** The interceptor at `index` around the rest of the chain (C-WL15). Its `proceed` runs the next
+    * one, and behind the last the handlers. Held to the handlers' contract: `Pass` leaves the draft
+    * as it found it.
+    */
+  private def around[A](
+      scope: TransformScope,
+      command: EditorCommand[A],
+      payload: A,
+      index: Int
+  ): CommandResult =
+    if latched.isDefined then CommandResult.Pass
+    else if index >= interceptors.length then handle(scope, command, payload)
+    else
+      val interceptor = interceptors(index)
+      val before      = fingerprint
+      var proceeded   = false
+      val result      = interceptor.intercept(
+        scope,
+        command,
+        payload,
+        () =>
+          if proceeded then
+            throw EditorContractViolation(
+              s"The interceptor `${interceptor.name}` handed `${command.name}` on twice."
+            )
+          proceeded = true
+          around(scope, command, payload, index + 1)
+      )
+      if result == CommandResult.Pass && strictCommands && before != fingerprint then
+        throw EditorContractViolation(
+          s"The interceptor `${interceptor.name}` changed the draft for `${command.name}` and " +
+            "still returned Pass."
+        )
+      result
+
+  /** The handlers of a command, from Critical to Fallback, until one takes it. */
+  private def handle[A](
+      scope: TransformScope,
+      command: EditorCommand[A],
+      payload: A
+  ): CommandResult =
+    if latched.isDefined then CommandResult.Pass
+    else
       val handlers = commands.handlersFor(command)
       var result   = CommandResult.Pass
       var index    = 0

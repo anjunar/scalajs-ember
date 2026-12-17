@@ -29,7 +29,7 @@ object FormatJson:
     if format.isEmpty then Right(Vector.empty)
     else
       val at = context.path.field(field)
-      all(format.properties)(context.properties.encode(_, context.nodeId, at))
+      all(format.properties)(context.properties.encodeIn(_, context, at))
         .map(written => Vector(field -> JsonValue.Arr(written)))
 
   /** The formatting in the field `format`; empty where the field is missing or `null`. */
@@ -48,7 +48,7 @@ object FormatJson:
       case Some(value)                 =>
         value.asArray(at).flatMap { entries =>
           allIndexed(entries)((entry, index) =>
-            context.properties.decode(entry, at.index(index), context.unknown)
+            context.properties.decodeIn(entry, context, at.index(index))
           ).map(FormatSet.from)
         }
 
@@ -67,7 +67,7 @@ object FormatJson:
     if marks.isEmpty then Right(Vector.empty)
     else
       val at = context.path.field(field)
-      all(marks.marks)(context.marks.encode(_, context.nodeId, at))
+      all(marks.marks)(context.marks.encodeIn(_, context, at))
         .map(written => Vector(field -> JsonValue.Arr(written)))
 
   /** The marks in the field `marks`; empty where the field is missing or `null`. */
@@ -86,7 +86,7 @@ object FormatJson:
       case Some(value)                 =>
         value.asArray(at).flatMap { entries =>
           allIndexed(entries)((entry, index) =>
-            context.marks.decode(entry, at.index(index), context.unknown)
+            context.marks.decodeIn(entry, context, at.index(index))
           ).map(MarkSet.from)
         }
 

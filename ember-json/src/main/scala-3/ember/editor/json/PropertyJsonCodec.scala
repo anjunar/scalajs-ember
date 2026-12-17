@@ -22,3 +22,20 @@ trait PropertyJsonCodec[P <: FormatProperty]:
 
   /** The property from its fields; `at` is where it stands, for errors. */
   def decode(payload: JsonValue.Obj, at: DiagnosticPath): Either[DecodeError, P]
+
+  /** As [[encode]], with the context of the node that carries the property (WL8 of
+    * docs/WORD-LEVEL-PLAN.md): for a property whose value holds block properties of its own, as a
+    * tracked change of format holds the previous ones. By default [[encode]].
+    */
+  def encodeIn(
+      property: P,
+      context: EncodeContext
+  ): Either[EncodeError, Vector[(String, JsonValue)]] = Right(encode(property))
+
+  /** As [[decode]], with the context of the node that carries the property; by default [[decode]].
+    */
+  def decodeIn(
+      payload: JsonValue.Obj,
+      context: DecodeContext,
+      at: DiagnosticPath
+  ): Either[DecodeError, P] = decode(payload, at)

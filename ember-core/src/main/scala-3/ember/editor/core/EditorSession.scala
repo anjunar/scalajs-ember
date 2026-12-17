@@ -48,6 +48,8 @@ final class EditorSession private (initial: EditorState, config: SessionConfig):
   private var registry   = CommandRegistry.empty.registeredAll(config.commands)
   private var installed  = Vector.empty[(ExtensionId, Subscription)]
 
+  private var interceptors = Vector.empty[(Long, CommandInterceptor)]
+
   private val pending = mutable.Queue.empty[Transaction => Unit]
 
   /** Der aktuelle Zustand. Ausserhalb jeder Closure lesbar und danach unveraenderlich. */
@@ -106,6 +108,17 @@ final class EditorSession private (initial: EditorState, config: SessionConfig):
       registry = registry.registered(CommandRegistration(command, priority, handler))
       val order = registry.lastOrder
       Subscription(() => registry = registry.withoutOrder(order))
+
+  /** Installs an interceptor around the handlers of every command (C-WL15 of
+    * docs/WORD-LEVEL-PLAN.md): it runs inside every interceptor installed before it and around
+    * those installed after it and the handlers. Removing it takes effect with the next transaction.
+    */
+  def intercept(interceptor: CommandInterceptor): Subscription =
+    if disposedFlag then Subscription.cancelled
+    else
+      val handle = takeHandle()
+      interceptors = interceptors :+ (handle, interceptor)
+      Subscription(() => interceptors = interceptors.filterNot(_._1 == handle))
 
   /** Fordert eine Aenderung fuer einen '''folgenden''' Commit an.
     *
@@ -170,6 +183,7 @@ final class EditorSession private (initial: EditorState, config: SessionConfig):
       disposeInstalled()
       listeners = Vector.empty
       errorSinks = Vector.empty
+      interceptors = Vector.empty
       mappings = Vector.empty
       pending.clear()
 
@@ -229,6 +243,7 @@ final class EditorSession private (initial: EditorState, config: SessionConfig):
       registry,
       config.strictCommands
     )
+    transaction.interceptors = interceptors.map(_._2)
 
     try
       // Ein geworfener Body ist ein Programmierfehler und wird nicht in ein `Left` verwandelt.

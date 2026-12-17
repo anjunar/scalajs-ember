@@ -19,3 +19,18 @@ trait MarkJsonCodec[M <: TextMark]:
   def encode(mark: M): Vector[(String, JsonValue)]
 
   def decode(payload: JsonValue.Obj, at: DiagnosticPath): Either[DecodeError, M]
+
+  /** As [[encode]], with the context of the node that carries the mark (WL8 of
+    * docs/WORD-LEVEL-PLAN.md): for a mark whose value holds marks or block properties of its own,
+    * as a tracked change of format holds the previous ones, written with the codecs of the context
+    * through [[FormatJson]]. By default [[encode]].
+    */
+  def encodeIn(mark: M, context: EncodeContext): Either[EncodeError, Vector[(String, JsonValue)]] =
+    Right(encode(mark))
+
+  /** As [[decode]], with the context of the node that carries the mark; by default [[decode]]. */
+  def decodeIn(
+      payload: JsonValue.Obj,
+      context: DecodeContext,
+      at: DiagnosticPath
+  ): Either[DecodeError, M] = decode(payload, at)

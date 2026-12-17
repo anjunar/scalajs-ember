@@ -80,6 +80,14 @@ final class TransformScope private[core] (private val transaction: Transaction):
   def setField[A](stateField: StateField[A], value: A): Unit =
     transaction.setField(stateField, value)
 
+  /** What the transaction has changed so far, from its start (C-WL15 of docs/WORD-LEVEL-PLAN.md).
+    *
+    * Read before and after a step, it names the nodes the step can have touched, so that a command
+    * interceptor looks at those and not at the document. The sets are those of the whole
+    * transaction: a node created and then removed in it is in neither.
+    */
+  def changes: ChangeSet = transaction.currentChanges
+
   /** The aktuelle Selection im Entwurf. */
   def selection: Option[Selection] = transaction.selection
 

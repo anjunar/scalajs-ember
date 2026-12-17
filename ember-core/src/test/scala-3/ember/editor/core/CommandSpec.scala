@@ -304,4 +304,145 @@ final class CommandSpec extends AnyFlatSpec with Matchers {
     editor.dispatch(Shout)
     late shouldBe 1
   }
+
+  // ---------------------------------------------------------------------------------------
+  // Interceptors (C-WL15)
+  // ---------------------------------------------------------------------------------------
+
+  private def around(label: String, order: mutable.ArrayBuffer[String]): CommandInterceptor =
+    new CommandInterceptor:
+      val name = label
+      def intercept[A](
+          scope: TransformScope,
+          command: EditorCommand[A],
+          payload: A,
+          proceed: () => CommandResult
+      ): CommandResult =
+        order += s"$label>"
+        val result = proceed()
+        order += s"<$label"
+        result
+
+  "An interceptor" should "run around the handlers, the first installed outermost" in {
+    val order  = mutable.ArrayBuffer.empty[String]
+    val editor = session(CommandRegistration(Shout)((_, _) => {
+      order += "handler"; CommandResult.Handled
+    }))
+    editor.intercept(around("a", order))
+    editor.intercept(around("b", order))
+
+    editor.dispatch(Shout).map(_.wasHandled) shouldBe Right(true)
+
+    order.toVector shouldBe Vector("a>", "b>", "handler", "<b", "<a")
+  }
+
+  it should "change the draft before and after the handlers, in one commit" in {
+    val editor = session(prepend("A"))
+    editor.intercept(new CommandInterceptor:
+      val name = "brackets"
+      def intercept[A](
+          scope: TransformScope,
+          command: EditorCommand[A],
+          payload: A,
+          proceed: () => CommandResult
+      ): CommandResult =
+        scope.spliceText(id("t1"), 0, 0, "[")
+        val result = proceed()
+        scope.changes.textSplices.keySet shouldBe Set(id("t1"))
+        scope.spliceText(id("t1"), 0, 0, "]")
+        result)
+
+    val outcome = editor.dispatch(Shout).toOption.get
+
+    editor.document.node(id("t1")) shouldBe Some(TextNode(id("t1"), "]A[Hallo"))
+    editor.state.revision.value shouldBe 1
+    outcome.commit.isNoOp shouldBe false
+  }
+
+  it should "see the payload and answer alone without proceeding" in {
+    val seen   = mutable.ArrayBuffer.empty[String]
+    var ran    = false
+    val editor = session(CommandRegistration(Insert)((_, _) => {
+      ran = true; CommandResult.Handled
+    }))
+    editor.intercept(new CommandInterceptor:
+      val name = "veto"
+      def intercept[A](
+          scope: TransformScope,
+          command: EditorCommand[A],
+          payload: A,
+          proceed: () => CommandResult
+      ): CommandResult =
+        seen += payload.toString
+        CommandResult.Handled)
+
+    editor.dispatch(Insert, "Welt").map(_.wasHandled) shouldBe Right(true)
+
+    seen.toVector shouldBe Vector("Welt")
+    ran shouldBe false
+  }
+
+  it should "not hand a command on twice" in {
+    val editor = session(prepend("A"))
+    editor.intercept(new CommandInterceptor:
+      val name = "twice"
+      def intercept[A](
+          scope: TransformScope,
+          command: EditorCommand[A],
+          payload: A,
+          proceed: () => CommandResult
+      ): CommandResult =
+        proceed()
+        proceed())
+
+    val thrown = intercept[EditorContractViolation](editor.dispatch(Shout))
+
+    thrown.getMessage should include("twice")
+    editor.state.revision.value shouldBe 0
+  }
+
+  it should "be held to the Pass contract of the handlers" in {
+    val editor = session()
+    editor.intercept(new CommandInterceptor:
+      val name = "sly"
+      def intercept[A](
+          scope: TransformScope,
+          command: EditorCommand[A],
+          payload: A,
+          proceed: () => CommandResult
+      ): CommandResult =
+        scope.spliceText(id("t1"), 0, 0, "X")
+        proceed())
+
+    val thrown = intercept[EditorContractViolation](editor.dispatch(Shout))
+
+    thrown.getMessage should include("sly")
+    editor.document.node(id("t1")) shouldBe Some(TextNode(id("t1"), "Hallo"))
+  }
+
+  it should "be removable, from the next transaction on" in {
+    val order        = mutable.ArrayBuffer.empty[String]
+    val editor       = session(CommandRegistration(Shout)((_, _) => CommandResult.Handled))
+    val subscription = editor.intercept(around("a", order))
+
+    editor.dispatch(Shout)
+    subscription.dispose()
+    editor.dispatch(Shout)
+
+    order.toVector shouldBe Vector("a>", "<a")
+  }
+
+  it should "also run around a dispatch inside a running transaction" in {
+    val order  = mutable.ArrayBuffer.empty[String]
+    val editor = session(prepend("B"))
+    editor.intercept(around("a", order))
+
+    editor.update { tx =>
+      tx.dispatch(Shout) shouldBe CommandResult.Handled
+      tx.dispatch(Shout) shouldBe CommandResult.Handled
+    }
+
+    order.toVector shouldBe Vector("a>", "<a", "a>", "<a")
+    editor.document.node(id("t1")) shouldBe Some(TextNode(id("t1"), "BBHallo"))
+  }
 }

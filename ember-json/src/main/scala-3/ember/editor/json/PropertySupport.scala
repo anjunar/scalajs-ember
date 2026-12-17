@@ -31,6 +31,43 @@ final class PropertySupport private (val codecs: Vector[PropertyJsonCodec[?]]):
           case Some(codec) => Right(write(codec, property))
           case None        => Left(EncodeError.NoPropertyCodec(nodeId, property.propertyId, at))
 
+  /** As [[encode]], through the codecs' contextual side (WL8): what [[FormatJson]] calls. */
+  private[json] def encodeIn(
+      property: FormatProperty,
+      context: EncodeContext,
+      at: DiagnosticPath
+  ): Either[EncodeError, JsonValue] =
+    property match
+      case _: UnsupportedProperty => encode(property, context.nodeId, at)
+      case _                      =>
+        codecs.find(_.project(property).isDefined) match
+          case Some(codec) => writeIn(codec, property, context.copy(path = at))
+          case None => Left(EncodeError.NoPropertyCodec(context.nodeId, property.propertyId, at))
+
+  private def writeIn[P <: FormatProperty](
+      codec: PropertyJsonCodec[P],
+      property: FormatProperty,
+      context: EncodeContext
+  ): Either[EncodeError, JsonValue] =
+    codec
+      .project(property)
+      .fold(Right(Vector.empty))(codec.encodeIn(_, context))
+      .map(fields => JsonValue.Obj(("property" -> JsonValue.Str(codec.propertyId.value)) +: fields))
+
+  /** As [[decode]], through the codecs' contextual side (WL8): what [[FormatJson]] calls. */
+  private[json] def decodeIn(
+      value: JsonValue,
+      context: DecodeContext,
+      at: DiagnosticPath
+  ): Either[DecodeError, FormatProperty] =
+    for
+      payload  <- value.asObject(at)
+      name     <- payload.string("property", at)
+      property <- PropertyId.parse(name).flatMap(byId.get) match
+        case Some(codec) => codec.decodeIn(payload, context.copy(path = at), at)
+        case None        => decode(value, at, context.unknown)
+    yield property
+
   private def write[P <: FormatProperty](codec: PropertyJsonCodec[P], property: FormatProperty) =
     val fields = codec.project(property).map(codec.encode).getOrElse(Vector.empty)
     JsonValue.Obj(("property" -> JsonValue.Str(codec.propertyId.value)) +: fields)

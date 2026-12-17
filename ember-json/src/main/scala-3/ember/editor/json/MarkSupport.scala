@@ -37,6 +37,44 @@ final class MarkSupport private (val codecs: Vector[MarkJsonCodec[?]]):
           case Some(codec) => Right(write(codec, mark))
           case None        => Left(EncodeError.NoMarkCodec(nodeId, mark.markId, at))
 
+  /** As [[encode]], through the codecs' contextual side (WL8): what [[FormatJson]] calls. */
+  private[json] def encodeIn(
+      mark: TextMark,
+      context: EncodeContext,
+      at: DiagnosticPath
+  ): Either[EncodeError, JsonValue] =
+    mark match
+      case _: MarkOff | _: UnsupportedMark => encode(mark, context.nodeId, at)
+      case _                               =>
+        codecs.find(_.project(mark).isDefined) match
+          case Some(codec) => writeIn(codec, mark, context.copy(path = at))
+          case None        => Left(EncodeError.NoMarkCodec(context.nodeId, mark.markId, at))
+
+  private def writeIn[M <: TextMark](
+      codec: MarkJsonCodec[M],
+      mark: TextMark,
+      context: EncodeContext
+  ): Either[EncodeError, JsonValue] =
+    codec
+      .project(mark)
+      .fold(Right(Vector.empty))(codec.encodeIn(_, context))
+      .map(fields => JsonValue.Obj(("mark" -> JsonValue.Str(codec.markId.value)) +: fields))
+
+  /** As [[decode]], through the codecs' contextual side (WL8): what [[FormatJson]] calls. */
+  private[json] def decodeIn(
+      value: JsonValue,
+      context: DecodeContext,
+      at: DiagnosticPath
+  ): Either[DecodeError, TextMark] =
+    for
+      payload <- value.asObject(at)
+      name    <- payload.string("mark", at)
+      mark    <- MarkId.parse(name).flatMap(byId.get) match
+        case Some(codec) if name != MarkOff.typeName =>
+          codec.decodeIn(payload, context.copy(path = at), at)
+        case _ => decode(value, at, context.unknown)
+    yield mark
+
   private def write[M <: TextMark](codec: MarkJsonCodec[M], mark: TextMark): JsonValue =
     val fields = codec.project(mark).map(codec.encode).getOrElse(Vector.empty)
     JsonValue.Obj(("mark" -> JsonValue.Str(codec.markId.value)) +: fields)
