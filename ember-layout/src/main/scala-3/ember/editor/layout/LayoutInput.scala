@@ -2,6 +2,7 @@ package ember.editor.layout
 
 import ember.editor.core.*
 import ember.editor.format.*
+import ember.editor.note.NoteKind
 import ember.editor.richtext.*
 import ember.editor.section.*
 
@@ -83,8 +84,23 @@ final case class LayoutSection(
     blocks: Vector[LayoutBlock]
 )
 
-/** What the composer composes: the sections of a body with their blocks. */
+/** What the composer composes: the sections of a body with their blocks, and what pages show
+  * besides them ([[stories]], WL6).
+  */
 final case class LayoutInput(sections: Vector[LayoutSection]):
+
+  // The stories of the pages; not a field of the case class, so that 3.0's constructor stays.
+  private var storyValue: PageStories = PageStories.none
+
+  /** The headers, footers and footnotes of the pages (WL6); none unless given. */
+  def stories: PageStories = storyValue
+
+  /** The same sections with these stories. */
+  def withStories(stories: PageStories): LayoutInput =
+    val copy = LayoutInput(sections)
+    copy.known = known
+    copy.storyValue = stories
+    copy
 
   // The input this one was made from with the same blocks in the same order and the same sections,
   // so that an edit inside a block does not count them again ([[LayoutInputs]]).
@@ -124,8 +140,11 @@ object LayoutInput:
   def of(document: DocumentRead, context: FormatContext): LayoutInput =
     of(document, context, Sections.of(document))
 
-  /** The given sections with the rules of their blocks. */
+  /** The given sections with the rules of their blocks, the stories of their pages (WL6) and the
+    * blocks of the endnotes after the last block of the last section (D-WL166).
+    */
   def of(document: DocumentRead, context: FormatContext, sections: Vector[Section]): LayoutInput =
+    val endnotes = endnoteBlocks(document, sections)
     LayoutInput(sections.map { section =>
       val setup = section.setup
       LayoutSection(
@@ -136,9 +155,18 @@ object LayoutInput:
         setup.numbering,
         setup.titlePage,
         setup.verticalAlign,
-        section.blocks.map(block(document, context, _))
+        section.blocks.map(block(document, context, _)) ++
+          (if section.index == sections.length - 1 then endnotes.map(block(document, context, _))
+           else Vector.empty)
       )
-    })
+    }).withStories(PageStories.of(document, context, sections))
+
+  /** The blocks of the endnotes of a body, in the order of their references. */
+  def endnoteBlocks(document: DocumentRead, sections: Vector[Section]): Vector[NodeId] =
+    sections
+      .flatMap(_.blocks)
+      .flatMap(PageStories.notesIn(document, _, NoteKind.Endnote))
+      .flatMap(_.children)
 
   /** One block: its kind, the rules of its own format or, for a container, of its first and last
     * paragraph.
@@ -211,6 +239,11 @@ final class LayoutInputs:
   private var lastFirst: Option[EditorNode]     = None
   private var markers: Set[NodeId]              = Set.empty
   private var places: Map[NodeId, (Int, Int)]   = Map.empty
+  // The markers as they were read: a marker that is the same object changed only inside its headers
+  // and footers, which the composer measures itself (WL6).
+  private var markerNodes: Map[NodeId, EditorNode] = Map.empty
+  // The endnotes of each block that has some, with their blocks: another set reads everything again.
+  private var endnotes: Map[NodeId, Vector[(NodeId, Vector[NodeId])]] = Map.empty
 
   /** The input of `document`: `touched` are the root's children changed since the last call. */
   def of(document: DocumentRead, context: FormatContext, touched: Set[NodeId]): LayoutInput =
@@ -221,7 +254,13 @@ final class LayoutInputs:
       known != null && (lastContext eq context) && (lastChildren eq children) &&
         sameNode(lastFirst, first) &&
         // A marker that changed is among the touched children: no marker needs to be looked up.
-        touched.forall(id => !markers(id) && !document.node(id).exists(_.isInstanceOf[SectionNode]))
+        touched.forall(id =>
+          if markers(id) then
+            document.node(id).exists(node => markerNodes.get(id).exists(_ eq node))
+          else
+            !document.node(id).exists(_.isInstanceOf[SectionNode]) &&
+            endnotesOf(document, id) == endnotes.getOrElse(id, Vector.empty)
+        )
     val result =
       if !same then
         val fresh = LayoutInput.of(document, context, Sections.of(document))
@@ -229,10 +268,22 @@ final class LayoutInputs:
           section.blocks.zipWithIndex.map((block, b) => block.id -> (s, b))
         }.toMap
         markers = fresh.sections.flatMap(_.node).toSet
+        markerNodes = markers.iterator.flatMap(id => document.node(id).map(id -> _)).toMap
+        endnotes = fresh.sections
+          .flatMap(_.blocks)
+          .iterator
+          .map(block => block.id -> endnotesOf(document, block.id))
+          .filter(_._2.nonEmpty)
+          .toMap
         fresh
       else
-        val again = touched.iterator.flatMap(id => places.get(id).map(id -> _)).toVector
-        if again.isEmpty then known
+        // A touched block's endnotes are read again with it; they are the same notes (see `same`).
+        val noted =
+          touched.iterator.flatMap(id => endnotes.getOrElse(id, Vector.empty)).flatMap(_._2)
+        val again =
+          (touched.iterator ++ noted).flatMap(id => places.get(id).map(id -> _)).toVector.distinct
+        val stories = withFootnotes(known.stories, document, context, touched)
+        if again.isEmpty then if stories eq known.stories then known else known.withStories(stories)
         else
           // Only the sections of the touched blocks are made again.
           val sections =
@@ -246,12 +297,37 @@ final class LayoutInputs:
                 })
               )
             }
-          LayoutInput(sections).sameOrderAs(known)
+          LayoutInput(sections).sameOrderAs(known).withStories(stories)
     last = result
     lastContext = context
     lastChildren = children
     lastFirst = first
     result
+
+  private def endnotesOf(document: DocumentRead, block: NodeId): Vector[(NodeId, Vector[NodeId])] =
+    PageStories.notesIn(document, block, NoteKind.Endnote).map(note => note.id -> note.children)
+
+  // The footnotes of the touched blocks read again; the same stories where none has or had one.
+  private def withFootnotes(
+      stories: PageStories,
+      document: DocumentRead,
+      context: FormatContext,
+      touched: Set[NodeId]
+  ): PageStories =
+    val read = touched.iterator
+      .filter(places.contains)
+      .map(id =>
+        id -> PageStories
+          .notesIn(document, id, NoteKind.Footnote)
+          .map(PageStories.layoutNote(document, context, _))
+      )
+      .filter((id, notes) => notes.nonEmpty || stories.footnotes.contains(id))
+      .toVector
+    if read.isEmpty then stories
+    else
+      stories.copy(footnotes = read.foldLeft(stories.footnotes) { case (all, (id, notes)) =>
+        if notes.isEmpty then all - id else all.updated(id, notes)
+      })
 
   private def sameNode(a: Option[EditorNode], b: Option[EditorNode]): Boolean = (a, b) match
     case (Some(x), Some(y)) => x eq y
@@ -265,4 +341,6 @@ final class LayoutInputs:
     lastChildren = Vector.empty
     lastFirst = None
     markers = Set.empty
+    markerNodes = Map.empty
+    endnotes = Map.empty
     places = Map.empty

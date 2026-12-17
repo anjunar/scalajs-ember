@@ -119,10 +119,13 @@ final case class PageLayout(
   def partsOf(block: NodeId, positions: Map[NodeId, Int]): Vector[(Int, Fragment)] =
     positions.get(block).fold(Vector.empty[(Int, Fragment)]) { place =>
       def placeOf(fragment: Fragment) = positions.getOrElse(fragment.block, -1)
-      // The first page from `at` on that holds a part.
+      // The parts of the body on a page: a footnote's parts are not in `positions` (WL6).
+      def body(at: Int): Vector[Fragment] =
+        pages(at).fragments.filter(fragment => positions.contains(fragment.block))
+      // The first page from `at` on that holds a part of the body.
       def filled(at: Int): Int =
         var index = at
-        while index < pages.length && pages(index).fragments.isEmpty do index += 1
+        while index < pages.length && body(index).isEmpty do index += 1
         index
       var low   = 0
       var high  = pages.length - 1
@@ -132,7 +135,7 @@ final case class PageLayout(
         val at     = filled(middle)
         if at > high then high = middle - 1
         else
-          val parts = pages(at).fragments
+          val parts = body(at)
           if placeOf(parts.last) < place then low = at + 1
           else if placeOf(parts.head) > place then high = middle - 1
           else found = at

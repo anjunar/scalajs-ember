@@ -25,6 +25,13 @@ import scala.collection.mutable
   *     a section that begins in the middle of one;
   *   - the vertical alignment of a page that holds one section: centre, bottom, or justified, where
   *     the space is shared out between the parts on a page that does not end its section.
+  *   - headers and footers (WL6, D-WL164): a page's body begins below a header taller than its top
+  *     margin leaves room for, and ends above such a footer, with the heights a [[StoryMeasurer]]
+  *     gives;
+  *   - footnotes (D-WL166): at the foot of the column that holds the lines of their references,
+  *     below a gap with the separator; a line whose notes do not fit moves on with them, and only
+  *     in a column that holds nothing else is a note divided, its rest continued first in the next
+  *     column. Endnotes are blocks after the last block ([[LayoutInput.of]]).
   *
   * It composes page by page. [[Composition.advance]] lets the platform slice the work, and a
   * composition that starts from an earlier layout restarts at the page before the first changed
@@ -76,6 +83,40 @@ final class Composition private[layout] (
     if block.kind == BlockKind.Atom then IndexedSeq.empty
     else lines.getOrElseUpdate((block.id, width), measurer.breakPoints(block.id, width))
 
+  // ---------------------------------------------------------------------------------------------
+  // Stories of pages (WL6)
+  // ---------------------------------------------------------------------------------------------
+
+  private val stories = input.stories
+
+  private val storyMeasurer: Option[StoryMeasurer] = measurer match
+    case story: StoryMeasurer => Some(story)
+    case _                    => None
+
+  private val storyHeights = mutable.HashMap.empty[(NodeId, Double), Double]
+
+  private def storyHeight(story: NodeId, width: Double): Double =
+    storyMeasurer.fold(0.0)(story_ =>
+      storyHeights.getOrElseUpdate((story, width), story_.storyHeight(story, width))
+    )
+
+  /** A page's geometry: its section's, with the body below a header and above a footer that the
+    * margins leave too little room for (D-WL164).
+    */
+  private def geometryOf(section: Int, number: Int, first: Boolean, blank: Boolean): PageGeometry =
+    val layout           = sections(section)
+    val paper            = layout.geometry
+    val (header, footer) = stories.storiesOf(section, layout.titlePage, number, first, blank)
+    val above            = header.fold(0.0)(storyHeight(_, paper.bodyWidth))
+    val below            = footer.fold(0.0)(storyHeight(_, paper.bodyWidth))
+    val top    = if above > 0 then math.max(paper.top, paper.header + above) else paper.top
+    val bottom = if below > 0 then math.max(paper.bottom, paper.footer + below) else paper.bottom
+    if top == paper.top && bottom == paper.bottom then paper
+    else paper.copy(top = top, bottom = bottom)
+
+  // The footnotes still to place, carried from the page before: the first may have begun there.
+  private var carry: Vector[NotePart] = Vector.empty
+
   private val pages  = mutable.ArrayBuffer.empty[Page]
   private val starts = mutable.ArrayBuffer.empty[PageStart]
 
@@ -103,11 +144,13 @@ final class Composition private[layout] (
   /** Every block whose place or extent may differ: the named ones and those only one order has. */
   private lazy val touched: Set[NodeId] =
     base.fold(Set.empty[NodeId]) { old =>
-      if old.order eq input.order then changed
+      // A footnote's block that changed is its reference's block that changed.
+      val named = changed.map(id => stories.owners.getOrElse(id, id))
+      if old.order eq input.order then named
       else
         val now    = newPosition.keySet
         val before = oldPosition.keySet
-        changed ++ (now -- before) ++ (before -- now)
+        named ++ (now -- before) ++ (before -- now)
     }
 
   private lazy val lastNew: Int = touched.flatMap(newPosition.get).maxOption.getOrElse(-1)
@@ -115,6 +158,30 @@ final class Composition private[layout] (
 
   private lazy val oldStarts: Map[PageStart, Int] =
     base.fold(Map.empty[PageStart, Int])(_.starts.zipWithIndex.toMap)
+
+  // The first and the last old page whose body no longer stands where it stood: a header or a footer
+  // of another height (WL6).
+  private lazy val stale: (Int, Int) =
+    base.fold((Int.MaxValue, -1)) { old =>
+      var first = Int.MaxValue
+      var last  = -1
+      if sections.nonEmpty then
+        old.pages.foreach { page =>
+          if page.section < sections.length &&
+            page.geometry != geometryOf(page.section, page.number, page.first, page.blank)
+          then
+            if first == Int.MaxValue then first = page.index
+            last = page.index
+        }
+      (first, last)
+    }
+
+  // Whether an old page began with the rest of a footnote from the page before: no new composition
+  // resumes or meets the old one there, as a page start does not say what it carried.
+  private def beganWithCarry(page: Page): Boolean =
+    page.fragments
+      .find(fragment => !oldPosition.contains(fragment.block))
+      .exists(fragment => fragment.part > 0 || !stories.firstBlocks(fragment.block))
 
   // The old page that begins where a new one does: an edit keeps the pages after it where they were
   // or moves them by a page, so the pages near the new one's index are asked before every page is
@@ -143,9 +210,12 @@ final class Composition private[layout] (
           page.fragments.exists(fragment => near(fragment.block)) ||
             old.starts(page.index).block.exists(near)
         )
-    val from    = if first < 0 then old.pages.length - 1 else math.max(0, first - 1)
+    val near0   = if first < 0 then old.pages.length - 1 else math.max(0, first - 1)
+    val from    = math.min(near0, stale._1)
     val resumed =
-      (from to 0 by -1).iterator.flatMap(index => resume(old.starts(index)).map((index, _)))
+      (from to 0 by -1).iterator
+        .filterNot(index => index < old.pages.length && beganWithCarry(old.pages(index)))
+        .flatMap(index => resume(old.starts(index)).map((index, _)))
     resumed.nextOption() match
       case Some((index, resumedState)) =>
         pages ++= old.pages.take(index)
@@ -187,7 +257,9 @@ final class Composition private[layout] (
     base.exists { old =>
       val start = pageStart(next)
       startIndex(old, start) match
-        case Some(index) if index >= restartAt =>
+        case Some(index)
+            if index >= restartAt && carry.isEmpty && stale._2 < index &&
+              !beganWithCarry(old.pages(index)) =>
           val newPlace = start.block.flatMap(newPosition.get).getOrElse(input.order.length)
           val oldPlace = start.block.flatMap(oldPosition.get).getOrElse(old.order.length)
           if newPlace > lastNew && oldPlace > lastOld then
@@ -265,7 +337,7 @@ final class Composition private[layout] (
             number,
             section.numbering.format,
             cursor.section,
-            section.geometry,
+            geometryOf(cursor.section, number, first = false, blank = true),
             Vector.empty,
             blank = true
           )
@@ -273,7 +345,7 @@ final class Composition private[layout] (
 
     val first       = !at.begun || (cursor.block == 0 && cursor.line == 0 && cursor.part == 0)
     val pageOf      = cursor.section
-    val geometry    = section.geometry
+    val geometry    = geometryOf(cursor.section, number, first, blank = false)
     val regions     = Vector.newBuilder[Region]
     var top         = 0.0
     var empty       = true
@@ -282,31 +354,54 @@ final class Composition private[layout] (
     var ending      = false
     var endsSection = false
 
+    // A region's columns with their notes: at the foot of the page's body, or right below the
+    // region's text where a continuous section follows it on the page.
+    def withNotes(fill: Fill, below: Option[Double]): (Vector[Column], Double) =
+      val text   = fill.notes.map(_.bodyUsed).maxOption.getOrElse(0.0)
+      val area   = fill.notes.map(_.height).maxOption.getOrElse(0.0)
+      val placed = fill.filled.columns.zip(fill.notes).map { (column, notes) =>
+        if notes.fragments.isEmpty then column
+        else
+          val areaTop = below.fold(geometry.bodyHeight - notes.height)(_ + text)
+          column.copy(fragments =
+            column.fragments ++ notes.fragments.map(part => part.copy(top = areaTop + part.top))
+          )
+      }
+      (placed, if area > 0 then text + area else fill.filled.used)
+
     while !ending do
       val current = sections(cursor.section)
       val room    = geometry.bodyHeight - top
-      val filled  = fillRegion(current, cursor, natural, top, room, empty, strict = false)
+      val fill    = fillRegion(current, cursor, natural, top, room, empty, strict = false, carry)
+      val filled  = fill.filled
+      carry = fill.carry
       empty = empty && filled.columns.forall(_.fragments.isEmpty)
       filled.end match
         case RegionEnd.Page(naturally) =>
-          regions += Region(cursor.section, top, room, filled.columns)
+          regions += Region(cursor.section, top, room, withNotes(fill, None)._1)
           next = Some(State(filled.cursor, restart.getOrElse(number + 1), naturally, begun = true))
           ending = true
         case RegionEnd.Section =>
           val following = sections.lift(cursor.section + 1)
           following match
             case None =>
-              regions += Region(cursor.section, top, filled.used, filled.columns)
-              next = None
+              regions += Region(cursor.section, top, filled.used, withNotes(fill, None)._1)
+              next =
+                // The rest of a footnote goes on after the last block, on pages of its own.
+                Option.when(carry.nonEmpty)(
+                  State(filled.cursor, restart.getOrElse(number + 1), natural = false, begun = true)
+                )
               ending = true
               endsSection = true
             case Some(after)
                 if (after.start == SectionStart.Continuous || after.start == SectionStart.NextColumn) &&
                   after.geometry == current.geometry =>
-              val (columns, height) =
+              val balanced =
                 if current.columns.length > 1 && !filled.forcedColumn then
-                  balance(current, cursor, natural, top, room, empty, filled)
-                else (filled.columns, filled.used)
+                  balance(current, cursor, natural, top, room, empty, fill)
+                else fill
+              carry = balanced.carry
+              val (columns, height) = withNotes(balanced, Some(top))
               regions += Region(cursor.section, top, height, columns)
               top += height
               cursor = Cursor(cursor.section + 1, 0, 0, 0)
@@ -318,7 +413,7 @@ final class Composition private[layout] (
                 )
                 ending = true
             case Some(_) =>
-              regions += Region(cursor.section, top, filled.used, filled.columns)
+              regions += Region(cursor.section, top, filled.used, withNotes(fill, None)._1)
               next = Some(
                 State(
                   Cursor(cursor.section + 1, 0, 0, 0),
@@ -333,7 +428,7 @@ final class Composition private[layout] (
     val laid = aligned(section, geometry, regions.result(), endsSection)
     (Page(0, number, section.numbering.format, pageOf, geometry, laid, first = first), next)
 
-  /** The page's vertical alignment, where one section fills it. */
+  /** The page's vertical alignment, where one section fills it. Notes stay at the foot. */
   private def aligned(
       section: LayoutSection,
       geometry: PageGeometry,
@@ -343,25 +438,28 @@ final class Composition private[layout] (
     if regions.length != 1 || section.verticalAlign == PageAlign.Top then regions
     else
       val region = regions.head
-      val used   = region.fragments.map(_.bottom).maxOption.getOrElse(0.0)
-      val free   = geometry.bodyHeight - used
+      val body   = region.fragments.filterNot(fragment => stories.isNoteBlock(fragment.block))
+      val notes  = region.fragments.filter(fragment => stories.isNoteBlock(fragment.block))
+      val floor  = notes.map(_.top).minOption.fold(geometry.bodyHeight)(_ - NoteArea.Gap)
+      val used   = body.map(_.bottom).maxOption.getOrElse(0.0)
+      val free   = floor - used
       if free <= 0 then regions
       else
         def shifted(by: (Fragment, Int) => Double): Region =
-          region.copy(columns =
-            region.columns.map(column =>
-              column.copy(fragments =
-                column.fragments.zipWithIndex.map((fragment, index) =>
-                  fragment.copy(top = fragment.top + by(fragment, index))
-                )
-              )
+          region.copy(columns = region.columns.map { column =>
+            val (text, foot) =
+              column.fragments.partition(fragment => !stories.isNoteBlock(fragment.block))
+            column.copy(fragments =
+              text.zipWithIndex.map((fragment, index) =>
+                fragment.copy(top = fragment.top + by(fragment, index))
+              ) ++ foot
             )
-          )
+          })
         section.verticalAlign match
           case PageAlign.Center => Vector(shifted((_, _) => free / 2))
           case PageAlign.Bottom => Vector(shifted((_, _) => free))
           case PageAlign.Justify if !endsSection && region.columns.length == 1 =>
-            val count = region.columns.head.fragments.length
+            val count = body.length
             if count < 2 then regions else Vector(shifted((_, index) => free * index / (count - 1)))
           case _ => regions
 
@@ -376,9 +474,11 @@ final class Composition private[layout] (
       top: Double,
       height: Double,
       pageEmpty: Boolean,
-      strict: Boolean
-  ): Filled =
+      strict: Boolean,
+      carried: Vector[NotePart]
+  ): Fill =
     val columns      = Vector.newBuilder[Column]
+    val notes        = Vector.newBuilder[ColumnNotes]
     var cursor       = start
     var natural      = naturalStart
     var empty        = pageEmpty
@@ -386,13 +486,19 @@ final class Composition private[layout] (
     var end          = Option.empty[RegionEnd]
     var forcedColumn = false
     var failed       = false
+    var pending      = carried
     var index        = 0
     while index < section.columns.length do
       val box = section.columns(index)
-      if end.isDefined then columns += Column(box, Vector.empty)
+      if end.isDefined then
+        columns += Column(box, Vector.empty)
+        notes += ColumnNotes(Vector.empty, 0, 0)
       else
-        val column = fillColumn(section, cursor, natural, top, height, box.width, empty, strict)
+        val (column, foot) =
+          fillColumn(section, cursor, natural, top, height, box.width, empty, strict, pending)
         columns += Column(box, column.fragments)
+        notes += foot
+        pending = foot.carry
         used = math.max(used, column.used)
         empty = empty && column.fragments.isEmpty
         cursor = column.cursor
@@ -409,13 +515,17 @@ final class Composition private[layout] (
             forcedColumn = true
             if last then end = Some(RegionEnd.Page(naturally = false))
       index += 1
-    Filled(
-      columns.result(),
-      cursor,
-      end.getOrElse(RegionEnd.Page(naturally = true)),
-      used,
-      forcedColumn,
-      failed
+    Fill(
+      Filled(
+        columns.result(),
+        cursor,
+        end.getOrElse(RegionEnd.Page(naturally = true)),
+        used,
+        forcedColumn,
+        failed
+      ),
+      notes.result(),
+      pending
     )
 
   /** The columns of a section's last stretch on a page shortened until the next column would
@@ -428,24 +538,29 @@ final class Composition private[layout] (
       top: Double,
       room: Double,
       pageEmpty: Boolean,
-      filled: Filled
-  ): (Vector[Column], Double) =
-    def attempt(height: Double): Option[Filled] =
-      val trial = fillRegion(section, start, natural, top, height, pageEmpty, strict = true)
-      Option.when(!trial.failed && trial.end == RegionEnd.Section)(trial)
-    var low  = 0.0
-    var high = math.min(room, filled.used)
-    var best = attempt(high)
-    if best.isEmpty then (filled.columns, filled.used)
+      fill: Fill
+  ): Fill =
+    val filled                                = fill.filled
+    def attempt(height: Double): Option[Fill] =
+      val trial =
+        fillRegion(section, start, natural, top, height, pageEmpty, strict = true, Vector.empty)
+      Option.when(!trial.filled.failed && trial.filled.end == RegionEnd.Section)(trial)
+    // Notes carried into the stretch, or divided in it, are not balanced.
+    if fill.carry.nonEmpty || fill.notes.exists(_.carried) then fill
     else
-      while high - low > Px.Slack do
-        val middle = (low + high) / 2
-        attempt(middle) match
-          case Some(trial) =>
-            best = Some(trial)
-            high = middle
-          case None => low = middle
-      best.fold((filled.columns, filled.used))(found => (found.columns, found.used))
+      var low  = 0.0
+      var high = math.min(room, filled.used + fill.notes.map(_.height).maxOption.getOrElse(0.0))
+      var best = attempt(high)
+      if best.isEmpty then fill
+      else
+        while high - low > Px.Slack do
+          val middle = (low + high) / 2
+          attempt(middle) match
+            case Some(trial) =>
+              best = Some(trial)
+              high = middle
+            case None => low = middle
+        best.getOrElse(fill)
 
   private def fillColumn(
       section: LayoutSection,
@@ -455,8 +570,9 @@ final class Composition private[layout] (
       height: Double,
       width: Double,
       pageEmpty: Boolean,
-      strict: Boolean
-  ): Filled1 =
+      strict: Boolean,
+      carried: Vector[NotePart]
+  ): (Filled1, ColumnNotes) =
     val blocks    = section.blocks
     val fragments = Vector.newBuilder[Fragment]
     var cursor    = start
@@ -465,9 +581,129 @@ final class Composition private[layout] (
     var end       = Option.empty[ColumnEnd]
     var failed    = false
 
-    def place(fragment: Fragment): Unit =
+    // The note area at the foot (D-WL166): parts of footnotes with tops from the area's top.
+    val notes    = Vector.newBuilder[Fragment]
+    var noteUsed = 0.0
+    var pending  = Vector.empty[NotePart]
+    // The space after the last block, which may hang over the notes as it may over the page's foot.
+    var hang         = 0.0
+    def area: Double = if noteUsed > 0 then NoteArea.Gap + noteUsed else 0.0
+
+    def noteHeight(block: LayoutBlock): Double = extent(block, width).height
+
+    // What notes cost in the column, the gap included where they are the first.
+    def costOf(blocks: Iterable[LayoutBlock]): Double =
+      val cost = blocks.iterator.map(noteHeight).sum
+      if cost > 0 && noteUsed == 0 then cost + NoteArea.Gap else cost
+
+    /** Places note parts in the room the body leaves; the parts that do not fit are returned. In a
+      * column that holds no note yet, the first part takes a line at least, so that a note longer
+      * than a column goes on.
+      */
+    def placeNotes(parts: Vector[NotePart], progress: Boolean): Vector[NotePart] =
+      var queue   = parts
+      var stopped = false
+      while queue.nonEmpty && !stopped do
+        val note   = queue.head
+        val gap    = if noteUsed == 0 then NoteArea.Gap else 0.0
+        val free   = height - (used - hang) - noteUsed - gap
+        val whole  = noteHeight(note.block)
+        val starts = note.line == 0 && note.part == 0
+        if starts && whole <= free + Px.Slack then
+          notes += Fragment(note.block.id, 0, 0, None, NoteArea.Gap + noteUsed, whole)
+          noteUsed += whole
+          queue = queue.tail
+        else
+          val points = linesOf(note.block, width)
+          val force  = progress && noteUsed == 0
+          if points.isEmpty then
+            if force then
+              notes += Fragment(
+                note.block.id,
+                note.part,
+                0,
+                None,
+                NoteArea.Gap,
+                math.min(whole, free)
+              )
+              noteUsed += math.min(whole, free)
+              queue = queue.tail
+            stopped = true
+          else
+            val from   = note.line
+            val origin = if from == 0 then 0.0 else points(from).top
+            var count  = 0
+            while from + count < points.length &&
+              points(from + count).bottom - origin <= free + Px.Slack
+            do count += 1
+            if count == 0 && force then count = 1
+            if count == 0 then stopped = true
+            else if from + count >= points.length then
+              val rest = whole - origin
+              notes += Fragment(
+                note.block.id,
+                note.part,
+                from,
+                None,
+                NoteArea.Gap + noteUsed,
+                rest,
+                origin
+              )
+              noteUsed += rest
+              queue = queue.tail
+            else
+              val part = points(from + count - 1).bottom - origin
+              notes += Fragment(
+                note.block.id,
+                note.part,
+                from,
+                Some(from + count),
+                NoteArea.Gap + noteUsed,
+                part,
+                origin
+              )
+              noteUsed += part
+              queue = NotePart(note.block, from + count, note.part + 1) +: queue.tail
+              stopped = true
+      queue
+
+    // The rest of a note from the column before comes first.
+    val carriedIn = carried.nonEmpty
+    if carriedIn then
+      pending = placeNotes(carried, progress = true)
+      if strict && pending.nonEmpty then failed = true
+
+    // The footnotes of a block: on the lines of their references, the last line where the measurer
+    // cannot tell.
+    def notesOf(block: LayoutBlock): Vector[LayoutNote] =
+      stories.footnotes.getOrElse(block.id, Vector.empty)
+
+    def noteLines(
+        block: LayoutBlock,
+        notes: Vector[LayoutNote],
+        lines: Int
+    ): Vector[(LayoutNote, Int)] =
+      notes.map(note =>
+        note -> storyMeasurer
+          .flatMap(_.noteLine(block.id, note.note, width))
+          .getOrElse(lines - 1)
+          .max(0)
+          .min(math.max(0, lines - 1))
+      )
+
+    // Places the notes of the given lines after their text; what does not fit is carried on.
+    def placeNotesOf(found: Vector[LayoutNote]): Unit =
+      if found.nonEmpty then
+        val parts = found.flatMap(_.blocks.map(NotePart(_, 0, 0)))
+        if pending.nonEmpty then pending = pending ++ parts
+        else
+          pending = placeNotes(parts, progress = true)
+          if strict && pending.nonEmpty then failed = true
+
+    def place(fragment: Fragment, after: Double = 0): Unit =
       fragments += fragment
       used += fragment.height
+      hang = if fragment.height >= after then after else 0.0
       empty = false
 
     def nextBlock(): Unit = cursor = Cursor(cursor.section, cursor.block + 1, 0, 0)
@@ -476,25 +712,35 @@ final class Composition private[layout] (
 
     while end.isEmpty do
       if cursor.block >= blocks.length then stop(ColumnEnd.Section)
+      else if pending.nonEmpty then
+        // A note goes on in the next column: so does the text after it.
+        stop(ColumnEnd.Full)
       else
         val block  = blocks(cursor.block)
-        val room   = height - used
+        val room   = height - used - area
         val extent = this.extent(block, width)
-        val atTop  = used == 0
+        // A column that holds a carried note is not empty: its text may move on.
+        val atTop  = used == 0 && !carriedIn
         val begins = cursor.line == 0 && cursor.part == 0
+        val own    = notesOf(block)
         if begins && block.rules.pageBreakBefore && !empty then stop(ColumnEnd.ForcedPage)
         else
           // The space before is left out at the top of a column a natural break began.
-          val offset = if begins && atTop && naturalStart then extent.spaceBefore else 0.0
+          val offset = if begins && used == 0 && naturalStart then extent.spaceBefore else 0.0
           val whole  = extent.height - offset
-          val fits   = begins && !block.forced && whole - extent.spaceAfter <= room + Px.Slack
+          val cost   = if begins then costOf(own.flatMap(_.blocks)) else 0.0
+          val fits = begins && !block.forced && whole - extent.spaceAfter + cost <= room + Px.Slack
           if fits then
             if block.rules.keepWithNext && !atTop &&
-              !chainFits(section, cursor.block, room - whole, width) &&
+              !chainFits(section, cursor.block, room - whole - cost, width) &&
               chainFits(section, cursor.block, height - extent.height, width)
             then stop(ColumnEnd.Full)
             else
-              place(Fragment(block.id, 0, 0, None, top + used, math.min(whole, room), offset))
+              place(
+                Fragment(block.id, 0, 0, None, top + used, math.min(whole, room), offset),
+                if whole <= room then extent.spaceAfter else 0.0
+              )
+              placeNotesOf(own)
               nextBlock()
           else if begins && block.kind == BlockKind.Text && block.rules.keepLines && !block.forced &&
             !atTop
@@ -519,26 +765,51 @@ final class Composition private[layout] (
                     offset
                   )
                 )
+                placeNotesOf(own)
                 nextBlock()
             else
+              val onLines = noteLines(block, own, points.length)
+              def between(from: Int, to: Int): Vector[LayoutNote] =
+                onLines.collect { case (note, line) if line >= from && line < to => note }
+              def linesCost(from: Int, to: Int): Double = costOf(
+                between(from, to).flatMap(_.blocks)
+              )
               val outcome =
-                breakLines(block, extent, points, cursor, offset, room, height, atTop, strict)
+                breakLines(
+                  block,
+                  extent,
+                  points,
+                  cursor,
+                  offset,
+                  room,
+                  height,
+                  atTop,
+                  strict,
+                  linesCost
+                )
               outcome match
                 case Lines.Move => stop(ColumnEnd.Full)
                 case Lines.Fail =>
                   failed = true
                   stop(ColumnEnd.Full)
                 case Lines.Last(fragment, forced) =>
-                  place(fragment.copy(top = top + used))
+                  place(fragment.copy(top = top + used), extent.spaceAfter)
+                  placeNotesOf(between(cursor.line, points.length))
                   nextBlock()
                   forced.foreach(kind => stop(ColumnEnd.of(kind)))
                 case Lines.Part(fragment, next, forced) =>
                   place(fragment.copy(top = top + used))
+                  placeNotesOf(between(cursor.line, next))
                   cursor = Cursor(cursor.section, cursor.block, next, cursor.part + 1)
                   stop(forced.fold(ColumnEnd.Full)(ColumnEnd.of))
-    Filled1(fragments.result(), cursor, end.get, used, failed)
+    (
+      Filled1(fragments.result(), cursor, end.get, used, failed),
+      ColumnNotes(notes.result(), area, used, pending, carriedIn || pending.nonEmpty)
+    )
 
-  /** Where a block that does not fit whole, or that asks for a break, breaks in this column. */
+  /** Where a block that does not fit whole, or that asks for a break, breaks in this column.
+    * `notes(from, to)` is what the footnotes of lines `from` to `to` take in the column.
+    */
   private def breakLines(
       block: LayoutBlock,
       extent: BlockExtent,
@@ -548,7 +819,8 @@ final class Composition private[layout] (
       room: Double,
       height: Double,
       atTop: Boolean,
-      strict: Boolean
+      strict: Boolean,
+      notes: (Int, Int) => Double
   ): Lines =
     val from   = cursor.line
     val total  = points.length
@@ -563,8 +835,9 @@ final class Composition private[layout] (
 
     def fitting: Int =
       var count = 0
-      while from + count < total && points(from + count).bottom - origin <= space + Px.Slack do
-        count += 1
+      while from + count < total &&
+        points(from + count).bottom - origin + notes(from, from + count + 1) <= space + Px.Slack
+      do count += 1
       count
 
     def part(take: Int): Fragment =
@@ -582,7 +855,7 @@ final class Composition private[layout] (
     def last: Fragment =
       Fragment(block.id, cursor.part, from, None, 0, math.min(rest + header, room), origin, header)
 
-    if limit == left && rest - extent.spaceAfter <= space + Px.Slack then
+    if limit == left && rest - extent.spaceAfter + notes(from, total) <= space + Px.Slack then
       Lines.Last(last, points.last.forced)
     else
       val fits = fitting
@@ -696,6 +969,23 @@ object Composition:
       forcedColumn: Boolean,
       failed: Boolean
   )
+
+  // A part of a footnote still to place: its block, the line it goes on from and the part's index.
+  private final case class NotePart(block: LayoutBlock, line: Int, part: Int)
+
+  // The note area of a column: parts with tops from the area's top, the area's height with its gap,
+  // the height of the column's text, the parts that go on in the next column, and whether a note
+  // was carried in or divided here.
+  private final case class ColumnNotes(
+      fragments: Vector[Fragment],
+      height: Double,
+      bodyUsed: Double,
+      carry: Vector[NotePart] = Vector.empty,
+      carried: Boolean = false
+  )
+
+  // A region's columns with their note areas and the parts of footnotes that go on after it.
+  private final case class Fill(filled: Filled, notes: Vector[ColumnNotes], carry: Vector[NotePart])
 
   private[layout] enum Lines:
     case Move
