@@ -6,7 +6,7 @@ import { test, expect } from '@playwright/test'
 // what is checked is where the engine puts the DOM's selection when the next line is on the next
 // page, and what the input makes of it.
 
-import { EDGES, SURFACE, call, domFocus, expectSound, leaveEvidence, nextFrame, open, openAtEdge, partRects, recordDomErrors, showEdge } from './page-helpers.mjs'
+import { EDGES, SURFACE, call, domFocus, expectSound, leaveEvidence, nextFrame, open, openAtEdge, partRects, recordDomErrors, showEdge, whole } from './page-helpers.mjs'
 
 const texts = (page) => call(page, 'texts')
 
@@ -580,9 +580,9 @@ test.describe('Keys, clipboard and mouse at page edges', () => {
 
     // A drag from the first part to the second, begun outside that selection (inside it the press
     // would drag the selected text).
-    await page.mouse.move(first.left + 60, first.bottom - first.lineHeight / 2)
+    await page.mouse.move(...whole(first.left + 60, first.bottom - first.lineHeight / 2))
     await page.mouse.down()
-    await page.mouse.move(second.left + 200, second.top + second.lineHeight / 2, { steps: 8 })
+    await page.mouse.move(...whole(second.left + 200, second.top + second.lineHeight / 2), { steps: 8 })
     await page.mouse.up()
     now = await selected(page)
     expect(now.collapsed).toBe(false)
@@ -663,10 +663,10 @@ test.describe('Keys, clipboard and mouse at page edges', () => {
     expect(below).toBeGreaterThan(above)
     const [from] = await partRects(page, above)
     const [to] = await partRects(page, below)
-    await page.mouse.move(from.left + 150, from.top + from.lineHeight / 2)
+    await page.mouse.move(...whole(from.left + 150, from.top + from.lineHeight / 2))
     await page.mouse.down()
-    await page.mouse.move(from.left + 200, from.top + 200, { steps: 5 })
-    await page.mouse.move(to.left + 250, to.top + to.lineHeight / 2, { steps: 10 })
+    await page.mouse.move(...whole(from.left + 200, from.top + 200), { steps: 5 })
+    await page.mouse.move(...whole(to.left + 250, to.top + to.lineHeight / 2), { steps: 10 })
     await page.mouse.up()
     const now = await selected(page)
     expect(now.collapsed).toBe(false)
@@ -783,10 +783,10 @@ test.describe('Keys, clipboard and mouse at page edges', () => {
     expect(cells[1]).toBeGreaterThan(cells[0])
     const [from] = await partRects(page, cells[0])
     const [to] = await partRects(page, cells[1])
-    await page.mouse.move(from.left + 5, from.top + from.lineHeight / 2)
+    await page.mouse.move(...whole(from.left + 5, from.top + from.lineHeight / 2))
     await page.mouse.down()
-    await page.mouse.move(from.left + 5, from.top + 80, { steps: 4 })
-    await page.mouse.move(to.left + 5, to.top + to.lineHeight / 2, { steps: 10 })
+    await page.mouse.move(...whole(from.left + 5, from.top + 80), { steps: 4 })
+    await page.mouse.move(...whole(to.left + 5, to.top + to.lineHeight / 2), { steps: 10 })
     await page.mouse.up()
     await nextFrame(page)
     expect(await call(page, 'selectionKind')).toBe('TableSelection')
@@ -802,10 +802,10 @@ test.describe('Keys, clipboard and mouse at page edges', () => {
 
     // And back up: from the second page's cell to the first page's.
     await page.mouse.click(to.left + 5, to.top + to.lineHeight / 2)
-    await page.mouse.move(to.left + 5, to.top + to.lineHeight / 2)
+    await page.mouse.move(...whole(to.left + 5, to.top + to.lineHeight / 2))
     await page.mouse.down()
-    await page.mouse.move(to.left + 5, to.top - 30, { steps: 4 })
-    await page.mouse.move(from.left + 5, from.top + from.lineHeight / 2, { steps: 10 })
+    await page.mouse.move(...whole(to.left + 5, to.top - 30), { steps: 4 })
+    await page.mouse.move(...whole(from.left + 5, from.top + from.lineHeight / 2), { steps: 10 })
     await page.mouse.up()
     await nextFrame(page)
     expect(await call(page, 'selectionKind')).toBe('TableSelection')

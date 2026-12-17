@@ -53,21 +53,27 @@ export async function divided(page, kind = 'any') {
 /** Opens prose with a paragraph on two pages whose edge is of that kind. An edge at a run boundary
   * is made rather than looked for: where an edge falls is the fonts', and on the CI's Linux none
   * fell at a boundary by chance (F-WL5P-11). The first paragraph on two pages gets a boundary at its
-  * edge, the rest of the run there underlined, which moves no line.
+  * edge, the rest of the run there underlined, which moves no line. Both kinds try the prose's sizes
+  * in turn: on the CI's Linux, Chromium found no such edge in the prose of 6 sections once a cell's
+  * paragraph no longer counted, and the tests without one failed or were skipped (F-WL10-10).
+  * EMBER_EDGE_SIZES sets other sizes, to see on any machine how the tests fare further on.
   */
 export async function openAtEdge(page, kind = 'any') {
+  const sizes = (process.env.EMBER_EDGE_SIZES ?? '6,12,24,48').split(',').map(Number)
   if (kind === 'at a run boundary') {
-    await open(page, 'prose', 6)
-    const any = await divided(page)
-    if (any && (await call(page, 'splitRunAt', any.at, any.edge))) {
-      await nextFrame(page)
-      const found = await divided(page, kind)
-      if (found && found.at === any.at) return found
+    for (const size of sizes) {
+      await open(page, 'prose', size)
+      const any = await divided(page)
+      if (any && (await call(page, 'splitRunAt', any.at, any.edge))) {
+        await nextFrame(page)
+        const found = await divided(page, kind)
+        if (found && found.at === any.at) return found
+      }
+      await call(page, 'dispose')
     }
-    await call(page, 'dispose')
     return null
   }
-  for (const size of [6, 12, 24, 48]) {
+  for (const size of sizes) {
     await open(page, 'prose', size)
     const found = await divided(page, kind)
     if (found) return found
@@ -151,6 +157,13 @@ export const partRects = (page, at) =>
         lineHeight: lines.length > 0 ? lines[0].height : parseFloat(style.lineHeight) || 20,
       }
     }), at)
+
+/** A place on the screen in whole pixels, as a mouse gives it. Playwright hands Chromium fractions,
+  * and a drag pressed at a fraction of a pixel in text set at a fraction of a pixel (a page's margin
+  * in millimetres) at times only moved the caret along instead of selecting; at whole pixels it
+  * selected every time (F-WL10-11).
+  */
+export const whole = (x, y) => [Math.round(x), Math.round(y)]
 
 /** Scrolls so that the edge between the two parts of a text block is in the middle of the view. */
 export async function showEdge(page, at) {
