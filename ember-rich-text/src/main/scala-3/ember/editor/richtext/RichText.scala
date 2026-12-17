@@ -290,6 +290,11 @@ object RichText:
     *     Runden abbricht.
     *   - Nicht der Lauf, auf den die Auswahl zeigt. Ein aufgeraeumter Baum ist keinen verlorenen
     *     Cursor wert.
+    *
+    * Not in a document restored whole (undo, redo, a value set from outside): it was published as
+    * it is, with a run kept for the caret that stood in it then. Dropping that run under another
+    * selection made undo an edit of its own, which History keeps as a new step, so that undoing
+    * never ended (WL8, F-WL8-1).
     */
   private[richtext] object DropRedundantEmptyText extends Transform[ParagraphNode]:
     val name           = "rich-text.drop-redundant-empty-text"
@@ -300,7 +305,7 @@ object RichText:
       val document = scope.document
       val texts = node.children.flatMap(id => document.node(id).collect { case t: TextNode => t })
 
-      if texts.exists(_.text.nonEmpty) then
+      if texts.exists(_.text.nonEmpty) && !scope.changes.documentReplaced then
         val selected = scope.selection.collect { case range: RangeSelection => range.focus.owner }
         texts
           .filter(text => text.text.isEmpty && !selected.contains(text.id))

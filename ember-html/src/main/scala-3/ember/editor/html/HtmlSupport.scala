@@ -40,7 +40,7 @@ final class HtmlSupport private (
   def ++(other: HtmlSupport): HtmlSupport =
     new HtmlSupport(entries ++ other.entries, refinements ++ other.refinements)
 
-  /** This support with a refinement after its own (docs/WORD-LEVEL-PLAN.md, C-WL16). */
+  /** This support with a refinement after its own (docs/WORD-LEVEL-PLAN.md, C-WL18). */
   def refinedBy(refinement: HtmlRefinement): HtmlSupport =
     new HtmlSupport(entries, refinements :+ refinement)
 

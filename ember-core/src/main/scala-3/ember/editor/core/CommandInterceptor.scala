@@ -1,6 +1,6 @@
 package ember.editor.core
 
-/** A step around the handlers of the commands (docs/WORD-LEVEL-PLAN.md, 5.9; C-WL15 and D-WL190).
+/** A step around the handlers of the commands (docs/WORD-LEVEL-PLAN.md, 5.9; C-WL17 and D-WL190).
   *
   * A handler of a command either takes the command or passes it on, and passing is free of side
   * effects (§12). That leaves no room for a handler that wants the command done as usual, with

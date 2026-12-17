@@ -306,7 +306,7 @@ final class CommandSpec extends AnyFlatSpec with Matchers {
   }
 
   // ---------------------------------------------------------------------------------------
-  // Interceptors (C-WL15)
+  // Interceptors (C-WL17)
   // ---------------------------------------------------------------------------------------
 
   private def around(label: String, order: mutable.ArrayBuffer[String]): CommandInterceptor =

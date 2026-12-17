@@ -126,8 +126,13 @@ private[review] object ReviewTesting:
   def attempt[A](session: EditorSession, command: EditorCommand[A], payload: A): Boolean =
     session.dispatch(command, payload).isLeft
 
+  /** Undoes every step; a history that does not run out fails the test instead of hanging it. */
   def undoAll(opened: Opened): Unit =
-    while opened.history.canUndo do exec(opened.session, HistoryCommands.Undo)
+    var steps = 0
+    while opened.history.canUndo do
+      steps += 1
+      if steps > 1000 then fail("Undo did not run out after 1,000 steps.")
+      exec(opened.session, HistoryCommands.Undo)
 
   // -----------------------------------------------------------------------------------------
   // Views

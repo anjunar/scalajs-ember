@@ -109,7 +109,7 @@ final class EditorSession private (initial: EditorState, config: SessionConfig):
       val order = registry.lastOrder
       Subscription(() => registry = registry.withoutOrder(order))
 
-  /** Installs an interceptor around the handlers of every command (C-WL15 of
+  /** Installs an interceptor around the handlers of every command (C-WL17 of
     * docs/WORD-LEVEL-PLAN.md): it runs inside every interceptor installed before it and around
     * those installed after it and the handlers. Removing it takes effect with the next transaction.
     */

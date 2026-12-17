@@ -45,7 +45,7 @@ final class Transaction private[core] (
   private var alive            = true
   private var bookmarks        = Vector.empty[DraftBookmark]
 
-  /** The interceptors of the session, the outermost first (C-WL15). The session sets them before
+  /** The interceptors of the session, the outermost first (C-WL17). The session sets them before
     * the body runs; a transaction made elsewhere has none.
     */
   private[core] var interceptors: Vector[CommandInterceptor] = Vector.empty
@@ -242,7 +242,7 @@ final class Transaction private[core] (
       if interceptors.isEmpty then handle(scope, command, payload)
       else around(scope, command, payload, 0)
 
-  /** The interceptor at `index` around the rest of the chain (C-WL15). Its `proceed` runs the next
+  /** The interceptor at `index` around the rest of the chain (C-WL17). Its `proceed` runs the next
     * one, and behind the last the handlers. Held to the handlers' contract: `Pass` leaves the draft
     * as it found it.
     */
