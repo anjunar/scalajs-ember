@@ -174,7 +174,7 @@ private[documentcontrol] final class BrowserShell(
         window.setTimeout(
           () =>
             if !editor.session.isDisposed then
-              editor.selection.importNative(): Unit
+              editor.selection.importPendingNative()
               listener(),
           0
         ): Unit

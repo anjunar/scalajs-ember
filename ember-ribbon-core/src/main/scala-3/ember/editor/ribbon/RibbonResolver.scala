@@ -25,6 +25,9 @@ object RibbonResolver:
     *   the label of the tab "More"; without one its items are left out and reported
     * @param written
     *   how the ribbon writes a label: with the soft hyphens a language gives its long words
+    * @param named
+    *   what the ribbon calls an option of a choice or an entry of a gallery, by the item's id and
+    *   the option's label: a style's name in the user's language
     * @param earlier
     *   what the merge reported, so that the resolved ribbon has all reports
     */
@@ -34,10 +37,11 @@ object RibbonResolver:
       items: Vector[ToolbarItem] = Vector.empty,
       more: Option[String] = Some("More"),
       written: String => String = identity,
+      named: (String, String) => String = (_, label) => label,
       earlier: Vector[RibbonReport] = Vector.empty
   ): ResolvedRibbon =
     val known   = (toolbar.flatMap(_.items) ++ items).reverseIterator.map(i => i.id -> i).toMap
-    val binding = new Binding(known, Dress(ribbon.icons.get, written))
+    val binding = new Binding(known, Dress(ribbon.icons.get, written, named))
     val twice   = ribbon.tabs.map(_.id).diff(ribbon.tabs.map(_.id).distinct).distinct
     val tabs    = ribbon.tabs.flatMap(binding.tab)
     val quick   = ribbon.quickAccess.flatMap(known.get).flatMap(BoundCommand.of(_, binding.dress))

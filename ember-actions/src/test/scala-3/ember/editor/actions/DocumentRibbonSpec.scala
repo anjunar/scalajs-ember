@@ -92,6 +92,16 @@ final class DocumentRibbonSpec extends AnyFunSuite:
       assert(RibbonText.German(s"keytip.home.$id") == german(id), id)
       assert(RibbonText.English(s"keytip.home.$id") == english(id), id)
 
+  test("Word's own styles are called by their names in the user's language"):
+    def names(text: ActionText): Vector[String] =
+      model(DocumentRibbon.word, text).ribbon.tabs.head.groups
+        .flatMap(_.layouts.head.controls)
+        .collectFirst { case gallery: BoundControl.Gallery => gallery.gallery.entries.map(_.label) }
+        .get
+    assert(names(ActionText.German).take(2) == Vector("Standard", "Überschrift 1"))
+    assert(names(ActionText.German).contains("Titel"))
+    assert(names(ActionText.English).take(2) == Vector("Normal", "Heading 1"))
+
   test("The tabs Table and Picture come with their selection"):
     var kept: RibbonFixture = null
     val shown               = model(DocumentRibbon.word, prepare = kept = _)

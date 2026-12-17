@@ -646,7 +646,8 @@ lazy val emberReviewActions = projectMatrix
     emberClipboardCore   % "test->compile",
     // RB2: the whole Word ribbon is tested where its last fragment comes from.
     emberPageActions % "test->compile",
-    emberSearch      % "test->compile"
+    emberSearch      % "test->compile",
+    emberIcons       % "test->compile"
   )
   .settings(
     name        := "scala-ee-ui-ember-review-actions",
@@ -671,7 +672,8 @@ lazy val emberReviewActions = projectMatrix
         "ember-format",
         "ember-page-actions",
         "ember-search",
-        "ember-image"
+        "ember-image",
+        "ember-icons"
       ),
       forbiddenImports = forbiddenJfxImports ++
         forbiddenUpwardImports.filterNot(Set("ember.editor.toolbar")) ++
@@ -2131,6 +2133,57 @@ lazy val emberBrowserReview =
       )
     )
 
+// RB3: the ribbon in the browser (docs/RIBBON-PLAN.md, section 13): the renderer of `ember-ribbon-core`'s model in
+// the place of the document editor's toolbar. The document control does not know it: an application that wants a
+// ribbon names `EditorRibbon.addition`, and one that does not links none of it.
+lazy val emberRibbon =
+  Project(id = "ember-ribbon", base = file("ember-ribbon"))
+    .enablePlugins(ScalaJSPlugin)
+    .dependsOn(
+      emberDocumentControl,
+      emberRibbonCoreJS,
+      emberActionsJS,
+      emberToolbarCoreJS,
+      emberBrowser,
+      emberInputJS,
+      emberCoreJS
+    )
+    .settings(
+      name        := "scala-ee-ui-ember-ribbon",
+      moduleName  := "scala-ee-ui-ember-ribbon",
+      description := "The ribbon of Ember's document editor in the browser: tabs, groups that shrink by the width, popups, key tips."
+    )
+    .settings(testSettings)
+    .settings(domSettings)
+    .settings(commonJsSettings)
+    .settings(publishSettings)
+    .settings(uiCoreSettings)
+    // The stylesheet is a file of the jar and a string of the code; the file is the source of both.
+    .settings(
+      Compile / sourceGenerators += Def.task {
+        RibbonStylesheet.generate(
+          css = (Compile / resourceDirectory).value / "ember-ribbon.css",
+          target = (Compile / sourceManaged).value
+        )
+      }.taskValue
+    )
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "ember-core",
+          "ember-ribbon-core",
+          "ember-toolbar-core",
+          "ember-actions",
+          "ember-document-control",
+          "ember-browser",
+          "ember-input",
+          "ember-ui"
+        ),
+        forbiddenImports = Seq("ember.editor.forms", "ember.editor.control", "ui.forms", "ui.viewport"),
+        allowedModules = uiModules
+      )
+    )
+
 // Optional command UI. Native dialogs use ui-core; no forms service or viewport runtime.
 lazy val emberToolbar =
   Project(id = "ember-toolbar", base = file("ember-toolbar"))
@@ -2260,7 +2313,9 @@ lazy val emberIntegration =
       emberDocxJS,
       emberReviewJS,
       emberReviewActionsJS,
-      emberBrowserReview
+      emberBrowserReview,
+      emberRibbon,
+      emberIconsJS
     )
     .settings(
       name                            := "scala-ee-ui-ember-integration",
@@ -2322,7 +2377,10 @@ lazy val emberIntegration =
           "ember-docx",
           "ember-review",
           "ember-review-actions",
-          "ember-browser-review"
+          "ember-browser-review",
+          "ember-ribbon",
+          "ember-ribbon-core",
+          "ember-icons"
         ),
         // Wie bei `standard` fehlt `ember.editor.ui` mit Absicht: der Harness haengt an der
         // Projektion, das ist seit P09 sein Zweck. Seit P19b faehrt er ausserdem das
@@ -2375,7 +2433,11 @@ lazy val emberDemo =
       emberPageActionsJS,
       emberReviewJS,
       emberReviewActionsJS,
-      emberBrowserReview
+      emberBrowserReview,
+      // The ribbon over the Word page, with a File tab that opens and saves DOCX (docs/RIBBON-PLAN.md, 6.5).
+      emberRibbon,
+      emberIconsJS,
+      emberDocxJS
     )
     .settings(
       name                                 := "scala-ee-ui-ember-demo",
@@ -2423,7 +2485,11 @@ lazy val emberDemo =
           "ember-page-actions",
           "ember-review",
           "ember-review-actions",
-          "ember-browser-review"
+          "ember-browser-review",
+          "ember-ribbon",
+          "ember-ribbon-core",
+          "ember-icons",
+          "ember-docx"
         ),
         forbiddenImports = forbiddenUpwardImports
           .filterNot(name =>
@@ -3135,6 +3201,7 @@ lazy val root = Project(id = "ember-root", base = file("."))
       emberDocument,
       emberDocumentControl,
       emberBrowserReview,
+      emberRibbon,
       emberPage,
       emberIntegration,
       emberDemo

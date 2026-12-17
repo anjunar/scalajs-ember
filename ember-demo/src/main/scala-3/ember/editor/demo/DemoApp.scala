@@ -106,7 +106,7 @@ final class DemoApp extends ElementComponent:
               }
             }
             when(active.map(_ == DemoApp.Word)) {
-              DslLayer.child(new DemoWordPage(word)) {}
+              DslLayer.child(new DemoWordPage(word, dark)) {}
             }
             div {
               classes = Seq("demo-footer")

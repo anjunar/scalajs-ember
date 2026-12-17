@@ -1,10 +1,13 @@
 package ember.editor.documentcontrol
 
+import com.anjunar.scalaee.ui.browser.{DomNodes, UiBrowser}
+import com.anjunar.scalaee.ui.component.Runtime
 import ember.editor.actions.{EditorAddition, EditorParts}
 import ember.editor.browser.{SelectionPort, Shortcut}
 import ember.editor.core.*
+import ember.editor.image.ImageNode
 import ember.editor.input.{KeyChord, WriteIntent}
-import ember.editor.toolbar.ToolbarGroup
+import ember.editor.toolbar.{DialogForm, FormDialog, ToolbarGroup}
 import org.scalajs.dom
 
 import scala.scalajs.js
@@ -87,6 +90,89 @@ final class EditorChromeHost private[documentcontrol] (
     * focus hands the keys over that it does not use itself (9.3).
     */
   def press(chord: KeyChord): Boolean = editor.input.press(Shortcut.fromChord(chord))
+
+  // The dialogs' place, beside the chrome and not in it: their fields are no part of it.
+  private var dialogs = Option.empty[dom.Element]
+  private var opened  = Option.empty[FormDialog]
+
+  /** The open dialog, if one is open. */
+  def openDialog: Option[FormDialog] = opened
+
+  /** Shows a form's dialog; one that is open closes first. Closed, it gives the focus back to the
+    * document, or to what had it.
+    */
+  def openForm(form: DialogForm): Unit =
+    closeForm()
+    val place = dialogs.getOrElse {
+      val made = element.ownerDocument.createElement("div")
+      element.appendChild(made)
+      dialogs = Some(made)
+      made
+    }
+    val inDocument = documentFocused
+    val previous   = Option(element.ownerDocument.asInstanceOf[dom.HTMLDocument].activeElement)
+      .collect { case before: dom.html.Element => before }
+    lazy val dialog: FormDialog = new FormDialog(
+      form,
+      () =>
+        if opened.contains(dialog) then opened = None
+        DomNodes.option(dialog.host).foreach(_.asInstanceOf[js.Dynamic].close())
+        Runtime.unmount(dialog)
+        if !editor.session.isDisposed then
+          editor.refreshCommands()
+          if inDocument || !previous.exists(before => before.isConnected && !isBody(before)) then
+            focusDocument()
+          else previous.foreach(_.focus())
+    )
+    UiBrowser.render(place)(dialog): Unit
+    opened = Some(dialog)
+    dialog.show()
+
+  private def isBody(element: dom.Element): Boolean =
+    element eq element.ownerDocument.asInstanceOf[dom.HTMLDocument].body
+
+  private[documentcontrol] def closeForm(): Unit =
+    opened.foreach { dialog =>
+      opened = None
+      DomNodes.option(dialog.host).foreach(_.asInstanceOf[js.Dynamic].close())
+      Runtime.unmount(dialog)
+    }
+
+  /** Calls `listener` with every key pressed in the editor, before the document or the chrome gets
+    * it: for the keys that reach a chrome from wherever the focus is (9.2).
+    */
+  def onKey(listener: js.Function1[dom.KeyboardEvent, Unit]): Subscription =
+    container.addEventListener("keydown", listener, true)
+    Subscription(() => container.removeEventListener("keydown", listener, true))
+
+  /** Makes a click on a picture select it, as Word does, so that the commands for pictures can be
+    * reached with the pointer: the engines leave the caret where it was (F-RB4).
+    */
+  def selectPictures(): Subscription =
+    val clicked: js.Function1[dom.MouseEvent, Unit] = event =>
+      if event.button == 0 && !event.shiftKey && !editor.session.isDisposed then
+        pictureAt(event.target).foreach { picture =>
+          editor.session.update(_.setSelection(Some(NodeSelection(Set(picture.id)))): Unit): Unit
+          focusDocument()
+        }
+    surface.addEventListener("click", clicked)
+    Subscription(() => surface.removeEventListener("click", clicked))
+
+  private def pictureAt(target: dom.EventTarget): Option[ImageNode] = target match
+    case image: dom.html.Image =>
+      Option(image.closest("[data-ember-node]"))
+        .flatMap(host => editor.session.document.node(NodeId(host.getAttribute("data-ember-node"))))
+        .collect { case picture: ImageNode => picture }
+    case _ => None
+
+  /** Calls `listener` after a double click in the document: a picture's tab opens with it (6.2). */
+  def onActivate(listener: () => Unit): Subscription =
+    val clicked: js.Function1[dom.Event, Unit] = _ =>
+      if !editor.session.isDisposed then
+        selection.importPendingNative()
+        listener()
+    surface.addEventListener("dblclick", clicked)
+    Subscription(() => surface.removeEventListener("dblclick", clicked))
 
   /** Whether the keyboard is a Mac's, for how shortcuts are written. */
   def mac: Boolean = editor.keyboardIsMac

@@ -494,7 +494,8 @@ final class DocumentEditor private (
       else platform.platform.toString
     name.toLowerCase.startsWith("mac")
 
-  private var mountedChrome: Option[EditorChrome] = None
+  private var mountedChrome: Option[EditorChrome]  = None
+  private var chromeHost: Option[EditorChromeHost] = None
 
   /** What an addition brought in the toolbar's place, such as a ribbon (docs/RIBBON-PLAN.md, 16.1).
     */
@@ -618,18 +619,16 @@ final class DocumentEditor private (
 
   chromeAdded.foreach { addition =>
     toolbarHost.setAttribute("class", "ember-document-editor__chrome")
-    mountedChrome = Some(
-      addition.chrome(
-        new EditorChromeHost(
-          this,
-          toolbarHost.asInstanceOf[dom.html.Element],
-          container,
-          surface,
-          statusHost,
-          () => available
-        )
-      )
+    val host = new EditorChromeHost(
+      this,
+      toolbarHost.asInstanceOf[dom.html.Element],
+      container,
+      surface,
+      statusHost,
+      () => available
     )
+    chromeHost = Some(host)
+    mountedChrome = Some(addition.chrome(host))
   }
 
   shown.attachAdditions()
@@ -641,6 +640,7 @@ final class DocumentEditor private (
     surface.removeEventListener("contextmenu", contextMenu)
     spellingMenu.close(refocus = false)
     proofing.foreach(_.dispose())
+    chromeHost.foreach(_.closeForm())
     mountedChrome.foreach(_.dispose())
     mountedChrome = None
     shown.dispose()

@@ -51,6 +51,34 @@ object Palette:
   /** The colour's entry, if the swatches have it. */
   def find(rgb: Int): Option[PaletteColour] = rows.iterator.flatten.find(_.rgb == rgb)
 
+  // The colours of Word's highlighter, which a document's file names by word.
+  private val highlights: Map[Int, String] = Map(
+    0xffff00 -> "colour-yellow",
+    0x00ff00 -> "colour-bright-green",
+    0x00ffff -> "colour-turquoise",
+    0xff00ff -> "colour-pink",
+    0x0000ff -> "colour-bright-blue",
+    0xff0000 -> "colour-red",
+    0x000080 -> "colour-dark-blue",
+    0x008080 -> "colour-teal",
+    0x008000 -> "colour-green",
+    0x800080 -> "colour-violet",
+    0x800000 -> "colour-dark-red",
+    0x808000 -> "colour-dark-yellow",
+    0x808080 -> "colour-grey-50",
+    0xc0c0c0 -> "colour-grey-25",
+    0x000000 -> "colour-black",
+    0xffffff -> "colour-white"
+  )
+
+  /** What a colour is called, in the words of the ribbon's texts: a swatch's hue and tint, one of
+    * Word's highlight colours, or else its digits, `#c0ffee`.
+    */
+  def name(rgb: Int, word: String => String): String = find(rgb) match
+    case Some(colour) =>
+      colour.tint.fold(word(colour.hue))(tint => s"${word(colour.hue)}, ${word(tint)}")
+    case None => highlights.get(rgb & 0xffffff).fold(BoundValue.show(rgb))(word)
+
   /** Whether dark marks read better on the colour than white ones. */
   def isLight(rgb: Int): Boolean =
     0.299 * ((rgb >> 16) & 0xff) + 0.587 * ((rgb >> 8) & 0xff) + 0.114 * (rgb & 0xff) > 140

@@ -41,6 +41,7 @@ object RibbonSetup:
       modules.flatMap(_.ribbonItems(named)),
       Option.when(options.moreTab)(text("ribbon-more")),
       RibbonText.written(text),
+      RibbonText.named(text),
       merged.reports
     )
     new RibbonModel(

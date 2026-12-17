@@ -3,11 +3,13 @@ package ember.editor.ribbon
 import ember.editor.core.*
 import ember.editor.toolbar.*
 
-/** How the ribbon dresses the items: their icons, by item id or `id:n`, and how it writes a label.
+/** How the ribbon dresses the items: their icons, by item id or `id:n`, how it writes a label, and
+  * what it calls an option of an item (the item's id, the option's label).
   */
 private[ribbon] final class Dress(
     val icon: String => Option[String],
-    val written: String => String
+    val written: String => String,
+    val named: (String, String) => String = (_, label) => label
 )
 
 /** What an item needs of the platform to run. */
@@ -103,7 +105,7 @@ private[ribbon] object BoundChoice:
       dress.icon(choice.id),
       choice.options.zipWithIndex.map((option, index) =>
         new BoundOption(
-          dress.written(option.label),
+          dress.written(dress.named(choice.id, option.label)),
           dress.icon(s"${choice.id}:$index").orElse(option.icon)
         )
       ),
@@ -157,7 +159,9 @@ private[ribbon] object BoundGallery:
         val entries = gallery.entries()
         if !(entries eq from) then
           if entries != from then
-            drawn = entries.map(entry => new BoundPreview(entry.label, entry.preview))
+            drawn = entries.map(entry =>
+              new BoundPreview(dress.named(gallery.id, entry.label), entry.preview)
+            )
           from = entries
         drawn
       ,

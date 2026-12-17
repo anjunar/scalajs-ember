@@ -9,7 +9,9 @@ package ember.editor.actions
   *   - `tip.<id>`: a control's line of help, for its screen tip;
   *   - `keytip.<tab>.<id>`: a key tip fixed by hand, where the generated one reads poorly; the tab
   *     one lives in, Home, has all of its tips fixed;
-  *   - `hyphen.<label>`: a label with a soft hyphen where a large button may break it.
+  *   - `hyphen.<label>`: a label with a soft hyphen where a large button may break it;
+  *   - `name.<id>.<name>`: what an option of the item `id` is called: Word's own styles have
+  *     English names in every document, and a user reads them in their language.
   */
 object RibbonText:
 
@@ -186,6 +188,22 @@ object RibbonText:
     ("colour-blue", "Blue", "Blau"),
     ("colour-plum", "Plum", "Pflaume"),
     ("colour-grey", "Grey", "Grau"),
+    ("colour-yellow", "Yellow", "Gelb"),
+    ("colour-bright-green", "Bright green", "Hellgrün"),
+    ("colour-turquoise", "Turquoise", "Türkis"),
+    ("colour-pink", "Pink", "Rosa"),
+    ("colour-bright-blue", "Bright blue", "Leuchtend blau"),
+    ("colour-red", "Red", "Rot"),
+    ("colour-dark-blue", "Dark blue", "Dunkelblau"),
+    ("colour-teal", "Teal", "Blaugrün"),
+    ("colour-green", "Green", "Grün"),
+    ("colour-violet", "Violet", "Violett"),
+    ("colour-dark-red", "Dark red", "Dunkelrot"),
+    ("colour-dark-yellow", "Dark yellow", "Dunkelgelb"),
+    ("colour-grey-50", "Grey 50 %", "Grau 50 %"),
+    ("colour-grey-25", "Grey 25 %", "Grau 25 %"),
+    ("colour-black", "Black", "Schwarz"),
+    ("colour-white", "White", "Weiß"),
     ("tint-lighter-40", "lighter 40 %", "heller 40 %"),
     ("tint-lighter-60", "lighter 60 %", "heller 60 %"),
     ("tint-lighter-80", "lighter 80 %", "heller 80 %"),
@@ -561,6 +579,29 @@ object RibbonText:
     "Barrierefreiheit"       -> "Barriere­freiheit"
   )
 
+  // Word's built-in styles: a document has their English names, whatever language it is written in.
+  private val styles: Vector[(String, String)] =
+    Vector(
+      "style.Normal"                        -> "Standard",
+      "style.No Spacing"                    -> "Kein Leerraum",
+      "style.Title"                         -> "Titel",
+      "style.Subtitle"                      -> "Untertitel",
+      "style.Quote"                         -> "Zitat",
+      "style.Intense Quote"                 -> "Intensives Zitat",
+      "style.List Paragraph"                -> "Listenabsatz",
+      "style.Caption"                       -> "Beschriftung",
+      "style.Header"                        -> "Kopfzeile",
+      "style.Footer"                        -> "Fußzeile",
+      "style.Footnote Text"                 -> "Fußnotentext",
+      "style.Endnote Text"                  -> "Endnotentext",
+      "style.Body Text"                     -> "Textkörper",
+      "table-style.Normal Table"            -> "Normale Tabelle",
+      "table-style.Table Grid"              -> "Tabellenraster",
+      "table-style.Plain Table 1"           -> "Einfache Tabelle 1",
+      "table-style.Grid Table 4 - Accent 1" -> "Gitternetztabelle 4 – Akzent 1"
+    ) ++ (1 to 9).map(level => s"style.Heading $level" -> s"Überschrift $level") ++
+      (1 to 9).map(level => s"style.TOC $level" -> s"Verzeichnis $level")
+
   // Home's key tips, English as Word has them where it has them, German as abbreviations
   // (docs/RIBBON-PLAN.md, appendix C).
   private val homeTips: Vector[(String, String, String)] = Vector(
@@ -611,7 +652,8 @@ object RibbonText:
 
   /** The words in German. */
   lazy val German: Map[String, String] =
-    table(_._3) ++ hyphens.map((word, broken) => s"hyphen.$word" -> broken)
+    table(_._3) ++ hyphens.map((word, broken) => s"hyphen.$word" -> broken) ++
+      styles.map((name, german) => s"name.$name" -> german)
 
   /** `text` with the words of its language beneath it: German for `de`, else English. */
   def over(text: ActionText): ActionText =
@@ -622,6 +664,11 @@ object RibbonText:
     val key    = s"hyphen.$label"
     val broken = text(key)
     if broken == key then label else broken
+
+  /** What an option or a gallery's entry is called: by the texts, or as it is. */
+  private[actions] def named(text: ActionText)(id: String, label: String): String =
+    val key = s"name.$id.$label"
+    Some(text(key)).filter(_ != key).getOrElse(label)
 
   /** The help line of a control, if the texts have one. */
   private[actions] def tip(text: ActionText, id: String): Option[String] =

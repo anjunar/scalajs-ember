@@ -1,5 +1,6 @@
 package ember.editor.ribbon
 
+import ember.editor.core.EditorError
 import ember.editor.toolbar.*
 
 /** A control of a resolved ribbon: the form the definition chose, bound to the editor's items. The
@@ -115,6 +116,18 @@ object BoundControl:
     def id: String            = number.id
     val label: String         = RibbonLabels.panel(written)
     def items: Vector[String] = Vector(number.id)
+
+    /** Sets what was typed, within the item's bounds. A text that is no number of the item is
+      * refused, with the item's name.
+      */
+    def commit(text: String): Either[EditorError, Unit] =
+      val typed = text.trim
+      val state = number.state()
+      if !state.enabled || state.current.map(number.show).contains(typed) then Right(())
+      else
+        number.parse(typed) match
+          case Some(value) => number.set(number.within(value))
+          case None        => Left(ToolbarFailure(s"$name: $typed"))
 
   final class Check private[ribbon] (val command: BoundCommand) extends BoundControl:
     def id: String            = command.id

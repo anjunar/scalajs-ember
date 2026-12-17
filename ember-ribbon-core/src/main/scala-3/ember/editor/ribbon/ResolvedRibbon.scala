@@ -21,6 +21,25 @@ final class ResolvedRibbon private[ribbon] (
   def items: Set[String] =
     quickAccess.map(_.id).toSet ++ tabs.flatMap(_.groups).flatMap(_.items)
 
+  /** A command or a dialog the ribbon shows, in a button, a menu or a launcher, by its id. */
+  def command(id: String): Option[BoundCommand] =
+    def inMenu(entries: Vector[BoundEntry]): Vector[BoundCommand] =
+      entries.collect { case entry: BoundEntry.Command => entry.command }
+    def of(control: BoundControl): Vector[BoundCommand] = control match
+      case c: BoundControl.Button        => Vector(c.command)
+      case c: BoundControl.Split         => c.command +: inMenu(c.menu)
+      case c: BoundControl.Menu          => inMenu(c.entries)
+      case c: BoundControl.Choice        => inMenu(c.extra)
+      case c: BoundControl.Gallery       => inMenu(c.extra)
+      case c: BoundControl.GalleryButton => inMenu(c.extra)
+      case c: BoundControl.Grid          => inMenu(c.extra)
+      case c: BoundControl.Check         => Vector(c.command)
+      case _                             => Vector.empty
+    val groups = tabs.iterator.flatMap(_.groups)
+    (quickAccess.iterator ++ groups.flatMap(group =>
+      group.launcher.iterator ++ group.layouts.head.controls.iterator.flatMap(of)
+    )).find(_.id == id)
+
 final class ResolvedTab private[ribbon] (
     val id: String,
     val label: String,

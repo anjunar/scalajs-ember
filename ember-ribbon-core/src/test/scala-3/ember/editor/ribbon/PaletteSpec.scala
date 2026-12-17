@@ -27,6 +27,14 @@ final class PaletteSpec extends AnyFunSuite:
     assert(Palette.find(0x123456).isEmpty)
   }
 
+  test("a colour is named by its hue and tint, by Word's name, or by its digits") {
+    def name(rgb: Int) = Palette.name(rgb, key => key.stripPrefix("colour-"))
+    assert(name(0xaf491f) == "clay")
+    assert(name(0xcf9279) == "clay, tint-lighter-40")
+    assert(name(0xffff00) == "yellow")
+    assert(name(0x00c0fe) == "#00c0fe")
+  }
+
   test("a mark on a colour is dark on a light one") {
     assert(Palette.isLight(0xffff00) && Palette.isLight(0xefdbd2))
     assert(!Palette.isLight(0x2c302d) && !Palette.isLight(0xaf491f))

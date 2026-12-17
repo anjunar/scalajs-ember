@@ -6,6 +6,7 @@ import ember.editor.core.*
 import ember.editor.document.{DocumentProfile, ProfileAddition}
 import ember.editor.field.FieldExtension
 import ember.editor.history.History
+import ember.editor.icons.EmberIcons
 import ember.editor.image.MediaUrlPolicy
 import ember.editor.note.NoteExtension
 import ember.editor.pageactions.*
@@ -166,6 +167,25 @@ final class WordRibbonSpec extends AnyFunSuite:
             choice.choice.options.indices.map(index => s"${choice.id}:$index").toVector
           case _ => Vector(control.id)
         shown.foreach(id => assert(model.words.tip(id).isDefined, id))
+
+  test("Every control that shows an icon has one, and the set that ships draws it"):
+    val ribbon = new Editor(ActionText.German).model().ribbon
+    val drawn  = groups(ribbon).flatMap((_, group) =>
+      group.icon.map(group.id -> _) ++ group.layouts.flatMap(_.controls).flatMap {
+        case c: BoundControl.Button        => Vector(c.id -> c.command.icon.getOrElse(""))
+        case c: BoundControl.Split         => Vector(c.id -> c.command.icon.getOrElse(""))
+        case c: BoundControl.Menu          => Vector(c.id -> c.icon.getOrElse(""))
+        case c: BoundControl.GalleryButton => Vector(c.id -> c.gallery.icon.getOrElse(""))
+        case c: BoundControl.Grid          => Vector(c.id -> c.icon.getOrElse(""))
+        case c: BoundControl.Colour        => Vector(c.id -> c.colour.icon.getOrElse(""))
+        case c: BoundControl.Choice        =>
+          if c.form == ChoiceForm.MenuButton then Vector(c.id -> c.choice.icon.getOrElse(""))
+          else if c.form == ChoiceForm.Dropdown then Vector.empty
+          else c.choice.options.map(option => c.id -> option.icon.getOrElse(""))
+        case _ => Vector.empty
+      }
+    ) ++ ribbon.quickAccess.map(command => command.id -> command.icon.getOrElse(""))
+    for (id, icon) <- drawn do assert(EmberIcons.shape(icon).isDefined, s"$id: $icon")
 
   test("The key tips of every tab are complete, and no one begins another"):
     for text <- languages do

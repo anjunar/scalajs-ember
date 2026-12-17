@@ -1,0 +1,499 @@
+/* The ribbon of ember-ribbon (docs/RIBBON-PLAN.md, section 12). The module writes this stylesheet into the page's head
+   itself, first, so that a page's own rules win; a page whose content security policy refuses that links this file.
+
+   Lengths are rem, so that the ribbon grows with the text of the page: 1.625rem are the 26 px of a small control at a
+   root of 16 px. The colours are the custom properties below; a page overrides any of them on .ember-ribbon. */
+
+.ember-ribbon {
+  --ember-ribbon-canvas: #f7f6f2;
+  --ember-ribbon-panel: #fffefa;
+  --ember-ribbon-ink: #2c302d;
+  --ember-ribbon-muted: #676e66;
+  --ember-ribbon-line: #dedfd6;
+  --ember-ribbon-hover: #efeee8;
+  --ember-ribbon-accent: #af491f;
+  --ember-ribbon-accent-soft: #f8e9dc;
+  --ember-ribbon-accent-line: #d9a586;
+  --ember-ribbon-field: #ffffff;
+  --ember-ribbon-field-line: #c3c6ba;
+  --ember-ribbon-disabled: #9a9f96;
+  --ember-ribbon-radius: .375rem;
+  --ember-ribbon-shadow: 0 .5rem 1.5rem rgba(44, 48, 45, .16), 0 1px .1875rem rgba(44, 48, 45, .12);
+  position: relative;
+  box-sizing: border-box;
+  min-width: 0;
+  font: inherit;
+  font-size: .8125rem;
+  line-height: 1.3;
+  text-align: start;
+  color: var(--ember-ribbon-ink);
+  background: var(--ember-ribbon-canvas);
+  color-scheme: light;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.ember-ribbon[data-theme="dark"] {
+  --ember-ribbon-canvas: #1d211f;
+  --ember-ribbon-panel: #252a27;
+  --ember-ribbon-ink: #e5e8df;
+  --ember-ribbon-muted: #a1aa9e;
+  --ember-ribbon-line: #3b443d;
+  --ember-ribbon-hover: #303632;
+  --ember-ribbon-accent: #f0a276;
+  --ember-ribbon-accent-soft: #423125;
+  --ember-ribbon-accent-line: #8c5b3f;
+  --ember-ribbon-field: #1d211f;
+  --ember-ribbon-field-line: #4a544c;
+  --ember-ribbon-disabled: #727b72;
+  --ember-ribbon-shadow: 0 .5rem 1.5rem rgba(0, 0, 0, .45), 0 1px .1875rem rgba(0, 0, 0, .4);
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  .ember-ribbon[data-theme="auto"] {
+    --ember-ribbon-canvas: #1d211f;
+    --ember-ribbon-panel: #252a27;
+    --ember-ribbon-ink: #e5e8df;
+    --ember-ribbon-muted: #a1aa9e;
+    --ember-ribbon-line: #3b443d;
+    --ember-ribbon-hover: #303632;
+    --ember-ribbon-accent: #f0a276;
+    --ember-ribbon-accent-soft: #423125;
+    --ember-ribbon-accent-line: #8c5b3f;
+    --ember-ribbon-field: #1d211f;
+    --ember-ribbon-field-line: #4a544c;
+    --ember-ribbon-disabled: #727b72;
+    --ember-ribbon-shadow: 0 8px 24px rgba(0, 0, 0, .45), 0 1px 3px rgba(0, 0, 0, .4);
+    color-scheme: dark;
+  }
+}
+.ember-ribbon *, .ember-ribbon *::before, .ember-ribbon *::after { box-sizing: border-box; }
+.ember-ribbon [hidden] { display: none !important; }
+
+/* Every control starts from nothing, whatever the page gives its buttons and inputs. */
+.ember-ribbon button, .ember-ribbon input {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: none;
+  text-shadow: none;
+  color: inherit;
+  background: transparent;
+  border-radius: var(--ember-ribbon-radius);
+  box-shadow: none;
+  cursor: default;
+  transition: none;
+  touch-action: manipulation;
+}
+.ember-ribbon button {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+.ember-ribbon svg { flex: none; display: block; fill: currentColor; pointer-events: none; }
+.ember-ribbon__glyph {
+  flex: none;
+  overflow: hidden;
+  text-align: center;
+  font-family: "Material Symbols Outlined", "Material Icons";
+  font-weight: normal;
+  line-height: 1;
+  font-feature-settings: "liga";
+}
+/* Twice the class: a page's own button:hover:not(:disabled) would win else. */
+.ember-ribbon.ember-ribbon button:hover { background: var(--ember-ribbon-hover); }
+.ember-ribbon :focus { outline: none; }
+.ember-ribbon.ember-ribbon :focus-visible { outline: 2px solid var(--ember-ribbon-accent); outline-offset: 1px; }
+.ember-ribbon [aria-disabled="true"] { color: var(--ember-ribbon-disabled); }
+.ember-ribbon button[aria-disabled="true"]:hover { background: transparent; }
+.ember-ribbon [aria-pressed="true"],
+.ember-ribbon__options [aria-checked="true"],
+.ember-ribbon button[aria-expanded="true"] {
+  background: var(--ember-ribbon-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--ember-ribbon-accent-line);
+}
+.ember-ribbon button[aria-pressed="mixed"] { position: relative; background: var(--ember-ribbon-hover); }
+.ember-ribbon button[aria-pressed="mixed"]::after {
+  content: "";
+  position: absolute;
+  left: .5rem;
+  right: .5rem;
+  bottom: .1875rem;
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ember-ribbon-accent);
+}
+
+/* The strip: the desk's colour, the selected tab a piece of the panel's paper. */
+.ember-ribbon__strip {
+  display: flex;
+  align-items: flex-end;
+  height: 2.25rem;
+  padding: 0 .5rem;
+}
+.ember-ribbon__quick, .ember-ribbon__trail { display: flex; align-items: center; gap: 1px; height: 100%; flex: none; }
+.ember-ribbon__quick > button, .ember-ribbon__trail > button { width: 1.75rem; height: 1.75rem; justify-content: center; }
+.ember-ribbon__trail { margin-inline-start: auto; padding-inline-start: .5rem; color: var(--ember-ribbon-muted); }
+.ember-ribbon__divider { flex: none; width: 1px; height: 1.125rem; margin: 0 .5rem .5625rem; background: var(--ember-ribbon-line); }
+.ember-ribbon__tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  min-width: 0;
+  height: calc(100% + 1px);
+  margin-bottom: -1px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.ember-ribbon__tabs::-webkit-scrollbar { display: none; }
+.ember-ribbon__tabs .ember-ribbon__divider { margin: 0 .5rem .5rem; }
+.ember-ribbon .ember-ribbon__tab {
+  height: 1.5rem;
+  margin-bottom: .3125rem;
+  padding: 0 .75rem;
+  font-weight: 500;
+}
+.ember-ribbon .ember-ribbon__tab:focus-visible { outline-offset: -2px; }
+.ember-ribbon .ember-ribbon__tab--context {
+  padding: 0 .6875rem;
+  font-weight: 600;
+  color: var(--ember-ribbon-accent);
+  background: var(--ember-ribbon-accent-soft);
+}
+.ember-ribbon .ember-ribbon__tab[aria-selected="true"] {
+  position: relative;
+  z-index: 1;
+  height: 1.9375rem;
+  margin-bottom: 0;
+  border: 1px solid var(--ember-ribbon-line);
+  border-top: 2px solid var(--ember-ribbon-accent);
+  border-bottom: 0;
+  border-radius: .4375rem .4375rem 0 0;
+  padding: 0 .8125rem 1px;
+  font-weight: 600;
+  color: var(--ember-ribbon-ink);
+  background: var(--ember-ribbon-panel);
+}
+.ember-ribbon .ember-ribbon__tab--context[aria-selected="true"] { color: var(--ember-ribbon-accent); padding: 0 .75rem 1px; }
+.ember-ribbon.ember-ribbon .ember-ribbon__tab[aria-selected="true"]:hover { background: var(--ember-ribbon-panel); }
+.ember-ribbon.ember-ribbon .ember-ribbon__tab--context:not([aria-selected="true"]):hover { background: var(--ember-ribbon-accent-soft); box-shadow: inset 0 0 0 1px var(--ember-ribbon-accent-line); }
+/* With the panel away no tab is a piece of it. */
+.ember-ribbon[data-collapsed="true"]:not([data-open="true"]) .ember-ribbon__tab[aria-selected="true"] {
+  height: 1.5rem;
+  margin-bottom: .3125rem;
+  border: 0;
+  border-radius: var(--ember-ribbon-radius);
+  padding: 0 .8125rem;
+  background: transparent;
+}
+
+/* The panel: one quiet surface, its groups divided by a hairline. */
+.ember-ribbon__panel {
+  position: relative;
+  height: 6.875rem;
+  border: solid var(--ember-ribbon-line);
+  border-width: 1px 0;
+  background: var(--ember-ribbon-panel);
+}
+.ember-ribbon[data-collapsed="true"] .ember-ribbon__panel {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  box-shadow: var(--ember-ribbon-shadow);
+}
+.ember-ribbon__groups {
+  display: flex;
+  height: 100%;
+  padding: .375rem .1875rem .25rem;
+  overflow: hidden;
+  scrollbar-width: none;
+}
+.ember-ribbon__groups::-webkit-scrollbar { display: none; }
+.ember-ribbon__panel > .ember-ribbon__scroll {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  z-index: 1;
+  width: 1.25rem;
+  height: 100%;
+  justify-content: center;
+  border-radius: 0;
+  background: var(--ember-ribbon-panel);
+  box-shadow: 0 0 0 1px var(--ember-ribbon-line);
+}
+.ember-ribbon__panel > .ember-ribbon__scroll[data-side="start"] { left: 0; }
+.ember-ribbon__panel > .ember-ribbon__scroll[data-side="end"] { right: 0; }
+.ember-ribbon__group {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  padding: 0 .5625rem;
+  border-inline-end: 1px solid var(--ember-ribbon-line);
+}
+.ember-ribbon__body { display: flex; gap: .375rem; height: 5.125rem; }
+.ember-ribbon__label {
+  position: relative;
+  height: 1rem;
+  margin-top: 2px;
+  font-size: .6875rem;
+  line-height: 1rem;
+  white-space: nowrap;
+  text-align: center;
+  color: var(--ember-ribbon-muted);
+}
+.ember-ribbon .ember-ribbon__launcher {
+  position: absolute;
+  inset-inline-end: -.375rem;
+  top: 0;
+  width: 1rem;
+  height: 1rem;
+  justify-content: center;
+  border-radius: .1875rem;
+}
+.ember-ribbon__tall { display: flex; height: 5.125rem; }
+.ember-ribbon__stack { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; height: 5.125rem; }
+.ember-ribbon__strips { display: flex; flex-direction: column; justify-content: space-evenly; height: 5.125rem; }
+.ember-ribbon__row { display: flex; align-items: center; gap: 1px; height: 1.625rem; }
+
+/* Controls. */
+.ember-ribbon .ember-ribbon__small { width: 1.625rem; height: 1.625rem; justify-content: center; }
+.ember-ribbon .ember-ribbon__small--menu { width: auto; padding: 0 0 0 .25rem; }
+.ember-ribbon .ember-ribbon__medium { gap: .375rem; height: 1.625rem; padding: 0 .5rem 0 .375rem; font-size: .78125rem; }
+.ember-ribbon__medium .ember-ribbon__arrow { margin: 0 -.25rem 0 -.25rem; }
+.ember-ribbon .ember-ribbon__large {
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: .1875rem;
+  min-width: 3rem;
+  height: 5.125rem;
+  padding: .4375rem .4375rem 0;
+  font-size: .75rem;
+  line-height: .875rem;
+  text-align: center;
+}
+.ember-ribbon__large .ember-ribbon__arrow { display: inline-block; vertical-align: -.1875rem; margin: 0 -.25rem 0 -2px; }
+/* The way back out of a header is the one command the panel points to. */
+.ember-ribbon .ember-ribbon__large[data-command="close-header-footer"] { color: var(--ember-ribbon-accent); }
+.ember-ribbon__split { display: flex; border-radius: var(--ember-ribbon-radius); }
+.ember-ribbon__split:hover { box-shadow: inset 0 0 0 1px var(--ember-ribbon-line); }
+/* Open, the two parts are one control. */
+.ember-ribbon__split:has(> [aria-expanded="true"]) {
+  background: var(--ember-ribbon-accent-soft);
+  box-shadow: inset 0 0 0 1px var(--ember-ribbon-accent-line);
+}
+.ember-ribbon.ember-ribbon .ember-ribbon__split > [aria-expanded="true"] { background: transparent; box-shadow: none; }
+.ember-ribbon .ember-ribbon__split > .ember-ribbon__more {
+  width: .875rem;
+  height: 1.625rem;
+  justify-content: center;
+}
+.ember-ribbon .ember-ribbon__split > .ember-ribbon__medium { padding-right: .25rem; }
+.ember-ribbon__split--large { flex-direction: column; align-items: stretch; min-width: 3rem; height: 5.125rem; }
+.ember-ribbon .ember-ribbon__split--large > .ember-ribbon__main {
+  justify-content: center;
+  height: 2.5rem;
+  padding: .4375rem .4375rem .1875rem;
+  border-radius: .375rem .375rem 0 0;
+}
+.ember-ribbon .ember-ribbon__split--large > .ember-ribbon__more {
+  flex-direction: column;
+  justify-content: flex-start;
+  width: auto;
+  height: 2.625rem;
+  padding: 0 .4375rem;
+  border-radius: 0 0 .375rem .375rem;
+  font-size: .75rem;
+  line-height: .875rem;
+  text-align: center;
+}
+.ember-ribbon__more .ember-ribbon__arrow { display: inline-block; vertical-align: -.1875rem; }
+.ember-ribbon__split--large .ember-ribbon__arrow { margin: 0 -.25rem 0 -2px; }
+.ember-ribbon .ember-ribbon__colour { flex-direction: column; justify-content: center; width: 1.625rem; height: 1.625rem; }
+.ember-ribbon__bar { display: block; width: 1rem; height: .1875rem; margin-top: -1px; border-radius: 1px; }
+.ember-ribbon [aria-disabled="true"] > .ember-ribbon__bar { opacity: .4; }
+.ember-ribbon__options { display: flex; gap: 1px; }
+.ember-ribbon__separator { flex: none; width: 1px; height: 1.125rem; margin: 0 .25rem; background: var(--ember-ribbon-line); }
+.ember-ribbon__heading { display: flex; align-items: center; height: 1.625rem; font-size: .71875rem; font-weight: 600; white-space: nowrap; color: var(--ember-ribbon-muted); }
+.ember-ribbon .ember-ribbon__check { gap: .375rem; height: 1.625rem; padding: 0 .5rem 0 .25rem; font-size: .78125rem; }
+.ember-ribbon__check[aria-checked="true"] > .ember-ribbon__box { color: var(--ember-ribbon-accent); }
+.ember-ribbon__check[aria-checked="false"] > .ember-ribbon__box { color: var(--ember-ribbon-muted); }
+.ember-ribbon__check[aria-disabled="true"] > .ember-ribbon__box { color: var(--ember-ribbon-disabled); }
+.ember-ribbon__field {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 1.5rem;
+  overflow: hidden;
+  border: 1px solid var(--ember-ribbon-field-line);
+  border-radius: .3125rem;
+  background: var(--ember-ribbon-field);
+}
+.ember-ribbon__field:hover { border-color: var(--ember-ribbon-muted); }
+.ember-ribbon__field:has(:focus-visible) { outline: 2px solid var(--ember-ribbon-accent); outline-offset: 1px; }
+.ember-ribbon .ember-ribbon__field input {
+  flex: 1;
+  width: .625rem;
+  height: 1.375rem;
+  padding: 0 0 0 .4375rem;
+  font-size: .78125rem;
+  border-radius: 0;
+  outline: none;
+  cursor: text;
+  -webkit-user-select: text;
+  user-select: text;
+  font-variant-numeric: tabular-nums;
+}
+.ember-ribbon__field input[data-state="cell"] { caret-color: transparent; cursor: default; }
+.ember-ribbon .ember-ribbon__field input:disabled { color: var(--ember-ribbon-disabled); opacity: 1; }
+.ember-ribbon .ember-ribbon__field button { justify-content: center; width: 1.125rem; height: 1.375rem; border-radius: 0; box-shadow: none; }
+.ember-ribbon__stepper { display: flex; align-items: center; gap: 0; height: 1.625rem; }
+.ember-ribbon__caption { width: 3.125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .78125rem; color: var(--ember-ribbon-muted); }
+.ember-ribbon__steps { display: flex; flex: none; flex-direction: column; }
+.ember-ribbon .ember-ribbon__field .ember-ribbon__steps button { width: 1rem; height: .6875rem; }
+.ember-ribbon .ember-ribbon__dropdown {
+  justify-content: space-between;
+  gap: .25rem;
+  min-width: 9.375rem;
+  height: 1.5rem;
+  margin: 1px 0;
+  padding: 0 1px 0 .5rem;
+  border: 1px solid var(--ember-ribbon-field-line);
+  border-radius: .3125rem;
+  font-size: .78125rem;
+  background: var(--ember-ribbon-field);
+}
+.ember-ribbon .ember-ribbon__dropdown:hover { border-color: var(--ember-ribbon-muted); background: var(--ember-ribbon-field); }
+
+/* The gallery in the panel and whole. */
+.ember-ribbon__gallery { display: flex; gap: .25rem; height: 5.125rem; padding: 2px 0; }
+.ember-ribbon__previews { display: flex; gap: .25rem; border-radius: .375rem; }
+.ember-ribbon .ember-ribbon__preview {
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: space-between;
+  width: 4.875rem;
+  height: 4.875rem;
+  padding: .4375rem .4375rem .375rem;
+  overflow: hidden;
+  border: 1px solid var(--ember-ribbon-line);
+  border-radius: .375rem;
+  color: #2c302d;
+  background: #ffffff;
+}
+.ember-ribbon .ember-ribbon__preview:hover { border-color: var(--ember-ribbon-accent-line); background: #ffffff; }
+.ember-ribbon .ember-ribbon__preview[aria-selected="true"] { border: 2px solid var(--ember-ribbon-accent); padding: .375rem .375rem .3125rem; }
+.ember-ribbon__gallery[aria-disabled="true"] .ember-ribbon__preview { opacity: .5; }
+.ember-ribbon__sample { max-width: 100%; overflow: hidden; line-height: 1.2; }
+.ember-ribbon__name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: .65625rem; line-height: 1.25; color: #5d645c; }
+.ember-ribbon__turn { display: flex; flex-direction: column; justify-content: space-between; gap: 2px; }
+.ember-ribbon .ember-ribbon__turn button { width: 1.125rem; height: 1.5rem; justify-content: center; border-radius: .25rem; }
+
+/* Popups. */
+.ember-ribbon [popover] {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--ember-ribbon-line);
+  border-radius: .5625rem;
+  padding: .375rem;
+  font-size: .8125rem;
+  color: var(--ember-ribbon-ink);
+  background: var(--ember-ribbon-panel);
+  box-shadow: var(--ember-ribbon-shadow);
+}
+.ember-ribbon [popover]:popover-open { animation: ember-ribbon-appear 80ms ease-out; }
+@keyframes ember-ribbon-appear { from { opacity: 0; } }
+.ember-ribbon .ember-ribbon__entry {
+  gap: .625rem;
+  width: 100%;
+  height: 1.875rem;
+  padding: 0 .75rem 0 .5rem;
+  font-size: .8125rem;
+}
+.ember-ribbon .ember-ribbon__entry:hover, .ember-ribbon .ember-ribbon__entry:focus-visible { background: var(--ember-ribbon-hover); }
+.ember-ribbon .ember-ribbon__entry:focus-visible { outline-offset: -2px; }
+.ember-ribbon .ember-ribbon__entry[aria-checked="true"], .ember-ribbon .ember-ribbon__entry[aria-pressed="true"] { background: transparent; box-shadow: none; }
+.ember-ribbon .ember-ribbon__entry[aria-checked="true"]:hover, .ember-ribbon .ember-ribbon__entry[aria-pressed="true"]:hover { background: var(--ember-ribbon-hover); }
+.ember-ribbon__mark { flex: none; width: 1.125rem; height: 1.125rem; color: var(--ember-ribbon-accent); }
+.ember-ribbon__keys { margin-inline-start: auto; padding-inline-start: 1.5rem; font-size: .75rem; color: var(--ember-ribbon-muted); }
+.ember-ribbon__rule { height: 1px; margin: .3125rem .25rem; background: var(--ember-ribbon-line); }
+.ember-ribbon__title { padding: .375rem .5rem .1875rem; font-size: .6875rem; line-height: 1.3; color: var(--ember-ribbon-muted); }
+.ember-ribbon__swatches { display: grid; gap: .3125rem; padding: .1875rem .5rem; }
+.ember-ribbon .ember-ribbon__swatch { position: relative; justify-content: center; width: 1.375rem; height: 1.375rem; border: 1px solid rgba(0, 0, 0, .18); border-radius: .25rem; }
+.ember-ribbon .ember-ribbon__swatch:hover { transform: scale(1.12); }
+.ember-ribbon .ember-ribbon__swatch[aria-selected="true"] { box-shadow: 0 0 0 2px var(--ember-ribbon-panel), 0 0 0 .25rem var(--ember-ribbon-accent); }
+.ember-ribbon__auto { flex: none; width: 1.125rem; height: 1.125rem; border: 1px solid rgba(0, 0, 0, .18); border-radius: .25rem; background: #2c302d; }
+.ember-ribbon__auto--none { background: linear-gradient(to top left, transparent 46%, #c0392b 46% 54%, transparent 54%) #ffffff; }
+.ember-ribbon__picker { display: grid; gap: .1875rem; padding: .25rem .5rem .375rem; touch-action: none; }
+.ember-ribbon .ember-ribbon__cell { width: 1.125rem; height: 1.125rem; border: 1px solid var(--ember-ribbon-field-line); border-radius: .1875rem; background: var(--ember-ribbon-field); }
+.ember-ribbon .ember-ribbon__cell[aria-selected="true"] { border-color: var(--ember-ribbon-accent); background: var(--ember-ribbon-accent-soft); }
+.ember-ribbon__size { padding: .3125rem .5rem .25rem; font-size: .78125rem; font-weight: 600; }
+.ember-ribbon__catalogue { display: grid; gap: .375rem; padding: .25rem; }
+.ember-ribbon .ember-ribbon__catalogue .ember-ribbon__preview { width: 6.125rem; height: 4rem; padding: .4375rem .5625rem .375rem; }
+.ember-ribbon .ember-ribbon__catalogue .ember-ribbon__preview[aria-selected="true"] { padding: .375rem .5rem .3125rem; }
+.ember-ribbon__symbols { display: grid; gap: .25rem; padding: .25rem .5rem .375rem; }
+.ember-ribbon .ember-ribbon__symbol { width: 1.8125rem; height: 1.8125rem; justify-content: center; border: 1px solid var(--ember-ribbon-line); border-radius: .3125rem; font-family: Georgia, "Times New Roman", serif; font-size: 1rem; }
+.ember-ribbon .ember-ribbon__symbol:hover { border-color: var(--ember-ribbon-accent-line); background: var(--ember-ribbon-accent-soft); }
+.ember-ribbon .ember-ribbon__unfolded { padding: .5rem 2px .25rem; }
+.ember-ribbon__unfolded > .ember-ribbon__group { border: 0; }
+.ember-ribbon .ember-ribbon__entry--current { font-weight: 600; }
+.ember-ribbon .ember-ribbon__hint {
+  width: 15.625rem;
+  padding: .625rem .75rem;
+  border-radius: .5625rem;
+  pointer-events: none;
+}
+.ember-ribbon__hint-head { display: flex; align-items: baseline; justify-content: space-between; gap: .75rem; font-size: .8125rem; font-weight: 600; }
+.ember-ribbon__hint-keys { flex: none; padding: 1px .375rem; border: 1px solid var(--ember-ribbon-line); border-radius: .25rem; font-size: .71875rem; font-weight: 400; color: var(--ember-ribbon-muted); background: var(--ember-ribbon-canvas); }
+.ember-ribbon__hint-text { margin-top: .3125rem; font-size: .78125rem; line-height: 1.45; color: var(--ember-ribbon-muted); }
+.ember-ribbon .ember-ribbon__notice { max-width: 23.75rem; padding: .5625rem .875rem; border-inline-start: .1875rem solid var(--ember-ribbon-accent); }
+
+/* Key tips lie over the lower edge of their control. */
+.ember-ribbon__tip {
+  position: absolute;
+  z-index: 30;
+  padding: 0 .25rem;
+  border-radius: .1875rem;
+  font-size: .625rem;
+  font-weight: 700;
+  line-height: .875rem;
+  letter-spacing: .04em;
+  white-space: nowrap;
+  pointer-events: none;
+  color: var(--ember-ribbon-panel);
+  background: var(--ember-ribbon-ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, .3);
+}
+.ember-ribbon__tip--off { opacity: .45; }
+
+.ember-ribbon__live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ember-ribbon__measure { position: absolute; left: 0; top: 0; display: flex; width: max-content; height: 0; overflow: hidden; visibility: hidden; contain: layout style; }
+
+@media (prefers-reduced-motion: reduce) { .ember-ribbon [popover]:popover-open { animation: none; } }
+@media print { .ember-ribbon { display: none; } }
+
+/* Windows' contrast themes: no state is told by a fill alone. */
+@media (forced-colors: active) {
+  .ember-ribbon button { border: 1px solid transparent; }
+  .ember-ribbon button:hover { border-color: Highlight; }
+  .ember-ribbon [aria-pressed="true"],
+  .ember-ribbon__options [aria-checked="true"],
+  .ember-ribbon button[aria-expanded="true"],
+  .ember-ribbon .ember-ribbon__tab[aria-selected="true"],
+  .ember-ribbon .ember-ribbon__cell[aria-selected="true"] { forced-color-adjust: none; color: HighlightText; background: Highlight; }
+  .ember-ribbon [aria-disabled="true"] { color: GrayText; }
+  .ember-ribbon .ember-ribbon__preview[aria-selected="true"] { border-color: Highlight; }
+  .ember-ribbon__bar, .ember-ribbon .ember-ribbon__swatch, .ember-ribbon__auto { forced-color-adjust: none; }
+  .ember-ribbon__tip { border: 1px solid CanvasText; }
+}

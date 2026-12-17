@@ -604,5 +604,6 @@ object DocumentRibbon:
     "split-cell"       -> "split_scene",
     "table-style"      -> "table_chart",
     "view-mode"        -> "description",
+    "symbol"           -> "special_character",
     "column-alignment" -> "align_horizontal_left"
   )
