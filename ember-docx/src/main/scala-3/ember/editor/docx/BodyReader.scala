@@ -8,6 +8,7 @@ import ember.editor.image.{ImageNode, MediaReference}
 import ember.editor.link.{LinkNode, LinkTarget, LinkUrlPolicy}
 import ember.editor.note.{NoteKind, NoteNode}
 import ember.editor.richtext.{BreakKind, BreakNode}
+import ember.editor.review.{Deleted, FormatChanged, Inserted, ParagraphDeleted, ParagraphInserted, Reformatted, TextBlockKind}
 import ember.editor.section.{HeaderFooterNode, SectionNode}
 import ember.editor.table.{ColumnAlignment, TableCellNode, TableNode, TableRowNode}
 
@@ -102,7 +103,11 @@ private[docx] final class ReadContext(
     val notes: Option[NoteReader] = None,
     val noteStory: Boolean = false,
     /** The bookmarks the tables of contents of the body name, and how often (D-WL185). */
-    val tocNames: Option[scala.collection.mutable.HashMap[String, Int]] = None
+    val tocNames: Option[scala.collection.mutable.HashMap[String, Int]] = None,
+    /** The review, where the schema has it (DX4). */
+    val review: Option[ReviewRead] = None,
+    /** Whether the story is a comment's, whose first run Word begins with `w:annotationRef`. */
+    val commentStory: Boolean = false
 ):
 
   /** The key of a style a field names, by its name or its key (DX3). */
@@ -258,7 +263,11 @@ private[docx] final class BodyReader(context: ReadContext):
   // -------------------------------------------------------------------------------------------
 
   def paragraph(p: XElem, wraps: Vector[DocxWrapper], leading: Vector[Inline]): Block.Paragraph =
-    val pPr   = p.child(Wml.w("pPr"))
+    // Where the review is mapped, the revisions of the paragraph's mark and of its properties are
+    // properties of their own (DX4).
+    val (pPr, revised) = context.review match
+      case Some(review) => revisions(p.child(Wml.w("pPr")), review)
+      case None         => (p.child(Wml.w("pPr")), Vector.empty)
     val read  = props.format(pPr)
     val style = read.collectFirst { case ParagraphStyle(id) => context.style(id) }
     val numPr = pPr.flatMap(_.child(Wml.w("numPr")))
@@ -290,11 +299,55 @@ private[docx] final class BodyReader(context: ReadContext):
     val content =
       inlines(p.elements.filterNot(_.name == Wml.w("pPr")), Vector.empty, inLink = false)
     Block.Paragraph(
-      format ++ extras ++ blockWrap(wraps),
+      format ++ extras ++ blockWrap(wraps) ++ revised,
       style,
       Fields.lines(leading ++ content, context, inLink = false),
       markOfParagraph
     )
+
+  /** A paragraph's properties without its revisions, and the review's properties they give: the
+    * mark's insertion or deletion, a move read as one of them, and the change of the properties,
+    * which the paragraph's build turns into [[FormatChanged]] (DX4).
+    */
+  private def revisions(
+      pPr: Option[XElem],
+      review: ReviewRead
+  ): (Option[XElem], Vector[FormatProperty]) =
+    pPr match
+      case None        => (None, Vector.empty)
+      case Some(found) =>
+        val markRPr = found.child(Wml.w("rPr"))
+        val ofMark  =
+          markRPr.toVector.flatMap(_.elements).filter(e => DocxReview.markRevisions(e.name))
+        val inserted = ofMark
+          .find(e => e.name == Wml.w("ins") || e.name == Wml.w("moveTo"))
+          .map(e => ParagraphInserted(review.change(e)))
+        val deleted = ofMark
+          .find(e => e.name == Wml.w("del") || e.name == Wml.w("moveFrom"))
+          .map(e => ParagraphDeleted(review.change(e)))
+        val changed = found.child(Wml.w("pPrChange")).map { element =>
+          val change = review.change(element)
+          val before = element.child(Wml.w("pPr"))
+          val values = props.format(before)
+          val rest   = before
+            .map(props.paragraphResidue)
+            .map(DocxReview.without(_, _ == Wml.w("numPr")))
+          if rest.exists(found => !Props.isEmpty(found)) then
+            context.losses.add(DocxLossKind.DroppedProperty, "w:pPrChange")
+          PendingFormatChange(
+            change,
+            values.filterNot(_.propertyId == ParagraphStyle.propertyId),
+            values.collectFirst { case ParagraphStyle(id) => context.style(id) }
+          )
+        }
+        val rPr  = markRPr.map(DocxReview.without(_, DocxReview.markRevisions))
+        val bare = found.copy(children = found.children.flatMap {
+          case child: XElem if child.name == Wml.w("pPrChange") => None
+          case child: XElem if child.name == Wml.w("rPr")       =>
+            rPr.filterNot(Props.isEmpty)
+          case other => Some(other)
+        })
+        (Some(bare), inserted.toVector ++ deleted ++ changed)
 
   private def characterStyle(mark: TextMark): TextMark = mark match
     case CharacterStyle(id) => CharacterStyle(context.style(id))
@@ -356,6 +409,19 @@ private[docx] final class BodyReader(context: ReadContext):
             keep = _ == Wml.w("fldData"),
             empty = ForeignDisplay.Hidden
           )
+        // A revision where the review is mapped: its content with the mark of the change, deleted
+        // text read as text; a move's name comes from the range around it, in the review's pass.
+        case "ins" | "moveTo" | "del" | "moveFrom" if context.review.isDefined =>
+          val change = context.review.get.change(child)
+          val mark   = local match
+            case "ins"    => Inserted(change)
+            case "moveTo" => Inserted(change, Some(""))
+            case "del"    => Deleted(change)
+            case _        => Deleted(change, Some(""))
+          val content =
+            if local == "del" || local == "moveFrom" then child.elements.map(DocxReview.undeleted)
+            else child.elements
+          inlines(content, wraps, inLink).map(DocxReview.marked(_, mark))
         case "ins" | "moveTo" | "dir" | "bdo" =>
           wrapped(
             child,
@@ -431,16 +497,35 @@ private[docx] final class BodyReader(context: ReadContext):
   // -------------------------------------------------------------------------------------------
 
   def run(r: XElem, wraps: Vector[DocxWrapper]): Vector[Inline] =
-    val rPr   = r.child(Wml.w("rPr"))
-    val attrs = kept(r.attributes)
-    val shell = r.copy(attributes = attrs, children = rPr.toVector)
+    val original = r.child(Wml.w("rPr"))
+    val attrs    = kept(r.attributes)
+    // A foreign piece of the run keeps the properties as the file wrote them.
+    val shell = r.copy(attributes = attrs, children = original.toVector)
+    // Where the review is mapped, a change of the run's formatting is a mark of its own (DX4).
+    val changed = context.review.flatMap(review =>
+      original.flatMap(_.child(Wml.w("rPrChange"))).map(review -> _)
+    )
+    val rPr =
+      changed.fold(original)(_ => original.map(DocxReview.without(_, _ == Wml.w("rPrChange"))))
+    val reformatted = changed.map { (review, element) =>
+      val before = element.child(Wml.w("rPr"))
+      if before.map(props.runResidue).exists(found => !Props.isEmpty(found)) then
+        context.losses.add(DocxLossKind.DroppedProperty, "w:rPrChange")
+      Reformatted(
+        review.change(element),
+        MarkSet.from(props.marks(before).map(characterStyle))
+      )
+    }
     // The marks of run properties, with the run's extras: what Ember does not model of them.
     def carried(properties: Option[XElem]): MarkSet =
       val rest   = properties.map(props.runResidue).filterNot(Props.isEmpty)
       val extras = Option.when(attrs.nonEmpty || rest.nonEmpty)(
         DocxRunExtras(context.fragment(r.copy(attributes = attrs, children = rest.toVector)))
       )
-      MarkSet.from(props.marks(properties).map(characterStyle) ++ extras ++ wrapMarks(wraps).marks)
+      MarkSet.from(
+        props.marks(properties).map(characterStyle) ++ extras ++ wrapMarks(wraps).marks ++
+          reformatted
+      )
     val marks                                                                    = carried(rPr)
     def foreign(child: XElem, display: ForeignDisplay, tag: String = ""): Inline =
       Inline.Foreign(
@@ -493,6 +578,11 @@ private[docx] final class BodyReader(context: ReadContext):
               case other                                   => other
           )
         case "instrText" => Some(foreign(child, ForeignDisplay.Hidden, "instrText:" + child.text))
+        // Where the review is mapped, a comment's reference is written again by the export and its
+        // text's first mark too (DX4).
+        case "commentReference" if context.review.isDefined =>
+          Some(foreign(child, ForeignDisplay.Hidden, DocxReview.markerTag(child)))
+        case "annotationRef" if context.commentStory                           => None
         case "commentReference" | "annotationRef" | "delText" | "delInstrText" =>
           Some(foreign(child, ForeignDisplay.Hidden))
         case "drawing" if context.pictures =>
@@ -548,7 +638,7 @@ private[docx] object BodyReader:
         marker.attr(Wml.w("name")).getOrElse("")
     else if marker.name == Wml.w("bookmarkEnd") then
       "bookmarkEnd:" + marker.attr(Wml.w("id")).getOrElse("")
-    else ""
+    else DocxReview.markerTag(marker)
 
   /** The markers that stand between runs and have no content: one position wide, not shown. */
   val markers: Set[String] = Set(
@@ -588,6 +678,16 @@ private[docx] object BodyReader:
 
 /** The node ids of the blocks an import read, and the nodes. */
 private[docx] object Blocks:
+
+  /** What a paragraph keeps of its properties where it says what they were before a change: the
+    * carriers of the file and its numbering, which DOCX's change of properties does not say.
+    */
+  val keptBefore: Set[PropertyId] = Set(
+    DocxParagraphExtras.propertyId,
+    DocxBlockWrap.propertyId,
+    Numbering.propertyId,
+    NumberingRestart.propertyId
+  )
 
   /** The nodes of `blocks` under fresh ids, merging adjacent text of the same marks, and of the
     * headers and footers of the first section, `first`, after them. Returns the ids of the blocks
@@ -668,13 +768,34 @@ private[docx] object Blocks:
             val text = ids.next()
             nodes += TextNode(text, "", mark)
             Vector(text)
-        nodes += ParagraphStyles.block(
-          id,
-          withText,
-          FormatSet.from(groups.format(format)),
-          style,
-          sheet
-        )
+        val pending = format.collectFirst { case found: PendingFormatChange => found }
+        val current =
+          FormatSet.from(groups.format(format.filterNot(_.isInstanceOf[PendingFormatChange])))
+        val built = ParagraphStyles.block(id, withText, current, style, sheet)
+        nodes += pending.fold(built) { found =>
+          // What the paragraph was before its properties changed: the file's carriers and the
+          // numbering stay as they are now (DX4).
+          val kept = current.properties.filter(property => Blocks.keptBefore(property.propertyId))
+          val old  =
+            ParagraphStyles.block(
+              id,
+              Vector.empty,
+              FormatSet.from(found.values ++ kept),
+              found.style,
+              sheet
+            )
+          val previous = old match
+            case formatted: FormattedNode => formatted.format
+            case _                        => FormatSet.empty
+          val kind = TextBlockKind.of(old).filterNot(TextBlockKind.of(built).contains)
+          ParagraphStyles.block(
+            id,
+            withText,
+            current + FormatChanged(found.change, previous, kind),
+            style,
+            sheet
+          )
+        }
         id
       case Block.Foreign(payload, display, format) =>
         val id = ids.next()

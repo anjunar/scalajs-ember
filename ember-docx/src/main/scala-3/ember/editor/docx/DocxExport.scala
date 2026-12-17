@@ -5,6 +5,7 @@ import ember.editor.format.*
 import ember.editor.field.{FieldContext, TocEntries}
 import ember.editor.image.{ImageNode, MediaReference}
 import ember.editor.note.{NoteKind, NoteNode}
+import ember.editor.review.TrackChangesNode
 import ember.editor.section.*
 
 import scala.concurrent.{ExecutionContext, Future}
@@ -125,6 +126,11 @@ object DocxExport:
         new DocxNumbering.Writer(numbered.flatMap(tree), definitions, props, losses)
       // The bookmarks the fields and tables of contents made in Ember point at, known before any
       // block is written (D-WL184).
+      // Comments and changes where the schema has the review (DX4): their numbers and ranges are
+      // known before any block is written.
+      val reviewing = DocxReview.mapped(document.schema)
+      val tracking  = reviewing && TrackChangesNode.isOn(document)
+      val review    = Option.when(reviewing)(new ReviewWriter(document, props, sheet, losses))
       val bookmarks = new DocxBookmarks(document, limits)
       bookmarks.prepare(
         field =>
@@ -173,7 +179,8 @@ object DocxExport:
           numbering,
           Some(pictures),
           bookmarks = Some(bookmarks),
-          fieldContext = fields
+          fieldContext = fields,
+          review = review
         )
         val existing = rels
         var content  = Vector.empty[XElem]
@@ -325,7 +332,8 @@ object DocxExport:
         breaks,
         Some(bookmarks),
         fields,
-        Some(noteSink)
+        Some(noteSink),
+        review
       ).blocks(
         document
           .node(document.rootId)
@@ -403,6 +411,65 @@ object DocxExport:
         else element
       val body         = if breaks.isEmpty then written else written.map(filled)
       val finalSection = if mapped then sectPrs.lastOption.flatten.toVector else keptSection
+      // ---- Comments (DX4): into the part they came from, or into a new one, with the extended
+      // part that says which comment answers which and whether a thread is resolved.
+      review.foreach { found =>
+        def linked(kind: String) = existing.filter(_.kind == kind).flatMap(resolvedPart).headOption
+        def part(
+            kind: String,
+            base: String,
+            contentType: String,
+            root: XElem
+        ): Option[StoryPart] =
+          linked(kind) match
+            case Some(found) if found.merged =>
+              val part = new StoryPart(
+                found.name,
+                found.contentType,
+                tree(found).getOrElse(root).copy(children = Vector.empty),
+                found.relationships
+              )
+              stories(found.name) = part
+              Some(part)
+            case Some(_) =>
+              losses.add(DocxLossKind.DroppedContent, "a comment of a part Ember keeps unread")
+              None
+            case None =>
+              val name = Iterator
+                .from(0)
+                .map(n => if n == 0 then s"/word/$base.xml" else s"/word/$base$n.xml")
+                .find(candidate => !taken(candidate) && !stories.contains(candidate))
+                .get
+              taken += name
+              val part = new StoryPart(name, contentType, root, Vector.empty)
+              stories(name) = part
+              links.internal(kind, PartName.relative(Some(mainPart), PartName.unsafe(name)))
+              Some(part)
+        val wanted   = found.anchored.nonEmpty
+        val comments =
+          if wanted || linked(DocxReview.CommentsRel).exists(_.merged) then
+            part(
+              DocxReview.CommentsRel,
+              "comments",
+              DocxReview.CommentsType,
+              XElem(Wml.w("comments"), declared = Vector("w" -> Wml.W, "r" -> Wml.R))
+            )
+          else None
+        comments.foreach { written =>
+          val (elements, entries) = found.comments(written.writer.blocks)
+          written.content = elements
+          val extended =
+            if entries.nonEmpty || linked(DocxReview.CommentsExtendedRel).exists(_.merged) then
+              part(
+                DocxReview.CommentsExtendedRel,
+                "commentsExtended",
+                DocxReview.CommentsExtendedType,
+                XElem(XName(Wml.W15, "commentsEx"), declared = Vector("w15" -> Wml.W15))
+              )
+            else None
+          extended.foreach(_.content = entries)
+        }
+      }
       // Every drawing under an id of its own: a copy made in Ember and a new picture get one (D-WL156).
       val withBody = Drawings.unique(shell.copy(children = shell.children.map {
         case element: XElem if element.name == Wml.w("body") =>
@@ -451,7 +518,7 @@ object DocxExport:
         else None
       val writtenNumbering = numbering.part()
       val wantNumbering    = numbered.isEmpty && writtenNumbering.isDefined
-      val wantSettings     = settings.isEmpty && main.isEmpty
+      val wantSettings     = settings.isEmpty && (main.isEmpty || tracking)
       val wantCore         = core.isEmpty && metadata.values.exists((name, _) =>
         DocxMetadata.elements.exists(e => e._1 == name && e._2)
       )
@@ -459,7 +526,12 @@ object DocxExport:
         DocxMetadata.elements.exists(e => e._1 == name && !e._2)
       )
       // Whether even pages have headers of their own: the document's, in its settings (D-WL162).
-      val oddEven   = HeaderFooters.oddEven(document)
+      val oddEven = HeaderFooters.oddEven(document)
+      // The settings: whether even pages have headers of their own, where the sections are mapped,
+      // and whether changes are tracked, where the review is (DX4).
+      def settingsOf(found: XElem): XElem =
+        val paged = if mapped then DocxSections.withOddEven(found, oddEven) else found
+        if reviewing then DocxReview.withTracking(paged, tracking) else paged
       val stylesRel = Option.when(wantStyles)(
         DocxRelationship(
           links.fresh(),
@@ -548,7 +620,7 @@ object DocxExport:
           Step.pure(Wml.NumberingType -> xml(name, writtenNumbering.get))
         else if name == SettingsName && wantSettings then
           Step.pure(
-            Wml.SettingsType -> xml(name, DocxSections.withOddEven(DocxExport.settings, oddEven))
+            Wml.SettingsType -> xml(name, settingsOf(DocxExport.settings))
           )
         else if name == CoreName && wantCore then
           Step.pure(
@@ -582,12 +654,10 @@ object DocxExport:
                 tree(part).fold(DocxExport.app)(DocxMetadata.write(_, metadata, core = false))
               )
             )
-          else if settings.contains(part) && mapped &&
-            tree(part).exists(found => DocxSections.oddEven(Some(found)) != oddEven)
-          then
-            Step.pure(
-              part.contentType -> xml(name, DocxSections.withOddEven(tree(part).get, oddEven))
+          else if settings.contains(part) && tree(part).exists(found =>
+              !(settingsOf(found) eq found)
             )
+          then Step.pure(part.contentType -> xml(name, settingsOf(tree(part).get)))
           else
             part.content match
               case DocxPartContent.Xml(text) => Step.pure(part.contentType -> Utf8.encode(text))

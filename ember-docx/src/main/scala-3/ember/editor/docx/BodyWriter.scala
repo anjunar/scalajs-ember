@@ -9,6 +9,7 @@ import ember.editor.format.*
 import ember.editor.link.LinkNode
 import ember.editor.list.{ListItemNode, ListKind, ListNode, ListNumbering, ListNumberings}
 import ember.editor.note.NoteNode
+import ember.editor.review.{ReviewMarks, ReviewProperties}
 import ember.editor.richtext.{BreakKind, BreakNode, ParagraphNode, ThematicBreakNode}
 import ember.editor.section.SectionNode
 import ember.editor.table.{ColumnAlignment, ColumnSpan, CoveredType, RowSpan, TableCellNode, TableGrid, TableNode, Tables}
@@ -91,7 +92,8 @@ private[docx] final class BodyWriter(
     breaks: Map[NodeId, XElem] = Map.empty,
     bookmarks: Option[DocxBookmarks] = None,
     fieldContext: FieldContext = FieldContext.flow,
-    notes: Option[DocxNotes.Sink] = None
+    notes: Option[DocxNotes.Sink] = None,
+    review: Option[ReviewWriter] = None
 ):
 
   private def fragment(text: String): Option[XElem] = XmlTree.parse(text, limits).toOption
@@ -127,7 +129,10 @@ private[docx] final class BodyWriter(
 
   private def wrap(wrapper: DocxWrapper, content: Vector[XElem]): Vector[XElem] =
     fragment(wrapper.shell) match
-      case None        => content
+      case None => content
+      // A revision the export makes: under a number of its own (DX4).
+      case Some(shell) if ReviewWriter.isRevision(wrapper) && review.isDefined =>
+        Vector(review.get.revision(shell, content))
       case Some(shell) =>
         // A group written a second time, after other content came between, is a second element:
         // it does not take the first one's id.
@@ -317,15 +322,20 @@ private[docx] final class BodyWriter(
       .flatMap(place => numbering.definition(place.definition).flatMap(_.level(place.level)))
       .flatMap(_.block.get(IndentStart))
     val values = node.format.properties.filterNot(property =>
-      carriers(property.propertyId) || property.propertyId == ParagraphStyle.propertyId
+      carriers(property.propertyId) || property.propertyId == ParagraphStyle.propertyId ||
+        ReviewProperties.ids(property.propertyId)
     ) ++ style ++ align.filter(_ => node.format.get(Alignment).isEmpty).map(Alignment(_)) ++ indent
-    paragraphElement(
+    val written = paragraphElement(
       extras,
       values,
       withBookmarks(node.id, node.children),
       listed,
       named.flatMap(ParagraphNumbering.ofStyle(_, sheet))
     )
+    val level = node match
+      case heading: ember.editor.richtext.HeadingNode => Some(heading.level.level)
+      case _                                          => None
+    review.fold(written)(_.paragraph(written, node.format, level))
 
   /** The content of a block with the bookmarks the export adds to it around its text (D-WL184). */
   private def withBookmarks(block: NodeId, children: Vector[NodeId]): Vector[XElem] =
@@ -630,15 +640,16 @@ private[docx] final class BodyWriter(
     val shell = tableShell(row.format)
     // The header of a table of another format repeats as Word's header row (D-WL143).
     val header = table.header && r == 0 && row.format.get(RepeatHeaderRow).isEmpty
-    val values = row.format.properties.filterNot(p => tableCarriers(p.propertyId)) ++
-      Option.when(header)(RepeatHeaderRow(true))
+    val values = row.format.properties.filterNot(p =>
+      tableCarriers(p.propertyId) || ReviewProperties.ids(p.propertyId)
+    ) ++ Option.when(header)(RepeatHeaderRow(true))
     val (trPr, lost) = tableProps.write(
       "trPr",
       values,
       shell.flatMap(_.child(Wml.w("trPr"))),
       tableProps.rowFields,
       TableProps.rowOrder,
-      shape
+      shape ++ review.toVector.flatMap(_.row(row.format))
     )
     lose(lost)
     val margins =
@@ -715,7 +726,33 @@ private[docx] final class BodyWriter(
       .getOrElse(Vector.empty)
 
   private def items(ids: Vector[NodeId]): Vector[Wrapped] =
-    ids.flatMap(document.node).flatMap {
+    ids.flatMap(document.node).flatMap(node => reviewed(node, itemsOf(node)))
+
+  /** What a piece of text writes, in the revisions its marks say, with the ranges that begin and
+    * end at it (DX4).
+    */
+  private def reviewed(node: EditorNode, written: Vector[Wrapped]): Vector[Wrapped] =
+    (review, node) match
+      case (Some(found), marked: MarkedNode) =>
+        val revisions = found.wrappers(marked.marks)
+        val within    =
+          if revisions.isEmpty then written
+          else written.map(item => item.copy(wraps = item.wraps ++ revisions))
+        val wraps                               = wrapsOf(marked.marks) ++ revisions
+        val before                              = found.markersBefore(node.id)
+        val after                               = found.markersAfter(node.id)
+        val (starts, ends)                      = found.movesAt(node.id)
+        def outside(wraps: Vector[DocxWrapper]) = wraps.filterNot(ReviewWriter.isRevision)
+        if before.isEmpty && after.isEmpty && starts.isEmpty && ends.isEmpty then within
+        else
+          val first = within.headOption.fold(wraps)(_.wraps)
+          val last  = within.lastOption.fold(wraps)(_.wraps)
+          starts.map(Wrapped(_, outside(first))) ++ before.map(Wrapped(_, first)) ++ within ++
+            after.map(Wrapped(_, last)) ++ ends.map(Wrapped(_, outside(last)))
+      case _ => written
+
+  private def itemsOf(node: EditorNode): Vector[Wrapped] =
+    node match {
       case text: TextNode if text.text.isEmpty => Vector.empty
       case text: TextNode                      =>
         Vector(Wrapped(run(text.marks, textContent(text.text)), wrapsOf(text.marks)))
@@ -753,7 +790,10 @@ private[docx] final class BodyWriter(
         if children.isEmpty then Vector.empty
         else
           val common = children.map(_.wraps).reduce { (a, b) =>
-            a.lazyZip(b).takeWhile((x, y) => x.group == y.group).map(_._1).toVector
+            a.lazyZip(b)
+              .takeWhile((x, y) => x.group == y.group && !ReviewWriter.isRevision(x))
+              .map(_._1)
+              .toVector
           }
           val inner = nest(children.map(item => item.copy(wraps = item.wraps.drop(common.length))))
           // A revision holds runs and no `w:hyperlink`: a link inside one is written as the
@@ -911,9 +951,11 @@ private[docx] final class BodyWriter(
       .get(DocxRunExtras.markId)
       .collect { case extras: DocxRunExtras => extras.xml }
       .flatMap(fragment)
-    val values      = marks.marks.filterNot(mark => runCarriers(mark.markId))
-    val (rPr, lost) = props.runProperties(values, shell.flatMap(_.child(Wml.w("rPr"))))
+    val values =
+      marks.marks.filterNot(mark => runCarriers(mark.markId) || ReviewMarks.ids(mark.markId))
+    val (properties, lost) = props.runProperties(values, shell.flatMap(_.child(Wml.w("rPr"))))
     lost.foreach(value => losses.add(DocxLossKind.DroppedProperty, Exports.nameOf(value)))
+    val rPr = review.fold(properties)(_.runProperties(properties, marks))
     XElem(Wml.w("r"), shell.fold(Vector.empty[XAttr])(_.attributes), rPr.toVector ++ content)
 
 /** Helpers of the export. */

@@ -21,6 +21,18 @@ import scala.jdk.CollectionConverters.*
   */
 object CorpusRun:
 
+  /** `--review`: the Word level with the review (DX4), comments and changes mapped. */
+  @volatile private var review = false
+
+  private def schema: Schema = if review then DocxReviewSpec.schema else DocxRoundTripSpec.schema
+
+  private def withoutParts(document: Document): String =
+    if review then DocxReviewSpec.withoutParts(document)
+    else DocxRoundTripSpec.withoutParts(document)
+
+  private def comparable(document: Document): String =
+    if review then DocxReviewSpec.comparable(document) else DocxRoundTripSpec.comparable(document)
+
   /** What one file did. */
   final case class Outcome(
       file: Path,
@@ -48,6 +60,9 @@ object CorpusRun:
               .map(numbering => s"style ${numbering.getClass.getSimpleName.stripSuffix("$")}")
         case formatted: FormattedNode =>
           document.typeOf(formatted.id).map(_.typeId.value).toVector ++
+            formatted.format.properties
+              .filter(property => ember.editor.review.ReviewProperties.ids(property.propertyId))
+              .map(property => s"property ${property.propertyId.value}") ++
             formatted.format
               .get(ember.editor.format.Numbering)
               .map(numbering =>
@@ -56,6 +71,11 @@ object CorpusRun:
             formatted.format
               .get(ember.editor.format.NumberingRestart)
               .map(_ => "paragraph NumberingRestart")
+        case text: TextNode =>
+          document.typeOf(text.id).map(_.typeId.value).toVector ++
+            text.marks.marks
+              .filter(mark => ember.editor.review.ReviewMarks.ids(mark.markId))
+              .map(mark => s"mark ${mark.markId.value}")
         case node => document.typeOf(node.id).map(_.typeId.value).toVector
       }
       .groupMapReduce(identity)(_ => 1)(_ + _)
@@ -72,13 +92,13 @@ object CorpusRun:
     Files.createDirectories(folder)
     main.foreach(text => Files.write(folder.resolve("main.xml"), text.getBytes("UTF-8")))
     val first = await(
-      DocxImport.read(bytes, DocxRoundTripSpec.schema, media, NodeIdGenerator.sequential("n"))
+      DocxImport.read(bytes, schema, media, NodeIdGenerator.sequential("n"))
     ).fold(e => throw new IllegalStateException(e.kind), identity)
     val out = await(DocxExport.write(first.document, media))
       .fold(e => throw new IllegalStateException(e.kind), identity)
     val again  = DocxMediaStore.inMemory()
     val second = await(
-      DocxImport.read(out.bytes, DocxRoundTripSpec.schema, again, NodeIdGenerator.sequential("n"))
+      DocxImport.read(out.bytes, schema, again, NodeIdGenerator.sequential("n"))
     ).fold(e => throw new IllegalStateException(e.kind), identity)
     val exported = await(
       OpcPackage.open(out.bytes).flatMap(pkg => pkg.mainDocument.flatMap(pkg.readText)).run
@@ -87,11 +107,11 @@ object CorpusRun:
     def pretty(json: String) = json.replace(",{\"id\"", ",\n{\"id\"")
     Files.write(
       folder.resolve("first.json"),
-      pretty(DocxRoundTripSpec.withoutParts(first.document)).getBytes("UTF-8")
+      pretty(withoutParts(first.document)).getBytes("UTF-8")
     )
     Files.write(
       folder.resolve("second.json"),
-      pretty(DocxRoundTripSpec.withoutParts(second.document)).getBytes("UTF-8")
+      pretty(withoutParts(second.document)).getBytes("UTF-8")
     )
 
   private def write(out: Path, every: Int, folders: Vector[Path]): Unit =
@@ -106,7 +126,7 @@ object CorpusRun:
     def roundTrip(bytes: Array[Byte]): Option[Array[Byte]] =
       val media = DocxMediaStore.inMemory()
       await(
-        DocxImport.read(bytes, DocxRoundTripSpec.schema, media, NodeIdGenerator.sequential("n"))
+        DocxImport.read(bytes, schema, media, NodeIdGenerator.sequential("n"))
       ).toOption
         .flatMap(imported =>
           await(DocxExport.write(imported.document, media)).toOption.map(_.bytes)
@@ -135,16 +155,62 @@ object CorpusRun:
     * counts.
     */
   private def dx3(out: Path, folders: Vector[Path]): Unit =
+    val kinds = Set(
+      "ember.section.section/1",
+      "ember.section.header-footer/1",
+      "ember.field.field/1",
+      "ember.field.toc/1",
+      "ember.note.note/1"
+    )
+    checked(
+      out,
+      "dx3",
+      Vector(
+        "made-sections" -> DocxSectionSpec.made,
+        "made-fields"   -> DocxFieldSpec.made,
+        "made-toc"      -> DocxFieldSpec.madeToc,
+        "made-note"     -> DocxNoteSpec.made
+      ),
+      document =>
+        document.nodes.exists(node =>
+          document.typeOf(node.id).exists(found => kinds(found.typeId.value))
+        ),
+      folders
+    )
+
+  /** `--dx4 <out> <folder>...`: the same for the review (appendix U), with the review's schema: the
+    * document with comments and changes made in Ember, the test file of every kind of revision
+    * after a round trip, and every public file whose model has a comment or a change.
+    */
+  private def dx4(out: Path, folders: Vector[Path]): Unit =
+    val imported = await(
+      DocxImport.read(
+        DocxReviewSpec.reviewed(),
+        schema,
+        DocxMediaStore.inMemory(),
+        NodeIdGenerator.sequential("n")
+      )
+    ).fold(e => throw new IllegalStateException(e.kind), _.document)
+    checked(
+      out,
+      "dx4",
+      Vector("made-review" -> DocxReviewSpec.made, "fixture-review" -> imported),
+      document => mapped(document).keysIterator.exists(_.contains(".review.")),
+      folders
+    )
+
+  private def checked(
+      out: Path,
+      prefix: String,
+      made: Vector[(String, DocumentRead)],
+      keep: DocumentRead => Boolean,
+      folders: Vector[Path]
+  ): Unit =
     Files.createDirectories(out)
     def exported(document: DocumentRead, media: DocxMediaStore) =
       await(DocxExport.write(document, media))
         .fold(e => throw new IllegalStateException(e.kind), _.bytes)
-    Vector(
-      "made-sections" -> DocxSectionSpec.made,
-      "made-fields"   -> DocxFieldSpec.made,
-      "made-toc"      -> DocxFieldSpec.madeToc,
-      "made-note"     -> DocxNoteSpec.made
-    ).foreach((name, document) =>
+    made.foreach((name, document) =>
       Files.write(out.resolve(s"$name.docx"), exported(document, DocxMediaStore.inMemory()))
     )
     val loading = "(?i)\\b(INCLUDEPICTURE|INCLUDETEXT|LINK|DDE|DDEAUTO|IMPORT|DATABASE)\\b".r
@@ -167,13 +233,6 @@ object CorpusRun:
             )
           }
       )
-    val kinds = Set(
-      "ember.section.section/1",
-      "ember.section.header-footer/1",
-      "ember.field.field/1",
-      "ember.field.toc/1",
-      "ember.note.note/1"
-    )
     val files = folders.flatMap(folder =>
       Files
         .walk(folder)
@@ -190,24 +249,15 @@ object CorpusRun:
     files.zipWithIndex.foreach { (file, index) =>
       val media = DocxMediaStore.inMemory()
       await(
-        DocxImport.read(
-          Files.readAllBytes(file),
-          DocxRoundTripSpec.schema,
-          media,
-          NodeIdGenerator.sequential("n")
-        )
+        DocxImport.read(Files.readAllBytes(file), schema, media, NodeIdGenerator.sequential("n"))
       ).toOption
-        .filter(imported =>
-          imported.document.nodes.exists(node =>
-            imported.document.typeOf(node.id).exists(found => kinds(found.typeId.value))
-          )
-        )
+        .filter(imported => keep(imported.document))
         .flatMap(imported => await(DocxExport.write(imported.document, media)).toOption)
         .foreach { result =>
           if heldBack(result.bytes) then held += 1
           else
             written += 1
-            Files.write(out.resolve(f"dx3-$index%04d.docx"), result.bytes)
+            Files.write(out.resolve(f"$prefix-$index%04d.docx"), result.bytes)
         }
     }
     println(s"written $written, held back $held")
@@ -230,6 +280,12 @@ object CorpusRun:
           // Exports for a check in another program: a new document, the fixture after a round
           // trip, and every n-th file of the folders that follows, numbered, without its name.
           write(Paths.get(out), every.toInt, tail.map(Paths.get(_)).toVector)
+          return
+        case "--review" :: tail =>
+          review = true; rest = tail
+        case "--dx4" :: out :: tail =>
+          review = true
+          dx4(Paths.get(out), tail.map(Paths.get(_)).toVector)
           return
         case "--dx3" :: out :: tail =>
           dx3(Paths.get(out), tail.map(Paths.get(_)).toVector)
@@ -296,7 +352,7 @@ object CorpusRun:
       val bytes = Files.readAllBytes(file)
       val media = DocxMediaStore.inMemory()
       await(
-        DocxImport.read(bytes, DocxRoundTripSpec.schema, media, NodeIdGenerator.sequential("n"))
+        DocxImport.read(bytes, schema, media, NodeIdGenerator.sequential("n"))
       ) match
         case Left(error)  => done(Outcome(file, "import", error.kind))
         case Right(first) =>
@@ -308,7 +364,7 @@ object CorpusRun:
               await(
                 DocxImport.read(
                   exported.bytes,
-                  DocxRoundTripSpec.schema,
+                  schema,
                   again,
                   NodeIdGenerator.sequential("n")
                 )
@@ -323,18 +379,17 @@ object CorpusRun:
                       await(
                         DocxImport.read(
                           out.bytes,
-                          DocxRoundTripSpec.schema,
+                          schema,
                           last,
                           NodeIdGenerator.sequential("n")
                         )
                       ).left.map(_.kind)
-                  val before   = DocxRoundTripSpec.withoutParts(first.document)
-                  val after    = DocxRoundTripSpec.withoutParts(second.document)
+                  val before   = withoutParts(first.document)
+                  val after    = withoutParts(second.document)
                   val modelOk  = before == after
                   val carriers = third match
                     case Right(value) =>
-                      DocxRoundTripSpec.comparable(value.document) ==
-                        DocxRoundTripSpec.comparable(second.document)
+                      comparable(value.document) == comparable(second.document)
                     case Left(_) => false
                   val difference =
                     if !modelOk then where(before, after)
@@ -345,8 +400,8 @@ object CorpusRun:
                           if carriers then ""
                           else
                             where(
-                              DocxRoundTripSpec.comparable(second.document),
-                              DocxRoundTripSpec.comparable(value.document)
+                              comparable(second.document),
+                              comparable(value.document)
                             )
                   done(
                     Outcome(

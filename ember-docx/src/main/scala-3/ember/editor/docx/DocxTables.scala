@@ -3,6 +3,7 @@ package ember.editor.docx
 import ember.editor.core.*
 import ember.editor.document.ForeignDisplay
 import ember.editor.format.*
+import ember.editor.review.{RowDeleted, RowInserted}
 import ember.editor.table.{ColumnSpan, Covered, RowSpan}
 
 import scala.util.boundary
@@ -93,9 +94,15 @@ private[docx] object DocxTables:
     boundary:
       def fail(why: String): Nothing = break(Left(why))
 
-      var pending                        = leading
+      var pending = leading
+      // A comment's or a move's range between rows is the review's, as in a paragraph (DX4).
       def marker(element: XElem): Inline =
-        Inline.Foreign(context.fragment(element), ForeignDisplay.Hidden, MarkSet.empty)
+        Inline.Foreign(
+          context.fragment(element),
+          ForeignDisplay.Hidden,
+          MarkSet.empty,
+          DocxReview.markerTag(element)
+        )
 
       // -- The rows and cells, with the wrappers around them and the markers between them --
 
@@ -265,9 +272,20 @@ private[docx] object DocxTables:
           ) ++ reader.blockWrap(cell.wraps)
 
       def rowFormat(row: RawRow): Vector[FormatProperty] =
+        // Where the review is mapped, a row's insertion and deletion are properties of their own
+        // (DX4).
+        val trPr    = row.tr.child(w("trPr"))
+        val revised = context.review.toVector.flatMap { review =>
+          trPr.toVector.flatMap(_.elements).flatMap { element =>
+            if element.name == w("ins") then Some(RowInserted(review.change(element)))
+            else if element.name == w("del") then Some(RowDeleted(review.change(element)))
+            else None
+          }
+        }
         val (values, rest) =
           tableProps.read(
-            row.tr.child(w("trPr")),
+            if revised.isEmpty then trPr
+            else trPr.map(DocxReview.without(_, name => name == w("ins") || name == w("del"))),
             tableProps.rowFields,
             TableProps.rowOrder,
             TableProps.rowShape
@@ -279,7 +297,7 @@ private[docx] object DocxTables:
             DocxTableExtras(
               context.fragment(row.tr.copy(attributes = attributes, children = shell))
             )
-          ) ++ reader.blockWrap(row.wraps)
+          ) ++ reader.blockWrap(row.wraps) ++ revised
 
       val built = raw.zipWithIndex.map { (row, r) =>
         val cells = (0 until width).toVector.map { column =>

@@ -6,6 +6,7 @@ import ember.editor.image.{ImageNode, MediaReference}
 import ember.editor.link.LinkUrlPolicy
 import ember.editor.list.{ListKind, ListNode}
 import ember.editor.note.{NoteKind, NoteNode}
+import ember.editor.review.{CommentNode, CommentThreadNode, CommentsNode, TrackChangesNode}
 import ember.editor.field.{FieldNode, TocNode}
 import ember.editor.section.{FirstSectionNode, HeaderFooterNode, OddEvenPages, PageSetup, SectionNode}
 
@@ -279,8 +280,41 @@ object DocxImport:
         read.styles.map(style => style.name.toLowerCase -> style.styleId.value).toMap
       )
       val xmlOf = others.collect { case (part, _, DocxPartContent.Xml(text)) => part -> text }.toMap
+      // Comments and changes where the schema has the review (DX4): the threads of the comments
+      // part are known before the text, whose ranges name them.
+      val reviewing = DocxReview.mapped(schema)
+      def treeOf(relationshipKind: String, root: XName): Option[(PartName, XElem)] =
+        for
+          relationship <- mainRelationships.find(found =>
+            kind(found) == relationshipKind && !found.external
+          )
+          part <- relationship.target.toOption
+          text <- xmlOf.get(part)
+          tree <- XmlTree.parse(text, limits).toOption
+          if tree.name == root
+        yield part -> tree
+      val commentsPart =
+        if reviewing then treeOf(DocxReview.CommentsRel, Wml.w("comments")) else None
+      val extendedPart = commentsPart.flatMap(_ =>
+        treeOf(DocxReview.CommentsExtendedRel, XName(Wml.W15, "commentsEx"))
+      )
+      val commentReader =
+        commentsPart.map((_, tree) => new CommentReader(tree, extendedPart.map(_._2)))
+      val reviewRead = Option.when(reviewing)(
+        new ReviewRead(commentReader.fold(Map.empty[String, NodeId])(_.threadOf))
+      )
+      val anchored = scala.collection.mutable.HashSet.empty[NodeId]
+      // Word has no comments in headers and footers: there the import leaves them out, and the
+      // thread nothing else holds is lost.
+      def reviewed(blocks: Vector[Block], comments: Boolean = true): Vector[Block] =
+        reviewRead.fold(blocks)(review => new ReviewPass(review, anchored, comments).blocks(blocks))
       // A part's own context: its relationships, its pictures.
-      def partContext(part: PartName, tree: XElem, noteStory: Boolean): ReadContext =
+      def partContext(
+          part: PartName,
+          tree: XElem,
+          noteStory: Boolean,
+          commentStory: Boolean = false
+      ): ReadContext =
         val own = rels.getOrElse(part, Vector.empty).filterNot(dropped)
         new ReadContext(
           props,
@@ -294,7 +328,9 @@ object DocxImport:
           pictures = schema.knows(ImageNode.typeId),
           fields = fielded,
           styleNames = styleNames,
-          noteStory = noteStory
+          noteStory = noteStory,
+          review = reviewRead,
+          commentStory = commentStory
         )
       // The notes parts, where the schema has notes (DX3, D-WL188): their notes are read where the
       // body refers to them.
@@ -333,7 +369,8 @@ object DocxImport:
         fields = fielded,
         styleNames = styleNames,
         notes = noteReader,
-        tocNames = Option.when(fielded)(scala.collection.mutable.HashMap.empty[String, Int])
+        tocNames = Option.when(fielded)(scala.collection.mutable.HashMap.empty[String, Int]),
+        review = reviewRead
       )
       val body            = documentTree.child(Wml.w("body"))
       val bodyChildren    = body.toVector.flatMap(_.elements)
@@ -342,10 +379,14 @@ object DocxImport:
           (bodyChildren.dropRight(1), Vector(sectPr))
         case _ => (bodyChildren, Vector.empty)
       // The bookmarks only the tables of contents name are theirs, which the export makes anew.
-      val read = Fields.withoutBookmarks(
-        new BodyReader(context).blocks(content, Vector.empty, top = true),
-        context.tocNames.fold(Set.empty)(Fields.ownedByTocs(_, Vector(documentTree), xmlOf.values)),
-        context
+      val read = reviewed(
+        Fields.withoutBookmarks(
+          new BodyReader(context).blocks(content, Vector.empty, top = true),
+          context.tocNames.fold(Set.empty)(
+            Fields.ownedByTocs(_, Vector(documentTree), xmlOf.values)
+          ),
+          context
+        )
       )
       // The parts whose stories the sections hold, with their shells: the root element of each.
       val shells = scala.collection.mutable.LinkedHashMap.empty[PartName, XElem]
@@ -363,8 +404,11 @@ object DocxImport:
           if tree.name == Wml.w("hdr") || tree.name == Wml.w("ftr")
         yield
           shells(part) = tree.copy(children = Vector.empty)
-          new BodyReader(partContext(part, tree, noteStory = false))
-            .blocks(Wml.clean(tree).elements, Vector.empty)
+          reviewed(
+            new BodyReader(partContext(part, tree, noteStory = false))
+              .blocks(Wml.clean(tree).elements, Vector.empty),
+            comments = false
+          )
       // The headers and footers a `w:sectPr` names, each role and variant once (D-WL161), and the
       // `w:sectPr` without a later reference to a role and variant that has its story: the export
       // writes one reference for each story.
@@ -425,7 +469,57 @@ object DocxImport:
         case other => other
       }
       val (top, nodes, firstIds) = Blocks.build(blocks, ids, sheet, firstStories)
-      val firstSection           = firstSectPr.map { sectPr =>
+      // The threads the text holds, each comment's text read with the comments part's own
+      // relationships; a thread whose range nothing holds is lost (DX4).
+      val threadIds = scala.collection.mutable.LinkedHashMap.empty[NodeId, NodeId]
+      val commentNodes: Vector[EditorNode] = commentReader.zip(commentsPart) match
+        case Some((reader, (part, tree))) =>
+          shells(part) = tree.copy(children = Vector.empty)
+          extendedPart.foreach((found, extended) =>
+            shells(found) = extended.copy(children = Vector.empty)
+          )
+          val commentContext = partContext(part, tree, noteStory = false, commentStory = true)
+          val threads        = reader.threads.flatMap { thread =>
+            val standIn = reader.threadIds(thread.head)
+            if !anchored(standIn) then
+              losses.add(DocxLossKind.DroppedContent, "w:comment (no text holds it)")
+              None
+            else
+              val threadId = ids.next()
+              threadIds(standIn) = threadId
+              val built = thread.flatMap(id => reader.element(id)).map { element =>
+                val read = reviewed(
+                  new BodyReader(commentContext).blocks(Wml.clean(element).elements, Vector.empty)
+                )
+                val content =
+                  if read.nonEmpty then read
+                  else Vector(Block.Paragraph(Vector.empty, None, Vector.empty, MarkSet.empty))
+                val (children, inner, _) = Blocks.build(content, ids, sheet)
+                val comment              = CommentNode(
+                  ids.next(),
+                  DocxReview.author(element, initials = true),
+                  DocxReview.date(element),
+                  children
+                )
+                comment +: inner
+              }
+              val comments = built.map(_.head)
+              Some(
+                CommentThreadNode(threadId, comments.map(_.id), reader.resolved(thread.head)) +:
+                  built.flatten
+              )
+          }
+          if threads.isEmpty then Vector.empty
+          else CommentsNode(CommentsNode.fixedId, threads.map(_.head.id)) +: threads.flatten
+        case None => Vector.empty
+      val tracking = Option.when(
+        reviewing && DocxReview.tracking(trees.get(Role.Settings).map(_._2))
+      )(TrackChangesNode(TrackChangesNode.fixedId))
+      val settled = Option.when(reviewing)(
+        DocxReview.settled(nodes ++ commentNodes, threadIds.toMap)
+      )
+      val reviewNodes  = tracking.toVector ++ settled.fold(commentNodes)(commentNodes.map)
+      val firstSection = firstSectPr.map { sectPr =>
         val oddEven = DocxSections.oddEven(trees.get(Role.Settings).map(_._2))
         FirstSectionNode(
           FirstSectionNode.fixedId,
@@ -502,9 +596,17 @@ object DocxImport:
             node(part, Wml.ExtendedType, DocxPartContent.Xml(XmlWriter.write(tree)), merged = true)
           )
       ).flatten
-      val parts = mapped ++ others.map((part, contentType, content) =>
-        node(part, contentType, content, merged = false)
-      )
+      // Word's durable ids of comments name paragraphs the export makes anew: Word makes them again.
+      val regenerated =
+        if commentsPart.isEmpty then Set.empty[PartName]
+        else
+          mainRelationships
+            .filter(found => DocxReview.regenerated(kind(found)))
+            .flatMap(_.target.toOption)
+            .toSet
+      val parts = mapped ++ others
+        .filterNot((part, _, _) => regenerated(part))
+        .map((part, contentType, content) => node(part, contentType, content, merged = false))
       val metadata =
         DocxMetadata.read(trees.get(Role.Core).map(_._2), trees.get(Role.Extended).map(_._2))
       val headId         = ids.next()
@@ -513,14 +615,15 @@ object DocxImport:
       val head           = HeadNode(
         headId,
         Vector(sheetNode.id, numberingSheet.id) ++ metadata.map(_.id) ++ firstSection.map(_.id) ++
-          parts.map(_.id)
+          reviewNodes.collect { case found: HeadPartNode => found.id } ++ parts.map(_.id)
       )
       val all = Vector(
         RootNode(rootId, top),
         head,
         sheetNode,
         numberingSheet
-      ) ++ styleNodes ++ definitions ++ metadata ++ firstSection ++ parts ++ nodes
+      ) ++ styleNodes ++ definitions ++ metadata ++ firstSection ++ reviewNodes ++ parts ++
+        settled.fold(nodes)(nodes.map)
       // Numbered paragraphs that nest cleanly as lists (D-WL151), where the schema has lists.
       val listed =
         if schema.descriptorFor(ListNode.empty(rootId, ListKind.Ordered)).isEmpty then all

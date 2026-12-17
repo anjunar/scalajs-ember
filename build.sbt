@@ -1337,6 +1337,7 @@ lazy val emberDocx = projectMatrix
     emberSection,
     emberNote,
     emberField,
+    emberReview,
     emberHistory % "test->compile"
   )
   .settings(
@@ -1366,7 +1367,8 @@ lazy val emberDocx = projectMatrix
         "ember-document-formats",
         "ember-section",
         "ember-note",
-        "ember-field"
+        "ember-field",
+        "ember-review"
       ),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports
     )
