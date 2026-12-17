@@ -190,6 +190,21 @@ final class SubscriptionSpec extends AnyFlatSpec with Matchers {
     editor.document.node(id("t1")) shouldBe Some(TextNode(id("t1"), "21AHallo"))
   }
 
+  it should "carry its own meta to the commit, after the one that asked for it (WL10, C-WL20)" in {
+    val editor = session()
+    val metas  = mutable.ArrayBuffer.empty[TransactionMeta]
+    editor.onCommit(commit => metas += commit.meta)
+    val meta = TransactionMeta.labelled("autocorrect").withHistory(HistoryPolicy.Push)
+
+    editor.update { tx =>
+      tx.spliceText(id("t1"), 0, 0, "A"): Unit
+      editor.enqueueUpdate(meta)(_.spliceText(id("t1"), 0, 0, "B"): Unit)
+    }
+
+    metas.toVector shouldBe Vector(TransactionMeta.user, meta)
+    editor.document.node(id("t1")) shouldBe Some(TextNode(id("t1"), "BAHallo"))
+  }
+
   it should "run immediately when called outside a transaction" in {
     val editor = session()
 

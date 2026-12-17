@@ -3,6 +3,11 @@
 // ember-fx-ribbon's FxEditorRibbonSpec, and ember-integration/browser/test/ribbon.spec.mjs in three engines.
 // The document is a sentence, a table of two by two and a picture; the caret is where the tab needs it.
 
+# file
+button Neu aus Vorlage
+menu button Formate aus Vorlage
+button AutoKorrektur-Optionen
+
 # home
 button Einfügen
 button Ausschneiden (unavailable)
@@ -99,6 +104,7 @@ button Ablehnen
 button Vorherige Änderung
 button Nächste Änderung
 button Dokumente vergleichen
+toggle Bearbeitung einschränken
 
 # view
 option Drucklayout

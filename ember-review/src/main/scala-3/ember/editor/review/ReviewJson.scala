@@ -219,6 +219,56 @@ object ReviewJson:
     ): Either[DecodeError, TrackChangesNode] =
       Right(TrackChangesNode(id))
 
+  val protection: NodeJsonCodec[ProtectionNode] = new NodeJsonCodec[ProtectionNode]:
+    val nodeType: NodeType[ProtectionNode] = ProtectionNode
+    def encode(
+        node: ProtectionNode,
+        context: EncodeContext
+    ): Either[EncodeError, Vector[(String, JsonValue)]] =
+      Right(
+        Vector(
+          "restriction" -> JsonValue.Str(node.restriction.wordName),
+          "enforced"    -> JsonValue.Bool(node.enforced)
+        ) ++ node.password.map(hash =>
+          "password" -> JsonValue.obj(
+            "algorithm" -> JsonValue.Str(hash.algorithm),
+            "hash"      -> JsonValue.Str(hash.hash),
+            "salt"      -> JsonValue.Str(hash.salt),
+            "spinCount" -> JsonValue.num(hash.spinCount)
+          )
+        )
+      )
+    def decode(
+        id: NodeId,
+        payload: JsonValue.Obj,
+        context: DecodeContext
+    ): Either[DecodeError, ProtectionNode] =
+      val at = context.path
+      for
+        name        <- payload.string("restriction", at)
+        restriction <- EditingRestriction
+          .named(name)
+          .toRight(
+            DecodeError.InvalidValue(s"`$name` is no editing restriction.", at.field("restriction"))
+          )
+        enforced <- payload.get("enforced") match
+          case Some(JsonValue.Bool(value)) => Right(value)
+          case None                        => Right(false)
+          case Some(other)                 =>
+            Left(DecodeError.TypeMismatch("boolean", JsonValue.kindOf(other), at.field("enforced")))
+        password <- payload.get("password") match
+          case None | Some(JsonValue.Null) => Right(None)
+          case Some(value)                 =>
+            val inner = at.field("password")
+            for
+              fields    <- value.asObject(inner)
+              algorithm <- fields.string("algorithm", inner)
+              hash      <- fields.string("hash", inner)
+              salt      <- fields.string("salt", inner)
+              spinCount <- fields.int("spinCount", inner)
+            yield Some(ProtectionHash(algorithm, hash, salt, spinCount))
+      yield ProtectionNode(id, restriction, enforced, password)
+
   val commentsPart: NodeJsonCodec[CommentsNode] = new NodeJsonCodec[CommentsNode]:
     val nodeType: NodeType[CommentsNode] = CommentsNode
     def encode(
@@ -279,7 +329,7 @@ object ReviewJson:
   /** Everything of the review, to add to a profile's JSON. */
   val json: JsonSupport =
     JsonSupport
-      .of(trackChanges, commentsPart, thread, comment)
+      .of(trackChanges, commentsPart, thread, comment, protection)
       .withMarks(MarkSupport.of(inserted, deleted, reformatted, comments))
       .withProperties(
         PropertySupport

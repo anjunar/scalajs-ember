@@ -33,7 +33,7 @@ private[docx] final case class PictureRead(
 )
 
 /** Drawings, pictures and the pictures foreign objects show (D-WL153 to D-WL158). */
-private[docx] object Drawings:
+private[editor] object Drawings:
 
   private val Chart   = "http://schemas.openxmlformats.org/drawingml/2006/chart"
   private val ChartEx = "http://schemas.microsoft.com/office/drawing/2014/chartex"

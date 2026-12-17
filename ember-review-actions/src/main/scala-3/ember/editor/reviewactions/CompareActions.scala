@@ -151,7 +151,9 @@ final class CompareActions(
           values.getOrElse("original", choices.head.id),
           values.getOrElse("revised", CompareActions.Current),
           values.getOrElse("label", "")
-        )
+        ),
+      apply = text("ok"),
+      cancel = text("cancel")
     )
 
   /** The group: the Compare dialog. */

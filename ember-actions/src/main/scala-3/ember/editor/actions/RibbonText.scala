@@ -57,6 +57,7 @@ object RibbonText:
     ("key-shift", "Shift", "Umschalt"),
     ("key-alt", "Alt", "Alt"),
     // Tabs
+    ("ribbon-tab-file", "File", "Datei"),
     ("ribbon-tab-home", "Home", "Start"),
     ("ribbon-tab-insert", "Insert", "Einfügen"),
     ("ribbon-tab-view", "View", "Ansicht"),

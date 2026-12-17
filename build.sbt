@@ -3,7 +3,7 @@ import org.scalajs.sbtplugin.ScalaJSPlugin
 
 import scala.util.chaining.scalaUtilChainingOps
 
-version      := "3.4.0-SNAPSHOT"
+version      := "3.5.0-SNAPSHOT"
 organization := "com.anjunar"
 scalaVersion := scalaV
 ThisBuild / scalafixDependencies += "com.anjunar" %% "scala-ee-ui-rules" % "1.1.0"
@@ -578,6 +578,57 @@ lazy val emberMerge = projectMatrix
         "ember-document-formats"
       ),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports :+ "ember.editor.markdown"
+    )
+  )
+
+// WL10: autocorrect (docs/WORD-LEVEL-PLAN.md, 5.13): Word's AutoCorrect and AutoFormat As You Type through a command
+// interceptor around typing, each correction a step of the history of its own; the options dialog as an editor
+// addition. An addition to any profile with formatting, the mail profile's too (5.12).
+lazy val emberAutocorrect = projectMatrix
+  .in(file("ember-autocorrect"))
+  .withId("ember-autocorrect")
+  .dependsOn(
+    emberCore,
+    emberRichText,
+    emberFormat,
+    emberList,
+    emberLink,
+    emberTable,
+    emberDocumentFormats,
+    emberActions,
+    emberToolbarCore,
+    // Where the options go in a ribbon (docs/RIBBON-PLAN.md, 6.3).
+    emberRibbonCore,
+    emberHistory       % "test->compile",
+    emberClipboardCore % "test->compile",
+    emberReview        % "test->compile"
+  )
+  .settings(
+    name        := "scala-ee-ui-ember-autocorrect",
+    moduleName  := "scala-ee-ui-ember-autocorrect",
+    description := "Word's AutoCorrect for Ember: corrections as the user types, each a step undo takes back."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "ember-core",
+        "ember-rich-text",
+        "ember-format",
+        "ember-list",
+        "ember-link",
+        "ember-table",
+        "ember-document-formats",
+        "ember-actions",
+        "ember-toolbar-core",
+        "ember-ribbon-core",
+        "ember-history",
+        "ember-clipboard-core",
+        "ember-review"
+      ),
+      forbiddenImports = forbiddenJfxImports ++
+        forbiddenUpwardImports.filterNot(Set("ember.editor.toolbar")) :+ "ember.editor.markdown"
     )
   )
 
@@ -1417,6 +1468,109 @@ lazy val emberDocx = projectMatrix
     )
   )
 
+// WL10: ODT (docs/WORD-LEVEL-PLAN.md, 5.13): OpenDocument text of the Word profile, import and export, on the ZIP and
+// XML layer of `ember-docx` (D-WL248).
+lazy val emberOdt = projectMatrix
+  .in(file("ember-odt"))
+  .withId("ember-odt")
+  .dependsOn(
+    emberDocx,
+    emberHistory % "test->compile"
+  )
+  .settings(
+    name        := "scala-ee-ui-ember-odt",
+    moduleName  := "scala-ee-ui-ember-odt",
+    description := "ODT import and export of Ember's Word profile: OpenDocument text for LibreOffice and others."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "ember-core",
+        "ember-rich-text",
+        "ember-format",
+        "ember-list",
+        "ember-link",
+        "ember-code",
+        "ember-image",
+        "ember-table",
+        "ember-markdown",
+        "ember-json",
+        "ember-html",
+        "ember-standard-formats",
+        "ember-history",
+        "ember-decoration",
+        "ember-document-formats",
+        "ember-section",
+        "ember-note",
+        "ember-field",
+        "ember-review",
+        "ember-docx"
+      ),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports
+    )
+  )
+
+// WL10: the template gallery (docs/WORD-LEVEL-PLAN.md, 5.13): templates as documents, a new document from one, a
+// document given a template's styles, Ember's own templates, and the Templates group as an editor addition (D-WL257).
+lazy val emberTemplates = projectMatrix
+  .in(file("ember-templates"))
+  .withId("ember-templates")
+  .dependsOn(
+    emberCore,
+    emberRichText,
+    emberFormat,
+    emberList,
+    emberTable,
+    emberActions,
+    emberToolbarCore,
+    // Where the group goes in a ribbon (docs/RIBBON-PLAN.md, 6.3).
+    emberRibbonCore,
+    emberHistory         % "test->compile",
+    emberDocumentFormats % "test->compile",
+    emberOdt             % "test->compile"
+  )
+  .settings(
+    name        := "scala-ee-ui-ember-templates",
+    moduleName  := "scala-ee-ui-ember-templates",
+    description := "The template gallery of Ember's Word profile: new documents from templates, their styles."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "ember-core",
+        "ember-rich-text",
+        "ember-format",
+        "ember-list",
+        "ember-link",
+        "ember-code",
+        "ember-image",
+        "ember-table",
+        "ember-markdown",
+        "ember-json",
+        "ember-html",
+        "ember-standard-formats",
+        "ember-history",
+        "ember-decoration",
+        "ember-document-formats",
+        "ember-section",
+        "ember-note",
+        "ember-field",
+        "ember-review",
+        "ember-docx",
+        "ember-odt",
+        "ember-actions",
+        "ember-toolbar-core",
+        "ember-ribbon-core"
+      ),
+      forbiddenImports = forbiddenJfxImports ++
+        forbiddenUpwardImports.filterNot(Set("ember.editor.toolbar")) :+ "ember.editor.markdown"
+    )
+  )
+
 // FX4 of docs/JAVAFX-PLAN.md: the platform-neutral half of `ember-browser-support`, as `ember-standard-formats` is of
 // `ember-standard`. The binding tables of every feature over `ember-input`'s intents and key chords, and the caret
 // motion by visual line (XT-WL3 and XT-WL6 of the word-processor plan), for the browser and JavaFX alike.
@@ -1778,6 +1932,7 @@ lazy val emberSectionJS         = emberSection.js(scalaV)
 lazy val emberNoteJS            = emberNote.js(scalaV)
 lazy val emberFieldJS           = emberField.js(scalaV)
 lazy val emberMergeJS           = emberMerge.js(scalaV)
+lazy val emberAutocorrectJS     = emberAutocorrect.js(scalaV)
 lazy val emberReviewJS          = emberReview.js(scalaV)
 lazy val emberReviewActionsJS   = emberReviewActions.js(scalaV)
 lazy val emberLayoutJS          = emberLayout.js(scalaV)
@@ -1789,6 +1944,8 @@ lazy val emberInputJS           = emberInput.js(scalaV)
 lazy val emberStandardFormatsJS = emberStandardFormats.js(scalaV)
 lazy val emberDocumentFormatsJS = emberDocumentFormats.js(scalaV)
 lazy val emberDocxJS            = emberDocx.js(scalaV)
+lazy val emberOdtJS             = emberOdt.js(scalaV)
+lazy val emberTemplatesJS       = emberTemplates.js(scalaV)
 lazy val emberInputSupportJS    = emberInputSupport.js(scalaV)
 lazy val emberClipboardCoreJS   = emberClipboardCore.js(scalaV)
 lazy val emberFormsCoreJS       = emberFormsCore.js(scalaV)
@@ -1808,6 +1965,7 @@ lazy val crossModules = Seq(
   emberNote,
   emberField,
   emberMerge,
+  emberAutocorrect,
   emberReview,
   emberReviewActions,
   emberLayout,
@@ -1827,6 +1985,8 @@ lazy val crossModules = Seq(
   emberStandardFormats,
   emberDocumentFormats,
   emberDocx,
+  emberOdt,
+  emberTemplates,
   emberInputSupport,
   emberClipboardCore,
   emberFormsCore,
@@ -2311,11 +2471,15 @@ lazy val emberIntegration =
       emberControl,
       emberDecorationJS,
       emberDocxJS,
+      emberOdtJS,
       emberReviewJS,
       emberReviewActionsJS,
       emberBrowserReview,
       emberRibbon,
-      emberIconsJS
+      emberIconsJS,
+      // The ribbon's fixture has every addition of the demos (WL10's among them).
+      emberAutocorrectJS,
+      emberTemplatesJS
     )
     .settings(
       name                            := "scala-ee-ui-ember-integration",
@@ -2375,12 +2539,15 @@ lazy val emberIntegration =
           "ember-page",
           "ember-page-actions",
           "ember-docx",
+          "ember-odt",
           "ember-review",
           "ember-review-actions",
           "ember-browser-review",
           "ember-ribbon",
           "ember-ribbon-core",
-          "ember-icons"
+          "ember-icons",
+          "ember-autocorrect",
+          "ember-templates"
         ),
         // Wie bei `standard` fehlt `ember.editor.ui` mit Absicht: der Harness haengt an der
         // Projektion, das ist seit P09 sein Zweck. Seit P19b faehrt er ausserdem das
@@ -2437,7 +2604,11 @@ lazy val emberDemo =
       // The ribbon over the Word page, with a File tab that opens and saves DOCX (docs/RIBBON-PLAN.md, 6.5).
       emberRibbon,
       emberIconsJS,
-      emberDocxJS
+      emberDocxJS,
+      // Autocorrect and its options (WL10).
+      emberAutocorrectJS,
+      // The template gallery (WL10).
+      emberTemplatesJS
     )
     .settings(
       name                                 := "scala-ee-ui-ember-demo",
@@ -2489,7 +2660,9 @@ lazy val emberDemo =
           "ember-ribbon",
           "ember-ribbon-core",
           "ember-icons",
-          "ember-docx"
+          "ember-docx",
+          "ember-autocorrect",
+          "ember-templates"
         ),
         forbiddenImports = forbiddenUpwardImports
           .filterNot(name =>
@@ -2930,6 +3103,9 @@ lazy val emberFxRibbon =
       emberFxReview                    % "test->compile",
       emberPageActions.jvm(scalaV)     % "test->compile",
       emberIcons.jvm(scalaV)           % "test->compile",
+      // The fixture has every addition of the demos (WL10's among them).
+      emberAutocorrect.jvm(scalaV)     % "test->compile",
+      emberTemplates.jvm(scalaV)       % "test->compile",
       emberFxTestkit                   % "test->compile"
     )
     .settings(
@@ -2955,6 +3131,8 @@ lazy val emberFxRibbon =
           "ember-fx-review",
           "ember-page-actionsJVM",
           "ember-iconsJVM",
+          "ember-autocorrectJVM",
+          "ember-templatesJVM",
           "ember-fx-testkit"
         ),
         forbiddenImports = fxForbiddenImports.filterNot(name =>
@@ -3197,6 +3375,8 @@ lazy val emberFxDemo =
       emberRibbonCore.jvm(scalaV),
       emberIcons.jvm(scalaV),
       emberDocx.jvm(scalaV),
+      emberAutocorrect.jvm(scalaV),
+      emberTemplates.jvm(scalaV),
       emberFxTestkit % "test->compile"
     )
     .settings(

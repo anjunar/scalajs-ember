@@ -26,7 +26,10 @@ final class RibbonLabelsSpec extends AnyFunSuite:
       "Seriendruckfeld einfügen"          -> ("Seriendruckfeld", Some("einfügen")),
       "Fertig stellen und zusammenführen" -> ("Fertig stellen", Some("und zusammenführen")),
       "Kopf- und Fußzeile schließen"      -> ("Kopf- und", Some("Fußzeile schließen")),
-      "Nachverfolgung"                    -> ("Nachverfolgung", None)
+      // A word with a hyphen of its own breaks after it, and gets no second one.
+      "AutoKorrektur-\u00adOptionen" -> ("AutoKorrektur-", Some("Optionen")),
+      "AutoKorrektur-Optionen"       -> ("AutoKorrektur-Optionen", None),
+      "Nachverfolgung"               -> ("Nachverfolgung", None)
     ).foreach((label, expected) => assert(lines(label) == expected, label))
   }
 

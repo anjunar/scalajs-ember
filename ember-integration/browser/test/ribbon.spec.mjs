@@ -56,7 +56,8 @@ test('the ribbon stands where the toolbar was, with its landmarks, and there is 
   const errors = await open(page)
   await expect(page.locator('.ember-toolbar')).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Menüband' })).toBeVisible()
-  await expect(ribbon(page).getByRole('tab')).toHaveText(['Start', 'Einfügen', 'Layout', 'Referenzen', 'Sendungen', 'Überprüfen', 'Ansicht'])
+  // The File tab is the templates' and the options' here; one starts on Home all the same, as in Word.
+  await expect(ribbon(page).getByRole('tab')).toHaveText(['Datei', 'Start', 'Einfügen', 'Layout', 'Referenzen', 'Sendungen', 'Überprüfen', 'Ansicht'])
   await expect(ribbon(page).getByRole('tab', { selected: true })).toHaveText('Start')
   await expect(page.getByRole('tabpanel', { name: 'Start' })).toBeVisible()
   await expect(ribbon(page).getByRole('toolbar', { name: 'Start', exact: true })).toBeVisible()
@@ -323,7 +324,7 @@ test('Alt+F10 enters with key tips, Escape leaves; Alt, F10 and F6 alone stay th
   await page.keyboard.press('Alt+F10')
   await expect(tab(page, 'home')).toBeFocused()
   expect(await call(page, 'keyTips')).toBe('tabs')
-  await expect(page.locator('.ember-ribbon [data-tip]')).toHaveText(['1', '2', 'S', 'E', 'L', 'R', 'N', 'U', 'A', 'M'])
+  await expect(page.locator('.ember-ribbon [data-tip]')).toHaveText(['1', '2', 'D', 'S', 'E', 'L', 'R', 'N', 'U', 'A', 'M'])
   await page.keyboard.press('Escape')
   expect(await inDocument(page)).toBe(true)
   await expect(page.locator('.ember-ribbon [data-tip]')).toHaveCount(0)

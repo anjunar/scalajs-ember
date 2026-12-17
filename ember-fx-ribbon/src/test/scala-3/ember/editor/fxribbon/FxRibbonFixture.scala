@@ -5,6 +5,7 @@ import com.anjunar.scalaee.ui.javafx.component.FxRuntime
 import com.anjunar.scalaee.ui.javafx.layout.VBox
 import com.anjunar.scalaee.ui.javafx.stage.SceneComponent
 import ember.editor.actions.*
+import ember.editor.autocorrect.{AutoCorrect, AutoCorrectAddition, AutoCorrectSettings}
 import ember.editor.core.*
 import ember.editor.document.DocumentProfile
 import ember.editor.fxdocumentcontrol.*
@@ -15,9 +16,10 @@ import ember.editor.icons.EmberIcons
 import ember.editor.image.*
 import ember.editor.pageactions.{HeaderFooterActions, MailingsActions, PageActions, ReferenceActions}
 import ember.editor.review.Review
-import ember.editor.reviewactions.{CompareAddition, DocumentVersions}
+import ember.editor.reviewactions.{CompareAddition, DocumentVersions, ProtectAddition}
 import ember.editor.richtext.{Flow, ParagraphNode, RichText}
 import ember.editor.table.{TableCellNode, TableCommands, TableSize}
+import ember.editor.templates.TemplateAddition
 import javafx.event.Event
 import javafx.geometry.Bounds
 import javafx.scene.control.ButtonBase
@@ -65,7 +67,10 @@ private[fxribbon] final class FxRibbonFixture(
             ReferenceActions,
             MailingsActions,
             new FxReview(),
-            new CompareAddition(DocumentVersions.asOpened())
+            new CompareAddition(DocumentVersions.asOpened()),
+            new ProtectAddition(),
+            new AutoCorrectAddition(new AutoCorrect(AutoCorrectSettings(language = "de-DE"))),
+            new TemplateAddition()
           ) ++ more :+ FxEditorRibbon.addition(options)
         )
       )

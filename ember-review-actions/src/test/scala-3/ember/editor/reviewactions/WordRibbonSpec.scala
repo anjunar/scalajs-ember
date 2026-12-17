@@ -85,7 +85,8 @@ final class WordRibbonSpec extends AnyFunSuite:
       ReferenceActions,
       MailingsActions,
       new ReviewAddition(),
-      new CompareAddition(DocumentVersions.none)
+      new CompareAddition(DocumentVersions.none),
+      new ProtectAddition()
     )
 
     val actions = new DocumentActions(

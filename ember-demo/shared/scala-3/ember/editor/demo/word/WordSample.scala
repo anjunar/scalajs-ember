@@ -1,5 +1,6 @@
 package ember.editor.demo.word
 
+import ember.editor.autocorrect.{AutoCorrect, AutoCorrectEntry, AutoCorrectSettings}
 import ember.editor.core.*
 import ember.editor.decoration.SpellChecker
 import ember.editor.document.{DocumentProfile, ProfileAddition}
@@ -9,7 +10,7 @@ import ember.editor.image.{ImageNode, MediaReference, MediaUrl, MediaUrlPolicy, 
 import ember.editor.json.DocumentJson
 import ember.editor.layout.Pages
 import ember.editor.note.{NoteKind, NoteNode}
-import ember.editor.review.{Author, AuthorProvider, Change, CommentNode, CommentRefs, CommentThreadNode, CommentsNode, Deleted, Inserted, Review, ReviewSettings, Timestamp}
+import ember.editor.review.{Author, AuthorProvider, Change, CommentNode, CommentRefs, CommentThreadNode, CommentsNode, Deleted, Inserted, Review, ReviewSettings, Timestamp, TrackChangesNode}
 import ember.editor.list.{ListItemNode, ListKind, ListNode, ListNumbering}
 import ember.editor.richtext.{HeadingLevel, HeadingNode, ParagraphNode, StandardMarks}
 import ember.editor.section.{FirstSectionNode, FloatAlign, FloatAxis, FloatDistances, FloatFrom, FloatWrap, Floating, HeaderFooterNode, HeaderFooterRole, Hyphenation, LineNumbering, SectionBreak, SectionNode, SectionStart, TextBoxNode}
@@ -28,11 +29,28 @@ object WordSample:
   val review: ProfileAddition =
     Review.addition(ReviewSettings(authors = AuthorProvider.fixed(Author("demo", "Demo", "DE"))))
 
-  /** The demos' Word profile, with the review; the editors add the pages. `media` is the sources of
-    * pictures it accepts: the JavaFX demo shows its picture from a file.
+  /** Autocorrect (WL10), with Word's symbols and a few German typing errors of the demo's own; the
+    * options dialog of both demos changes it for every editor.
+    */
+  val autoCorrect: AutoCorrect = new AutoCorrect(
+    AutoCorrectSettings(
+      entries = AutoCorrectSettings.symbols ++ Vector(
+        AutoCorrectEntry("udn", "und"),
+        AutoCorrectEntry("nciht", "nicht"),
+        AutoCorrectEntry("dsa", "das"),
+        AutoCorrectEntry("mfg", "Mit freundlichen Grüßen")
+      ),
+      language = "de-DE"
+    ),
+    // The review cannot record a list or a link autocorrect makes: none while changes are tracked.
+    document => !TrackChangesNode.isOn(document)
+  )
+
+  /** The demos' Word profile, with the review and autocorrect; the editors add the pages. `media`
+    * is the sources of pictures it accepts: the JavaFX demo shows its picture from a file.
     */
   def editorProfileWith(media: MediaUrlPolicy): DocumentProfile =
-    new DocumentProfile(media = media, additions = Vector(review))
+    new DocumentProfile(media = media, additions = Vector(review, autoCorrect.addition))
 
   /** The browser demo's profile: pictures from its own site. */
   def editorProfile: DocumentProfile = editorProfileWith(MediaUrlPolicy.default)

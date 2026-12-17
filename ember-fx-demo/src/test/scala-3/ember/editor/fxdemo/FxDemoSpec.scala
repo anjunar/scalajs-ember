@@ -14,7 +14,12 @@ import ember.editor.richtext.RichText
 import ember.editor.section.{HeaderFooterNode, SectionNode, TextBoxNode}
 import ember.editor.fxribbon.FxEditorRibbon
 import ember.editor.fxtestkit.FxTestRuntime
+import ember.editor.history.HistoryCommands
+import ember.editor.format.{FontFamily, FontName, StyleId, StyleSheet}
+import ember.editor.toolbar.FormOption
+import javafx.event.Event
 import javafx.scene.control.{ButtonBase, ToggleButton}
+import javafx.scene.input.{KeyCode, KeyEvent}
 import javafx.scene.{Node, Parent}
 import javafx.stage.Stage
 import org.scalatest.funsuite.AnyFunSuite
@@ -163,6 +168,93 @@ final class FxDemoSpec extends AnyFunSuite:
         t.text
       }.mkString)
       assert(accepted == typed)
+      // Autocorrect (WL10) as JavaFX types: keys at the start, German quotes, the demo's own entry and
+      // a symbol; undo right after a correction takes back that correction alone. Its options are on
+      // the ribbon's File tab, Restrict Editing on Review.
+      def show(tab: String): Unit =
+        fx(ribbon.select(tab))
+        fx(FxTestRuntime.forceCssAndLayout(stage.getScene.getRoot))
+      show("file")
+      assert(button(ribbon, "autocorrect-options").isDefined)
+      show("review")
+      assert(button(ribbon, "restrict-editing").isDefined)
+      fx(editor.session.update(_.select(RichText.caretAtStart(editor.session.document).get): Unit))
+      "udn \"so\" (c) dsa ".foreach { character =>
+        fx(
+          Event.fireEvent(
+            editor.editor.view.content,
+            new KeyEvent(
+              KeyEvent.KEY_TYPED,
+              character.toString,
+              "",
+              KeyCode.UNDEFINED,
+              false,
+              false,
+              false,
+              false
+            )
+          )
+        )
+      }
+      def start = fx(editor.session.document.inDocumentOrder.collect { case t: TextNode =>
+        t.text
+      }.mkString)
+      assert(start.startsWith("Und „so“ © das Neu: "), start.take(40))
+      fx(editor.session.dispatch(HistoryCommands.Undo, ()))
+      assert(start.startsWith("Und „so“ © dsa Neu: "), start.take(40))
+      // The template gallery (WL10), on the File tab: the minutes' styles on the sample, then a
+      // letter from New from Template; undo takes each back.
+      show("file")
+      assert(button(ribbon, "new-from-template").isDefined)
+      // The styles open as a gallery: a cell for each template.
+      val styles = fx(FxDemoSpec.this.nodes(ribbon.node).collectFirst {
+        case opener: ButtonBase
+            if opener.getProperties.get(FxEditorRibbon.MenuKey) == "template-styles" =>
+          opener
+      })
+      assert(styles.isDefined)
+      fx(styles.get.fire())
+      def styleSets = fx(
+        javafx.stage.Window.getWindows.asScala.toVector
+          .collect { case popup: javafx.stage.PopupWindow if popup.isShowing => popup }
+          .flatMap(popup => FxDemoSpec.this.nodes(popup.getScene.getRoot))
+          .collect {
+            case cell: ButtonBase if cell.getProperties.containsKey(FxEditorRibbon.ValueKey) => cell
+          }
+      )
+      assert(styleSets.size == 4, styleSets)
+      def titleFont = fx(
+        StyleSheet
+          .of(editor.session.document)
+          .style(StyleId("Title"))
+          .get
+          .format
+          .marks
+          .get(FontFamily.markId)
+      )
+      val arial = Some(FontFamily(FontName("Arial")))
+      fx(styleSets(3).fire())
+      assert(titleFont == arial, titleFont)
+      assert(styleSets.isEmpty)
+      fx(editor.session.dispatch(HistoryCommands.Undo, ()))
+      assert(titleFont != arial, titleFont)
+      press(ribbon, "new-from-template")
+      val newDialog = fx(editor.openDialog.get)
+      assert(fx(newDialog.title) == "Neu aus Vorlage")
+      fx {
+        val choice =
+          newDialog.control("template").get.asInstanceOf[javafx.scene.control.ComboBox[FormOption]]
+        choice.setValue(choice.getItems.toArray.collectFirst {
+          case option: FormOption if option.value == "letter" => option
+        }.get)
+        newDialog.applyNow()
+      }
+      def texts = fx(editor.session.document.inDocumentOrder.collect { case t: TextNode =>
+        t.text
+      }.toVector)
+      assert(texts.contains("[Betreff]"), texts.take(5))
+      fx(editor.session.dispatch(HistoryCommands.Undo, ()))
+      assert(!texts.contains("[Betreff]"))
       val before = fx(window.markdown)
       assert(before == null)
       fx(window.tabs.node.getSelectionModel.select(1))
@@ -201,6 +293,13 @@ final class FxDemoSpec extends AnyFunSuite:
         )
       )
       assert(fx(ribbon.model.selected.map(_.id)).contains("home"))
+      // Every item has its place, WL10's among them: nothing is reported, and no tab More is needed.
+      assert(fx(ribbon.model.ribbon.reports).isEmpty)
+      // The File tab: the templates, the demo's own groups, the options.
+      assert(
+        fx(ribbon.model.ribbon.tab("file").get.groups.map(_.id)) ==
+          Vector("templates", "document", "output", "options")
+      )
       // The grid to pick rows and columns from stands for the toolbar's button.
       val reached = ribbon.model.ribbon.items
       val missing = editor.groups.flatMap(_.items).map(_.id).filterNot(reached)

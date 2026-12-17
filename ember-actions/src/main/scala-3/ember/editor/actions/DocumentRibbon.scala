@@ -67,6 +67,22 @@ object DocumentRibbon:
         )
         .withIcons(icons)
 
+  /** The id of the File tab. Opening, saving and printing are an application's, so the tab is the
+    * application's to bring (6.5); a module with something for it joins the tab of this id.
+    */
+  val FileTab: String = "file"
+
+  /** A group on the File tab, as a module's fragment: in the application's File tab where it has
+    * one, and else in one of its own, the first tab of the ribbon.
+    *
+    * @param place
+    *   where the group goes among the tab's groups
+    */
+  def onFileTab(parts: EditorParts, group: RibbonGroup, place: Place): RibbonFragment =
+    new RibbonFragment()
+      .withTabs(new RibbonTab(FileTab, parts.text("ribbon-tab-file"), Vector.empty) -> Place.First)
+      .withGroups((FileTab, group, place))
+
   private def items(parts: EditorParts): Vector[ToolbarItem] =
     parts.actions.ribbonItems(parts.links, parts.media) ++ new ShellActions(parts).items
 

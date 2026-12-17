@@ -28,7 +28,7 @@ stays `ember.editor.toolbar`, and `ember-toolbar` depends on this module, so cod
 | `ToolbarNumber`, `ToolbarGrid` | A number with its unit and steps, and rows by columns picked in a grid: for a ribbon; the toolbars leave them out |
 | `IconSet`, `IconShape` | Drawings by name, as path data with a view box ([`ember-icons`](../ember-icons/README.md) has the ribbon's) |
 | `ToolbarDialog` | Opens a dialog whose form it builds when it opens (`DialogForm`) |
-| `DialogForm`, `FormSection`, `FormField`, `FormOption` | A dialog described without a platform: sections of text fields (with suggestions), text of several lines (`Lines`, 3.4), choices (with a colour swatch) and check boxes (`"true"`, `"false"`, or `""` for mixed), and what applying the values does |
+| `DialogForm`, `FormSection`, `FormField`, `FormOption` | A dialog described without a platform: sections of text fields (with suggestions), text of several lines (`Lines`, 3.4), passwords (`Secret`, 3.4), choices (with a colour swatch) and check boxes (`"true"`, `"false"`, or `""` for mixed), and what applying the values does |
 | `ValueState` | Enabled, and the current value of a choice, value or gallery (`None` where the selection holds several) |
 | `ToolbarGroup` | A labelled group of items; `actions` are its commands, `mapActions` changes them |
 | `CommandState` | Enabled, and the pressed state (`"true"`, `"false"`, `"mixed"`) of a toggle |

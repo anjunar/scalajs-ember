@@ -43,6 +43,12 @@ test('the Word page shows the sample on pages, in German, and switches to the fl
   // The ribbon is the only command surface; the caret is in the document, so it works.
   await expect(page.locator('.word-host .ember-toolbar')).toHaveCount(0)
   await expect(tab(page, 'Start')).toHaveAttribute('aria-selected', 'true')
+  // Every command has its place, WL10's among them: there is no tab "Weitere".
+  await expect(page.locator('.word-host .ember-ribbon').getByRole('tab'))
+    .toHaveText(['Datei', 'Start', 'Einfügen', 'Layout', 'Referenzen', 'Sendungen', 'Überprüfen', 'Ansicht'])
+  await tab(page, 'Datei').click()
+  await expect(page.locator('.word-host .ember-ribbon__label')).toHaveText(['Vorlagen', 'Dokument', 'Ausgabe', 'Optionen'])
+  await tab(page, 'Start').click()
   await expect(command(page, 'bold')).toBeVisible()
   await expect(command(page, 'bold')).not.toHaveAttribute('aria-disabled', 'true')
 
@@ -67,6 +73,107 @@ test('typing in the Word page, then another page and back, keeps the document', 
   await page.getByRole('link', { name: 'Word-Dokument' }).click()
   await expect(host(page)).toHaveAttribute('data-word', 'ready')
   await expect(firstPage(page)).toContainText('Neu: Ember Word-Editor')
+  expect(errors).toEqual([])
+})
+
+// Autocorrect (WL10) as the browser types: the sample is German, so quotes are German ones; the
+// demo's own entries and a symbol are replaced; undo right after a correction takes back that
+// correction alone and keeps the typing. The options dialog, on the File tab as Word has it under File,
+// Options, shows the options as they are.
+test('typing in the Word page corrects as Word does, and undo takes a correction back', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await open(page)
+  await page.keyboard.type('udn "so" (c) dsa ')
+  await expect(firstPage(page)).toContainText('Und „so“ © das Ember Word-Editor')
+  await page.keyboard.press('Control+z')
+  await expect(firstPage(page)).toContainText('Und „so“ © dsa Ember Word-Editor')
+  await tab(page, 'Datei').click()
+  await command(page, 'autocorrect-options').click()
+  const dialog = page.locator('dialog.ember-form-dialog')
+  await expect(dialog).toHaveAttribute('aria-label', 'AutoKorrektur-Optionen')
+  await expect(dialog.locator('textarea[name="entries"]')).toHaveValue(/^udn und$/m)
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click()
+  expect(errors).toEqual([])
+})
+
+// Restrict Editing (WL10), in the group Protect of the Review tab: read only with a password; typing is
+// refused until the protection is lifted with the same password, which the dialogs ask for in fields
+// that do not show it.
+test('Restrict Editing protects the Word page until its password lifts it', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await open(page)
+  const button = page.locator('.word-host [data-command="restrict-editing"]')
+  const dialog = page.locator('dialog.ember-form-dialog')
+  await tab(page, 'Überprüfen').click()
+  await expect(page.locator('.word-host .ember-ribbon').getByRole('group', { name: 'Schützen' })).toBeVisible()
+  await button.click()
+  await expect(dialog).toHaveAttribute('aria-label', 'Schutz anwenden')
+  await expect(dialog.locator('input[name="password"]')).toHaveAttribute('type', 'password')
+  await dialog.locator('select[name="restriction"]').selectOption('readOnly')
+  await dialog.locator('input[name="password"]').fill('geheim')
+  await dialog.locator('input[name="confirmation"]').fill('gehiem')
+  await dialog.getByRole('button', { name: 'OK' }).click()
+  await expect(dialog.locator('.ember-dialog-error')).toHaveText('Die Kennwörter stimmen nicht überein.')
+  await dialog.locator('input[name="confirmation"]').fill('geheim')
+  await dialog.getByRole('button', { name: 'OK' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(button).toHaveAttribute('aria-pressed', 'true')
+  await firstPage(page).getByText('Ember Word-Editor', { exact: true }).click()
+  await page.keyboard.type('Neu')
+  await expect(firstPage(page)).not.toContainText('Neu')
+  await button.click()
+  await expect(dialog).toHaveAttribute('aria-label', 'Schutz aufheben')
+  await dialog.locator('input[name="password"]').fill('falsch')
+  await dialog.getByRole('button', { name: 'OK' }).click()
+  await expect(dialog.locator('.ember-dialog-error')).toHaveText('Das Kennwort ist falsch.')
+  await dialog.locator('input[name="password"]').fill('geheim')
+  await dialog.getByRole('button', { name: 'OK' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(button).toHaveAttribute('aria-pressed', 'false')
+  await firstPage(page).getByText('Ember Word-Editor', { exact: true }).click()
+  await page.keyboard.type('Neu')
+  await expect(firstPage(page)).toContainText('Neu')
+  expect(errors).toEqual([])
+})
+
+// The template gallery (WL10), on the File tab: a template's styles give the sample the minutes' look,
+// New from Template makes the page a letter; each is a step undo takes back.
+test('a template\'s styles and New from Template, each a step undo takes back', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await open(page)
+  const title = () => firstPage(page).getByText('Ember Word-Editor', { exact: true })
+  const font = async () => title().evaluate(element => getComputedStyle(element).fontFamily)
+  expect(await font()).not.toContain('Arial')
+  await tab(page, 'Datei').click()
+  // The styles open as a gallery of the templates, each with the look of its headings.
+  const gallery = page.locator('.word-host .ember-ribbon [data-menu="template-styles"]')
+  const entries = page.locator('.word-host .ember-ribbon').getByRole('option')
+  await gallery.click()
+  expect(await entries.evaluateAll(all => all.map(entry => entry.getAttribute('aria-label'))))
+    .toEqual(['Leeres Dokument', 'Brief', 'Bericht', 'Protokoll'])
+  await entries.nth(3).click()
+  await expect.poll(font).toContain('Arial')
+  await gallery.click()
+  await expect(entries.nth(3)).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Escape')
+  await expect(entries).toHaveCount(0)
+  await title().click()
+  await page.keyboard.press('Control+z')
+  await expect.poll(font).not.toContain('Arial')
+  await page.locator('.word-host [data-command="new-from-template"]').click()
+  const dialog = page.locator('dialog.ember-form-dialog')
+  await expect(dialog).toHaveAttribute('aria-label', 'Neu aus Vorlage')
+  await dialog.locator('select[name="template"]').selectOption('letter')
+  await dialog.getByRole('button', { name: 'Erstellen' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(firstPage(page)).toContainText('[Betreff]')
+  await expect(sheets(page)).toHaveCount(1)
+  await firstPage(page).getByText('[Betreff]').click()
+  await page.keyboard.press('Control+z')
+  await expect(firstPage(page)).toContainText('Ember Word-Editor')
   expect(errors).toEqual([])
 })
 
@@ -139,7 +246,9 @@ for (const scheme of ['light', 'dark']) {
     expect(pages.icons.every(drawn => drawn)).toBe(true)
     await tab(page, 'Datei').click()
     const file = await look()
-    expect(file.icons).toEqual([true, true, true])
+    // The templates' two and the arrow of their gallery, the demo's own two, Print and the options.
+    expect(file.icons.length).toBe(7)
+    expect(file.icons.every(drawn => drawn)).toBe(true)
 
     await status(page).locator('[data-command="view-flow"]').click()
     await expect(page.locator('.word-host .ember-page')).toHaveCount(0)
@@ -237,11 +346,12 @@ test('the File tab saves the document as DOCX and opens it again', async ({ page
   const file = test.info().outputPath('Ember-Dokument.docx')
   await download.saveAs(file)
   await page.locator('.word-host .ember-page').first().click({ position: { x: 300, y: 160 } })
-  await page.keyboard.type('Danach ')
-  await expect(host(page)).toContainText('Danach ')
+  // In lower case: the caret may stand in a word, where autocorrect (WL10) would take a second capital back.
+  await page.keyboard.type('danach ')
+  await expect(host(page)).toContainText('danach ')
   const [chooser] = await Promise.all([page.waitForEvent('filechooser'), command(page, 'open-docx').click()])
   await chooser.setFiles(file)
-  await expect(host(page)).not.toContainText('Danach ')
+  await expect(host(page)).not.toContainText('danach ')
   await expect(firstPage(page)).toContainText('Gespeichert: Ember Word-Editor')
   await expect(sheets(page).locator('img[alt="Abstrakte Landschaft in warmen Abendfarben"]')).toBeVisible()
   await expect(tab(page, 'Start')).toHaveAttribute('aria-selected', 'true')

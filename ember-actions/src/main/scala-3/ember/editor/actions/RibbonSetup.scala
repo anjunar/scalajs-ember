@@ -44,12 +44,16 @@ object RibbonSetup:
       RibbonText.named(text),
       merged.reports
     )
-    new RibbonModel(
-      bound,
-      new EditorRibbonWords(text, mac),
-      options.state.getOrElse(new RibbonState()),
-      options.onState
-    )
+    // One starts writing on Home, as in Word, also where a File tab stands before it: an application
+    // that remembers another tab says so with its state.
+    val remembered = options.state.getOrElse(new RibbonState())
+    val state      =
+      if remembered.tab.isEmpty && bound.tab(Home).exists(!_.isContextual) then
+        remembered.withTab(Some(Home))
+      else remembered
+    new RibbonModel(bound, new EditorRibbonWords(text, mac), state, options.onState)
+
+  private val Home = "home"
 
 /** The ribbon's words out of an [[ActionText]] with [[RibbonText]] beneath it. */
 final class EditorRibbonWords(text: ActionText, mac: Boolean) extends RibbonWords:

@@ -25,8 +25,8 @@ object RibbonLabels:
 
   /** The one or two lines of a large button's label. It breaks at the space or the soft hyphen that
     * leaves the shorter longer line, the first of two that are as good; a soft hyphen it breaks at
-    * shows as a hyphen. A label of up to [[OneLine]] characters, or with no such place, stays
-    * whole.
+    * shows as a hyphen, unless it stands after one. A label of up to [[OneLine]] characters, or
+    * with no such place, stays whole.
     */
   def lines(label: String): (String, Option[String]) =
     val text = panel(label)
@@ -34,7 +34,7 @@ object RibbonLabels:
     else
       val breaks = text.indices.toVector.filter(at => text(at) == ' ' || text(at) == SoftHyphen)
       val halves = breaks.map { at =>
-        val hyphen = if text(at) == SoftHyphen then "-" else ""
+        val hyphen = if text(at) == SoftHyphen && !text.take(at).endsWith("-") then "-" else ""
         (plain(text.take(at)) + hyphen, plain(text.drop(at + 1)))
       }
       halves.filter((first, second) => first.nonEmpty && second.nonEmpty) match

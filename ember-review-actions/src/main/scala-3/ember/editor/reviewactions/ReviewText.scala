@@ -65,7 +65,36 @@ object ReviewText:
       "compare-revised-changes",
       "The revised document has tracked changes. Accept or reject them first.",
       "Das überarbeitete Dokument enthält nachverfolgte Änderungen. Nehmen Sie sie zuerst an oder lehnen Sie sie ab."
-    )
+    ),
+    ("protect", "Protect", "Schützen"),
+    ("restrict-editing", "Restrict Editing", "Bearbeitung einschränken"),
+    ("protect-start", "Start Enforcing Protection", "Schutz anwenden"),
+    ("protect-stop", "Stop Protection", "Schutz aufheben"),
+    ("protect-restriction", "Editing restrictions", "Bearbeitungseinschränkungen"),
+    ("protect-read-only", "No changes (Read only)", "Keine Änderungen (Schreibgeschützt)"),
+    ("protect-tracked-changes", "Tracked changes", "Überarbeitungen"),
+    ("protect-comments", "Comments", "Kommentare"),
+    ("protect-forms", "Filling in forms", "Ausfüllen von Formularen"),
+    ("protect-password-section", "Password (optional)", "Kennwort (optional)"),
+    ("protect-password", "Enter new password", "Neues Kennwort eingeben"),
+    (
+      "protect-confirmation",
+      "Reenter password to confirm",
+      "Kennwort zur Bestätigung erneut eingeben"
+    ),
+    ("protect-password-only", "Password", "Kennwort"),
+    (
+      "protect-mismatch",
+      "The passwords do not match.",
+      "Die Kennwörter stimmen nicht überein."
+    ),
+    ("protect-wrong-password", "The password is incorrect.", "Das Kennwort ist falsch."),
+    (
+      "protect-already",
+      "The document is protected already.",
+      "Das Dokument ist bereits geschützt."
+    ),
+    ("unprotect", "Stop Protection", "Schutz aufheben")
   )
 
   /** The labels in English. */

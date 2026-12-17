@@ -58,7 +58,8 @@ private[reviewactions] object WordRibbonGolden:
       "reject-all",
       "new-comment"
     ),
-    Vector("compare-documents")
+    Vector("compare-documents"),
+    Vector("restrict-editing")
   )
 
   val text: String =
@@ -163,7 +164,7 @@ private[reviewactions] object WordRibbonGolden:
       |    1: finish-merge:L | end-mail-merge:S
       |    line: finish-merge, end-mail-merge
       |tab review "Überprüfen"
-      |  shrinks: changes, tracking, compare, changes, tracking, comments
+      |  shrinks: changes, tracking, compare, changes, tracking, comments, protect
       |  touch: track-changes, accept, reject, previous-change, next-change, new-comment
       |  group comments "Kommentare", icon add_comment
       |    0: new-comment:L
@@ -179,6 +180,9 @@ private[reviewactions] object WordRibbonGolden:
       |  group compare "Vergleichen", icon two_pager
       |    0: compare-documents:L
       |    line: compare-documents
+      |  group protect "Schützen", icon preview
+      |    0: restrict-editing:L
+      |    line: restrict-editing
       |tab view "Ansicht"
       |  shrinks: zoom, zoom, show, views
       |  touch: view-mode, zoom

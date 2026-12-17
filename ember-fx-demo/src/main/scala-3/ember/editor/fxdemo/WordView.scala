@@ -10,9 +10,11 @@ import ember.editor.fxpage.{FxPageOptions, FxPageViews}
 import ember.editor.fxreview.FxReview
 import ember.editor.fxribbon.FxEditorRibbon
 import ember.editor.pageactions.{HeaderFooterActions, MailingsActions, PageActions, ReferenceActions}
-import ember.editor.reviewactions.{CompareAddition, DocumentVersions}
+import ember.editor.reviewactions.{CompareAddition, DocumentVersions, ProtectAddition}
 import ember.editor.ribbon.RibbonState
 import ember.editor.toolbar.ToolbarFailure
+import ember.editor.autocorrect.AutoCorrectAddition
+import ember.editor.templates.TemplateAddition
 import javafx.application.Platform
 import javafx.scene.layout.Priority
 import javafx.scene.paint.Color
@@ -61,7 +63,8 @@ final class WordView extends VBox {
     DslLayer.renderInto(place) {
       editor = FxDocumentEditor.documentEditor(
         Some(json),
-        options.copy(additions = options.additions :+ file)
+        // The File tab first: the templates then stand before its groups and the options after them.
+        options.copy(additions = file +: options.additions)
       )()
     }
     javafx.scene.layout.VBox.setVgrow(editor.node, Priority.ALWAYS)
@@ -117,8 +120,9 @@ final class WordView extends VBox {
 object WordView {
 
   /** German actions in a ribbon (docs/RIBBON-PLAN.md), the page view first, the page module's
-    * actions, the review's (WL8), Compare with the document as opened (WL10), the typo checker. The
-    * view adds its File tab.
+    * actions, the review's (WL8), Compare with the document as opened, Restrict Editing, the
+    * AutoCorrect options and the template gallery (WL10), the typo checker. The view adds its File
+    * tab.
     */
   val options: FxDocumentEditorOptions = FxDocumentEditorOptions(
     text = ActionText.German,
@@ -132,6 +136,9 @@ object WordView {
       MailingsActions,
       new FxReview(),
       new CompareAddition(DocumentVersions.asOpened()),
+      new ProtectAddition(),
+      new AutoCorrectAddition(WordSample.autoCorrect),
+      new TemplateAddition(),
       FxEditorRibbon.addition(
         // The File tab stands first, and one starts writing on the next, as in Word.
         RibbonOptions()

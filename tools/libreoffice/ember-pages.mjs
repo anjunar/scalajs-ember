@@ -1,11 +1,11 @@
-// Ember's page view of DOCX files, beside LibreOffice's rendering of them (docs/WORD-LEVEL-PLAN.md,
-// appendix R; lo_check.py in this folder).
+// Ember's page view of DOCX and ODT files, beside LibreOffice's rendering of them (docs/WORD-LEVEL-PLAN.md,
+// appendices R and W; lo_check.py in this folder).
 //
 //   node tools/libreoffice/ember-pages.mjs --out <folder> [--cases <cases.json>] <file or folder>...
 //
 // Needs the harness linked (`sbt --server "ember-integration/fullLinkJS"`) and port 4188 free: it
 // starts ember-integration/browser/server.mjs, opens /document-editor in Chromium, reads each file
-// with `documentEditor.mountDocx` (ember-docx in the browser, the Word profile with pages) and
+// with `documentEditor.mountDocx` or `mountOdt` (ember-docx or ember-odt in the browser, the Word profile with pages) and
 // writes every page as <name>-ember-<page>.png at 144 dpi, the resolution of lo_check.py. For a file
 // cases.json of h2_cases.py names, it reads the probe from the page as the browser computed it:
 // a cell's background, a run's weight or colour, a paragraph's space after, or where the ink of a
@@ -38,11 +38,11 @@ if (!out || inputs.length === 0) {
 }
 mkdirSync(out, { recursive: true })
 const cases = new Map()
-if (casesFile) for (const c of JSON.parse(readFileSync(casesFile, 'utf8'))) cases.set(c.file.replace(/\.docx$/, ''), c)
+if (casesFile) for (const c of JSON.parse(readFileSync(casesFile, 'utf8'))) cases.set(c.file.replace(/\.(docx|odt)$/, ''), c)
 const files = inputs.flatMap((item) =>
   statSync(item).isDirectory()
     ? readdirSync(item)
-        .filter((name) => name.toLowerCase().endsWith('.docx') && !name.endsWith('.lo.docx'))
+        .filter((name) => /\.(docx|odt)$/i.test(name) && !/\.lo\.(docx|odt)$/.test(name))
         .sort()
         .map((name) => join(item, name))
     : [item]
@@ -231,8 +231,11 @@ try {
       await page.goto('http://127.0.0.1:4188/document-editor')
       await page.waitForFunction(() => window.ready === true)
       const error = await page.evaluate(
-        (b64) => window.documentEditor.mountDocx(document.getElementById('root'), b64, 'de'),
-        readFileSync(file).toString('base64')
+        ([b64, odt]) =>
+          odt
+            ? window.documentEditor.mountOdt(document.getElementById('root'), b64, 'de')
+            : window.documentEditor.mountDocx(document.getElementById('root'), b64, 'de'),
+        [readFileSync(file).toString('base64'), file.toLowerCase().endsWith('.odt')]
       )
       resolveMedia(await page.evaluate(() => window.documentEditor.docxMedia()))
       if (error !== '') throw new Error(error)

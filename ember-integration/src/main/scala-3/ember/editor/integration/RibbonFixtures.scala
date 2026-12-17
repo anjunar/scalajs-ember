@@ -1,6 +1,7 @@
 package ember.editor.integration
 
 import ember.editor.actions.*
+import ember.editor.autocorrect.{AutoCorrect, AutoCorrectAddition, AutoCorrectSettings}
 import ember.editor.browserreview.BrowserReview
 import ember.editor.core.*
 import ember.editor.document.DocumentProfile
@@ -11,10 +12,11 @@ import ember.editor.input.WriteIntent
 import ember.editor.page.PageViews
 import ember.editor.pageactions.{HeaderFooterActions, MailingsActions, PageActions, ReferenceActions}
 import ember.editor.review.Review
-import ember.editor.reviewactions.{CompareAddition, DocumentVersions}
+import ember.editor.reviewactions.{CompareAddition, DocumentVersions, ProtectAddition}
 import ember.editor.ribbon.*
 import ember.editor.richtext.{Flow, ParagraphNode, RichText}
 import ember.editor.table.{TableCellNode, TableCommands, TableNode, TableSize}
+import ember.editor.templates.TemplateAddition
 import org.scalajs.dom
 
 import scala.scalajs.js
@@ -61,6 +63,9 @@ object RibbonFixtures:
         MailingsActions,
         new BrowserReview(),
         new CompareAddition(DocumentVersions.asOpened()),
+        new ProtectAddition(),
+        new AutoCorrectAddition(new AutoCorrect(AutoCorrectSettings(language = "de-DE"))),
+        new TemplateAddition(),
         EditorRibbon.addition(
           RibbonOptions()
             .withIcons(EmberIcons)

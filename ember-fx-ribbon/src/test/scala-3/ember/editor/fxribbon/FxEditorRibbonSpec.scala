@@ -28,9 +28,20 @@ final class FxEditorRibbonSpec extends AnyFunSuite:
       assert(nodes.exists(_ eq f.ribbon.node))
       assert(f.editor.toolbar == null)
       assert(!nodes.exists(_.getStyleClass.contains("ember-toolbar")))
+      // The File tab is the templates' and the options' here; one starts on Home all the same.
       assert(
-        f.tabs == Vector("home", "insert", "layout", "references", "mailings", "review", "view")
+        f.tabs == Vector(
+          "file",
+          "home",
+          "insert",
+          "layout",
+          "references",
+          "mailings",
+          "review",
+          "view"
+        )
       )
+      assert(f.ribbon.model.selected.exists(_.id == "home"))
       assert(fx(f.ribbon.node.getLayoutBounds.getHeight) == 146 * FxRibbonNodes.unit)
     }
 
@@ -276,7 +287,7 @@ final class FxEditorRibbonSpec extends AnyFunSuite:
         assert(f.focused eq f.tab("home"), name)
         assert(f.ribbon.keyTips == KeyTipState.Tabs(), name)
         assert(
-          f.ribbon.shownKeyTips == Vector("1", "2", "S", "E", "L", "R", "N", "U", "A", "M"),
+          f.ribbon.shownKeyTips == Vector("1", "2", "D", "S", "E", "L", "R", "N", "U", "A", "M"),
           name
         )
         f.key(KeyCode.ESCAPE)

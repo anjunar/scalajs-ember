@@ -530,7 +530,14 @@ object DocxImport:
       val settled = Option.when(reviewing)(
         DocxReview.settled(nodes ++ commentNodes, threadIds.toMap)
       )
-      val reviewNodes  = tracking.toVector ++ settled.fold(commentNodes)(commentNodes.map)
+      // Restrict Editing, where the schema has it (WL10, D-WL246).
+      val protection = Option
+        .when(DocxReview.protecting(schema))(
+          DocxReview.protection(trees.get(Role.Settings).map(_._2))
+        )
+        .flatten
+      val reviewNodes =
+        tracking.toVector ++ protection.toVector ++ settled.fold(commentNodes)(commentNodes.map)
       val firstSection = firstSectPr.map { sectPr =>
         val settings    = trees.get(Role.Settings).map(_._2)
         val oddEven     = DocxSections.oddEven(settings)

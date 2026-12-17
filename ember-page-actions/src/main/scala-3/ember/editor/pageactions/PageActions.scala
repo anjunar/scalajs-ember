@@ -638,7 +638,9 @@ final class PageActions(
           )
         )
       ),
-      _ => Right(())
+      _ => Right(()),
+      apply = text("ok"),
+      cancel = text("cancel")
     )
     shown.copy(submit = values => submit(shown.initial, values))
 

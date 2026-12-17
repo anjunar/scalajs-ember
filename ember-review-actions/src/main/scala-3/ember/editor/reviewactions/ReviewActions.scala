@@ -87,6 +87,9 @@ final class ReviewActions(
         val comment = values.getOrElse("comment-text", "")
         if comment.trim.isEmpty then Left(ToolbarFailure(text("no-comment-text")))
         else dispatch("new-comment", ReviewCommands.AddComment, comment)
+      ,
+      apply = text("ok"),
+      cancel = text("cancel")
     )
 
   /** The group. */

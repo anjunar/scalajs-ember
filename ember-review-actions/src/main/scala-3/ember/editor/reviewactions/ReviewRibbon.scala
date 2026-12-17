@@ -133,12 +133,44 @@ private[reviewactions] object ReviewRibbon:
       )
       .withIcons(Map("compare-documents" -> "two_pager"))
 
+  /** Word's Protect on the Review tab, after Compare and the changes wherever the addition stands
+    * among the others; with the review or without it. The set of drawings has no lock: Restrict
+    * Editing wears the page one only looks at (F-RB16).
+    */
+  def protect(parts: EditorParts): RibbonFragment =
+    val text = parts.text
+    new RibbonFragment()
+      .withTabs(
+        // The tab, where no other addition brought it; its groups are placed below.
+        new RibbonTab(
+          "review",
+          text("ribbon-tab-review"),
+          Vector.empty,
+          scaling = Vector("protect")
+        )
+          -> place
+      )
+      .withGroups(
+        (
+          "review",
+          new RibbonGroup(
+            "protect",
+            text("ribbon-group-protect"),
+            Vector(GroupLayout.of(large("restrict-editing"))),
+            icon = Some("preview")
+          ),
+          Place.After("compare", "changes", "tracking", "comments")
+        )
+      )
+      .withIcons(Map("restrict-editing" -> "preview"))
+
   private val entries: Vector[(String, String, String)] = Vector(
     ("ribbon-tab-review", "Review", "Überprüfen"),
     ("ribbon-group-comments", "Comments", "Kommentare"),
     ("ribbon-group-tracking", "Tracking", "Nachverfolgung"),
     ("ribbon-group-changes", "Changes", "Änderungen"),
     ("ribbon-group-compare", "Compare", "Vergleichen"),
+    ("ribbon-group-protect", "Protect", "Schützen"),
     (
       "tip.track-changes",
       "Records every change until it is accepted or rejected.",
@@ -177,6 +209,11 @@ private[reviewactions] object ReviewRibbon:
       "tip.compare-documents",
       "Shows the differences of two versions as tracked changes.",
       "Zeigt die Unterschiede zweier Fassungen als nachverfolgte Änderungen."
+    ),
+    (
+      "tip.restrict-editing",
+      "Limits what may be changed in the document, with a password if wanted.",
+      "Schränkt ein, was im Dokument geändert werden darf, auf Wunsch mit Kennwort."
     )
   )
 

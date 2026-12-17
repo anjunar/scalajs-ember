@@ -14,8 +14,10 @@ import ember.editor.browserreview.BrowserReview
 import ember.editor.documentcontrol.{DocumentEditor, DocumentEditorOptions}
 import ember.editor.page.{PageOptions, PageViews}
 import ember.editor.pageactions.{HeaderFooterActions, MailingsActions, PageActions, ReferenceActions}
-import ember.editor.reviewactions.{CompareAddition, DocumentVersions}
+import ember.editor.reviewactions.{CompareAddition, DocumentVersions, ProtectAddition}
 import ember.editor.ribbon.{EditorRibbon, RibbonState, RibbonTheme}
+import ember.editor.autocorrect.AutoCorrectAddition
+import ember.editor.templates.TemplateAddition
 import org.scalajs.dom
 
 import scala.concurrent.ExecutionContext
@@ -107,7 +109,8 @@ final class DemoWordPage(state: DemoWordState, dark: Property[Boolean]) extends 
       DocumentEditor.mount(
         element,
         state.json.orElse(WordSample.json.toOption),
-        DemoWordPage.options.copy(additions = DemoWordPage.options.additions :+ file)
+        // The File tab first: the templates then stand before its groups and the options after them.
+        DemoWordPage.options.copy(additions = file +: DemoWordPage.options.additions)
       ) match
         case Right(created) =>
           editor = created
@@ -132,8 +135,9 @@ final class DemoWordPage(state: DemoWordState, dark: Property[Boolean]) extends 
 object DemoWordPage:
 
   /** German actions in a ribbon (docs/RIBBON-PLAN.md), the page view first, the page module's
-    * actions, the review's (WL8) and Compare with the document as opened (WL10); spelling is the
-    * browser's. The page adds its File tab, which needs the page.
+    * actions, the review's (WL8), Compare with the document as opened, Restrict Editing, the
+    * AutoCorrect options and the template gallery (WL10); spelling is the browser's. The page adds
+    * its File tab, which needs the page.
     */
   val options: DocumentEditorOptions = DocumentEditorOptions(
     text = ActionText.German,
@@ -149,6 +153,9 @@ object DemoWordPage:
       MailingsActions,
       new BrowserReview(),
       new CompareAddition(DocumentVersions.asOpened()),
+      new ProtectAddition(),
+      new AutoCorrectAddition(WordSample.autoCorrect),
+      new TemplateAddition(),
       EditorRibbon.addition(
         // The File tab stands first, and one starts writing on the next, as in Word.
         RibbonOptions().withIcons(WordFile.icons).withState(new RibbonState(tab = Some("home")))

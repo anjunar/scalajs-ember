@@ -1,16 +1,16 @@
-"""DOCX files through LibreOffice, headless (docs/WORD-LEVEL-PLAN.md, appendix R).
+"""DOCX and ODT files through LibreOffice, headless (docs/WORD-LEVEL-PLAN.md, appendices R and W).
 
 Run with LibreOffice's own Python, which has its UNO bridge:
 
     "C:\\Program Files\\LibreOffice\\program\\python.exe" -I lo_check.py --out <folder> --profile <folder>
-        [--cases <cases.json>] [--pages] [--soffice <soffice.exe>] <file or folder>...
+        [--cases <cases.json>] [--pages] [--odt] [--soffice <soffice.exe>] <file or folder>...
 
-For every .docx it is given, in one LibreOffice process:
+For every .docx and .odt it is given, in one LibreOffice process:
 
 * loads the file hidden, with no interaction handler and no repair, so that a file LibreOffice would
   only open after asking to repair it fails to load;
-* writes it as PDF (<name>.pdf) and as DOCX again (<name>.lo.docx), and with --pages every page as
-  PNG at 144 dpi (<name>-<page>.png);
+* writes it as PDF (<name>.pdf) and as DOCX again (<name>.lo.docx), with --odt as ODT (<name>.lo.odt),
+  and with --pages every page as PNG at 144 dpi (<name>-<page>.png);
 * counts its pages, paragraphs and tables;
 * for a file that cases.json of h2_cases.py names, reads the probe: a cell's shading, a run's weight
   or colour, a paragraph's spacing, or the place of a paragraph's first and second line on the
@@ -340,7 +340,7 @@ def probe(doc, case, pngs, sizes):
     raise ValueError(kind)
 
 
-def check(office, path, out, cases, pages):
+def check(office, path, out, cases, pages, odt=False):
     name = os.path.splitext(os.path.basename(path))[0]
     result = {"file": os.path.basename(path)}
     started = time.time()
@@ -365,6 +365,10 @@ def check(office, path, out, cases, pages):
         docx = os.path.join(out, name + ".lo.docx")
         doc.storeToURL(file_url(docx), props(FilterName="MS Word 2007 XML"))
         result["docx"] = os.path.getsize(docx)
+        if odt:
+            again = os.path.join(out, name + ".lo.odt")
+            doc.storeToURL(file_url(again), props(FilterName="writer8"))
+            result["odt"] = os.path.getsize(again)
         pngs = []
         sizes = page_sizes(doc, result["pages"])
         result["page_sizes_mm"] = [[round(w / 100, 1), round(h / 100, 1)] for w, h in sizes]
@@ -401,6 +405,7 @@ def main(argv):
     out = profile = cases_file = None
     soffice = os.path.join(PROGRAM, "soffice.exe")
     pages = False
+    odt = False
     inputs = []
     rest = list(argv)
     while rest:
@@ -415,6 +420,8 @@ def main(argv):
             soffice = rest.pop(0)
         elif arg == "--pages":
             pages = True
+        elif arg == "--odt":
+            odt = True
         else:
             inputs.append(arg)
     if not out or not profile or not inputs:
@@ -427,7 +434,11 @@ def main(argv):
     files = []
     for item in inputs:
         if os.path.isdir(item):
-            files.extend(os.path.join(item, n) for n in sorted(os.listdir(item)) if n.lower().endswith(".docx") and not n.endswith(".lo.docx"))
+            files.extend(
+                os.path.join(item, n)
+                for n in sorted(os.listdir(item))
+                if n.lower().endswith((".docx", ".odt")) and not n.endswith((".lo.docx", ".lo.odt"))
+            )
         else:
             files.append(item)
     os.makedirs(out, exist_ok=True)
@@ -435,7 +446,7 @@ def main(argv):
     results = []
     try:
         for path in files:
-            result = check(office, path, out, cases, pages)
+            result = check(office, path, out, cases, pages, odt)
             results.append(result)
             line = "%-28s %s" % (result["file"], "loaded" if result.get("loaded") else "NOT LOADED")
             if result.get("loaded"):

@@ -11,6 +11,7 @@ hydrated editor in the browser; there is no `contenteditable` command layer unde
 | 3.1.0 (in development) | as 3.0, with headers, footers, notes, fields and the table of contents on pages ([moving from 3.0](docs/MIGRATION-3.1.md)) | 3.9 | MIT |
 | 3.2.0 (in development) | as 3.1, with comments and tracked changes in both editors and in DOCX ([moving from 3.1](docs/MIGRATION-3.2.md)) | 3.9 | MIT |
 | 3.3.0 (in development) | as 3.2, with line numbers, hyphenation, floating pictures, text boxes and rows across pages ([moving from 3.2](docs/MIGRATION-3.3.md)) | 3.9 | MIT |
+| 3.4.0 (in development) | as 3.3, with mail merge, compare documents, AutoCorrect, Restrict Editing, ODT and a template gallery ([moving from 3.3](docs/MIGRATION-3.4.md)) | 3.9 | MIT |
 
 2.0 renders through [Scala EE UI](https://github.com/anjunar/scala-ee-ui) 1.1 instead of `scalajs-ui` 1.1, and takes
 in the editor as a form control (`scalajs-ember-control` in 2.x, `scala-ee-ui-ember-control` from 3.0, formerly
@@ -197,15 +198,18 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-field`](ember-field/README.md) | JS + JVM | `field` | core, rich-text, format, list, note, json, html | Fields, the table of contents, captions and cross-references; an addition to the Word profile |
 | [`ember-layout`](ember-layout/README.md) | JS + JVM | `layout` | core, rich-text, format, section, note, field, document-formats | The page composer: blocks and sections in, pages out, with headers, footers and notes |
 | [`ember-merge`](ember-merge/README.md) | JS + JVM | `merge` | core, field, section | Word's Finish & Merge: a record on pages of its own, a document a record; recipients from CSV |
+| [`ember-autocorrect`](ember-autocorrect/README.md) | JS + JVM | `autocorrect` | core, rich-text, format, list, link, table, document-formats, actions, toolbar-core | Word's AutoCorrect and AutoFormat As You Type, each correction a step undo takes back; the options dialog; an addition to any profile with formatting |
 | [`ember-page-actions`](ember-page-actions/README.md) | JS + JVM | `pageactions` | core, rich-text, section, note, field, merge, actions, toolbar-core | Word's Layout group (margins, orientation, size, columns, breaks, the Page Setup dialog), its Header & Footer group and tools, its References group and its Mailings group |
-| [`ember-review`](ember-review/README.md) | JS + JVM | `review` | core, decoration, rich-text, format, json, html, clipboard-core, document-formats | Comments and tracked changes: tracking, accept and reject, threads, the displays for review, the overview and decorations; an addition to the Word profile |
-| [`ember-review-actions`](ember-review-actions/README.md) | JS + JVM | `reviewactions` | core, rich-text, review, actions, toolbar-core | Word's Review group and what the reviewing pane does, for both platforms |
+| [`ember-review`](ember-review/README.md) | JS + JVM | `review` | core, decoration, rich-text, format, json, html, clipboard-core, document-formats | Comments and tracked changes: tracking, accept and reject, threads, the displays for review, the overview and decorations; Compare; Restrict Editing; an addition to the Word profile |
+| [`ember-review-actions`](ember-review-actions/README.md) | JS + JVM | `reviewactions` | core, rich-text, review, actions, toolbar-core | Word's Review, Compare and Protect groups and what the reviewing pane does, for both platforms |
 | [`ember-json`](ember-json/README.md) | JS + JVM | `json` | core | Versioned JSON wire format, schema migration |
 | [`ember-html`](ember-html/README.md) | JS + JVM | `html` | core | Semantic HTML contract, fragment import/export |
 | [`ember-markdown`](ember-markdown/README.md) | JS + JVM | `markdown` | core | CommonMark 0.31.2 parser, writer, source maps |
 | [`ember-standard-formats`](ember-standard-formats/README.md) | JS + JVM | `standard` | core, rich-text, list, link, code, image, table, markdown, json, html | Semantic HTML, HTML import, JSON codecs and Markdown rules of the standard node types and tables |
 | [`ember-document-formats`](ember-document-formats/README.md) | JS + JVM | `document` | format, standard-formats, decoration and what they depend on | The Word profile, headless: JSON of formats and styles, HTML with presentation, the import of `style` and of Word's HTML, the profile's extensions, its spell check |
 | [`ember-docx`](ember-docx/README.md) | JS + JVM | `docx` | document-formats and what it depends on | DOCX import and export of the Word profile: what it does not map is kept where it stands and written back |
+| [`ember-odt`](ember-odt/README.md) | JS + JVM | `odt` | docx and what it depends on | ODT import and export of the Word profile: OpenDocument text as LibreOffice reads and writes it, with the losses |
+| [`ember-templates`](ember-templates/README.md) | JS + JVM | `templates` | format, list, table, actions, toolbar-core | The template gallery: new documents from templates, a template's styles, Ember's four templates in English and German |
 | [`ember-input`](ember-input/README.md) | JS + JVM | `input` | core, rich-text | Input intents and bindings, key chords, composition, deferred intents, focus, Tab and editability rules |
 | [`ember-input-support`](ember-input-support/README.md) | JS + JVM | `inputsupport` | input + feature modules | The feature bindings to intents and key chords for every surface; caret motion; selection shapes |
 | [`ember-clipboard-core`](ember-clipboard-core/README.md) | JS + JVM | `clipboard` | core, rich-text, json, html | Validated fragments, their codec, copy/cut/paste and moves as session operations |
@@ -248,10 +252,10 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-integration`](ember-integration/README.md) | JS | `integration` | every module | Real-browser test harness, not published |
 
 `ember-core`, `ember-rich-text`, `ember-history`, `ember-json`, `ember-html`, `ember-markdown`,
-`ember-format`, `ember-standard-formats`, `ember-document-formats`, `ember-docx`, `ember-actions`, `ember-decoration`, `ember-search`, `ember-section`, `ember-note`, `ember-field`, `ember-merge`, `ember-review`, `ember-review-actions`, `ember-layout`, `ember-page-actions`, `ember-input`, `ember-input-support`, `ember-clipboard-core`, `ember-forms-core`, `ember-toolbar-core`, `ember-ribbon-core`, `ember-icons` and `ember-view` are headless – no DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`, `ember-document`, `ember-page`,
+`ember-format`, `ember-standard-formats`, `ember-document-formats`, `ember-docx`, `ember-odt`, `ember-templates`, `ember-actions`, `ember-decoration`, `ember-search`, `ember-section`, `ember-note`, `ember-field`, `ember-merge`, `ember-autocorrect`, `ember-review`, `ember-review-actions`, `ember-layout`, `ember-page-actions`, `ember-input`, `ember-input-support`, `ember-clipboard-core`, `ember-forms-core`, `ember-toolbar-core`, `ember-ribbon-core`, `ember-icons` and `ember-view` are headless – no DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`, `ember-document`, `ember-page`,
 `ember-code-highlighting`, `ember-browser-decoration`, `ember-browser`, `ember-browser-support`, `ember-toolbar`, `ember-control`,
 `ember-document-control`, `ember-ribbon`, `ember-integration` and `ember-demo` depend on Scala EE UI (1.1: `scala-ee-ui-browser` and `scala-ee-ui-ssr`), the
-last two and `ember-document-control` also on its forms or viewport modules. The boundary lint blocks `scala-ee-ui` (and the old `scalajs-ui`)
+last two and `ember-control` also on its forms or viewport modules. The boundary lint blocks `scala-ee-ui` (and the old `scalajs-ui`)
 as a whole and reopens exactly the core, browser and server modules, so an accidental forms or viewport import below
 `ember-control` fails the build.
 

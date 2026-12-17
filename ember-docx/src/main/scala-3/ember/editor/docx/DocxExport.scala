@@ -5,7 +5,7 @@ import ember.editor.format.*
 import ember.editor.field.{FieldContext, TocEntries}
 import ember.editor.image.{ImageNode, MediaReference}
 import ember.editor.note.{NoteKind, NoteNode}
-import ember.editor.review.TrackChangesNode
+import ember.editor.review.{ProtectionNode, TrackChangesNode}
 import ember.editor.section.*
 
 import scala.concurrent.{ExecutionContext, Future}
@@ -47,6 +47,17 @@ object DocxExport:
   )(using ExecutionContext): Future[Either[DocxError, DocxExported]] =
     new Writer(document, media, limits, fields).write.run
 
+  /** Writes `document` as a template, a `.dotx` file (WL10, D-WL261): the same as [[write]] but for
+    * the type of its main part.
+    */
+  private[docx] def writeTemplate(
+      document: DocumentRead,
+      media: DocxMediaStore,
+      fields: FieldContext,
+      limits: DocxLimits
+  )(using ExecutionContext): Future[Either[DocxError, DocxExported]] =
+    new Writer(document, media, limits, fields, Some(Wml.TemplateType)).write.run
+
   private val MainName      = "/word/document.xml"
   private val StylesName    = "/word/styles.xml"
   private val NumberingName = "/word/numbering.xml"
@@ -65,7 +76,8 @@ object DocxExport:
       document: DocumentRead,
       media: DocxMediaStore,
       limits: DocxLimits,
-      fields: FieldContext
+      fields: FieldContext,
+      mainType: Option[String] = None
   )(using ExecutionContext):
 
     private val losses = new DocxLoss.Report
@@ -130,6 +142,9 @@ object DocxExport:
       // known before any block is written.
       val reviewing = DocxReview.mapped(document.schema)
       val tracking  = reviewing && TrackChangesNode.isOn(document)
+      // Restrict Editing, where the schema has it (WL10, D-WL246).
+      val protecting = DocxReview.protecting(document.schema)
+      val protection = ProtectionNode.of(document)
       // The recipients of a mail merge are the document's own; Word keeps a link to a data source
       // instead, so they stay behind, and the merge fields with them (D-WL231).
       if ember.editor.field.MailMergeNode.of(document).isDefined then
@@ -540,7 +555,7 @@ object DocxExport:
         else None
       val writtenNumbering = numbering.part()
       val wantNumbering    = numbered.isEmpty && writtenNumbering.isDefined
-      val wantSettings     = settings.isEmpty && (main.isEmpty || tracking)
+      val wantSettings     = settings.isEmpty && (main.isEmpty || tracking || protection.isDefined)
       val wantCore         = core.isEmpty && metadata.values.exists((name, _) =>
         DocxMetadata.elements.exists(e => e._1 == name && e._2)
       )
@@ -559,7 +574,8 @@ object DocxExport:
               Hyphenation.of(document)
             )
           else found
-        if reviewing then DocxReview.withTracking(paged, tracking) else paged
+        val reviewed = if reviewing then DocxReview.withTracking(paged, tracking) else paged
+        if protecting then DocxReview.withProtection(reviewed, protection) else reviewed
       val stylesRel = Option.when(wantStyles)(
         DocxRelationship(
           links.fresh(),
@@ -639,7 +655,9 @@ object DocxExport:
       def xml(name: String, content: XElem): Array[Byte]     = Utf8.encode(XmlWriter.write(content))
       def content(name: String): Step[(String, Array[Byte])] =
         if name == mainName then
-          Step.pure(main.fold(Wml.MainType)(_.contentType) -> xml(name, mainTree))
+          Step.pure(
+            mainType.orElse(main.map(_.contentType)).getOrElse(Wml.MainType) -> xml(name, mainTree)
+          )
         else if storyTrees.contains(name) then
           Step.pure(stories(name).contentType -> xml(name, storyTrees(name)))
         else if name == StylesName && wantStyles then

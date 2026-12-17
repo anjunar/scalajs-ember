@@ -100,7 +100,9 @@ final class MailingsActions(
           )
         )
       ),
-      values => selectRecipients(values.getOrElse("recipients", ""))
+      values => selectRecipients(values.getOrElse("recipients", "")),
+      apply = text("ok"),
+      cancel = text("cancel")
     )
 
   /** Puts a merge field of a column at the caret. */
@@ -132,6 +134,9 @@ final class MailingsActions(
               values.get("merge-field").filter(columns.contains) match
                 case None         => Left(ToolbarFailure(text("insert-merge-field")))
                 case Some(column) => insertMergeField(column)
+            ,
+            apply = text("ok"),
+            cancel = text("cancel")
           )
         )
 

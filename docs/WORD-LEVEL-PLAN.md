@@ -2,7 +2,8 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.23 (2026-12-17). **WL9 is done on `master` as far as it can be without Word, locally and not pushed** (appendix V): line numbers of a section with paragraphs that leave themselves out, hyphenation of the document in the browser's page view, floating pictures with Word's Wrap Text and Position, text boxes edited where they stand, and table rows that break across pages between the lines of their cells, on the pages of both platforms (JavaFX without hyphenation), in Word's Layout group and in DOCX (5.7.10). Over 1,647 public test files the model is the same after one export and the carriers from the second on, 198 text boxes in 109 files mapped; LibreOffice opens 286 of the 287 exports with WL9's content without repair (F-DX3-2) and Ember reads its DOCX back with the same carriers. D-WL215 to D-WL226 were taken by recommendation on the way. The gate at `dd17a13` (V.4) was green in every step but TASTy-MiMa, which found a constructor of `ember-page` missing (F-WL9-3), fixed in `86f41d6`: 4,809 sbt tests in 365 suites, 1,278 browser tests in three engines with none skipped, the content-profile bundles at most 7.89 % above 2.1.0 with nothing of WL9 in them; 3.3 adds to 3.2 and breaks nothing an application calls ([MIGRATION-3.3.md](MIGRATION-3.3.md)). With WL9 the scope of 3.3 is on `master` (section 9); [RELEASE-3.3.0.md](RELEASE-3.3.0.md) has its checklist, for after 3.0.0 to 3.2.0. On the owner's word `master` was pushed up to `0d3a927`, 3.2.0's base, on 2026-12-17, and the CI was green in every job. WL10 follows. Draft 0.22 (2026-12-17). **WL8 and DX4 are done on `master` as far as they can be without Word, locally and not pushed** (appendix U): `ember-review` holds the review of the Word profile, tracked changes of text, formatting, paragraph marks and table rows through an interceptor around every command (C-WL17) with a safety net, accept and reject of one change, a range or all, comment threads with replies, resolved and open, and Word's four displays with the authors' colours, change bars and a reviewing pane, in both editors and in Word's Review group (`ember-review-actions`, `ember-browser-review`, `ember-fx-review`); `ember-docx` reads and writes all of it with Track Changes. Over 1,647 public test files the model is the same after one export and the carriers from the second on, with the review as without it; no export has a kind of schema error its original had not; LibreOffice opens the 112 exports and documents with comments or changes without repair and Ember reads its DOCX back the same, and in 97 of the 109 public files LibreOffice counts the same as in their originals, the other 12 for causes F-DX4-6 names. D-WL190 to D-WL214 were taken by recommendation on the way. The gate is green at `28bc6fc` (U.5), after sbt was given 8 GiB (F-WL8-3): 4,672 sbt tests in 347 suites, 1,242 browser tests in three engines with none skipped, the content-profile bundles at most 7.88 % above 2.1.0 with no module of the review in them, and TASTy-MiMa reports against 3.1.0 only the constructors of two package-private types of `ember-docx` (D-WL189): 3.2 adds to 3.1 and breaks nothing an application calls ([MIGRATION-3.2.md](MIGRATION-3.2.md)). With WL8 and DX4 the scope of 3.2 is on `master` (section 9); [RELEASE-3.2.0.md](RELEASE-3.2.0.md) has its checklist, for after 3.0.0 and 3.1.0. On the owner's word `master` was pushed up to `74af581`, 3.1.0's base, on 2026-12-17, and the CI was green in every job. WL9 and WL10 follow on the coordinator's brief of 2026-12-17, which read the owner's "Dann zieh mal bis ende durch" as the end of this plan. Draft 0.21 (2026-12-17). **DX3 is done on `master` as far as it can be without Word, locally and not pushed** (appendix T): `ember-docx` reads and writes sections with their page setup and breaks, headers and footers with their variants, the fields Ember computes, cross-references to bookmarks, other plain fields with their result, Word's table of contents, and footnotes and endnotes as the nodes of WL5 and WL6, and keeps the rest where it stands. Over 1,647 public test files and the owner's two documents the model is the same after one export and the carriers from the second on; no export has a kind of schema error its original had not; LibreOffice opens 540 of the 541 exports with DX3 content without repair (F-DX3-2), and Ember reads its 540 DOCX back without a difference; fuzz tests of sections, fields and notes found six causes, fixed. D-WL179 to D-WL189 were taken by recommendation on the way. The gate is green at `3e98fd7` (T.4): 4,523 sbt tests in 332 suites, 1,224 browser tests in three engines with none skipped, the content-profile bundles as after WL6, and TASTy-MiMa reports 9 package-private members of `ember-docx` on each platform and nothing else (D-WL189): 3.1 still breaks nothing an application calls. With WL6 and DX3 the scope of 3.1 is on `master` (section 9); [RELEASE-3.1.0.md](RELEASE-3.1.0.md) has its checklist, for after 3.0.0, and what only Word can confirm. Draft 0.20 (2026-12-17). **WL6 is built on `master`, locally and not pushed** (appendix S): headers and footers with their variants as stories of the sections, footnotes and endnotes (`ember-note`), fields, the table of contents, captions and cross-references (`ember-field`), all of them on the pages of both platforms, where a footnote moves with its reference, a header edited on any page shows on every page with each page's number, and the table of contents follows its headings; lines between columns; Word's Header & Footer and References groups in both editors (`ember-page-actions`). D-WL161 to D-WL178 were taken by recommendation on the way. F-WL5P-15 is fixed (D-WL177), F-WL6-1 is open. The gate is green at `f52b483` (S.4): 4,471 sbt tests in 326 suites, 1,224 browser tests in three engines with none skipped, the content-profile bundles at most 7.47 % above 2.1.0 with no page module in them, and TASTy-MiMa finds no problem in any of the 79 artifacts of 3.0.0: 3.1 adds to 3.0 and breaks nothing ([MIGRATION-3.1.md](MIGRATION-3.1.md)). 3.0.0 is `de88925`, released from `release/3.0.x` ([RELEASE-3.0.0.md](RELEASE-3.0.0.md)); `master` is 3.1.0-SNAPSHOT. Draft 0.19 (2026-12-16): **LibreOffice has opened Ember's exports** (appendix R). On the owner's word `master` was pushed up to `10aea2b` on 2026-12-16, and the CI was green in every job (run 49898658057: 1,191 browser tests, none failed, the seven page tests of F-WL5P-11 and F-WL5P-13 among them), with the Word page deployed. The owner then installed LibreOffice 26.8.3: the five hand-check files and 85 corpus exports open in it without repair and are written as PDF and DOCX, Ember reads LibreOffice's DOCX back without loss, the hand-check files look as in Ember's page view except where sections wait for DX3, and LibreOffice decides seven of the nine points of H.2, every one for the other reading. Ember had the literal one at two of them and follows LibreOffice there since D-WL160, a commit of its own. Word is still to check (Q-WL5, R.6). **DX2 is done on `master` as far as it can be without Word** (appendix Q): `ember-docx` maps tables with their grid, merged cells and table styles, numbering with lists where numbered paragraphs nest cleanly, and pictures in the line and floating ones (in the line until WL9); charts, shapes, text boxes, equations, embedded objects and alternative content show the picture their file has for them, and everything Ember does not map stays where it stands. Over 1,647 public test files and the owner's two documents the model is the same after one export and the carriers from the second on, and no export has a kind of schema error its original had not, but one its original hid (F-DX2-6). D-WL139 to D-WL158 were taken by recommendation on the way. With DX2 the scope of 3.0 is on `master`, WL1 to WL5 with DX1 and DX2 (section 9), and the gate is green at `cbac380`: 4,328 sbt tests in 313 suites, 1,185 browser tests in three engines with none skipped, the content-profile bundles at most 6.98 % above 2.1.0, TASTy-MiMa line for line as after WL5 (Q.6). The owner decided on 2026-12-16 that WL5 ships with 3.0 (Q-WL13). [RELEASE-3.0.0.md](RELEASE-3.0.0.md) has the release's checklist and two questions the owner decides first: the four page tests the CI's Linux fails (F-WL5P-11, F-WL5P-12), and the hand checks in Word (Q-WL5). On the owner's word `master` was pushed up to `a8be7a0` on 2026-12-16, DX2 with it; the CI's Linux then failed seven page tests, of two causes that are fixed after it, locally: the input's last read of a composition laid out before the view had put back what the browser wrote (F-WL5P-13), and Firefox's ArrowDown a page too far (F-WL5P-11), whose step the view now takes itself (D-WL159). A heading left at a page's foot (F-WL5P-14) was found on the way and fixed; F-WL5P-15 is open (appendix O.8). **DX1 is done on `master` as far as it can be without Word** (appendix P): `ember-docx` imports and exports DOCX on both platforms, maps text, run and paragraph formatting, styles with the theme, links and document properties, and keeps everything else where it stands. Over 1,647 public test files and the owner's two documents, the Ember model is the same after one export and the carriers from the second on; no export has a kind of schema error its original had not; fuzz tests on both platforms end in a document or a named error. D-WL130 to D-WL138 were taken by recommendation on the way. Opening the exports in Word and LibreOffice is still to do (Q-WL5). On the owner's word `master` was pushed up to `184fac1` on 2026-12-16, DX1 with it; the CI's Linux then failed the same four page tests (F-WL5P-12). **WL5 is done on `master`** (section 9, appendix O): sections and the page vocabulary (`ember-section`), the page composer with keep rules, widow and orphan control, columns and sections (`ember-layout`), the page views on both platforms (`ember-page`, `ember-fx-page`) with input over page edges, zoom and print, and the shell: both editors switch between pages and the flow without losing selection or history, with a status bar, Word's Layout group and Page Setup dialog (`ember-page-actions`) and a ruler. Typing in 300 pages stays within a frame: Chromium 6.9 to 9.5 ms a key, Firefox 9 ms, WebKit 15 ms of the key's task, JavaFX 2.2 to 2.7 ms of work (5.7.9). Both demos open the Word editor with pages (D-WL123), the browser demo's in its own light and dark theme with the pages as white paper (D-WL127). D-WL77 to D-WL129 were taken by recommendation on the way. The case spike S-WL2 left open, an input method over a selection on pages off screen in Chromium, is closed (D-WL128). The gate is green at `0cbbbae`: 4,096 sbt tests in 293 suites, 1,182 browser tests in three engines with none skipped, and the demos' and the Pages build's tests (appendix O). The owner did the input-method hand test at a page edge on 2026-12-16 and reported no fault (O.3). WL5 was built before DX1 and DX2, which 3.0 needs; the plan had it in 3.1, and the owner decided that it ships with 3.0 (Q-WL13). On the owner's word `master` was pushed up to `55f25eb` on 2026-12-16, WL1 to WL5; the CI's Linux then found F-WL5P-11 (O.8). **WL4 is done on `master`** (section 9, appendix N): a decoration layer with painters on both platforms (the Custom Highlight API in the browser, paths in the view's overlay on JavaFX), code highlighting and the table selection moved onto it, find and replace over every story in a modeless dialog on both platforms, and spelling: the browser's own check in the language `lang` says, or a `SpellChecker` with Ember's lines and menu on both platforms, Hunspell dictionaries through `ember-fx-spelling` over Apache Lucene 10.6.1 (loaded on the owner's "ja, laden"; the dictionaries are the application's); D-WL58 to D-WL76 were taken by recommendation on the way. Its gate passed in a clean clone at `10cb3bb`: 272 suites with 3,887 tests and 993 browser tests; in a first run at `e462b0c` three suites ran but were not counted (F-WL4-1). TASTy-MiMa against 2.1.0 shows the lines of WL3 and two more, `TableSelectionView.attach` with a new defaulted parameter and a package-private object that moved. The content-profile bundles have WL3's bytes, the text profile at +5.75 % against 2.1.0. F-WL3-15 is scheduled as the first item of DX2. Pushed with WL5. **WL3 is done on `master`**
+| Status | Draft 0.25 (2026-12-18). **WL11, direct manipulation of pictures and tables, is planned** (5.14, Q-WL14): on the owner's decision card of 2026-12-17 ("Ja, nach dem Ribbon-Merge") a phase of its own after the ribbon's merge, pictures first. Nothing of it is built. The CI at `63156c8` failed 7 page tests of Chromium on Linux, in the tests only (F-WL10-10, F-WL10-11, fixed in `812f74a`); 3.4.0's base stays `12dee94`, and its release branch takes that fix, as 3.3.0's takes it with `e9552a1` ([RELEASE-3.4.0.md](RELEASE-3.4.0.md), [RELEASE-3.3.0.md](RELEASE-3.3.0.md)). `master` is 3.5.0-SNAPSHOT.  Draft 0.24 (2026-12-17). **WL10 is done on `master` as far as it can be without Word, and with it the plan's last phase; locally, but for its first commits up to `63156c8`, pushed on the owner's word** (appendix W): mail merge with Word's Mailings group, compare documents as tracked changes, AutoCorrect as the user types, Word's Restrict Editing with its password hash, ODT import and export, and a template gallery with four templates of Ember's own in English and German and `.dotx` files, each headless with specs on both rows and in the toolbars of both platforms (5.13). LibreOffice opens Ember's ODT and its templates without repair, and Ember reads LibreOffice's ODT back (F-WL10-3 to F-WL10-9, fixed on the way); the caret keys in a cell a page cuts go on in the cell as in Word (F-WL10-1, which the CI found at `78a883d`). D-WL227 to D-WL261 and C-WL20 were taken by recommendation on the way. The gate at `090b276` (W.9) was green in every step but the format of two test programs, fixed in `572048d`: 5,027 sbt tests in 395 suites, 1,302 browser tests in three engines with none skipped, 1,647 public test files the same after the round trip, the content-profile bundles at most 7.90 % above 2.1.0 with nothing of WL10 in them but a method of the core, and TASTy-MiMa without a problem against 3.3.0; 3.4 adds to 3.3 and breaks nothing an application calls ([MIGRATION-3.4.md](MIGRATION-3.4.md)). With WL10 the scope of 3.4 is on `master` (section 9); [RELEASE-3.4.0.md](RELEASE-3.4.0.md) has its checklist, for after 3.0.0 to 3.3.0. On the owner's word `master` was pushed up to `78a883d`, 3.3.0's base, on 2026-12-17; its CI failed in tests only, which [RELEASE-3.3.0.md](RELEASE-3.3.0.md) records with the way to release it; on his word again `master` went up to `63156c8`, with the fixes of those tests. 
+ Draft 0.23 (2026-12-17). **WL9 is done on `master` as far as it can be without Word, locally and not pushed** (appendix V): line numbers of a section with paragraphs that leave themselves out, hyphenation of the document in the browser's page view, floating pictures with Word's Wrap Text and Position, text boxes edited where they stand, and table rows that break across pages between the lines of their cells, on the pages of both platforms (JavaFX without hyphenation), in Word's Layout group and in DOCX (5.7.10). Over 1,647 public test files the model is the same after one export and the carriers from the second on, 198 text boxes in 109 files mapped; LibreOffice opens 286 of the 287 exports with WL9's content without repair (F-DX3-2) and Ember reads its DOCX back with the same carriers. D-WL215 to D-WL226 were taken by recommendation on the way. The gate at `dd17a13` (V.4) was green in every step but TASTy-MiMa, which found a constructor of `ember-page` missing (F-WL9-3), fixed in `86f41d6`: 4,809 sbt tests in 365 suites, 1,278 browser tests in three engines with none skipped, the content-profile bundles at most 7.89 % above 2.1.0 with nothing of WL9 in them; 3.3 adds to 3.2 and breaks nothing an application calls ([MIGRATION-3.3.md](MIGRATION-3.3.md)). With WL9 the scope of 3.3 is on `master` (section 9); [RELEASE-3.3.0.md](RELEASE-3.3.0.md) has its checklist, for after 3.0.0 to 3.2.0. On the owner's word `master` was pushed up to `0d3a927`, 3.2.0's base, on 2026-12-17, and the CI was green in every job. WL10 follows. Draft 0.22 (2026-12-17). **WL8 and DX4 are done on `master` as far as they can be without Word, locally and not pushed** (appendix U): `ember-review` holds the review of the Word profile, tracked changes of text, formatting, paragraph marks and table rows through an interceptor around every command (C-WL17) with a safety net, accept and reject of one change, a range or all, comment threads with replies, resolved and open, and Word's four displays with the authors' colours, change bars and a reviewing pane, in both editors and in Word's Review group (`ember-review-actions`, `ember-browser-review`, `ember-fx-review`); `ember-docx` reads and writes all of it with Track Changes. Over 1,647 public test files the model is the same after one export and the carriers from the second on, with the review as without it; no export has a kind of schema error its original had not; LibreOffice opens the 112 exports and documents with comments or changes without repair and Ember reads its DOCX back the same, and in 97 of the 109 public files LibreOffice counts the same as in their originals, the other 12 for causes F-DX4-6 names. D-WL190 to D-WL214 were taken by recommendation on the way. The gate is green at `28bc6fc` (U.5), after sbt was given 8 GiB (F-WL8-3): 4,672 sbt tests in 347 suites, 1,242 browser tests in three engines with none skipped, the content-profile bundles at most 7.88 % above 2.1.0 with no module of the review in them, and TASTy-MiMa reports against 3.1.0 only the constructors of two package-private types of `ember-docx` (D-WL189): 3.2 adds to 3.1 and breaks nothing an application calls ([MIGRATION-3.2.md](MIGRATION-3.2.md)). With WL8 and DX4 the scope of 3.2 is on `master` (section 9); [RELEASE-3.2.0.md](RELEASE-3.2.0.md) has its checklist, for after 3.0.0 and 3.1.0. On the owner's word `master` was pushed up to `74af581`, 3.1.0's base, on 2026-12-17, and the CI was green in every job. WL9 and WL10 follow on the coordinator's brief of 2026-12-17, which read the owner's "Dann zieh mal bis ende durch" as the end of this plan. Draft 0.21 (2026-12-17). **DX3 is done on `master` as far as it can be without Word, locally and not pushed** (appendix T): `ember-docx` reads and writes sections with their page setup and breaks, headers and footers with their variants, the fields Ember computes, cross-references to bookmarks, other plain fields with their result, Word's table of contents, and footnotes and endnotes as the nodes of WL5 and WL6, and keeps the rest where it stands. Over 1,647 public test files and the owner's two documents the model is the same after one export and the carriers from the second on; no export has a kind of schema error its original had not; LibreOffice opens 540 of the 541 exports with DX3 content without repair (F-DX3-2), and Ember reads its 540 DOCX back without a difference; fuzz tests of sections, fields and notes found six causes, fixed. D-WL179 to D-WL189 were taken by recommendation on the way. The gate is green at `3e98fd7` (T.4): 4,523 sbt tests in 332 suites, 1,224 browser tests in three engines with none skipped, the content-profile bundles as after WL6, and TASTy-MiMa reports 9 package-private members of `ember-docx` on each platform and nothing else (D-WL189): 3.1 still breaks nothing an application calls. With WL6 and DX3 the scope of 3.1 is on `master` (section 9); [RELEASE-3.1.0.md](RELEASE-3.1.0.md) has its checklist, for after 3.0.0, and what only Word can confirm. Draft 0.20 (2026-12-17). **WL6 is built on `master`, locally and not pushed** (appendix S): headers and footers with their variants as stories of the sections, footnotes and endnotes (`ember-note`), fields, the table of contents, captions and cross-references (`ember-field`), all of them on the pages of both platforms, where a footnote moves with its reference, a header edited on any page shows on every page with each page's number, and the table of contents follows its headings; lines between columns; Word's Header & Footer and References groups in both editors (`ember-page-actions`). D-WL161 to D-WL178 were taken by recommendation on the way. F-WL5P-15 is fixed (D-WL177), F-WL6-1 is open. The gate is green at `f52b483` (S.4): 4,471 sbt tests in 326 suites, 1,224 browser tests in three engines with none skipped, the content-profile bundles at most 7.47 % above 2.1.0 with no page module in them, and TASTy-MiMa finds no problem in any of the 79 artifacts of 3.0.0: 3.1 adds to 3.0 and breaks nothing ([MIGRATION-3.1.md](MIGRATION-3.1.md)). 3.0.0 is `de88925`, released from `release/3.0.x` ([RELEASE-3.0.0.md](RELEASE-3.0.0.md)); `master` is 3.1.0-SNAPSHOT. Draft 0.19 (2026-12-16): **LibreOffice has opened Ember's exports** (appendix R). On the owner's word `master` was pushed up to `10aea2b` on 2026-12-16, and the CI was green in every job (run 49898658057: 1,191 browser tests, none failed, the seven page tests of F-WL5P-11 and F-WL5P-13 among them), with the Word page deployed. The owner then installed LibreOffice 26.8.3: the five hand-check files and 85 corpus exports open in it without repair and are written as PDF and DOCX, Ember reads LibreOffice's DOCX back without loss, the hand-check files look as in Ember's page view except where sections wait for DX3, and LibreOffice decides seven of the nine points of H.2, every one for the other reading. Ember had the literal one at two of them and follows LibreOffice there since D-WL160, a commit of its own. Word is still to check (Q-WL5, R.6). **DX2 is done on `master` as far as it can be without Word** (appendix Q): `ember-docx` maps tables with their grid, merged cells and table styles, numbering with lists where numbered paragraphs nest cleanly, and pictures in the line and floating ones (in the line until WL9); charts, shapes, text boxes, equations, embedded objects and alternative content show the picture their file has for them, and everything Ember does not map stays where it stands. Over 1,647 public test files and the owner's two documents the model is the same after one export and the carriers from the second on, and no export has a kind of schema error its original had not, but one its original hid (F-DX2-6). D-WL139 to D-WL158 were taken by recommendation on the way. With DX2 the scope of 3.0 is on `master`, WL1 to WL5 with DX1 and DX2 (section 9), and the gate is green at `cbac380`: 4,328 sbt tests in 313 suites, 1,185 browser tests in three engines with none skipped, the content-profile bundles at most 6.98 % above 2.1.0, TASTy-MiMa line for line as after WL5 (Q.6). The owner decided on 2026-12-16 that WL5 ships with 3.0 (Q-WL13). [RELEASE-3.0.0.md](RELEASE-3.0.0.md) has the release's checklist and two questions the owner decides first: the four page tests the CI's Linux fails (F-WL5P-11, F-WL5P-12), and the hand checks in Word (Q-WL5). On the owner's word `master` was pushed up to `a8be7a0` on 2026-12-16, DX2 with it; the CI's Linux then failed seven page tests, of two causes that are fixed after it, locally: the input's last read of a composition laid out before the view had put back what the browser wrote (F-WL5P-13), and Firefox's ArrowDown a page too far (F-WL5P-11), whose step the view now takes itself (D-WL159). A heading left at a page's foot (F-WL5P-14) was found on the way and fixed; F-WL5P-15 is open (appendix O.8). **DX1 is done on `master` as far as it can be without Word** (appendix P): `ember-docx` imports and exports DOCX on both platforms, maps text, run and paragraph formatting, styles with the theme, links and document properties, and keeps everything else where it stands. Over 1,647 public test files and the owner's two documents, the Ember model is the same after one export and the carriers from the second on; no export has a kind of schema error its original had not; fuzz tests on both platforms end in a document or a named error. D-WL130 to D-WL138 were taken by recommendation on the way. Opening the exports in Word and LibreOffice is still to do (Q-WL5). On the owner's word `master` was pushed up to `184fac1` on 2026-12-16, DX1 with it; the CI's Linux then failed the same four page tests (F-WL5P-12). **WL5 is done on `master`** (section 9, appendix O): sections and the page vocabulary (`ember-section`), the page composer with keep rules, widow and orphan control, columns and sections (`ember-layout`), the page views on both platforms (`ember-page`, `ember-fx-page`) with input over page edges, zoom and print, and the shell: both editors switch between pages and the flow without losing selection or history, with a status bar, Word's Layout group and Page Setup dialog (`ember-page-actions`) and a ruler. Typing in 300 pages stays within a frame: Chromium 6.9 to 9.5 ms a key, Firefox 9 ms, WebKit 15 ms of the key's task, JavaFX 2.2 to 2.7 ms of work (5.7.9). Both demos open the Word editor with pages (D-WL123), the browser demo's in its own light and dark theme with the pages as white paper (D-WL127). D-WL77 to D-WL129 were taken by recommendation on the way. The case spike S-WL2 left open, an input method over a selection on pages off screen in Chromium, is closed (D-WL128). The gate is green at `0cbbbae`: 4,096 sbt tests in 293 suites, 1,182 browser tests in three engines with none skipped, and the demos' and the Pages build's tests (appendix O). The owner did the input-method hand test at a page edge on 2026-12-16 and reported no fault (O.3). WL5 was built before DX1 and DX2, which 3.0 needs; the plan had it in 3.1, and the owner decided that it ships with 3.0 (Q-WL13). On the owner's word `master` was pushed up to `55f25eb` on 2026-12-16, WL1 to WL5; the CI's Linux then found F-WL5P-11 (O.8). **WL4 is done on `master`** (section 9, appendix N): a decoration layer with painters on both platforms (the Custom Highlight API in the browser, paths in the view's overlay on JavaFX), code highlighting and the table selection moved onto it, find and replace over every story in a modeless dialog on both platforms, and spelling: the browser's own check in the language `lang` says, or a `SpellChecker` with Ember's lines and menu on both platforms, Hunspell dictionaries through `ember-fx-spelling` over Apache Lucene 10.6.1 (loaded on the owner's "ja, laden"; the dictionaries are the application's); D-WL58 to D-WL76 were taken by recommendation on the way. Its gate passed in a clean clone at `10cb3bb`: 272 suites with 3,887 tests and 993 browser tests; in a first run at `e462b0c` three suites ran but were not counted (F-WL4-1). TASTy-MiMa against 2.1.0 shows the lines of WL3 and two more, `TableSelectionView.attach` with a new defaulted parameter and a package-private object that moved. The content-profile bundles have WL3's bytes, the text profile at +5.75 % against 2.1.0. F-WL3-15 is scheduled as the first item of DX2. Pushed with WL5. **WL3 is done on `master`**
  (section 9, appendix M): numbering definitions with their labels on both platforms, multilevel lists and numbered headings, merged cells with merge and split, table, row and cell formatting with table styles, column edges dragged on both platforms, and Word's lists and tables pasted; D-WL47 to D-WL57 were taken by recommendation on the way. Its gate passed in its second run, in a clean clone at `9e448ad`, after the first had run out of sbt's heap of 4 GiB in the tests; the CI's test step, replayed on four processors, ran out of it too, and the repository gives sbt 6 GiB since `be13237` (F-WL3-14). TASTy-MiMa against 2.1.0 shows exactly the lines of WL2. The content-profile bundles are nearly where WL2 left them (the standard profile 348 bytes more), the text profile at +5.75 % against 2.1.0, within the 10 % the owner allowed for the 3.0 line on 2026-12-15 (6.2). Pushed with WL5. **WL2 is done on `master`** (section 9, appendix L): formatting and styles with their resolver, both flow views with one look, the toolbar with its dialogs, HTML with presentation and Word's paste, and the beginning of `DocumentEditor` on both platforms; D-WL28 to D-WL46 were taken by recommendation on the way. Its gate passed in its third run, in a clean clone at `a64b900`, after the tab elements had been taken out of the content profile's link path (F-WL2-1); the text profile then had 0.25 % of the budget of 6 % left. **WL1 is done on `master`** (section 9): on 2026-12-15 at 14:54 local time the owner wrote "Bitte WL1 starten, wir warten nicht auf den maven release". It was begun on the local branch `wl1` in a worktree, cut from `master` at `7114c2a` (the release commit of 2.1.0), as 3.0.0-SNAPSHOT; after the release the owner allowed the merge at 16:08 ("Ja, nach master übernehmen"), and `master` was fast-forwarded to it. This file on `master` is the authoritative copy of the plan. C-WL1 to C-WL9, C-WL12, C-WL13, C-WL16 and XT-WL1 are built, with [MIGRATION-3.0.md](MIGRATION-3.0.md) and a TASTy-MiMa run against 2.1.0 that shows exactly its breaks (appendix K). The names of 3.0 are decided and applied: at 17:29 the owner wrote "mach mal die artefakte scala-ee-ui-ember-*" (Q-WL12); the artifacts are `com.anjunar:scala-ee-ui-ember-<module>`, `ember-input` is in `ember.editor.input` (C-WL15, 6.3). The gate passed on 2026-12-15 (appendix K.8): WL1 is done, on `master`. WL0 is complete: the five spikes have run, and the owner did both hand tests, of S-WL2 and of S-WL3, and reported no fault (appendices F and I). What WL0 leaves open are the nine resolution questions that need Word (appendix H.2), which wait for WL2 and DX1. The results of the spikes, as draft 0.8 summed them up: **Spike S-WL1 is done (appendix E): the head as a second root and stories read through `Flow` hold in the code, D-WL4 and D-WL5 are confirmed, and the break list of the foundation is exact (6.1.1). Spike S-WL2 is done (appendix F): the page view of fragments, option P3, holds in Chromium, Firefox and WebKit; D-WL12 is confirmed for the browser, the fallback P2 is needed in no engine, and 5.7.3 and 5.7.4 carry the rules the spike found.** The owner's hand test of it (dead keys, a Japanese input method and the spell check at a paragraph on two pages) found no fault (appendix F). **Spike S-WL4 is done (appendix G): the container, package and XML readers of `ember-docx` work from one source on the JVM and on Scala.js and refuse every hostile file they were given, and a census over the owner's two documents and 1,648 public test documents of Apache POI and LibreOffice has set the order inside DX1 to DX4. The public sets show which constructs exist, not how often people use them (Q-WL11, decided).** **Spike S-WL5 is done as far as it can be without Word (appendix H): a prototype of `FormatResolver` over prototypes of `FormatSet` and `MarkOff` resolves 83 cases derived from ECMA-376 on Scala.js and on the JVM. D-WL1 and D-WL2 are confirmed with additions, the place of numbering in 5.3.5 is corrected, and nine points of resolution stay open with both readings written down, because the standard is silent or Word differs from it and neither Word nor LibreOffice is here to check.** **Spike S-WL3 is done, the owner's hand test included (appendix I): on JavaFX 25 a paragraph on two pages is two `TextFlow`s with the same content, clipped and shifted, and caret, hit, selection, typing, Enter, undo, the mouse, copy and a composition hold across the edge through FX4's input unchanged; after every edit the pages equal a fresh layout. D-WL12 is confirmed for JavaFX. Of the twelve features of section 8 it checked, two are native, five emulations hold, four hold with limits, and character spacing waits, as expected. One page and three pages were printed through `PrinterJob` to the PDF printer without a dialog, and a 300-page document types within a frame.** Patrick added a requirement on 2026-12-15: a mode without visible pages, one continuous surface, for a mail composer (5.7.1, 5.12, 5.3.6); S-WL3 shows that the flow view and the page view swap over one session on JavaFX without losing the selection or the history. No code of the main working tree was changed for the spikes: they live in a git worktree on the branch `wl-spikes`, which is never merged. Patrick decided all questions of section 14 on 2026-12-15 as recommended, ruled out co-editing, and doubled the bundle budget of the foundation to 6 % (6.2). All five spikes have run. The JavaFX track has made the release commit of 2.1.0 ([JAVAFX-PLAN.md](JAVAFX-PLAN.md)). Section 13 lists the design decisions this plan takes by recommendation. |
 | Subject | the repository `anjunar/scala-ee-ui-ember` (called `scalajs-ember` until 2026-12-15, 6.3), checked out in `scala-ee/scala-ee-ui-ember` (until then `scala-ee/scalajs-ember`). WL1: on `master` since the fast-forward to `ee37a1d`, begun on the branch `wl1` from `7114c2a` (2.1.0), version 3.0.0-SNAPSHOT. Before WL1: branch `master`, 2.1.0-SNAPSHOT. Code read at `ad2848d`; `30567b2` (a fix in the spike) followed the same day. FX0, FX1, FX2a and FX2 are done, FX3 is in progress in the working tree. S-WL3 read and merged `master` at `a32f549`, with FX0 to FX6 done (section 12 states the cross-track requests against that code) |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1: browser, server-side rendering and JavaFX (OpenJFX 25) |
@@ -1048,8 +1049,8 @@ The order inside each stage is in appendix G.5, with the counts it rests on.
   Paste from Google Docs and LibreOffice goes through the general path. Pictures from Word's clipboard need its
   RTF part and come later.
 - **Markdown** is unchanged and reports the loss for formatted documents.
-- **ODT** later. The model is neutral where it matters; covered cells and section start markers are in fact
-  closer to ODF than to DOCX.
+- **ODT** since WL10 (5.13): `ember-odt`, import and export. The model was neutral where it mattered; covered cells
+  and section start markers are in fact closer to ODF than to DOCX.
 
 ### 5.11 History, and why there is no co-editing
 
@@ -1124,6 +1125,82 @@ the revised document as they are), no moves (a paragraph moved is deleted in one
 Combine of two reviewed documents, no comparison at the level of characters or of whole paragraphs only, and no
 comparison of a table's columns: a table whose columns differ is deleted and inserted whole.
 
+| Feature | Model | Views | Actions | DOCX |
+| --- | --- | --- | --- | --- |
+| Autocorrect | `ember-autocorrect`, an addition to any profile with formatting, the mail profile's too (5.12): an interceptor around `InsertText`, `InsertParagraph` and a line break asks, after a trigger (white space, punctuation, a quote, Enter), for the corrections in a step of the history of its own, so that undo right after it takes back the correction and keeps the typing, as in Word (D-WL238; C-WL20). The rules work on the paragraph's text alone (`AutoCorrectText`): Replace text as you type with Word's symbols and the application's entries, a capital carried over; TWo INitial CApitals; the first letter of sentences and of table cells, past abbreviations, initials and numbers; quotes as the text's language writes them; dashes, fractions, English ordinals; a paragraph's `*`, `-` or `1.` and a space as a list; Internet and e-mail addresses as links (D-WL239). With tracked changes on, the corrections go through the review and are tracked; lists and links, which the review cannot record, are left out where the application says so (D-WL240) | nothing new: the corrections are edits | the Proofing group with the AutoCorrect Options dialog (`AutoCorrectAddition`), Word's AutoCorrect and AutoFormat As You Type tabs as two sections; the options belong to the application and hold for all its editors (D-WL241) | nothing: autocorrect changes text as typing does |
+
+What autocorrect does not do, by decision: no correction of accidental cAPS LOCK, which needs the keyboard's state;
+none while an input method composes; no automatic tables, borders, headings or styles; no AutoCorrect Options button
+beside a correction; no rich-text entries (an entry's replacement is plain text); and quotes only in German and English
+forms, the English ones for every other language.
+
+| Feature | Model | Views | Actions | DOCX |
+| --- | --- | --- | --- | --- |
+| Document protection | `ProtectionNode(id, restriction, enforced, password)` in `ember-review`, a part of the head at a fixed id as Word's `w:documentProtection` is a setting: `EditingRestriction` Read only, Comments, Tracked changes or Forms, and the hash of the password (`ProtectionHash`) as Word computes it, verified against documents Word protected (D-WL242, D-WL243). `ProtectionCommands.Protect` and `Unprotect`, neither a step undo takes back (D-WL244). A rule of the review enforces it on every edit of the user, and on undo and redo: read only and forms leave the document as it was outside the editable ranges Word's `w:permStart` and `w:permEnd` mark for everyone or for the editor; comments allow comments too; tracked changes keep tracking on and every edit tracked, and accept and reject nothing (D-WL245) | nothing new: a refused edit is not made, and the editor reports it as any refused edit | the Protect group with Restrict Editing (`ProtectAddition`): Start Enforcing Protection with the restriction and the password twice, Stop Protection with the password; `FormField.Secret`, new, for a password the dialogs do not show (D-WL247) | `w:documentProtection` in both forms Word writes, the file's element written back while it says the same, else as Word 2013 writes it; the editable ranges stay where they stood (D-WL246) |
+
+What document protection does not do, by decision: no formatting restrictions (Word's `w:formatting` and its list of
+styles; the file's value is kept), no editable ranges made in Ember (those a file brings are honoured and kept), no
+shading of the editable ranges, no form fields to fill in (Forms locks the document as read only does), and no
+groups of people but everyone: a range for a named editor is matched by the author's name or id. The protection is
+a lock on the editor as Word's is, not encryption: whoever has the file can read it, and another program can edit it.
+
+| Feature | Model | Views | Actions | DOCX |
+| --- | --- | --- | --- | --- |
+| ODT | `ember-odt`, a module beside `ember-docx` on its ZIP and XML layer, with its errors, limits, media store and loss report (D-WL248): `OdtExport.write` writes OpenDocument text 1.3 of the Word profile, `OdtImport.read` reads it into the profile's nodes, both on JVM and Scala.js. Styles as LibreOffice names its own, Normal as `Standard` and Heading 1 as `Heading_20_1` (D-WL254); numbering definitions as list styles (D-WL253); sections as page styles whose headers and footers carry over as Word's do (D-WL255); fields, the table of contents and date pictures (D-WL252); pictures and text boxes in the line (D-WL251); breaks and tab stops as LibreOffice reads them (D-WL249, D-WL250); what a table style gives written on the cells and their text (D-WL256) | nothing new: an imported document is a document of the profile | none of its own: the application offers ODT beside DOCX where it opens and saves files; the browser harness reads ODT as it reads DOCX (`mountOdt`) | nothing: ODT is a format of its own; a DOCX file read into Ember and written as ODT reports what DOCX's import kept and ODT cannot carry |
+
+What ODT does not do, by decision: no comments (reported), no tracked changes (written as accepted, read as accepted,
+reported), no document protection, no mail merge data, no table or list styles as styles (their effect is written on
+the tables, lists and text), no numbered headings through LibreOffice's chapter numbering (reported), no floating
+places of pictures and text boxes (written and read in the line, reported), no bookmarks, no embedded objects or
+drawings but a shape with text, no `.ott` written (a template is read as a document), no flat XML (`.fodt`) and no
+encrypted files (refused as protected). Nothing a file names outside the package is ever fetched.
+
+| Feature | Model | Views | Actions | DOCX |
+| --- | --- | --- | --- | --- |
+| Template gallery | `ember-templates`: a template is a document (`DocumentTemplate`, built when it is used), the gallery the application's (`TemplateGallery`), Ember's own templates first or not at all (D-WL257). `Templates.applyStyles` gives a document a template's styles as Word updates them from a template: its defaults, its styles in place of the document's of the same id or after them, the document's own kept, the numbering definitions its styles name and the document lacks; the body as it was (D-WL258). Ember's templates are four of its own, a blank document, a letter, a report and meeting minutes, in English or German, on the default template's styles and with nodes every Word profile has (D-WL260) | nothing new: a new document and a document with other styles are documents of the profile | the Templates group (`TemplateAddition`): New from Template with the gallery's templates, the new document handed to the application, which by default makes it the editor's as one step undo takes back; Styles from Template, a gallery of the templates in their first heading's look, which gives the document the styles of the one chosen as one step undo takes back and shows the one whose styles the document has (D-WL259) | a `.dotx` file is read as a template and written back as one; `DocxTemplates` tells a template, makes the document a template starts, and writes any document as a template (D-WL261) |
+
+What the template gallery does not do, by decision: no online templates and no pictures of pages in the gallery;
+no template attached to a document and kept in step with it (Word's attached template and "Automatically update
+document styles" when the document opens); no Organizer that copies single styles; no themes, no style sets but the
+templates' styles, no building blocks; placeholders are text in brackets, not Word's placeholder controls; and no
+`.ott` written (an `.ott` file is read as a document).
+
+### 5.14 Direct manipulation (WL11)
+
+WL11 was not in this plan's scope (section 2). On 2026-12-17 the owner asked what Ember does with tables and pictures
+under the mouse ("Was ist eigentlich mit inline Editing? Also Tabellen und Bilder?") and chose on a decision card the
+same night to build it as a phase of its own after the ribbon is merged into `master` (Q-WL14). Nothing of it is
+built: WL11 starts once the ribbon's branch is merged.
+
+**What there is**, read from the code on 2026-12-17 and not run. With the mouse both platforms drag a column's edge
+(D-WL57; on JavaFX only in the first part of a table a page cuts) and select cells by a drag. Everything else goes
+through the toolbar or is missing. Word's editors cannot insert a picture or edit its address and alternative text:
+the dialogs exist in `ember-toolbar` and `ember-fx-toolbar` but no action of the Word editors opens them. A click on
+a picture selects it in the browser only as the engine does, without a frame of Ember's; on JavaFX it places the
+caret, and a floating picture takes no mouse at all. There are no handles for a picture's size, rotation or
+cropping, no drag of a floating picture, no "+" between rows or columns and no handle for a whole table. Row heights
+are not dragged (M.9), and the only context menu is spelling's.
+
+**Scope, in this order.** Each item is headless first and then on both platforms. It goes into the ribbon's tabs
+where the ribbon's plan has a place for it (Picture Format, Table Design and Layout, the Table Properties dialog),
+coordinated with that plan.
+
+| Item | Content |
+| --- | --- |
+| WL11.1 Pictures in the Word editor | Insert Picture (from a file or an address, as the application allows) and Edit Picture in both editors' actions; alternative text and title; a picture's size in its dialog |
+| WL11.2 The picture as an object | a click selects a picture as a node, floating ones too, on both platforms, with a frame of Ember's and eight handles; Escape and the caret keys leave it |
+| WL11.3 Size | the handles resize, the corners keeping the aspect ratio and Shift freeing it, with a live outline and as one step that undo takes back; the size as `Length` in the model (5.6) |
+| WL11.4 Floating pictures | a drag moves a floating picture: its position relative to its anchor, the anchor going to the paragraph under it; a Layout Options button beside a selected picture for its wrap (the lists of D-WL224) |
+| WL11.5 Rotate and crop | a rotation handle and a crop mode, on the properties DOCX already carries (5.6) |
+| WL11.6 Tables under the mouse | a row's height dragged at its edge; the table's handle to move it and its corner to resize it; "+" between rows and between columns to insert one |
+| WL11.7 Context menus | for a table (insert and delete rows and columns, merge and split cells, Table Properties) and for a picture (size, wrap, alternative text), beside spelling's, on both platforms |
+
+**Acceptance**, a gate as for the phases before. Per item: specs on both rows for the commands; Playwright tests in
+three engines and JavaFX suites for the mouse (press, drag and release, undo as one step, on pages and in the flow);
+the DOCX round trip of what the model gains (size, position, rotation, crop, row height); the content-profile bundles
+within the budget, with no module of WL11 in them; TASTy-MiMa against the release before, additive. Decisions taken
+on the way are numbered D-WL262 on, findings F-WL11-1 on.
+
 ## 6. Changes to existing code
 
 ### 6.1 The changes (C-WL)
@@ -1152,6 +1229,7 @@ may need an edit; the wire format is covered in 6.2.
 | C-WL17 | core | `CommandInterceptor`: `EditorSession.intercept`, `Transaction.around`; a step around the handlers of every command passes it on, hands the rest another payload (`handOn`) or takes it (WL8, D-WL190) | additive |
 | C-WL18 | html, ui | `HtmlRefinement`, `HtmlSupport.refinedBy` and `refine`: an addition marks up nodes it does not own; the editor's semantic views apply the refinements as the export does (WL8, D-WL191) | additive |
 | C-WL19 | document-control, fx-document-control, browser, fx, browser-decoration, fx-decoration | `DocumentViewAddition` and `FxDocumentViewAddition` with the views they get; `SelectionPort.present`; `FxDocumentView.hideRuns`; the margin item painters (`drawMargins`) (WL8, D-WL200 to D-WL202) | additive |
+| C-WL20 | core | `EditorSession.enqueueUpdate(meta)(body)`: a following update with its own label and history policy, as autocorrect's step after the typing (WL10, D-WL238); `enqueueUpdate(body)` stays as it was | additive |
 
 C-WL10 and C-WL11 are additive and arrive with the phase that needs them: presentation and derived invalidation
 in WL2, fragments in WL5, story mounts in WL6. C-WL14 belongs to WL4. C-WL16 came with WL1 as a whole,
@@ -1286,12 +1364,15 @@ Names are proposals. "Cross" means built for JS and JVM, like the headless modul
 | `ember-field` | cross | fields, `FieldValues`, the table of contents, captions and cross-references, their commands, JSON and HTML (D-WL167 to D-WL169); anchors wait for DX3 | new (WL6) |
 | `ember-decoration` | cross | `DecorationSet`, sources, the block-analysis scheduler, the `SpellChecker` SPI and the spelling source (D-WL58) | new (WL4) |
 | `ember-search` | cross | find and replace | new (WL4) |
-| `ember-review` | cross | comments, tracked changes; Compare (WL10, D-WL232 to D-WL236) | new |
+| `ember-review` | cross | comments, tracked changes; Compare (WL10, D-WL232 to D-WL236); document protection (WL10, D-WL242 to D-WL246) | new |
 | `ember-layout` | cross | measurer SPI, page composer, `PageLayout`, `Pages` (the Word profile with sections, D-WL86, and with notes and fields since WL6); the stories on pages (`PageStories`, `StoryMeasurer`, `PageFields`) | new (WL5) |
 | `ember-docx` | cross | container, XML, mapping, preservation, loss report | new |
 | `ember-actions` | cross | the action model for toolbars and menus; the models of the status bar and the ruler (WL5) | new |
 | `ember-page-actions` | cross | the Layout group and the Page Setup dialog, as an `EditorAddition` (D-WL112); the Header & Footer and References groups (WL6, D-WL174); the Mailings group (WL10, D-WL230) | new (WL5) |
 | `ember-merge` | cross | Finish & Merge (`MailMerge`) and recipients from CSV (`MergeTable`); the mail merge's model is `ember-field`'s (D-WL227 to D-WL229) | new (WL10) |
+| `ember-autocorrect` | cross | Word's AutoCorrect and AutoFormat As You Type, the options dialog; an addition to the mail and the Word profile (D-WL238 to D-WL241) | new (WL10) |
+| `ember-odt` | cross | ODT import and export of the Word profile on `ember-docx`'s ZIP and XML layer (D-WL248 to D-WL256) | new (WL10) |
+| `ember-templates` | cross | the template gallery: templates as documents, a new document from one, a document given a template's styles, Ember's four templates, the Templates group (D-WL257 to D-WL260) | new (WL10) |
 | `ember-json`, `ember-html`, `ember-markdown`, `ember-clipboard`, `ember-history`, `ember-input` | cross | as in 6.1 | extended |
 | `ember-view` | cross | the platform-neutral projection that FX3 is building; + mount at a node, refresh for derived changes, fragments | extended |
 | `ember-document-formats` | cross | the Word profile, headless half: its extension set and format supports (the twin of `ember-standard-formats`) | new |
@@ -1308,7 +1389,8 @@ Names are proposals. "Cross" means built for JS and JVM, like the headless modul
 | `ember-fx-document`, `ember-fx-document-control` | JVM | the Word profile and `DocumentEditor` on JavaFX | new |
 
 ```text
-core ◄─ rich-text ◄─ format ◄─ list, table, review ◄─ document-formats ◄─ docx
+core ◄─ rich-text ◄─ format ◄─ list, table, review ◄─ document-formats ◄─ docx ◄─ odt
+format, list, table, actions ◄─ templates
 format ◄─ section, note ◄─ field          section, note, field, document-formats ◄─ layout ◄─ page, fx-page
 field, section ◄─ merge
 section, note, field, merge, actions ◄─ page-actions
@@ -1381,12 +1463,15 @@ done on one platform only, except where section 8 says "waits".
 | **WL8** Review | `ember-review`: comments, tracked changes, display modes, accept and reject, panes | a tracked twin test for every editing command; accepting all changes yields the document that editing without tracking yields, rejecting all yields the original (property test); DOCX round trip of comments and revisions | L |
 | **WL9** Advanced layout | floating pictures with wrap, text boxes, table rows that split across pages, balanced columns, hyphenation, line numbers | per feature, with composer golden tests | L to XL |
 | **WL10** Long tail | mail merge, compare documents, autocorrect, document protection, ODT, template gallery | per feature | per feature |
+| **WL11** Direct manipulation | pictures in the Word editor, selected as objects with handles for size, rotation and cropping; floating pictures dragged; row heights, the table's handle and "+" between rows and columns; context menus for tables and pictures (5.14). Starts after the ribbon's merge (Q-WL14) | per item (5.14) | L |
 
 Sizes are relative to the JavaFX track: FX2 (29 files moved into `ember-input`) is an S, FX0 an M.
 
 **Releases.** 3.0 is WL1 to WL5 with DX1 and DX2. 3.1 is WL6 with DX3, the rest of the page functions. 3.2 is WL8
-with DX4. WL9 and WL10 follow in later 3.x releases, on demand: 3.3 is WL9. The plan first put WL5 into 3.1; it was built
-before DX1 and DX2, and the owner decided on 2026-12-16 that it ships with 3.0 as `master` has it (Q-WL13).
+with DX4. WL9 and WL10 follow in later 3.x releases, on demand: 3.3 is WL9, 3.4 is WL10. The plan first put WL5
+into 3.1; it was built before DX1 and DX2, and the owner decided on 2026-12-16 that it ships with 3.0 as `master` has
+it (Q-WL13). WL11 was added on the owner's decision of 2026-12-17 (Q-WL14); it follows the ribbon's merge, in a later
+3.x release.
 
 **Dependencies on the JavaFX track.** WL1 needs 2.1.0 released (FX6), because it breaks APIs the track builds
 on. Every later phase assumes the JavaFX modules of FX3 to FX6. Only spikes run earlier (Q-WL10), in a git
@@ -1769,12 +1854,36 @@ S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-W
 | D-WL235 | formatting: text both have takes the revised marks, with the original's as `Reformatted` where they differ; a paragraph takes, where accepting begins a run of joins at it, the kind and properties of the revised paragraph that run ends in, and where rejecting begins one, those of the original paragraph as `FormatChanged`, so that the joins of accept and reject land on the right properties (WL10) | the revised properties on every paragraph, which rejecting would leave on the original's text | 5.9, 5.13 |
 | D-WL236 | a block both sides have with the same own properties is compared inside (a table row by row, a row with the same cells cell by cell, a list, a list item, a quote); another is deleted or inserted whole, a row by its row flag, a list or a quote by the paragraph's flag on it with every run in it marked, which accept and reject now take whole; an empty paragraph whose mark goes is taken away rather than joined where the next text block is not beside it (end of a cell, before a table). What no change can carry (a table of contents or a section break that differs, an inline element without marks) is `Untracked`: the revised one kept, the original's left out (WL10) | joining across a table or out of a list, which takes text out of its container; refusing such documents | 5.9, 5.13 |
 | D-WL237 | the Compare group is an addition of its own in `ember-review-actions` (`CompareAddition(versions, author)`), with Word's Compare Documents dialog: original and revised version, "Label changes with"; the versions come from the application (`DocumentVersions`), `asOpened` takes each editor's document as it opened, and the editor's document as it is is always one; the comparison becomes the editor's document as one step of the history, as Finish & Merge does (D-WL230); both demos offer it (WL10) | a new editor for the result, which an addition cannot open; a file picker in the dialog, which is a platform's and reads DOCX asynchronously in the browser | 5.12, 5.13 |
+| D-WL238 | autocorrect corrects after the typing that caused it, in a step of the history of its own (`TransactionMeta` labelled `autocorrect`, `HistoryPolicy.Push`) that the session runs right after the typing's commit (`enqueueUpdate(meta)`, C-WL20): undo right after it takes back the correction and keeps what was typed, as in Word. A trigger is one typed character that is white space or punctuation, Enter or a line break; the step works on what the typing committed, so that an interceptor outside autocorrect, as the review's, has done its part; it makes its edits through the commands (`InsertText` over a range, `SetMark`, `SetLink`, `ApplyList`) and puts the caret back after the trigger (WL10) | the correction inside the typing's own transaction, which undo takes back with the trigger, or a second history entry kept by autocorrect | 5.12, 5.13 |
+| D-WL239 | the rules work on a paragraph's text before the trigger with objects as U+FFFC, and only in paragraphs and headings outside inline code: entries ending with punctuation (`(c)`) are replaced as it is typed, others as the word ends; an entry with a letter or a digit must not follow one (a German `Student(e)n` stays), and a capital first letter or all capitals carry over; two initial capitals are corrected in a word of letters with at least two small letters after them (`IDs` stays); a sentence begins at a paragraph's start (a cell's first paragraph by its own option) and after `.`, `!` or `?`, not after an ellipsis, one of the exceptions, a single letter or a number; a word with a capital inside (`iPhone`) is left as it is; quotes follow the language of the trigger's run, German „…“ ‚…‘ else English “…” ‘…’, and a single quote after a letter is an apostrophe; English ordinals only; links only at white space (WL10) | Word's per-language lists, which are its own; a correction of every word on every keystroke | 5.13 |
+| D-WL240 | with tracked changes on, the corrections go through the review's interceptor and are tracked as any edit; a list or a link the review cannot record would make the review's safety net refuse the step, so `AutoCorrect(settings, restructure)` asks the application in which documents they may be made, and an application with the review answers `!TrackChangesNode.isOn(document)`; autocorrect does not depend on the review, which the mail profile does not have (WL10) | a dependency of autocorrect on the review; a refused step and its message on every list typed while tracking | 5.9, 5.13 |
+| D-WL241 | the options are the application's, as Word's are: one `AutoCorrect` holds them for all editors made with its addition, and the AutoCorrect Options dialog (`AutoCorrectAddition`, a Proofing group) shows and sets them, with the entries one a line, what is typed and what it becomes after the first space; it is open in a read-only editor too. The dialogs of the additions (Compare, Mailings, Page Setup, References, Review) name their buttons in the editor's language now, as the document dialogs do (WL10) | options in the document, which Word keeps in the application; options per editor | 5.12, 5.13 |
+| D-WL242 | Restrict Editing is the review's (Word puts it in the Review tab): `ProtectionNode` in the head at a fixed id, with Word's four restrictions (`EditingRestriction`), whether it is enforced, and the hash of its password; a restriction not enforced does nothing and is kept, as Word keeps it for the next protection. Forms is kept and enforced as read only, Ember having no form fields (WL10) | a module of its own, which would need the review's comments and tracking anyway; a document option outside the model | 5.9, 5.13 |
+| D-WL243 | a password is kept as Word keeps it: Word's legacy key of at most 15 characters (ECMA-376 Part 4), its bytes reversed as hexadecimal text, salted and hashed, then hashed again `spinCount` times with the round's number. SHA-1, SHA-256, SHA-384 and SHA-512 are written out in `ember-review`, Scala.js having no `MessageDigest`, their constants computed from the primes; tested against the standard's digests and against the passwords of two documents Word protected (Apache POI's `bug56076.docx`, SHA-1, and LibreOffice's `tdf66398_permissions.docx`, SHA-512). A new password is SHA-512 with 100,000 rounds as Word 2013 makes it; a check takes about a tenth of a second on the JVM and well under a second in Node.js. The salt comes from `scala.util.Random` unless the application gives a source: it only makes equal passwords hash differently (WL10) | the platform's digests, which Scala.js lacks; Web Crypto, which is asynchronous; a hash of Ember's own, which Word would not accept | 5.13 |
+| D-WL244 | `Protect` and `Unprotect` are commands of the review; the actions dispatch them with `HistoryPolicy.Ignore`, so that undo neither lifts a protection nor puts one back, and an application that records them anyway finds undo refused at that step. `Unprotect` with a wrong password is refused with `ProtectionError.WrongPassword`; a protection without a password is lifted with none. Protecting with tracked changes switches tracking on (WL10) | protection steps undo takes back, which would lift a protection without its password | 5.13 |
+| D-WL245 | a pre-commit rule of the review enforces the protection for the user's edits and for undo and redo; imports, other participants and the program pass. Read only and forms compare the document outside the editable ranges as tokens without node ids before and after an edit (`LockedView`), the head with it but the protection itself; comments leave out the comment threads and their ranges; tracked changes refuse switching tracking off, accepting and rejecting, and an edit the original shows (`OriginalView`, the safety net's view, whatever the tracking policy). An editable range is a pair of the import's hidden markers, `w:permStart` with `w:edGrp="everyone"` or a `w:ed` the author's name or id matches, and the `w:permEnd` of its id; the markers themselves stay locked. The comparison reads the whole document on every edit of a protected one (WL10) | a list of commands each restriction allows, which misses every command a module adds; refusing in the views, which the headless editor and the history would pass | 5.9, 5.13 |
+| D-WL246 | DOCX: `w:documentProtection` is read where the schema has the protection, its hash in the transitional form (`w:cryptAlgorithmSid`, `w:cryptSpinCount`, `w:hash`, `w:salt`) or the newer one (`w:algorithmName`, `w:spinCount`, `w:hashValue`, `w:saltValue`); a hash of an algorithm Ember does not know is kept and matches no password. The export writes the file's element back while the protection says the same, else one as Word 2013 writes it, with the file's other attributes such as `w:formatting`; none where the document has no protection. `w:permStart` and `w:permEnd` stay hidden markers, written back where they stood (WL10) | mapping the editable ranges to marks of their own, which Ember makes none of yet | appendix B |
+| D-WL247 | the Protect group (`ProtectAddition`, `ProtectActions`) in `ember-review-actions`: one Restrict Editing button, pressed while a protection is enforced, whose dialog starts the protection (the restriction, the password twice) or stops it (the password, where there is one); the restriction kept unenforced is offered again. `FormField.Secret`, new in `ember-toolbar-core`: a password field that starts empty and that the browser does not keep (`autocomplete="new-password"`), JavaFX's `PasswordField` (WL10) | Word's Restrict Editing pane, a side pane of its own; a password in a text field that shows it | 5.12, 5.13 |
+| D-WL248 | ODT is a module of its own, `ember-odt`, on `ember-docx`'s ZIP and XML layer, which WL10 opens to the editor's modules (`private[editor]`: the ZIP reader and writer, the XML tree, reader and writer, `Step`, the UTF-8 codec, the loss report and the picture sniffing). It shares DOCX's errors (`DocxError`), limits, media store and loss report, so that an application handles both formats alike. `OdtExport.write(document, media)` and `OdtImport.read(bytes, schema, media, generator, links)` mirror DOCX's. ODF 1.3: `mimetype` stored first, the manifest, content, styles, meta and settings, pictures under `Pictures/`; an encrypted file is refused as protected, another kind of package as not a text document (WL10) | a ZIP and XML layer of its own; a format SPI that both formats implement | 5.13 |
+| D-WL249 | Tab stops stand from the margin, as Word's: the export writes LibreOffice's `TabsRelativeToIndent` as false, and the import moves a file's tab stops by the paragraph's indent where it says true, as LibreOffice's own documents do. Default tab stops stand every half inch (`TabLayout.DefaultInterval`): the export writes that distance, and the import reports another as a loss (LibreOffice's 1.25 cm) | tab stops written relative to the indent; the file's default distance as a model property | 5.13 |
+| D-WL250 | OpenDocument has no break inside a paragraph: a page or column break splits the paragraph, the part after it beginning with `fo:break-before`. A break that ends a paragraph goes to the next paragraph of the story, as LibreOffice writes it, and leaves no empty paragraph; at the end of a story the empty paragraph stays. The import reads a page break before a paragraph as `PageBreakBefore`, a column break as a break at its start | an empty paragraph after every break; breaks as soft page breaks | 5.13 |
+| D-WL251 | Pictures and text boxes are written as frames in the line (`as-char`), on LibreOffice's graphic styles `Graphics` and `Frame`, without which LibreOffice reads a picture as a drawing; the place of a floating one is lost both ways, and reported. A shape with text (`draw:custom-shape`, `draw:rect`), the form LibreOffice gives a Word text box it read from DOCX, is read as a text box and its outline reported; other drawings and embedded objects are lost, and a picture outside the package is never fetched | floating frames anchored to the paragraph; drawings as preserved XML | 5.13 |
+| D-WL252 | Fields: page number, page count, date and time with a date style made from Word's picture and read back into one (`number:date-style`), title, subject, comments, keywords, author, and sequences with their declarations; a field Ember knows but ODT has no element for is written as its text and reported, a field of ODT Ember has no kind for is read as its text and reported. The table of contents is `text:table-of-content` with its levels, page numbers and links and its entries as the index body | every field as its text; fields kept as preserved XML | 5.13 |
+| D-WL253 | Numbering definitions are named list styles: the name from the definition's id, the display name the definition's, but not `Outline`, the name of LibreOffice's chapter numbering, which LibreOffice would number the headings with (written `Outline list`); levels in the label-alignment mode, a list's start as the first item's start value, a continued list as `continue-numbering`. The import reads named and automatic list styles as definitions, gives a list without a style the one its first paragraph's style names (as OpenDocument says of `text:list`), and reports numbered headings of LibreOffice's chapter numbering as lost | automatic list styles per list; heading numbering mapped to a definition linked to the heading styles | 5.13 |
+| D-WL254 | Styles: Word's Normal and Heading 1 to 6 are LibreOffice's `Standard` and `Heading_20_1` to `Heading_20_6` both ways, unless a file has styles of those names already; other names are encoded as ODF encodes them (`_20_` for a space), the display name where it differs. The import keeps the gallery, priority, hidden flag and links of the template's built-in styles and shows a file's own styles in the gallery. Table and list styles are not OpenDocument's: their effect is written on the tables, lists and text, reported where a style is not the template's own, whose table styles the import adds again | table styles as LibreOffice's table templates; every style under its encoded id | 5.13 |
+| D-WL255 | Sections are page styles (`Standard`, then `Section_1` and on) with their page layouts. Word's top margin is where the text begins, OpenDocument's where the header begins: the export writes the header distance as the margin and the rest as the header's height, and the import adds them up again. Word's headers and footers carry over from the section before, OpenDocument's page styles stand alone: the export writes every page style with its resolved stories, all bands of a role some page shows (an empty one where a page shows none, as OpenDocument shows the plain band where a left or first one is missing); the import writes a section's story only where it differs from what Word would carry over, comparing the bands without the values of their fields and the names of automatic styles, as LibreOffice writes each page style with its own field values | a section's stories always written; headers compared as written | 5.13 |
+| D-WL256 | What a table style gives a region (the header row's bold white text, banded shading) is written where OpenDocument can carry it: shading, borders and margins on the cells, and on the paragraphs and runs of a cell the difference between their formatting resolved with and without their place in the table, so that a paragraph style keeps its precedence over the table style. A note or text box in a cell gets nothing from it, as in Word | the table style's region formatting laid on directly; the table style lost | 5.13 |
+| D-WL257 | The template gallery is a module of its own, `ember-templates`, on the format, list and table modules and the toolbar's model, with no page module: a template is a document (`DocumentTemplate(id, name, description, document)`), built for the editor's schema when it is used, so that an application can read a file only then; `DocumentTemplate.of` takes a document the application holds, such as one it read from a `.dotx` file. The gallery is the application's (`TemplateGallery`): Ember's own (`builtIn`), the application's (`of`), or both (`withBuiltIn`) (WL10) | templates as `.dotx` files among the resources, read by `ember-docx` when the gallery opens: every editor with templates would carry DOCX and wait for a read | 5.13 |
+| D-WL258 | A template's styles go into a document as Word updates a document's styles from its template: the template's document defaults; each of its styles in place of the document's of the same id, or after the document's own; the document's other styles kept, so that no paragraph loses the style it names; the numbering definitions the template's styles name and the document lacks added, one the document has kept, so that its lists keep their numbers. Nothing of the body changes. The step restores the changed head nodes alone (C-WL13); a protection that locks the head refuses it as any edit, and tracked changes do not record it, as Word does not | the template's styles alone, the document's own removed; Word's Organizer, style by style | 5.13 |
+| D-WL259 | The Templates group (`TemplateAddition`, `TemplateActions`): New from Template, a dialog with the gallery's templates and their descriptions; the new document goes to the application (`NewDocument`), whose default makes it the editor's as one step undo takes back, as Finish & Merge and Compare do; an application with several editors opens it in another, as Word opens a window. Styles from Template, a gallery of the templates in their first heading's font, size and colour, gives the editor's document the styles of the one chosen as one step undo takes back, and shows the template whose styles the document has. Toolbar ids `new-from-template` and `template-styles` | Word's File, New with pictures of the first page; the Design tab's style sets apart from the templates | 5.13 |
+| D-WL260 | Ember's templates are its own, not Microsoft's (whose designs and texts are theirs): a blank document with the default template, a letter in Cambria with sender line, address, date, subject and closing as styles of its own, a report in teal with a title rule, headings, lists and a Grid Table 4, and meeting minutes in Arial with dark heading bars and two tables. Their text is English or German by the toolbar's language, and so is the language of their document defaults; placeholders stand in square brackets. They use the nodes every document of the Word profile has and no field, section or note, so that the profile with pages and the one without both take them | templates with page numbers and a header, which the profile without pages cannot hold; one language | 5.13 |
+| D-WL261 | DOCX: a `.dotx` (and `.dotm`, its macros never carried) is read as a document whose main part keeps the template's type, so that the export writes a template back as one, as the import did before WL10. `DocxTemplates.isTemplate` tells one, `asDocument` gives the document a template starts, which the export writes as `.docx`, and `write` writes any document as a template. ODT: an `.ott` is read as a document (D-WL248), and none is written | a template flag in the model; templates written only from templates | 5.13 |
 
 ## 14. Questions and decisions
 
 [D] = decided. Patrick decided Q-WL1 to Q-WL7, Q-WL9 and Q-WL10 on 2026-12-15 as recommended ("Alle wie
 empfohlen" on the decision card); Q-WL8 he had decided in words the same morning, and Q-WL11 he decided at 12:16
-on a card of its own. Q-WL12 and Q-WL13 he decided as their rows say.
+on a card of its own. Q-WL12 to Q-WL14 he decided as their rows say.
 
 | ID | Question | Decision |
 | --- | --- | --- |
@@ -1791,6 +1900,7 @@ on a card of its own. Q-WL12 and Q-WL13 he decided as their rows say.
 | Q-WL11 [D] | A corpus for the census of S-WL4. The folder named on 2026-12-15 holds two documents, both plain text. May public test files be fetched? | yes: "Ja, laden", on the card that asked whether 1,673 public Word test files (44 MiB) may be loaded onto his machine, with the warning that some of POI's are malicious on purpose. Recorded as: **public corpus for coverage, owner's documents for frequency.** The files of Apache POI and LibreOffice lie in a folder of the worktree that git ignores, are in no commit and no fixture, and were counted apart from the owner's (appendix G). The owner's folder is counted again, under the same rules, whenever it holds more documents |
 | Q-WL12 [D] | The names of 3.0 (C-WL15, carrying out Q-WL3): the artifact prefix, the package of `ember-input`, anything else? | recommended (6.3): artifacts `com.anjunar:ember-<module>` (A1); `ember-input` in `ember.editor.input` (b); nothing else (c). Asked on 2026-12-15. **Decided** the same day at 17:29: "mach mal die artefakte scala-ee-ui-ember-*": artifacts `com.anjunar:scala-ee-ui-ember-<module>_sjs1_3` and `_3`, sbt IDs `ember-<module>` (D-WL27); (b) and (c) as recommended. Applied in `d6ad95a` and `0a6d3cc` |
 | Q-WL13 [D] | WL5, the page view, was built before DX1 and DX2 and is on `master` with them. Shall it ship with 3.0, or wait for 3.1 as section 9 had it? | recommended in RELEASE-3.0.0.md: `master` as it is. **Decided** on 2026-12-16 at 18:43 local time on a decision card: "Ja, master wie er ist als 3.0". 3.0 has formatting, DOCX and the page view; 3.1 gets the rest of the page functions, WL6 with DX3 (section 9) |
+| Q-WL14 [D] | Shall direct manipulation with the mouse, of pictures and tables, be built as a new phase? | **Decided** on 2026-12-17 at 23:58 local time on a decision card: "Ja, nach dem Ribbon-Merge". A new phase WL11 on `master` once the ribbon is merged: pictures first (inserting, the frame, handles, alternative text), then the tables' handles and the context menu (5.14) |
 
 ## Appendix A. The gaps by file
 
@@ -5959,3 +6069,318 @@ adds to 3.2 and breaks nothing an application calls ([MIGRATION-3.3.md](MIGRATIO
   is clipped (D-WL225).
 * Hyphenation: none on JavaFX and in the flow views; the zone, the limit of consecutive hyphens and the capitals
   are kept for the file and not shown (D-WL218).
+
+## Appendix W. WL10: evidence
+
+WL10 was built on 2026-12-17, locally on `master` after 3.3.0's base `78a883d`, on the owner's "Dann zieh mal bis
+ende durch" and the coordinator's brief to finish the plan in order; `d831351` moved `master` to 3.4.0-SNAPSHOT
+first. On the owner's word ("ja, pushen bis 78a883d", 16:35 UTC) `master` had been pushed up to `78a883d`
+just before; the CI failed there in tests only (W.10, RELEASE-3.3.0). Ordinary design questions were decided by
+recommendation and recorded: D-WL227 to D-WL261 and C-WL20 (sections 13 and 6.1). W.1 to W.6 hold what each
+feature left as it was built. On the owner's word ("ja, pushen bis 63156c8", 22:17 UTC) `master` was pushed up to
+`63156c8` after the gate, with the mail merge, the demos' sample and F-WL10-1; the rest of WL10 is local. Findings
+are numbered F-WL10-1 on.
+
+### W.1 Mail merge
+
+`MailMergeNode` and the merge preview in `ember-field`, the module `ember-merge`, the Mailings group of
+`ember-page-actions` (5.13, D-WL227 to D-WL231), `ed69322`. Checked on 2026-12-17:
+
+* **Specs, both rows.** `MailMergeSpec` of `ember-field` (9): the recipients put into the head as one step of the
+  history; a record's values in the merge fields and their names without one; every merge field named for the
+  views to draw again when the record changes, and none for an edit beside them; new recipients keep the previewed
+  record while it is there; ending the merge leaves the fields with their names; columns without a name or twice,
+  longer records and a record that is not there refused; JSON; the preview index equal to one computed from scratch
+  after random edits. `MailMergeSpec` of `ember-merge` (9): each record on pages of its own after a section break,
+  with the first section's page setup, headers and page 1; a cross-reference of a record pointing into that record;
+  one letter per record; a merge without records; CSV, semicolons and tabs with RFC 4180's quotes, the line of what
+  cannot be read, written back as read. `MailingsActionsSpec` (7): the group in German and English, Select
+  Recipients with the list typed into it, Insert Merge Field at the caret, Preview Results and the record buttons,
+  Finish & Merge as one undo step, Normal Document. `DocxFieldSpec`: the recipients a loss, the fields kept.
+* **Views.** `page-mailings.spec.mjs` (2) and the Mailings test of `document-editor-pages.spec.mjs` in the browser;
+  `FxMailMergeSpec` (2) and the multi-line field of `FxToolbarItemsSpec` on JavaFX.
+
+Not verified: Word's own mail merge on a file Ember wrote; Ember writes the merge fields, not the recipients
+(D-WL231).
+
+### W.2 Compare documents
+
+`Compare.documents` in `ember-review` and the Compare group of `ember-review-actions` (5.13, D-WL232 to D-WL237),
+`cd0ff59` and `835e019`. Checked on 2026-12-17:
+
+* **Specs, both rows.** `CompareSpec` (13): two documents that read the same; a word replaced; a paragraph deleted by
+  the mark before it and one inserted, each with its own properties; formatting as a format change of the same
+  text; a paragraph made a heading; a table cell by cell with rows deleted and inserted as rows; a list item
+  deleted and a list inserted whole; a paragraph alone before a table; a document with tracked changes refused; the
+  revised document's comments kept, the original's left out; and two properties over 400 random documents with
+  paragraphs, headings, formatting, tables and lists, both ways: accepting every change gives the revised document,
+  rejecting every change the original, and a document compared with itself gives nothing (4,000 seeds with up to
+  nine edits passed once, locally). `CompareActionsSpec` (3): the document as opened against the document as it
+  is, the same version twice and a document with tracked changes refused, an application's versions and author.
+* **Both demos.** `FxDemoSpec` compares the whole Word sample (sections, headers, the table of contents, notes,
+  fields, comments, a text box, a picture) after a word typed at its start: one change, nothing untracked, and
+  accepting it gives the edited text.
+
+### W.3 AutoCorrect
+
+`ember-autocorrect` (5.13, D-WL238 to D-WL241, C-WL20), `64ded2a`. Checked on 2026-12-17:
+
+* **Specs, both rows.** `AutoCorrectSpec` (12): a word replaced as it ends, a step undo takes back alone; a capital
+  carried over and Word's symbols; sentences capitalized past abbreviations, initials and numbers; quotes as the
+  language writes them; dashes, fractions and English ordinals; a list from a marker and a space; links of
+  Internet and e-mail addresses; a correction at Enter with the caret in the new paragraph; corrections tracked
+  where changes are; nothing that is switched off; the entries as lines and back; the options dialog for every
+  editor. `SubscriptionSpec`: `enqueueUpdate(meta)` (C-WL20).
+* **Both demos.** `word.spec.mjs` types `udn "so" (c) dsa` into the Word page and finds `Und „so“ © das`, the
+  demo's own entries, German quotes and a symbol; undo takes back the last correction alone; the options dialog shows
+  the entries; in Chromium, Firefox and WebKit. `FxDemoSpec` types the same on JavaFX.
+
+### W.4 Document protection
+
+`ProtectionNode` and its rule in `ember-review`, `w:documentProtection` in `ember-docx`, the Protect group of
+`ember-review-actions` (5.13, D-WL242 to D-WL247), `0015a11`. Checked on 2026-12-17:
+
+* **Specs, both rows.** `ProtectionSpec` (12): SHA-1, -256, -384 and -512 give the standard's values; Word's legacy
+  key the one ECMA-376 gives for its example; the hash matches the passwords of two documents Word protected
+  (Apache POI's `bug56076.docx`, "Example", SHA-1, and LibreOffice's `tdf66398_permissions.docx`, "12345",
+  SHA-512); a new hash with a salt of its own, read back; read only refuses every edit until it is lifted with its
+  password, and undo does not lift it; an editable range is written while the rest stays locked, by the editor it
+  names alone; comments the only edit outside the editable ranges; tracked changes track every edit and stay on;
+  forms lock as read only; Ember JSON. `DocxProtectionSpec` (4): Word's protection, password and editable ranges
+  read; the file's element written back while the protection is the same; the newer form of the hash and the
+  formatting restriction; a protection made in Ember written, none where there is none. `ProtectActionsSpec` (3):
+  start and stop with and without a password, closed where the editor is not available.
+* **Both demos.** `word.spec.mjs` protects the Word page read only with a password (a confirmation that differs
+  refused, the fields not showing what is typed), finds typing refused, refuses a wrong password and lifts the
+  protection with the right one, in Chromium, Firefox and WebKit; `FxDemoSpec` finds the Restrict Editing button.
+
+Not verified: Word opening a document Ember protected and lifting the protection with its password. The hash is
+Word's by the two documents above, which Word protected.
+
+### W.5 ODT
+
+`ember-odt` writes and reads OpenDocument text of the Word profile (5.13, D-WL248 to D-WL256). Checked on
+2026-12-17:
+
+* **Specs, both rows, 23 green.** `OdtRoundTripSpec`: the package (the `mimetype` first and stored, the manifest),
+  the elements and styles as LibreOffice names them, a sample with a heading, runs, a style of its own, a break
+  inside a paragraph, nested and numbered lists, merged cells, a footnote, a link, fields with a date picture, a
+  table of contents, a section across the page with a picture, a header and metadata read back as it was, the
+  picture's bytes, a second round giving the same, and no loss for the sample; then the cases LibreOffice reads
+  otherwise (below). `OdtImportSpec`: a file as LibreOffice writes one, its built-in styles as Word's, white space
+  collapsed, tab stops relative to the indent, automatic list styles, the page style with its header, data styles,
+  the losses, an encrypted file, a spreadsheet, the smallest file; headers carried over between page styles, a
+  list's style from its first paragraph, a shape with text. `OdtFuzzSpec`: 400 damaged files read or refused, none
+  with an exception.
+* **Ember's ODT in LibreOffice 26.8, headless** (`tools/libreoffice`, only Ember's files): the sample and the ten
+  hand-check documents made in Ember (`target/word-handcheck`, read with `ember-docx` and written as ODT) all open
+  without repair, with the page counts of their DOCX in LibreOffice but one (`10-objekte-und-zeilen`: 3 pages
+  against 2, its floating picture and text box in the line, D-WL251), the same paragraphs and tables, and their
+  pictures as pictures. Pages looked at: lists (every number as the text says it should be), tables (merged cells,
+  the table style's header row and first column), pictures, the landscape section with its own footer and the
+  header carried over, page numbers in roman figures.
+* **Back from LibreOffice.** LibreOffice's ODT of each of those files, and LibreOffice's ODT of Ember's DOCX files,
+  read by Ember: the same text as the file it came from in all of them but the documented losses (a cross-reference
+  read as its text, tracked deletions accepted, a text box's place); no loss at all for the files LibreOffice wrote
+  from Ember's ODT.
+* **Ember's page view of ODT** (`mountOdt` of the browser harness, `ember-pages.mjs`): the sample's first page as
+  LibreOffice draws it, the tab stops included.
+
+Findings, all fixed before the commit, with a spec each:
+
+| Finding | What | Fix |
+| --- | --- | --- |
+| F-WL10-3 | A page break that ends a paragraph left an empty paragraph at the top of the next page | the break goes to the next paragraph (D-WL250) |
+| F-WL10-4 | Reading headers back, every later section got empty first-page stories, and Word's carrying over was compared on the XML as written | what Word shows so far is tracked per story; bands compared without field values and style names (D-WL255) |
+| F-WL10-5 | LibreOffice read Ember's pictures as drawings | frames on LibreOffice's `Graphics` and `Frame` styles (D-WL251) |
+| F-WL10-6 | A table style's text formatting (the header row's bold white text) was lost | written as the difference on the cell's text (D-WL256) |
+| F-WL10-7 | LibreOffice took the list style named `Outline` for its chapter numbering, numbered the headings and counted the list on from them | the display name `Outline list` (D-WL253) |
+| F-WL10-8 | LibreOffice's default tab stops (1.25 cm) instead of Word's 12.7 mm | `style:tab-stop-distance` written; another distance reported on import (D-WL249) |
+| F-WL10-9 | LibreOffice's ODT of a Word text box (a shape with text) lost its text; a list styled through its paragraphs lost its numbering definition | read as a text box; the first paragraph's list style (D-WL251, D-WL253) |
+
+Not verified: Word itself reading Ember's ODT, other programs than LibreOffice, and the corpus (its files are not
+ODT, and only Ember's own exports go to LibreOffice).
+
+### W.6 Template gallery
+
+`ember-templates` and `DocxTemplates` (5.13, D-WL257 to D-WL261). Checked on 2026-12-17:
+
+* **Specs, both rows.** `TemplatesSpec`, 7 tests on the JVM and on Scala.js: every template in both languages is a
+  document of the Word profile with pages and without; a template's styles replace the document's of the same id,
+  add the others, keep the document's own and its body, give the template's defaults, change nothing but the sheet
+  when applied again, and bring the numbering definitions the document lacks; the Templates group makes a letter
+  from New from Template and undo brings the document back; the gallery shows the four templates in their
+  heading's look, marks the blank one for the profile's empty document, gives the document the minutes' styles,
+  and undo takes them back; an application's template comes after Ember's; every template written as DOCX, `.dotx`
+  and ODT and read back with its text and its heading style, DOCX without a loss, ODT with the table style it
+  writes on the cells (D-WL256). `DocxTemplatesSpec` (both rows): a template written, read as one, written back
+  as one, made a document.
+* **Both demos.** The Templates group in the Word page and the JavaFX Word tab: `word.spec.mjs` gives the sample the
+  minutes' styles from the gallery (Arial on the title), undoes it, makes a letter from New from Template and undoes
+  that, in Chromium, Firefox and WebKit; `FxDemoSpec` does the same through the JavaFX toolbar's list and dialog.
+* **LibreOffice 26.8, headless**, on Ember's exports only (`TemplateHandcheck` of the JVM test sources writes them):
+  the four German templates as DOCX and ODT open without repair, each on one page, with their paragraphs and
+  tables; the letter, the report and the minutes looked at as Ember means them. Ember's page view draws the minutes
+  as LibreOffice does.
+
+Found and changed on the way: the minutes' heading bars got their own colour as a border, so that the text stands
+inside the bar, and a header row's text is bold where the table style (Table Grid) gives it nothing.
+
+Not verified: Word opening the templates and a `.dotx` written by Ember (no Word on this machine, Q-WL5).
+
+### W.7 The commits
+
+| Commit | What |
+| --- | --- |
+| `d831351` | `master` to 3.4.0-SNAPSHOT; 3.3.0 is `78a883d` |
+| `ed69322` | mail merge: the recipients and the preview in `ember-field`, `ember-merge`, the Mailings group (D-WL227 to D-WL231) |
+| `9307de8` | three faults the demos' sample showed: a date field in the body of the page views, Sunday shown as Monday, line numbers beside a floating picture in the browser |
+| `a2ad21c` | the demos' Word sample shows WL6 to WL9; the Pages job's locator of the merged row |
+| `e9552a1` | the page edge tests take a paragraph of the body: the 14 failures of the CI at `78a883d` |
+| `63156c8` | F-WL10-1: the caret keys go on in a cell a page cuts |
+| `cd0ff59` | compare two documents as tracked changes, two fixes of accept and reject |
+| `835e019` | the Compare group in both demos; D-WL232 to D-WL237 |
+| `64ded2a` | AutoCorrect, `EditorSession.enqueueUpdate(meta)` (C-WL20); D-WL238 to D-WL241 |
+| `0015a11` | document protection; D-WL242 to D-WL247 |
+| `5a0749f` | ODT, F-WL10-3 to F-WL10-9; D-WL248 to D-WL256 |
+| `090b276` | the template gallery and `.dotx`; D-WL257 to D-WL261 |
+| `572048d` | the format of two test programs of the JVM rows, which the gate's `scalafmtCheckAll` found |
+| this commit | this appendix, the status line, RELEASE-3.4.0, MIGRATION-3.4 and the READMEs; RELEASE-3.3.0 records the CI at its base |
+
+### W.8 The acceptance of WL10
+
+The row of WL10 in section 9 asks "per feature". Each feature is headless first, with specs on both rows, and then
+in the toolbars of both platforms with a test on each (W.1 to W.6):
+
+| Feature | Headless, JVM and Scala.js | Browser | JavaFX | Files |
+| --- | --- | --- | --- | --- |
+| Mail merge | `MailMergeSpec` of `ember-field` (9) and of `ember-merge` (9), `MailingsActionsSpec` (7) | `page-mailings.spec.mjs` (2), the Mailings test of `document-editor-pages.spec.mjs` | `FxMailMergeSpec` (2), `FxToolbarItemsSpec` | `DocxFieldSpec`: the recipients a loss |
+| Compare documents | `CompareSpec` (13, two of them properties over 400 random documents), `CompareActionsSpec` (3) | the dialog of the shared toolbar model, drawn as the other dialogs; no test of its own | `FxDemoSpec`: the whole Word sample compared | |
+| AutoCorrect | `AutoCorrectSpec` (12), `SubscriptionSpec` | `word.spec.mjs` in three engines | `FxDemoSpec` | |
+| Document protection | `ProtectionSpec` (12), `ProtectActionsSpec` (3) | `word.spec.mjs` in three engines | `FxDemoSpec` | `DocxProtectionSpec` (4); the hash of two documents Word protected |
+| ODT | `OdtRoundTripSpec` (10), `OdtImportSpec` (12), `OdtFuzzSpec` (400 files) | Ember's page view of ODT (`mountOdt` of the harness, W.5) | | LibreOffice reads Ember's ODT and Ember LibreOffice's (W.5) |
+| Template gallery | `TemplatesSpec` (7), `DocxTemplatesSpec` (1) | `word.spec.mjs` in three engines | `FxDemoSpec` | `.dotx`; LibreOffice reads the templates (W.6) |
+
+### W.9 The gate
+
+The gate ran at `090b276` as WL9's did (V.4): in a clean clone of its own with an empty sbt disk cache of its own,
+published only into a private Ivy home that holds 3.0.0, 3.1.0, 3.2.0 and now 3.3.0 for TASTy-MiMa (3.3.0 published
+there from `78a883d`, with its version set to 3.3.0 in that clone only: 89 artifacts). `LOADRUN.lock` was absent at
+the start; the gate held it over the browser suite and the benchmarks, on the performance cores. Every step passed in
+its first run but `scalafmtCheckAll`, which found two test programs of the JVM rows not formatted (`OdtHandcheck`
+and `TemplateHandcheck`, which the Scala.js rows' `Test/scalafmt` does not reach); `572048d` formatted them, and at
+that commit `scalafmtCheckAll` passed in the gate's clone and both compiled.
+
+| Step | Result |
+| --- | --- |
+| `compile`, `Test/compile`, `ember-fx-spike/compile`, `scalafmtCheckAll` | no error in the compile steps, all 105 projects; the format of two test programs, fixed in `572048d` (above) |
+| `test` | 395 suites with 5,027 tests, all passed: Scala.js 191 suites and 2,523 tests, JVM 204 and 2,504; none skipped, and the 300 pages' timing test of `FxPageTimingSpec`, which runs only with `-Dember.timing=true`, cancelled itself as at every gate; 134 s |
+| ... against WL9 (V.4) | each of WL9's 365 suites is there: 358 with the same number of tests, 7 with more, none with fewer: `SubscriptionSpec` 15 → 16 and `DocxFieldSpec` 9 → 10 on both rows, `FxFloatSpec` 3 → 4, `FxPageContainerSpec` 9 → 10 and `FxStorySpec` 10 → 12. New: `MailMergeSpec` of `ember-field` (9) and of `ember-merge` (9), `MailingsActionsSpec` (7), `CompareSpec` (13), `CompareActionsSpec` (3), `AutoCorrectSpec` (12), `ProtectionSpec` (12), `DocxProtectionSpec` (4), `ProtectActionsSpec` (3), `OdtRoundTripSpec` (10), `OdtImportSpec` (12), `OdtFuzzSpec` (1), `TemplatesSpec` (7) and `DocxTemplatesSpec` (1) on both rows, `FxMailMergeSpec` (2) and `PageClockSpec` (2, Scala.js) |
+| `fullLinkJS` of the integration and the three profiles, `editorMetadata`, `publishLocal` | no error; 97 artifacts into the private Ivy home, the 89 of 3.3 and `-merge`, `-autocorrect`, `-odt` and `-templates` in both rows, none into `~/.ivy2` |
+| the corpus round trip, from the clone | without the review and with it, 1,647 of 1,647 the same model after one export and the same carriers from the second; with the review, 40 files' protections read as `ProtectionNode`s and written back |
+| the schema check, from the clone | with the review: 15,075 of 15,373 exported parts valid, 1,375 of 1,647 files with every checked part valid, as in V.4; the two files with an error their original had not are those of DX3 (F-DX2-6, F-DX3-1) |
+| the browser suite, with the CI's JSON report | 1,302 tests: WL9's 1,278 and WL10's 8 in three engines, four of `page-cut-cells.spec.mjs` (F-WL10-1), two of `page-mailings.spec.mjs`, the Mailings group in `document-editor-pages.spec.mjs` and the line numbers beside a floating picture in `page-floats.spec.mjs`. 1,300 passed; the other two are the `test.fail` of WebKit on Windows (clipboard), as since 2.1.0. No flaky test, none skipped; 4.8 minutes |
+| the other steps of `verify.yml` | the tests of the tools, the boundaries (105 projects without cycles or forbidden dependencies and imports), the versioned corpora (11 cases), the server import, `benchmarks/run.mjs`, `test:bench` (15), `test:bench:stress` (3: a block of 100,001 nodes moved in 117, 141 and 148 ms in the three engines), the evidence summary, the demo's GitHub Pages build with its test (21) and the demo's tests (18) |
+| the benchmarks | at 100,001 paragraphs an edit took 0.032 ms in the core and 0.024 ms with the history (p50) in the gate's run, the string form 261 ms (V.4: 0.018, 0.023 and 238 ms). WL10 changes nothing a benchmark runs but the queue of `EditorSession`, so an A/B under the lock on the performance cores followed, three rounds each of 3.3.0's base (`78a883d`) and WL10 (`090b276`), alternating: the core 0.019, 0.019, 0.019 against 0.020, 0.018, 0.019 ms, the history 0.022 to 0.023 ms on both, the string form 252, 228, 225 against 230, 227, 226 ms. The gate's figures were the machine's, not WL10's; the stress move (117 to 148 ms against 102 to 126 at V.4) ran in the same minutes
+ |
+| TASTy-MiMa against 3.0.0, 3.1.0, 3.2.0 and 3.3.0 | against 3.3.0 no problem in any of the 89 artifacts; against the others the problems of V.6 in the package-private types of `ember-docx`, and nothing else (W.11) |
+
+### W.10 Findings
+
+* **F-WL10-1, the caret keys in a cell a page cuts** (fixed, `63156c8`). Since rows break across pages (D-WL221), a
+  paragraph in a cell can stand on two pages. At the end of its first part the browsers' caret keys followed the
+  table, to the neighbouring cell on the same page (Chromium and WebKit even to a cell far down the table, Firefox
+  to the one before), and Shift lost the selection; Word goes on in the cell's text. The CI found it at `78a883d` as
+  14 failed page edge tests of Chromium on Linux, whose fonts put the first paragraph on two pages into a cell;
+  `e9552a1` made those tests take a paragraph of the body, as they mean to, and `63156c8` made the page view take the
+  step itself where the caret is in a cell that stands in more than one part: Right, Left, Down and Up go on in the
+  cell's text, with Shift as well. JavaFX steps by the model and was right already. `page-cut-cells.spec.mjs` (4 in
+  three engines, also under Liberation and DejaVu fonts) and `FxPageContainerSpec`.
+* **F-WL10-2, a list part below its page's body with other fonts** (open, older than WL9). With Liberation Sans in
+  place of Calibri, prose 12 after zoom 1.25 and back has a list part on page 10 that ends 4 CSS px below its page's
+  body at every zoom (`page-print.spec.mjs:39`); the same at `0d3a927`, so not of WL9 or WL10. With the CI's Linux
+  fonts and the Windows fonts the test passes.
+* **F-WL10-3 to F-WL10-9**, LibreOffice reading Ember's ODT and Ember reading LibreOffice's, are in W.5, all fixed
+  before ODT's commit.
+* **The demos' sample** with WL6 to WL9 in it (`a2ad21c`) showed three faults, fixed in `9307de8` on both platforms
+  where they were: a date field in the body of the page views showed "#", as their flow context had no clock; on
+  Sundays a weekday field showed Monday (JavaScript and `java.time` count Sunday 0 and 7, the fields 7); and in the
+  browser a paragraph beside a floating picture had one line number for all its lines, as the measurer read the
+  picture's box as a line. `PageClockSpec`, `FxStorySpec`, `FxFloatSpec` and `page-floats.spec.mjs` check them.
+* **The demo's Pages test at `78a883d`** found the merged row of the sample twice, as the row now breaks across
+  pages; `a2ad21c` takes its first part.
+* The gate found the format of two test programs (W.9), and nothing in the editor.
+* **F-WL10-10 and F-WL10-11, the page tests at `63156c8` on the CI's Linux** (fixed in `812f74a`, tests only). On the
+  owner's word `master` was pushed up to `63156c8` after the gate; the CI's Scala job and the Pages build were green,
+  and 7 of the 1,302 browser tests failed, all of Chromium, with 5 skipped (run 50171323995).
+  F-WL10-10: an edge at a run boundary was made in the prose of 6 sections only. Since `e9552a1` a cell's paragraph
+  no longer counts, and under the CI's fonts Chromium had no paragraph of the body on two pages there: six tests of
+  Chromium's input method found no edge and failed, the five that skip without one were skipped. Both kinds of edge
+  now try the prose's sizes in turn, as an edge inside a run did; `EMBER_EDGE_SIZES` sets others, and with 12 and
+  up, under Liberation and DejaVu fonts, the edge tests pass. F-WL10-11: the drag over a page edge ended in a caret.
+  Playwright hands Chromium the mouse at fractions of a pixel, and a drag pressed at a fraction in text set at a
+  fraction of a pixel (the page's margin of 25 mm is 94.49 px) at times only moved the caret along. It came the same
+  in a copy of the page without Ember's scripts and not in a plain editable paragraph, and never at whole pixels,
+  which a mouse gives: of 128 drags over every paragraph on two pages in prose of 6 to 48 sections under three sets
+  of fonts, 10 ended in a caret at fractions and none at whole pixels. The page tests' drags now press and move at
+  whole pixels (`whole` in `page-helpers.mjs`).
+
+### W.11 Bundles and API
+
+**Bundles.** The three content-profile bundles against release 2.1.0 (K.7), in the gate's clone:
+
+| Profile | Bytes | gzip | Brotli |
+| --- | --- | --- | --- |
+| text | 2,160,274 → 2,328,634 (+7.79 %) | 303,283 → 327,249 (+7.90 %) | 214,240 → 230,476 (+7.58 %) |
+| markdown | 2,779,316 → 2,950,440 (+6.16 %) | 388,191 → 412,703 (+6.31 %) | 274,437 → 290,762 (+5.95 %) |
+| standard | 3,156,531 → 3,349,225 (+6.10 %) | 435,900 → 463,532 (+6.34 %) | 303,211 → 321,757 (+6.12 %) |
+
+Against WL9 (V.6) the text profile has 202 bytes more (49 after gzip, 2 fewer after Brotli), the markdown and the
+standard profile 240 (39 and 44 after gzip): `EditorSession.enqueueUpdate(meta)` of the core (C-WL20), the one
+change of WL10 in a module a content profile has. None of the three depends on a page module or on `ember-merge`,
+`ember-autocorrect`, `ember-odt` or `ember-templates` (the boundaries); AutoCorrect reaches a mail or text editor only
+where the application adds it. The text profile has 2.10 % of the budget of 10 % left.
+
+**API.** TASTy-MiMa 1.4.1 with tasty-query 1.10.0 compared every 3.0.0, 3.1.0, 3.2.0 and 3.3.0 artifact with its
+3.4.0-SNAPSHOT counterpart from the gate. Against 3.3.0, 46 Scala.js and 43 JVM artifacts: no problem in any. Against
+3.2.0, 3.1.0 and 3.0.0 the same problems as at WL9's gate after F-WL9-3 and no other: 6, 7 and 13 in each row of
+`ember-docx`, all in types that are `private[docx]` (D-WL189). The four new modules have no counterpart. Of what
+TASTy-MiMa does not see the diff since `78a883d` was read: no open type gained an abstract member and no existing
+public case class a field. `FormField` of `ember-toolbar-core`, an enum, has two new cases, `Lines` and `Secret`; both
+toolbars draw them, and an application that matches the fields of a `DialogForm` itself gets a warning that the match
+is not exhaustive (MIGRATION-3.4, section 4). `ember-docx`'s ZIP and XML layer (`Zip`, `Xml`, `XmlTree`, `Step`,
+`Text`, `DocxLoss`, `DocxDrawings`) is `private[editor]` now, for `ember-odt` (D-WL248): package-private still, and
+wider, so nothing that compiled against it fails. New are the types of W.1 to W.6: `MailMergeNode`, `MergeData`,
+`MergePreview`, `MergePreviewValue` and three `FieldCommands` (`ember-field`); `MailMerge`, `MergeError`,
+`MergeTable`, `MergeTableError` (`ember-merge`); `MailingsActions`, `MailingsText`, `RecordStep`
+(`ember-page-actions`); `Compare`, `Comparison`, `CompareError`, `ComparedDocument`, `Untracked`, `ProtectionNode`,
+`EditingRestriction`, `ProtectionHash`, `ProtectionCommands`, `ProtectionRequest`, `ProtectionError`
+(`ember-review`); `CompareAddition`, `CompareActions`, `DocumentVersion`, `DocumentVersions`, `ProtectAddition`,
+`ProtectActions` (`ember-review-actions`); the modules `ember-autocorrect`, `ember-odt` and `ember-templates`;
+`DocxTemplates` (`ember-docx`); and `EditorSession.enqueueUpdate(meta)` (`ember-core`). 3.4 adds to 3.3 and breaks
+nothing an application calls ([MIGRATION-3.4.md](MIGRATION-3.4.md), section 4).
+
+### W.12 Not done, not verified
+
+* Word, which is not on this machine (Q-WL5): whether a document Ember protected opens protected in Word and Word
+  lifts the protection with its password (the hash is Word's by two documents Word protected, W.4); whether Word
+  opens Ember's templates, the `.dotx` as a template; whether Word's own Compare, mail merge and AutoCorrect give
+  what Ember gives where Ember follows them. Ember's ODT in Word.
+* Programs other than LibreOffice for ODT; the corpus is DOCX, and only Ember's own exports went to LibreOffice.
+* The Compare group has no browser test of its own: it is a dialog of the shared toolbar model, drawn as the other
+  dialogs, and `FxDemoSpec` drives it on JavaFX.
+
+### W.13 Known limits
+
+What each feature does not do by decision is in 5.13, after its row. Beside it:
+
+* AutoCorrect makes no lists and links where the application says it may not (`restructure`): the demos say so
+  while changes are tracked, as the review cannot record those two (D-WL240).
+* Compare lists what a tracked change cannot carry (a table of contents, a section break) as untracked and keeps
+  the revised side; the original's comments are left out (D-WL232, D-WL236).
+* Document protection is a lock on the editor, as Word's is, not encryption (5.13); Forms locks as read only,
+  as Ember has no form fields.
+* ODT writes floating pictures and text boxes in the line and a table style on its cells (D-WL251, D-WL256).
+* The template gallery's New from Template replaces the editor's document in the demos (an application with more
+  than one editor opens another, D-WL259).
+* F-WL10-2 (W.10).
