@@ -13,12 +13,13 @@ import org.scalajs.dom
 import scala.collection.mutable
 
 /** Where the fields of a browser view find their pages (docs/WORD-LEVEL-PLAN.md, 5.6; WL6): the
-  * flow view's context, which knows no page, until a page view follows a layout with [[follow]].
-  * The twin of `FxFieldPages`.
+  * flow view's context, which knows no page but the time now, until a page view follows a layout
+  * with [[follow]]. The twin of `FxFieldPages`.
   */
 final class FieldPages(val language: String = "en"):
 
-  private val flow = FieldContext.flow.copy(language = language)
+  // The clock, too: a date field shows today's date wherever it stands, as in Word.
+  private def flow = FieldContext.flow.copy(language = language, now = Some(PageView.now()))
   private var lookup: (NodeId, DocumentRead) => FieldContext = (_, _) => flow
 
   /** The context a field or a table of contents is drawn in. */

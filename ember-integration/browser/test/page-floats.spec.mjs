@@ -53,6 +53,22 @@ test('a picture down in its paragraph divides the text above and below it', asyn
   await expectSound(page)
 })
 
+// A floating picture stands outside the lines of its paragraph: the paragraph keeps a number for
+// each of its lines, beside it, as a paragraph without one does.
+test('a paragraph with a floating picture keeps a line number beside each of its lines', async ({ page }) => {
+  await open(page, 'prose', 3)
+  expect(await call(page, 'floatPicture', 1, 0, 'square')).toBe(true)
+  expect(await call(page, 'lineNumbers', 1)).toBe(true)
+  await settle(page)
+  const middles = await call(page, 'lineMiddles', 1)
+  expect(middles.length).toBeGreaterThan(1)
+  const numbers = (await call(page, 'lineNumberBoxes'))[0]
+  for (const middle of middles) {
+    expect(numbers.filter(([, , at]) => Math.abs(at - middle) < 2).length).toBe(1)
+  }
+  await expectSound(page)
+})
+
 for (const wrap of ['inFront', 'behind']) {
   test(`a picture ${wrap === 'inFront' ? 'in front of' : 'behind'} the text leaves the text where it was`, async ({ page }) => {
     await open(page, 'prose', 3)

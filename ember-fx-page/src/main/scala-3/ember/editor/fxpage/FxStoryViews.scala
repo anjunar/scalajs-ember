@@ -86,8 +86,10 @@ final class FxAtomLabel(val atom: NodeId, val perPage: Boolean = false)
   */
 final class FxFieldPages(val language: String = "en"):
 
-  @volatile private var source: (NodeId, DocumentRead) => FieldContext =
-    (_, _) => FieldContext.flow.copy(language = language)
+  // The clock, too: a date field shows today's date wherever it stands, as in Word.
+  private def flow = FieldContext.flow.copy(language = language, now = Some(FxPageColumn.now()))
+
+  @volatile private var source: (NodeId, DocumentRead) => FieldContext = (_, _) => flow
 
   /** The context a field or a table of contents is drawn with. */
   def contextOf(node: NodeId, document: DocumentRead): FieldContext = source(node, document)
@@ -96,7 +98,7 @@ final class FxFieldPages(val language: String = "en"):
   def follow(contexts: (NodeId, DocumentRead) => FieldContext): Unit = source = contexts
 
   /** Back to no pages. */
-  def reset(): Unit = source = (_, _) => FieldContext.flow.copy(language = language)
+  def reset(): Unit = source = (_, _) => flow
 
 /** The labels each view's atoms are drawn with, per view: a JavaFX node has one parent. */
 private[fxpage] final class FxAtomLabels:

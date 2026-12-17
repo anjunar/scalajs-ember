@@ -3404,9 +3404,11 @@ final class PageView private (
           range.selectNodeContents(text)
           val rects = range.getClientRects()
           (0 until rects.length).foreach(i => add(rects(i).top, rects(i).bottom))
+      // A floating picture stands outside the lines (WL9): its box is no line's, wherever it is.
       case (Right(leaf), _) =>
-        val rect = leaf.getBoundingClientRect()
-        add(rect.top, rect.bottom)
+        if !leaf.hasAttribute(PageStyle.Float) then
+          val rect = leaf.getBoundingClientRect()
+          add(rect.top, rect.bottom)
     }
     val breaks = element.querySelectorAll("br")
     (0 until breaks.length).foreach { i =>
@@ -3457,8 +3459,9 @@ final class PageView private (
                   .map(rect => (rect.top, rect.bottom))
               }
               .flatten
+          // A floating picture counts for the line of the next character that has one.
           case (Right(leaf), at) =>
-            Option.when(at == offset) {
+            Option.when(at == offset && !leaf.hasAttribute(PageStyle.Float)) {
               val rect = leaf.getBoundingClientRect()
               (rect.top, rect.bottom)
             }
@@ -3551,8 +3554,12 @@ object PageView:
     view
 
   /** Now, for the date and time fields. */
-  private[page] def now(): DateParts =
-    val at = new js.Date()
+  private[page] def now(): DateParts = partsOf(new js.Date())
+
+  /** A moment's parts; JavaScript counts the days of the week from Sunday, 0, the fields from
+    * Monday, 1, to Sunday, 7.
+    */
+  private[page] def partsOf(at: js.Date): DateParts =
     DateParts(
       at.getFullYear().toInt,
       at.getMonth().toInt + 1,
@@ -3560,5 +3567,5 @@ object PageView:
       at.getHours().toInt,
       at.getMinutes().toInt,
       at.getSeconds().toInt,
-      at.getDay().toInt
+      if at.getDay().toInt == 0 then 7 else at.getDay().toInt
     )

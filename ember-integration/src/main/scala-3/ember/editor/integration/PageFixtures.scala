@@ -657,15 +657,22 @@ object PageFixtures:
       }
     }*)
 
-  /** The middle of each line of the `paragraph`th text block on screen, from top to bottom. */
+  /** The middle of each line of the `paragraph`th text block on screen, from top to bottom: of the
+    * lines of its text, not of a floating picture in it.
+    */
   @JSExport
   def lineMiddles(paragraph: Int): js.Array[Double] =
     textBlockAt(paragraph).fold(js.Array[Double]()) { block =>
       val rects = view.elementsOf(block).flatMap { element =>
-        val range = surface.ownerDocument.createRange()
-        range.selectNodeContents(element)
-        val all = range.getClientRects()
-        (0 until all.length).map(i => all(i))
+        val owner  = surface.ownerDocument
+        val walker = owner.createTreeWalker(element, dom.NodeFilter.SHOW_TEXT, null, false)
+        val texts  = Iterator.continually(walker.nextNode()).takeWhile(_ != null).toVector
+        texts.flatMap { text =>
+          val range = owner.createRange()
+          range.selectNodeContents(text)
+          val all = range.getClientRects()
+          (0 until all.length).map(i => all(i))
+        }
       }
       // One rectangle per line: the tallest of those that share a top.
       val lines = rects

@@ -3,7 +3,7 @@ package ember.editor.fxpage
 import ember.editor.core.*
 import ember.editor.image.{ImageCommands, ImageNode, MediaReference, MediaUrlPolicy, PositivePixels}
 import ember.editor.richtext.ParagraphNode
-import ember.editor.section.{FloatAlign, FloatAxis, FloatFrom, FloatWrap, Floating}
+import ember.editor.section.{FloatAlign, FloatAxis, FloatFrom, FloatWrap, Floating, LineNumbering, PageSetupChange, SectionCommands}
 import org.scalatest.funsuite.AnyFunSuite
 
 /** Floating pictures in the JavaFX page view (docs/WORD-LEVEL-PLAN.md, 5.7.10; WL9): a picture
@@ -106,5 +106,33 @@ final class FxFloatSpec extends AnyFunSuite:
       f.fx {
         assert(FxPageColumn.floatingIn(f.editor.view.textBlock(paragraph).get.node).isEmpty)
       }
+    }
+  }
+
+  test("a paragraph with a floating picture keeps a line number for each of its lines") {
+    using(new FxPageFixture(1)) { f =>
+      val (_, run) = firstParagraph(f)
+      float(f, run, FloatWrap.Square)
+      f.dispatch(SectionCommands.ChangePageSetup, PageSetupChange(FormatSet.of(LineNumbering())))
+      f.settle()
+      val tops = f.fx {
+        f.column
+          .page(0)
+          .chromeNodes
+          .collect {
+            case text: javafx.scene.text.Text
+                if text.getStyleClass.contains("ember-fx-line-number") =>
+              text.getBoundsInParent.getMinY
+          }
+          .sorted
+      }
+      assert(tops.length > 3, s"$tops")
+      // One number a line: no step between two numbers is three lines high, as one for many lines
+      // would be, but the one over the picture's band of 80 px, which no line stands in.
+      val steps = tops.sliding(2).map(p => p(1) - p(0)).toVector
+      val usual = steps.sorted.apply(steps.length / 2)
+      val over  = steps.filter(_ >= usual * 3)
+      assert(over.length <= 1 && over.forall(_ < usual * 3 + 80), s"$steps")
+      assert(f.sound().isEmpty, f.sound())
     }
   }

@@ -1440,8 +1440,10 @@ final class FxPageColumn(
 object FxPageColumn:
 
   /** The date and time now, for the date fields. */
-  private[fxpage] def now(): DateParts =
-    val at = java.time.LocalDateTime.now()
+  private[fxpage] def now(): DateParts = partsOf(java.time.LocalDateTime.now())
+
+  /** A moment's parts, the days of the week from Monday, 1, to Sunday, 7. */
+  private[fxpage] def partsOf(at: java.time.LocalDateTime): DateParts =
     DateParts(
       at.getYear,
       at.getMonthValue,
@@ -1449,7 +1451,7 @@ object FxPageColumn:
       at.getHour,
       at.getMinute,
       at.getSecond,
-      at.getDayOfWeek.getValue % 7
+      at.getDayOfWeek.getValue
     )
 
   /** The atom labels under a node, a mirror's copies among them. */

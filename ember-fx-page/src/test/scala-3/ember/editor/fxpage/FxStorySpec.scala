@@ -1,7 +1,7 @@
 package ember.editor.fxpage
 
 import ember.editor.core.*
-import ember.editor.field.{FieldCommands, FieldKind, TocNode, TocSpec}
+import ember.editor.field.{DatePattern, FieldCommands, FieldKind, TocNode, TocSpec}
 import ember.editor.format.PageBreakBefore
 import ember.editor.fx.FxContainerView
 import ember.editor.note.{NoteCommands, NoteKind, NoteNode}
@@ -187,6 +187,29 @@ final class FxStorySpec extends AnyFunSuite:
       }
       assert(f.sound().isEmpty, f.sound())
     }
+  }
+
+  test("a date field in the body shows today's date, not only in a header") {
+    using(new FxPageFixture(3)) { f =>
+      val (paragraph, run) = firstParagraph(f)
+      caret(f, run, 0)
+      f.dispatch(FieldCommands.InsertField, FieldKind.DateTime("dd.MM.yyyy"))
+      val today = java.time.LocalDate
+        .now()
+        .format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.yyyy"))
+      assert(f.fx(labels(f.editor.view.textBlock(paragraph).get.flow)) == Vector(today))
+      assert(f.sound().isEmpty, f.sound())
+    }
+  }
+
+  test("the fields count the days of the week from Monday, 1, to Sunday, 7") {
+    val sunday = FxPageColumn.partsOf(java.time.LocalDateTime.of(2026, 12, 20, 9, 30))
+    assert(sunday.weekday == 7)
+    assert(
+      DatePattern.format(sunday, "dddd, d. MMMM yyyy", "de-DE") == "Sonntag, 20. Dezember 2026"
+    )
+    val monday = FxPageColumn.partsOf(java.time.LocalDateTime.of(2026, 12, 21, 9, 30))
+    assert(DatePattern.format(monday, "dddd", "de-DE") == "Montag")
   }
 
   test("a double click on another page's header makes it live there; what is typed shows on all") {
