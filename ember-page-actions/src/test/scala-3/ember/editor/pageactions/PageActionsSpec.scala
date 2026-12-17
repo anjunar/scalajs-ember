@@ -102,6 +102,7 @@ final class PageActionsSpec extends AnyFunSuite:
           "suppress-line-numbers",
           "hyphenation",
           "page-setup",
+          "text-box",
           "position",
           "wrap-text"
         )
@@ -279,6 +280,29 @@ final class PageActionsSpec extends AnyFunSuite:
         )
       )
     )
+
+  test("Text Box puts a text box at the caret and the caret into it, as one step (WL9)"):
+    val f     = Fixture()
+    val box   = f.item[ToolbarAction]("text-box")
+    def boxes = f.session.document.nodes.toVector.collect { case found: TextBoxNode => found }
+    def story = f.session.selection.collect { case range: RangeSelection =>
+      Flow.storyOfPoint(f.session.document, range.focus)
+    }
+    assert(box.label == "Textfeld")
+    assert(Fixture(ActionText.English).item[ToolbarAction]("text-box").label == "Text Box")
+    f.session.update(_.select(NodeSelection(Set(NodeId("img")))): Unit): Unit
+    assert(!box.state().enabled)
+    f.caret("p1-t", 3)
+    assert(box.state().enabled)
+    assert(box.activate() == Right(()))
+    assert(boxes.length == 1)
+    assert(boxes.head.floating == Some(Floating(wrap = FloatWrap.Square)))
+    assert(f.session.document.parentOf(boxes.head.id) == Some(NodeId("p1")))
+    assert(story == Some(boxes.head.id))
+    // No box in a box.
+    assert(!box.state().enabled)
+    f.undo()
+    assert(boxes.isEmpty)
 
   test("Each choice is one step of the history"):
     val f = Fixture()

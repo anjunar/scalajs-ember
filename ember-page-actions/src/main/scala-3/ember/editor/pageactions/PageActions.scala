@@ -4,15 +4,15 @@ import ember.editor.actions.{ActionText, DocumentActions, EditorAddition, Measur
 import ember.editor.core.*
 import ember.editor.format.{FormatCommands, TextBlocks}
 import ember.editor.image.{ImageCommands, ImageNode}
-import ember.editor.richtext.{BreakKind, RichText}
+import ember.editor.richtext.{BreakKind, Flow, RichText}
 import ember.editor.section.*
 import ember.editor.toolbar.*
 
 /** The Layout group of the Word profile (docs/WORD-LEVEL-PLAN.md, 5.12): margins, orientation,
-  * size, columns, breaks, line numbers, hyphenation, the Page Setup dialog, and a selected
-  * picture's position and wrapping (WL9), over the sections the selection touches. An application
-  * hands it to a document editor beside the page module's view (`DocumentEditorOptions.additions`);
-  * an editor without pages leaves it out (D-WL112).
+  * size, columns, breaks, line numbers, hyphenation, the Page Setup dialog, a new text box, and a
+  * selected picture's position and wrapping (WL9), over the sections the selection touches. An
+  * application hands it to a document editor beside the page module's view
+  * (`DocumentEditorOptions.additions`); an editor without pages leaves it out (D-WL112).
   */
 object PageActions extends EditorAddition:
 
@@ -327,6 +327,12 @@ final class PageActions(
           () => CommandState(enabled),
           () => Right(form)
         ),
+        ToolbarAction(
+          "text-box",
+          text("text-box"),
+          () => CommandState(enabled && boxable),
+          () => insertTextBox()
+        ),
         ToolbarChoice[String](
           "position",
           text("position"),
@@ -343,6 +349,24 @@ final class PageActions(
         )
       )
     )
+
+  // -----------------------------------------------------------------------------------------
+  // Text boxes (WL9, D-WL226)
+  // -----------------------------------------------------------------------------------------
+
+  // A caret in the text of the body, a header or a footer: where a text box can stand.
+  private def boxable: Boolean =
+    session.selection match
+      case Some(range: RangeSelection) =>
+        val document = session.document
+        TextBoxNode.allowedIn(document, Flow.storyOfPoint(document, range.focus))
+      case _ => false
+
+  /** Puts a text box at the caret, square to the text at the start of its column, as Word's Draw
+    * Text Box makes one, and the caret into it; one step.
+    */
+  def insertTextBox(): Either[EditorError, Unit] =
+    dispatch("text-box", SectionCommands.InsertTextBox, TextBoxInsert())
 
   // -----------------------------------------------------------------------------------------
   // Pictures: position and wrapping (WL9)

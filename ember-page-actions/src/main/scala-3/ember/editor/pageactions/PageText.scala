@@ -47,6 +47,7 @@ object PageText:
     ("hyphenation", "Hyphenation", "Silbentrennung"),
     ("hyphenation-none", "None", "Keine"),
     ("hyphenation-automatic", "Automatic", "Automatisch"),
+    ("text-box", "Text Box", "Textfeld"),
     ("position", "Position", "Position"),
     ("position-top-start", "Top Left", "Oben links"),
     ("position-top-center", "Top Center", "Oben zentriert"),
