@@ -100,7 +100,9 @@ private[docx] final class ReadContext(
     val fields: Boolean = false,
     val styleNames: Map[String, String] = Map.empty,
     val notes: Option[NoteReader] = None,
-    val noteStory: Boolean = false
+    val noteStory: Boolean = false,
+    /** The bookmarks the tables of contents of the body name, and how often (D-WL185). */
+    val tocNames: Option[scala.collection.mutable.HashMap[String, Int]] = None
 ):
 
   /** The key of a style a field names, by its name or its key (DX3). */

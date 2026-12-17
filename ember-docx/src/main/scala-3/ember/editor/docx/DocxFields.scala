@@ -288,9 +288,8 @@ private[docx] final class DocxBookmarks(document: DocumentRead, limits: DocxLimi
 
   import DocxBookmarks.Extent
 
-  private val names    = mutable.HashSet.empty[String]
-  private var lastId   = 0
-  private val tocOfOld = mutable.HashMap.empty[NodeId, String]
+  private val names  = mutable.HashSet.empty[String]
+  private var lastId = 0
   // block -> the new bookmarks it holds: name, id, extent
   private val added   = mutable.LinkedHashMap.empty[NodeId, Vector[(String, Int, Extent)]]
   private val byKey   = mutable.HashMap.empty[(NodeId, Extent, String), String]
@@ -303,24 +302,17 @@ private[docx] final class DocxBookmarks(document: DocumentRead, limits: DocxLimi
     )).distinct
       .flatMap(document.node)
 
-  // The file's bookmarks: their names, the largest id, and the `_Toc` bookmark of each block.
+  // The file's bookmarks: their names and the largest id.
   ordered.foreach {
     case foreign: ForeignInlineNode
         if foreign.payload.format == "docx" && foreign.payload.content.contains("bookmarkStart") =>
       XmlTree.parse(foreign.payload.content, limits).toOption.foreach { tree =>
-        (tree +: tree.descendants.toVector).filter(_.name == Wml.w("bookmarkStart")).foreach {
-          start =>
-            start.attr(Wml.w("name")).foreach { name =>
-              names += name.toLowerCase
-              if name.startsWith("_Toc") then
-                document
-                  .parentOf(foreign.id)
-                  .foreach(block => tocOfOld.getOrElseUpdate(block, name))
-            }
-            start
-              .attr(Wml.w("id"))
-              .flatMap(_.toIntOption)
-              .foreach(id => lastId = math.max(lastId, id))
+        tree.descendants.filter(_.name == Wml.w("bookmarkStart")).foreach { start =>
+          start.attr(Wml.w("name")).foreach(name => names += name.toLowerCase)
+          start
+            .attr(Wml.w("id"))
+            .flatMap(_.toIntOption)
+            .foreach(id => lastId = math.max(lastId, id))
         }
       }
     case _ => ()
@@ -370,9 +362,11 @@ private[docx] final class DocxBookmarks(document: DocumentRead, limits: DocxLimi
         case _                    => (add(target, Extent.Whole, "_Ref"), false)
     }
 
-  /** The bookmark a table of contents links to for a heading: the heading's own, else a new one. */
-  def toc(heading: NodeId): String =
-    tocOfOld.getOrElse(heading, add(heading, Extent.Whole, "_Toc"))
+  /** The bookmark a table of contents links to for a heading: always a new one. The import leaves
+    * the bookmarks only a table of contents names (D-WL185); one the file keeps is named by
+    * something else, and the table does not take it over, or the next import would leave it.
+    */
+  def toc(heading: NodeId): String = add(heading, Extent.Whole, "_Toc")
 
   /** The new bookmarks of a block. */
   def of(block: NodeId): Vector[(String, Int, Extent)] = added.getOrElse(block, Vector.empty)

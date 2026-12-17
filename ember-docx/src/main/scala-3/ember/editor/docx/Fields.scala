@@ -144,12 +144,113 @@ private[docx] object Fields:
               }
             then
               context.losses.add(DocxLossKind.DroppedProperty, "w:sdt around a table of contents")
+            context.tocNames.foreach(names =>
+              tocNames(blocks.slice(index, last + 1)).foreach(name =>
+                names(name) = names.getOrElse(name, 0) + 1
+              )
+            )
             out += Block.Toc(spec)
             index = last + 1
           case None =>
             out += blocks(index)
             index += 1
       out.result()
+
+  // A bookmark a table of contents names: a link's place, or the bookmark of a `PAGEREF` or of a
+  // `HYPERLINK \l`.
+  private val namedInCode = """(?i)(?:\bPAGEREF\s+|\\l\s+)"?([^\s"\\]+)""".r
+
+  /** The bookmarks the entries of a table of contents name, in lower case, once per mention. */
+  private def tocNames(blocks: Vector[Block]): Vector[String] =
+    def codes(items: Vector[Inline]): Vector[String] = items.flatMap {
+      case link: Inline.Link =>
+        val url = link.target.url.value
+        Option.when(url.startsWith("#"))(url.drop(1)).toVector ++ codes(link.children)
+      case foreign: Inline.Foreign if foreign.tag.startsWith("instrText:") =>
+        namedInCode.findAllMatchIn(foreign.tag).map(_.group(1)).toVector
+      case field: Inline.Field =>
+        namedInCode.findAllMatchIn(field.read.instruction).map(_.group(1)).toVector
+      case _ => Vector.empty
+    }
+    blocks
+      .flatMap {
+        case paragraph: Block.Paragraph => codes(paragraph.inlines)
+        case _                          => Vector.empty
+      }
+      .map(_.toLowerCase)
+
+  /** The bookmarks of a table of contents (D-WL185): a `_Toc` bookmark that nothing but the entries
+    * of a table of contents the import maps names is the table's, which the export makes anew.
+    * `trees` and `texts` are the parts as the file wrote them: a name they hold once more than the
+    * entries name it, in the bookmark, is named nowhere else.
+    */
+  def ownedByTocs(
+      named: collection.Map[String, Int],
+      trees: Iterable[XElem],
+      texts: Iterable[String]
+  ): Set[String] =
+    if named.isEmpty then Set.empty
+    else
+      val counts                    = scala.collection.mutable.HashMap.empty[String, Int]
+      val token                     = """(?i)(?<![A-Za-z0-9_])_Toc[A-Za-z0-9_]*""".r
+      def count(text: String): Unit =
+        if text.contains("_") then
+          token.findAllIn(text).foreach { found =>
+            val key = found.toLowerCase
+            counts(key) = counts.getOrElse(key, 0) + 1
+          }
+      trees.foreach(tree =>
+        tree.descendants.foreach { element =>
+          element.attributes.foreach(attribute => count(attribute.value))
+          if element.name == Wml.w("instrText") then count(element.text)
+        }
+      )
+      texts.foreach(count)
+      named.collect {
+        case (name, times) if name.startsWith("_toc") && counts.get(name).contains(times + 1) =>
+          name
+      }.toSet
+
+  /** `blocks` without the bookmarks of these names, start and end; a note's blocks are left. */
+  def withoutBookmarks(blocks: Vector[Block], names: Set[String]): Vector[Block] =
+    if names.isEmpty then blocks
+    else
+      val ids                                 = scala.collection.mutable.HashSet.empty[String]
+      def starts(items: Vector[Inline]): Unit = items.foreach {
+        case link: Inline.Link => starts(link.children)
+        case foreign: Inline.Foreign if foreign.tag.startsWith("bookmarkStart:") =>
+          val rest = foreign.tag.stripPrefix("bookmarkStart:")
+          val id   = rest.takeWhile(_ != ':')
+          if names(rest.drop(id.length + 1).toLowerCase) then ids += id
+        case _ => ()
+      }
+      def visit(blocks: Vector[Block]): Unit = blocks.foreach {
+        case paragraph: Block.Paragraph => starts(paragraph.inlines)
+        case table: Block.Table => table.rows.foreach(_.cells.foreach(cell => visit(cell.blocks)))
+        case _                  => ()
+      }
+      visit(blocks)
+      def gone(item: Inline): Boolean = item match
+        case foreign: Inline.Foreign if foreign.tag.startsWith("bookmarkStart:") =>
+          ids(foreign.tag.stripPrefix("bookmarkStart:").takeWhile(_ != ':'))
+        case foreign: Inline.Foreign if foreign.tag.startsWith("bookmarkEnd:") =>
+          ids(foreign.tag.stripPrefix("bookmarkEnd:"))
+        case _ => false
+      def inlines(items: Vector[Inline]): Vector[Inline] = items.filterNot(gone).map {
+        case link: Inline.Link => link.copy(children = inlines(link.children))
+        case other             => other
+      }
+      def rewrite(blocks: Vector[Block]): Vector[Block] = blocks.map {
+        case paragraph: Block.Paragraph => paragraph.copy(inlines = inlines(paragraph.inlines))
+        case table: Block.Table         =>
+          table.copy(rows =
+            table.rows.map(row =>
+              row.copy(cells = row.cells.map(cell => cell.copy(blocks = rewrite(cell.blocks))))
+            )
+          )
+        case other => other
+      }
+      if ids.isEmpty then blocks else rewrite(blocks)
 
   // The items of a line with the ones in its links, in their order.
   private def flat(items: Vector[Inline]): Vector[Inline] = items.flatMap {

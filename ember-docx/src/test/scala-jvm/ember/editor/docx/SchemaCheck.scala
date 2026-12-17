@@ -335,6 +335,11 @@ object SchemaCheck:
     // Sections with headers and footers made in Ember (DX3).
     val sectioned = await(DocxExport.write(DocxSectionSpec.made, DocxMediaStore.inMemory()))
       .fold(e => throw new IllegalStateException(e.kind), _.bytes)
+    // Fields, references, a table of contents and notes made in Ember (DX3).
+    val made = Vector(DocxFieldSpec.made, DocxNoteSpec.made).map(document =>
+      await(DocxExport.write(document, DocxMediaStore.inMemory()))
+        .fold(e => throw new IllegalStateException(e.kind), _.bytes)
+    )
     val fixture = Fixtures.docx()
     val media   = DocxMediaStore.inMemory()
     val again   = await(
@@ -348,6 +353,8 @@ object SchemaCheck:
         "a new document with a table"   -> parts(schemas, None, tabled),
         "a new document with lists"     -> parts(schemas, None, listed),
         "a new document with sections"  -> parts(schemas, None, sectioned),
+        "a new document with fields"    -> parts(schemas, None, made(0)),
+        "a new document with a note"    -> parts(schemas, None, made(1)),
         "the fixture"                   -> parts(schemas, Some(fixture), written)
       )
     do

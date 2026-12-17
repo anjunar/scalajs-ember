@@ -53,6 +53,13 @@ object DocxExport:
   private val CoreName      = "/docProps/core.xml"
   private val AppName       = "/docProps/app.xml"
 
+  /** The elements a section break of the body can stand in: a paragraph's properties, and the
+    * content controls and custom XML around paragraphs.
+    */
+  private val breakHolders =
+    Set("p", "pPr", "sdt", "sdtContent", "customXml").map(Wml.w)
+  private def holdsBreaks(name: XName): Boolean = breakHolders(name)
+
   private final class Writer(
       document: DocumentRead,
       media: DocxMediaStore,
@@ -294,7 +301,38 @@ object DocxExport:
       // ---- Sections (DX3): each section's `w:sectPr`, at its end. A section that came from the
       // file writes its own setup into the element it had; one made in Ember writes its whole setup.
       val sections = Sections.of(document)
-      val sectPrs  = sections.map { section =>
+      // The body is written before the headers and footers, as the import reads them (the body,
+      // then the sections in order), so that a list of the body counts as it did there. A section
+      // break holds a stand-in until the properties of the section it ends are known.
+      val standIn = XName("urn:ember:docx:section", "stand-in")
+      val breaks  = sections
+        .drop(1)
+        .flatMap(section =>
+          section.node.map(
+            _ -> XElem(Wml.w("sectPr"), Vector(XAttr(standIn, (section.index - 1).toString)))
+          )
+        )
+        .toMap
+      val written = new BodyWriter(
+        document,
+        props,
+        sheet,
+        links,
+        losses,
+        limits,
+        numbering,
+        Some(pictures),
+        breaks,
+        Some(bookmarks),
+        fields,
+        Some(noteSink)
+      ).blocks(
+        document
+          .node(document.rootId)
+          .collect { case root: ElementNode => root.children }
+          .getOrElse(Vector.empty)
+      )
+      def sectPrOf(section: Section): Option[XElem] =
         val node = section.node.flatMap(document.node).collect { case found: SectionSetupNode =>
           found
         }
@@ -348,35 +386,23 @@ object DocxExport:
         )(
           DocxSections.write(values, carrier, references, first)
         )
-      }
+      val sectPrs = sections.map(sectPrOf)
       // A break ends the section before it: its `w:sectPr` goes into the paragraph before it.
-      val breaks = sections
-        .drop(1)
-        .flatMap { section =>
-          section.node.map(_ -> sectPrs(section.index - 1).getOrElse(Field.element("sectPr")))
-        }
-        .toMap
+      def filled(element: XElem): XElem =
+        if element.name == Wml.w("sectPr") then
+          element
+            .attr(standIn)
+            .flatMap(_.toIntOption)
+            .map(index => sectPrs(index).getOrElse(Field.element("sectPr")))
+            .getOrElse(element)
+        else if DocxExport.holdsBreaks(element.name) then
+          element.copy(children = element.children.map {
+            case child: XElem => filled(child)
+            case other        => other
+          })
+        else element
+      val body         = if breaks.isEmpty then written else written.map(filled)
       val finalSection = if mapped then sectPrs.lastOption.flatten.toVector else keptSection
-
-      val body = new BodyWriter(
-        document,
-        props,
-        sheet,
-        links,
-        losses,
-        limits,
-        numbering,
-        Some(pictures),
-        breaks,
-        Some(bookmarks),
-        fields,
-        Some(noteSink)
-      ).blocks(
-        document
-          .node(document.rootId)
-          .collect { case root: ElementNode => root.children }
-          .getOrElse(Vector.empty)
-      )
       // Every drawing under an id of its own: a copy made in Ember and a new picture get one (D-WL156).
       val withBody = Drawings.unique(shell.copy(children = shell.children.map {
         case element: XElem if element.name == Wml.w("body") =>

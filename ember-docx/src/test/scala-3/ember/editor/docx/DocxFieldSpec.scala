@@ -144,14 +144,38 @@ final class DocxFieldSpec extends AsyncFlatSpec with Matchers:
         "HeadingNode"
       )
       withoutParts(second.document) shouldBe withoutParts(first.document)
+      // The bookmarks only the entries name are the table's (D-WL185): the import leaves them, the
+      // export makes them anew, on the two headings, not on the title.
+      blocks(first.document).collect { case h: HeadingNode => h.children.length } shouldBe
+        Vector(1, 1)
       main should include(""" TOC \o "1-2" \h \z \u """)
-      main should include("""<w:hyperlink w:anchor="_Toc1" w:history="1">""")
-      main should include(""" PAGEREF _Toc2 \h """)
+      main should include("""<w:hyperlink w:anchor="_Toc000000001" w:history="1">""")
+      main should include(""" PAGEREF _Toc000000002 \h """)
       main should include("""<w:pStyle w:val="TOC1"/>""")
-      // The title in "TOC Heading" is body text: no entry, and no bookmark of the export's own.
+      main should not include "_Toc1\""
+      main should not include "_Toc000000003"
+      // The title in "TOC Heading" is body text: no entry.
       TocEntries.of(first.document, tocs.head.spec, FieldContext.flow).map(_.text) shouldBe
         Vector("Anfang", "Mitte")
-      main should not include "_Toc000000001"
+  }
+
+  it should "keep a bookmark of a heading that something besides the table names, beside its own" in {
+    val linked =
+      toc + """
+              |<w:p><w:hyperlink w:anchor="_Toc2"><w:r><w:t>Zur Mitte</w:t></w:r></w:hyperlink></w:p>""".stripMargin
+    for
+      first  <- read(docx(linked, styles = Some(headingStyles)))
+      bytes  <- write(first.document)
+      main   <- part(bytes, "/word/document.xml")
+      second <- read(bytes)
+    yield
+      blocks(first.document).collect { case h: HeadingNode => h.children.length } shouldBe
+        Vector(1, 3)
+      main should include("""<w:bookmarkStart w:id="2" w:name="_Toc2"/>""")
+      main should include(""" PAGEREF _Toc000000001 \h """)
+      main should include(""" PAGEREF _Toc000000002 \h """)
+      main should include("""<w:hyperlink w:anchor="_Toc2" """)
+      withoutParts(second.document) shouldBe withoutParts(first.document)
   }
 
   it should "stay in the content control around it, which it loses as its own" in {
@@ -174,25 +198,8 @@ final class DocxFieldSpec extends AsyncFlatSpec with Matchers:
   }
 
   it should "write a table of contents made in Ember with bookmarks on its headings" in {
-    val base = profile
-      .emptyDocument(schema, NodeIdGenerator.sequential("e"))
-      .fold(e => fail(e.toString), identity)
-    val heading  = HeadingNode(NodeId("h1"), Vector(NodeId("h1t")), HeadingLevel.H1)
-    val tocNode  = TocNode(NodeId("toc"), TocSpec(3))
-    val document = Document
-      .build(
-        schema,
-        base.rootId,
-        base.nodes.toVector.map {
-          case root: RootNode if root.id == base.rootId =>
-            root.copy(children = Vector(tocNode.id, heading.id) ++ root.children)
-          case other => other
-        } ++ Vector(tocNode, heading, TextNode(NodeId("h1t"), "Anfang", MarkSet.empty)),
-        base.headId
-      )
-      .fold(e => fail(e.toString), identity)
     for
-      bytes  <- write(document)
+      bytes  <- write(madeToc)
       main   <- part(bytes, "/word/document.xml")
       second <- read(bytes)
     yield
@@ -203,6 +210,37 @@ final class DocxFieldSpec extends AsyncFlatSpec with Matchers:
   }
 
 object DocxFieldSpec:
+
+  /** A document made in Ember: a table of contents, then two headings with text below each. */
+  def madeToc: Document =
+    val base = DocxRoundTripSpec.profile
+      .emptyDocument(DocxRoundTripSpec.schema, NodeIdGenerator.sequential("e"))
+      .fold(e => throw new AssertionError(e.toString), identity)
+    def text(id: String, value: String) = TextNode(NodeId(id), value, MarkSet.empty)
+    val blocks                          = Vector(
+      TocNode(NodeId("toc"), TocSpec(3)),
+      HeadingNode(NodeId("h1"), Vector(NodeId("h1t")), HeadingLevel.H1),
+      ParagraphNode(NodeId("p1"), Vector(NodeId("p1t"))),
+      HeadingNode(NodeId("h2"), Vector(NodeId("h2t")), HeadingLevel.H2),
+      ParagraphNode(NodeId("p2"), Vector(NodeId("p2t")))
+    )
+    Document
+      .build(
+        DocxRoundTripSpec.schema,
+        base.rootId,
+        base.nodes.toVector.map {
+          case root: RootNode if root.id == base.rootId =>
+            root.copy(children = blocks.map(_.id) ++ root.children)
+          case other => other
+        } ++ blocks ++ Vector(
+          text("h1t", "Anfang"),
+          text("p1t", "Der erste Abschnitt."),
+          text("h2t", "Mitte"),
+          text("p2t", "Der zweite Abschnitt.")
+        ),
+        base.headId
+      )
+      .fold(e => throw new AssertionError(e.toString), identity)
 
   private val wordNs = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 

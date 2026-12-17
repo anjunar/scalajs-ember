@@ -332,7 +332,8 @@ object DocxImport:
         sections = sectioned,
         fields = fielded,
         styleNames = styleNames,
-        notes = noteReader
+        notes = noteReader,
+        tocNames = Option.when(fielded)(scala.collection.mutable.HashMap.empty[String, Int])
       )
       val body            = documentTree.child(Wml.w("body"))
       val bodyChildren    = body.toVector.flatMap(_.elements)
@@ -340,7 +341,11 @@ object DocxImport:
         case Some(sectPr) if sectPr.name == Wml.w("sectPr") =>
           (bodyChildren.dropRight(1), Vector(sectPr))
         case _ => (bodyChildren, Vector.empty)
-      val read = new BodyReader(context).blocks(content, Vector.empty, top = true)
+      // The bookmarks only the tables of contents name are theirs, which the export makes anew.
+      val read = Fields.withoutBookmarks(
+        new BodyReader(context).blocks(content, Vector.empty, top = true),
+        context.tocNames.fold(Set.empty)(Fields.ownedByTocs(_, Vector(documentTree), xmlOf.values))
+      )
       // The parts whose stories the sections hold, with their shells: the root element of each.
       val shells = scala.collection.mutable.LinkedHashMap.empty[PartName, XElem]
       // Each notes part keeps its separators and the notes nothing refers to.
@@ -378,9 +383,11 @@ object DocxImport:
       val firstSectPr = sectPrs.headOption
       val firstSetup  =
         firstSectPr.fold(Vector.empty)(DocxSections.read(_, first = true, context.fragment))
-      var next   = 1
-      var before = PageSetup.default.over(FormatSet.from(firstSetup))
-      val blocks = read.map {
+      // The stories after the body, section by section, as the export writes them.
+      val firstStories = firstSectPr.fold(Vector.empty)(stories)
+      var next         = 1
+      var before       = PageSetup.default.over(FormatSet.from(firstSetup))
+      val blocks       = read.map {
         case Block.SectionEnd(_) =>
           val sectPr = sectPrs.lift(next)
           next += 1
@@ -398,7 +405,6 @@ object DocxImport:
           Block.Section(setup, sectPr.fold(Vector.empty)(stories))
         case other => other
       }
-      val firstStories           = firstSectPr.fold(Vector.empty)(stories)
       val (top, nodes, firstIds) = Blocks.build(blocks, ids, sheet, firstStories)
       val firstSection           = firstSectPr.map { sectPr =>
         val oddEven = DocxSections.oddEven(trees.get(Role.Settings).map(_._2))

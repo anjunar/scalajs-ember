@@ -128,6 +128,90 @@ object CorpusRun:
         .foreach(bytes => Files.write(out.resolve(f"corpus-$index%04d.docx"), bytes))
     }
 
+  /** `--dx3 <out> <folder>...`: for LibreOffice (appendix T), the documents with sections, fields,
+    * a table of contents and a note made in Ember, and every public file whose model has one of
+    * them after a round trip, numbered. A file is held back where it names an external target that
+    * is no link or has a field that loads something: nothing is to be fetched online. Prints
+    * counts.
+    */
+  private def dx3(out: Path, folders: Vector[Path]): Unit =
+    Files.createDirectories(out)
+    def exported(document: DocumentRead, media: DocxMediaStore) =
+      await(DocxExport.write(document, media))
+        .fold(e => throw new IllegalStateException(e.kind), _.bytes)
+    Vector(
+      "made-sections" -> DocxSectionSpec.made,
+      "made-fields"   -> DocxFieldSpec.made,
+      "made-toc"      -> DocxFieldSpec.madeToc,
+      "made-note"     -> DocxNoteSpec.made
+    ).foreach((name, document) =>
+      Files.write(out.resolve(s"$name.docx"), exported(document, DocxMediaStore.inMemory()))
+    )
+    val loading = "(?i)\\b(INCLUDEPICTURE|INCLUDETEXT|LINK|DDE|DDEAUTO|IMPORT|DATABASE)\\b".r
+    val codes   = "<w:instrText[^>]*>([^<]*)<|w:instr=\"([^\"]*)\"".r
+    def heldBack(bytes: Array[Byte]): Boolean =
+      await(OpcPackage.open(bytes).run).fold(
+        _ => true,
+        pkg =>
+          (None +: pkg.parts.map(Some(_))).exists(source =>
+            await(pkg.relationships(source).run).toOption.exists(
+              _.exists(found => found.external && !found.kind.endsWith("/hyperlink"))
+            )
+          ) || pkg.parts.exists { part =>
+            await(pkg.readText(part).run).toOption.exists(text =>
+              codes
+                .findAllMatchIn(text)
+                .exists(m =>
+                  loading.findFirstIn(Option(m.group(1)).getOrElse(m.group(2))).isDefined
+                )
+            )
+          }
+      )
+    val kinds = Set(
+      "ember.section.section/1",
+      "ember.section.header-footer/1",
+      "ember.field.field/1",
+      "ember.field.toc/1",
+      "ember.note.note/1"
+    )
+    val files = folders.flatMap(folder =>
+      Files
+        .walk(folder)
+        .iterator
+        .asScala
+        .filter(path =>
+          Files.isRegularFile(path) && path.getFileName.toString.toLowerCase.endsWith(".docx")
+        )
+        .toVector
+        .sortBy(_.toString)
+    )
+    var written = 0
+    var held    = 0
+    files.zipWithIndex.foreach { (file, index) =>
+      val media = DocxMediaStore.inMemory()
+      await(
+        DocxImport.read(
+          Files.readAllBytes(file),
+          DocxRoundTripSpec.schema,
+          media,
+          NodeIdGenerator.sequential("n")
+        )
+      ).toOption
+        .filter(imported =>
+          imported.document.nodes.exists(node =>
+            imported.document.typeOf(node.id).exists(found => kinds(found.typeId.value))
+          )
+        )
+        .flatMap(imported => await(DocxExport.write(imported.document, media)).toOption)
+        .foreach { result =>
+          if heldBack(result.bytes) then held += 1
+          else
+            written += 1
+            Files.write(out.resolve(f"dx3-$index%04d.docx"), result.bytes)
+        }
+    }
+    println(s"written $written, held back $held")
+
   def main(args: Array[String]): Unit =
     var folders = Vector.empty[Path]
     var details = Option.empty[Path]
@@ -146,6 +230,9 @@ object CorpusRun:
           // Exports for a check in another program: a new document, the fixture after a round
           // trip, and every n-th file of the folders that follows, numbered, without its name.
           write(Paths.get(out), every.toInt, tail.map(Paths.get(_)).toVector)
+          return
+        case "--dx3" :: out :: tail =>
+          dx3(Paths.get(out), tail.map(Paths.get(_)).toVector)
           return
         case "--details" :: file :: tail =>
           details = Some(Paths.get(file)); rest = tail
