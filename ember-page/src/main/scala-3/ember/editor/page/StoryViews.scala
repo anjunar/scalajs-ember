@@ -48,6 +48,11 @@ final class StoryViews(
     pages: Boolean = false
 ):
 
+  /** The constructor of 3.1 and 3.2, which application code compiled against them calls (F-WL9-3):
+    * the views of a flow view.
+    */
+  def this(fields: FieldPages, labels: NoteLabels) = this(fields, labels, false)
+
   /** The language fields are drawn in. */
   def language: String = fields.language
 
