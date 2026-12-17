@@ -208,3 +208,7 @@ object RibbonFixtures:
 
   @JSExport
   def message(): String = ribbon.message
+
+  /** Reads the states again `count` times, as after a change of the selection. */
+  @JSExport
+  def refresh(count: Int): Unit = (1 to count).foreach(_ => ribbon.refresh())

@@ -132,6 +132,16 @@ final class FxEditorRibbonSpec extends AnyFunSuite:
             )
             val widths = f.ribbon.widths.map(_.map(_.round).mkString("/")).mkString(" ")
             shown += s"$tab: widest from $widest, none collapsed from $open; $widths"
+      // What a change of the selection costs: the states of the visible tab, read again.
+      fx(f.ribbon.select("home"))
+      f.caret(0, 3)
+      val refresh = fx {
+        (1 to 200).foreach(_ => f.ribbon.refresh())
+        val from = System.nanoTime
+        (1 to 200).foreach(_ => f.ribbon.refresh())
+        (System.nanoTime - from) / 200 / 1e6
+      }
+      shown += f"Home read again in $refresh%.3f ms"
       info(shown.result().mkString("\n"))
     }
 

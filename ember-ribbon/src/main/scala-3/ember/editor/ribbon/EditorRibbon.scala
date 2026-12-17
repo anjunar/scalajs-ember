@@ -116,9 +116,13 @@ final class EditorRibbon private (
     made.textContent = tab.name
     made.addEventListener(
       "click",
-      (_: dom.MouseEvent) =>
+      (event: dom.MouseEvent) =>
+        // Enter and Space go on into the panel.
+        if RibbonParts.byKeys(event) then
+          select(tab.id)
+          into()
         // A click on the tab that shows over the document takes the panel away again.
-        if model.collapsed && open && model.selected.exists(_.id == tab.id) then open = false
+        else if model.collapsed && open && model.selected.exists(_.id == tab.id) then open = false
         else
           select(tab.id)
           if model.collapsed then open = true
@@ -539,6 +543,11 @@ final class EditorRibbon private (
     val target = if model.collapsed then None else current.flatMap(entryOf)
     target.map(_.element).orElse(inStrip.find(_.getAttribute("tabindex") == "0")).foreach(_.focus())
 
+  // From a tab into its panel.
+  private def into(): Unit =
+    if model.collapsed then open = true
+    current.flatMap(entryOf).foreach(_.element.focus())
+
   private def remember(stop: Stop): Unit =
     current.foreach { shown =>
       last = last.updated(shown.tab.id, stop.id)
@@ -577,8 +586,7 @@ final class EditorRibbon private (
         case ("Home", false, false)       => go(0)
         case ("End", false, false)        => go(buttons.size - 1)
         case ("ArrowDown", _, false)      =>
-          if model.collapsed then open = true
-          current.flatMap(entryOf).foreach(_.element.focus())
+          into()
           true
         case ("ArrowUp", false, false) => true
         case _                         => false

@@ -130,7 +130,8 @@ final class FxEditorRibbon private (
       val on = selected.contains(id)
       button.setSelected(on)
       // The selected tab is a piece of the panel; with the panel away none is.
-      HBox.setMargin(button, new Insets(0, 0, if on && panelShows then 0 else 5 * unit, 0))
+      val margin = new Insets(0, 0, if on && panelShows then 0 else 5 * unit, 0)
+      if HBox.getMargin(button) != margin then HBox.setMargin(button, margin)
     }
     tabButtons
       .find((id, _) => selected.contains(id))

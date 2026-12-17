@@ -136,7 +136,13 @@ test('the layouts follow the width as the solver says for the measured widths', 
   const errors = await open(page)
   const measured = []
   for (const id of await call(page, 'tabs')) {
-    await call(page, 'selectTab', id)
+    // Every layout of the tab is built, measured and chosen in one go (S-RB2).
+    const took = await page.evaluate(id => {
+      const from = performance.now()
+      window.ribbon.selectTab(id)
+      document.querySelector('.ember-ribbon').getBoundingClientRect()
+      return performance.now() - from
+    }, id)
     // For the plan's tables: from which width on every group has its widest layout, and none is collapsed.
     const from = await page.evaluate(() => {
       const widths = Array.from({ length: 1300 }, (_, at) => 300 + at)
@@ -144,7 +150,7 @@ test('the layouts follow the width as the solver says for the measured widths', 
       return [first(layouts => layouts.every(at => at === 0)), first(layouts => !layouts.includes(-1))]
     })
     const groups = (await call(page, 'widths')).map(group => group.map(width => Math.round(width)).join('/'))
-    measured.push(`${id}: widest from ${from[0]}, none collapsed from ${from[1]}; ${groups.join(' ')}`)
+    measured.push(`${id} shown after ${took.toFixed(1)} ms: widest from ${from[0]}, none collapsed from ${from[1]}; ${groups.join(' ')}`)
     for (const width of [1500, 1280, 1152, 1024, 960, 880, 800, 720, 640, 520, 400]) {
       await resize(page, width)
       const shown = await page.evaluate(() => ({
@@ -168,6 +174,16 @@ test('the layouts follow the width as the solver says for the measured widths', 
       if (width >= 960) expect(layouts, `${id} ${width}`).not.toContain(-1)
     }
   }
+  // What a change of the selection costs: the states of the visible tab, read again.
+  await resize(page, 1500)
+  await call(page, 'selectTab', 'home')
+  const again = await page.evaluate(() => {
+    window.ribbon.refresh(200)
+    const from = performance.now()
+    window.ribbon.refresh(200)
+    return (performance.now() - from) / 200
+  })
+  measured.push(`home read again in ${again.toFixed(3)} ms`)
   testInfo.annotations.push({ type: 'widths', description: measured.join('\n') })
   if (process.env.EMBER_RIBBON_WIDTHS) console.log(`${testInfo.project.name}\n${measured.join('\n')}`)
   expect(errors).toEqual([])
@@ -441,6 +457,9 @@ test('arrow keys in the strip, in fields and into the panel', async ({ page }) =
   await expect(command(page, 'show-ruler')).toBeFocused()
   await page.keyboard.press('ArrowUp')
   await expect(tab(page, 'view')).toBeFocused()
+  // Enter goes into the panel too, to the control used last.
+  await page.keyboard.press('Enter')
+  await expect(command(page, 'show-ruler')).toBeFocused()
   // A field reached with the arrow keys is a cell: they pass over it, typing starts editing it.
   await call(page, 'selectTab', 'home')
   await call(page, 'focus')
