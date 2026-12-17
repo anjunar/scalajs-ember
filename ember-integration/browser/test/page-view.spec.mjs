@@ -229,4 +229,40 @@ test.describe('The page view in the browser', () => {
     expect(await fresh(page)).toBe('')
     expect(await errors(page)).toEqual([])
   })
+
+  test('a font that arrives after the first layout is seen by its probe, and the far pages follow (F-WL5P-15)', async ({ page }) => {
+    await open(page, 'prose', 30)
+    const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+    const quiet = () => page.waitForFunction(() => !window.pages.sweeping() && !window.pages.settling(), null, { timeout: 20000 })
+    await frames()
+    await quiet()
+    const before = await page.evaluate(() => window.pages.stats())
+    // The headings' family arrives as a web font now (the icon font, whose letters are far wider), as
+    // a system font does in Firefox a moment after its first use: the text set in it is laid out
+    // again with no commit, and the probe of that font sees it.
+    const changed = await page.evaluate(async () => {
+      const heading = document.querySelector('.ember-page-column > h2, .ember-page-column > h1')
+      const family = getComputedStyle(heading).fontFamily.split(',')[0].replace(/["']/g, '').trim()
+      const sample = document.createElement('span')
+      sample.textContent = heading.textContent
+      sample.style.cssText = `font-family: "${family}"; font-size: 20px; white-space: pre; position: absolute`
+      document.body.appendChild(sample)
+      const width = sample.getBoundingClientRect().width
+      const face = new FontFace(family, await (await fetch('/material.ttf')).arrayBuffer())
+      document.fonts.add(face)
+      await face.load()
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+      const moved = Math.abs(sample.getBoundingClientRect().width - width) > 0.5
+      sample.remove()
+      return moved
+    })
+    expect(changed).toBe(true)
+    await expect.poll(() => page.evaluate(() => window.pages.stats().fontChanges)).toBeGreaterThan(before.fontChanges)
+    await expect.poll(() => page.evaluate(() => window.pages.stats().sweeps)).toBeGreaterThan(before.sweeps)
+    await quiet()
+    await frames()
+    await quiet()
+    expect(await fresh(page)).toBe('')
+    expect(await errors(page)).toEqual([])
+  })
 })

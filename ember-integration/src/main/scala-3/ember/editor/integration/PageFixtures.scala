@@ -429,7 +429,8 @@ object PageFixtures:
       "boxMeasured"  -> view.lastBoxMeasured.toDouble,
       "millis"       -> view.lastProjectMillis,
       "sweeps"       -> view.sweeps.toDouble,
-      "sweptStale"   -> view.sweptStale.toDouble
+      "sweptStale"   -> view.sweptStale.toDouble,
+      "fontChanges"  -> view.fontChanges.toDouble
     )
 
   /** What ends each page: the kind of the block of the last part of its last column, and whether

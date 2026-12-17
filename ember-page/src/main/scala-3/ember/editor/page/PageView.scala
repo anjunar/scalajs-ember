@@ -486,6 +486,7 @@ final class PageView private (
       realizeTop(top, spec, page.columns.head, at, loading)
     }
     collect(loading)
+    elementOf(page.element).foreach(probeFonts)
     compose(input, Set.empty, fresh = true)
     page.element.removeStyle("content-visibility")
     place(current, tops.toSet)
@@ -633,7 +634,16 @@ final class PageView private (
     * again in the next frame.
     */
   private val sizes: dom.ResizeObserver = new dom.ResizeObserver((entries, _) =>
+    var fontMoved = false
     entries.foreach { entry =>
+      probes.get(entry.target).foreach { known =>
+        val boxes = entry.borderBoxSize
+        val width = if boxes.length > 0 then boxes(0).inlineSize
+        else entry.target.getBoundingClientRect().width
+        if math.abs(width - known) > Px.Slack then
+          probes.update(entry.target, width)
+          fontMoved = true
+      }
       watchers.get(entry.target).foreach { block =>
         measures.get(block).foreach { known =>
           val expected = known.extent.height - known.extent.spaceBefore - known.extent.spaceAfter
@@ -644,10 +654,66 @@ final class PageView private (
         }
       }
     }
+    if fontMoved then fontDrifts += 1
     if drifted.nonEmpty && !disposedFlag then
       if frame == 0 then frame = dom.window.requestAnimationFrame(_ => remeasure())
       sweepSoon()
+    else if fontMoved && !disposedFlag then sweepSoon()
   )
+
+  // F-WL5P-15. A font the engine finds only after the first layout (Firefox loads a system font such
+  // as Calibri Light the first time a text asks for it, and lays the text out again a moment later)
+  // changes the blocks set in it on the skipped pages, where no observer sees them, while those on
+  // the rendered pages may keep their heights: then nothing drifts and nothing is swept. A probe per
+  // font of the first layout, a line of the text set in it in the measuring box, watched by the
+  // observer, sees the font arrive, and its change counts as a drift that the rendered pages did not
+  // show: it sends a sweep.
+  private val probes      = js.Map.empty[dom.Element, Double]
+  private var fontDrifts  = 0
+  private val ProbeLength = 64
+
+  /** How often a probe saw a font change after the first layout (for the tests). */
+  def fontChanges: Int = fontDrifts
+
+  // One probe per font the text in `root` is set in: its family, weight, style and stretch, read once
+  // per kind of element (its tag, class and style, and its block's), with the first characters of
+  // the text, so that the glyphs it asks for are those of the document.
+  private def probeFonts(root: dom.Element): Unit =
+    if js.typeOf(js.Dynamic.global.ResizeObserver) != "undefined" then
+      val owner = root.ownerDocument
+      val box   = owner.createElement("div")
+      box.setAttribute("class", "ember-page-probes")
+      measureHost.appendChild(box)
+      val read   = mutable.HashSet.empty[String]
+      val fonts  = mutable.HashSet.empty[String]
+      val walker = owner.createTreeWalker(root, dom.NodeFilter.SHOW_TEXT, null, false)
+      def kind(element: dom.Element): String =
+        s"${element.tagName}.${element.getAttribute("class")}.${element.getAttribute("style")}"
+      while walker.nextNode() != null do
+        val text    = walker.currentNode.asInstanceOf[dom.Text]
+        val element = text.parentNode match
+          case element: dom.Element => element
+          case _                    => null
+        val sample = text.data.trim
+        if element != null && sample.nonEmpty then
+          val block = Option(element.closest(".ember-page-column > *")).getOrElse(element)
+          if read.add(kind(block) + "|" + kind(element)) then
+            val style = dom.window.getComputedStyle(element)
+            val font  =
+              s"${style.fontStyle}|${style.fontWeight}|${style.getPropertyValue("font-stretch")}|${style.fontFamily}"
+            if fonts.add(font) then
+              val probe = owner.createElement("span").asInstanceOf[dom.html.Element]
+              probe.setAttribute("style", "display:inline-block;white-space:pre")
+              probe.style.fontFamily = style.fontFamily
+              probe.style.fontWeight = style.fontWeight
+              probe.style.fontStyle = style.fontStyle
+              probe.style.setProperty("font-stretch", style.getPropertyValue("font-stretch"))
+              probe.style.fontSize = style.fontSize
+              probe.textContent = sample.take(ProbeLength)
+              box.appendChild(probe)
+              probes.update(probe, probe.getBoundingClientRect().width)
+              sizes.observe(probe)
+      ()
 
   // F-WL5P-1. What drifted on a rendered page drifted on the skipped pages as well, where no observer
   // sees it until the page is rendered, and the reader scrolling there would see the pages move: an
