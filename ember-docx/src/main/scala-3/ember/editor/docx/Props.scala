@@ -3,6 +3,7 @@ package ember.editor.docx
 import ember.editor.core.*
 import ember.editor.format.*
 import ember.editor.richtext.StandardMarks
+import ember.editor.section.SuppressLineNumbers
 
 /** The values of WordprocessingML's simple types (ECMA-376 part 1, 17.18 and 22.9). */
 private[docx] object Values:
@@ -830,6 +831,7 @@ private[docx] final class Props(theme: Theme):
     switch("keepLines", KeepLines, KeepLines(_), _.on),
     switch("pageBreakBefore", PageBreakBefore, PageBreakBefore(_), _.on),
     switch("widowControl", WidowControl, WidowControl(_), _.on),
+    switch("suppressLineNumbers", SuppressLineNumbers, SuppressLineNumbers(_), _.on),
     bordersField,
     shadingField,
     tabsField,

@@ -4,6 +4,7 @@ import ember.editor.core.*
 import ember.editor.format.NumberFormat
 import ember.editor.html.HtmlExport
 import ember.editor.json.*
+import ember.editor.richtext.ParagraphNode
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
 
@@ -24,14 +25,15 @@ final class SectionFormatsSpec extends AnyFlatSpec with Matchers:
       SectionColumns(2, separator = true),
       PageNumbering(NumberFormat.LowerRoman, Some(1)),
       TitlePage(true),
-      PageVerticalAlignment(PageAlign.Center)
+      PageVerticalAlignment(PageAlign.Center),
+      LineNumbering(5, 3, Some(Length.millimetres(4)), LineNumberRestart.EachSection)
     )
   )
 
   private val document: Document =
     build(
       schema,
-      Vector("p0", "s1", "p1", "s2", "p2"),
+      Vector("p0", "s1", "p1", "s2", "p2", "p3"),
       pages ++ Vector(
         SectionNode.of(NodeId("s1"), SectionStart.Continuous),
         SectionNode(
@@ -44,9 +46,11 @@ final class SectionFormatsSpec extends AnyFlatSpec with Matchers:
               widths = Vector(Length.millimetres(150), Length.millimetres(87)),
               spaces = Vector(Length.millimetres(10))
             ),
-            PageNumbering(start = Some(7))
+            PageNumbering(start = Some(7)),
+            LineNumbering.off
           )
-        )
+        ),
+        ParagraphNode(NodeId("p3"), Vector.empty, FormatSet.of(SuppressLineNumbers(true)))
       ),
       Vector(first)
     ).fold(violations => fail(violations.map(_.render).mkString("; ")), identity)
@@ -56,7 +60,7 @@ final class SectionFormatsSpec extends AnyFlatSpec with Matchers:
 
   "Every page property" should "have a codec" in {
     SectionJsonCodecs.properties.codecs.map(_.propertyId).toSet shouldBe
-      PageProperties.types.map(_.propertyId).toSet
+      (PageProperties.types ++ PageProperties.paragraphTypes).map(_.propertyId).toSet
   }
 
   "A document with sections" should "come back from JSON as it was" in {
@@ -72,6 +76,36 @@ final class SectionFormatsSpec extends AnyFlatSpec with Matchers:
     text should include("\"setup\"")
     text should include("\"start\":\"oddPage\"")
     text should include("\"format\":\"lowerRoman\"")
+    text should include("\"countBy\":5")
+    text should include("\"restart\":\"eachSection\"")
+  }
+
+  it should "give each section the line numbers it says or the section before says (WL9)" in {
+    val first = LineNumbering(5, 3, Some(Length.millimetres(4)), LineNumberRestart.EachSection)
+
+    LineNumbering.of(document) shouldBe Vector(first, first, LineNumbering.off)
+    LineNumbering.any(document) shouldBe true
+    LineNumbering.of(open()._1.document) shouldBe Vector(LineNumbering.off)
+  }
+
+  "Line numbers" should "refuse what Word's dialog refuses" in {
+    an[EditorContractViolation] should be thrownBy LineNumbering(countBy = 101)
+    an[EditorContractViolation] should be thrownBy LineNumbering(start = 0)
+    an[EditorContractViolation] should be thrownBy
+      LineNumbering(distance = Some(Length.millimetres(-1)))
+    LineNumbering(countBy = 3).shows(6) shouldBe true
+    LineNumbering(countBy = 3).shows(7) shouldBe false
+    LineNumbering.off.shows(0) shouldBe false
+  }
+
+  "A section" should "refuse a paragraph's property, and take its line numbers" in {
+    val made = build(
+      schema,
+      Vector("p0", "s1", "p1"),
+      paragraph("p0", "a") ++ paragraph("p1", "b") :+
+        SectionNode(NodeId("s1"), FormatSet.of(SuppressLineNumbers(true)))
+    )
+    made.isLeft shouldBe true
   }
 
   it should "keep the setups it read" in {

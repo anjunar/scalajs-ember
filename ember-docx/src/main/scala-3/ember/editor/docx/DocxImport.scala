@@ -8,7 +8,7 @@ import ember.editor.list.{ListKind, ListNode}
 import ember.editor.note.{NoteKind, NoteNode}
 import ember.editor.review.{CommentNode, CommentThreadNode, CommentsNode, TrackChangesNode}
 import ember.editor.field.{FieldNode, TocNode}
-import ember.editor.section.{FirstSectionNode, HeaderFooterNode, OddEvenPages, PageSetup, SectionNode}
+import ember.editor.section.{FirstSectionNode, HeaderFooterNode, LineNumbering, OddEvenPages, PageSetup, SectionNode}
 
 import scala.concurrent.{ExecutionContext, Future}
 
@@ -451,6 +451,10 @@ object DocxImport:
         firstSectPr.fold(Vector.empty)(DocxSections.read(_, first = true, context.fragment))
       var next   = 1
       var before = PageSetup.default.over(FormatSet.from(firstSetup))
+      // Line numbers stand beside the page setup (WL9); Word's section without `w:lnNumType` has
+      // none, where Ember's would inherit the section before's (D-WL79).
+      var linesBefore =
+        firstSetup.flatMap(LineNumbering.project).headOption.getOrElse(LineNumbering.off)
       val blocks = read.map {
         case Block.SectionEnd(_) =>
           val (sectPr, own) = sectPrs.lift(next).map(stories).unzip match
@@ -465,7 +469,12 @@ object DocxImport:
             element
           )
           before = before.over(FormatSet.from(setup))
-          Block.Section(setup, own)
+          val lines = setup.flatMap(LineNumbering.project).headOption
+          val gap   = Option.when(
+            lines.isEmpty && linesBefore.on && element.child(Wml.w("lnNumType")).isEmpty
+          )(LineNumbering.off)
+          linesBefore = lines.orElse(gap).getOrElse(linesBefore)
+          Block.Section(setup ++ gap, own)
         case other => other
       }
       val (top, nodes, firstIds) = Blocks.build(blocks, ids, sheet, firstStories)

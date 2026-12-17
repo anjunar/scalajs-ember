@@ -24,7 +24,7 @@ final class SectionExtension private (generator: NodeIdGenerator) extends Extens
       nodeTypes = Vector(SectionNode, FirstSectionNode, HeaderFooterNode),
       transforms = Vector(RichText.StoryNeedsBlock(HeaderFooterNode, generator)),
       fields = Vector(SectionIndex),
-      properties = PageProperties.types,
+      properties = PageProperties.types ++ PageProperties.paragraphTypes,
       commands = Vector(
         CommandRegistration(SectionCommands.InsertSectionBreak)((scope, start) =>
           SectionEditing.insertBreak(scope, generator, start)

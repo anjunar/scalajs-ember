@@ -182,8 +182,10 @@ private[section] object SectionEditing:
     val pinned = all.filter(section =>
       !chosen(section.index) && section.index > 0 && chosen(section.index - 1)
     )
+    // What a section shows: its setup and its line numbers, which stand beside it (WL9).
+    val lines                                               = LineNumbering.of(document)
     def pin(section: Section)(format: FormatSet): FormatSet =
-      section.setup.properties.properties
+      (section.setup.properties.properties ++ lines.lift(section.index))
         .filter(property => touched(property.propertyId) && !format.contains(property.propertyId))
         .foldLeft(format)(_ + _)
     val steps = pinned.map(section => (section, pin(section))) ++

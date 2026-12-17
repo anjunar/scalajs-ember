@@ -383,12 +383,17 @@ object DocxExport:
         val references = carriedReferences ++ added
         if !mapped && own.nonEmpty then
           losses.add(DocxLossKind.DroppedContent, "a header or footer of a section the file keeps")
-        val values =
+        val mappedValues =
           if carrier.isDefined then
             setup.properties.filter(property => DocxSections.fields.exists(_.owns(property)))
           else if node.isDefined || main.isEmpty || !first then
             DocxSections.effective(section.setup, Option.when(!first)(section.start))
           else Vector.empty
+        // Word inherits no line numbers: a section that numbers its lines says so itself (WL9).
+        val lines  = LineNumbering.of(document).lift(section.index).filter(_.on)
+        val values =
+          if mappedValues.exists(_.propertyId == LineNumbering.propertyId) then mappedValues
+          else mappedValues ++ lines
         Option.when(
           carrier.isDefined || node.isDefined || main.isEmpty || !first || references.nonEmpty
         )(

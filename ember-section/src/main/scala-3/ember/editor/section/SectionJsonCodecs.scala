@@ -169,6 +169,39 @@ object SectionJsonCodecs:
       }
     )
 
+  /** Line numbers (WL9): the count, the first number, the restart, and the distance where one is
+    * given.
+    */
+  val lineNumbering: PropertyJsonCodec[LineNumbering] =
+    property(LineNumbering)(value =>
+      Vector(
+        "countBy" -> JsonValue.num(value.countBy),
+        "start"   -> JsonValue.num(value.start),
+        "restart" -> JsonValue.Str(wire(value.restart))
+      ) ++ value.distance.map(distance => "distance" -> length(distance))
+    ) { (payload, at) =>
+      for
+        countBy <- payload.int("countBy", at)
+        start   <- payload.int("start", at)
+        restart <- enumAt(payload, "restart", LineNumberRestart.values, "a line number restart")(at)
+        distance <- payload.get("distance") match
+          case None | Some(JsonValue.Null) => Right(None)
+          case Some(value)                 =>
+            value.asInt(at.field("distance")).map(emu => Some(Length.emu(emu)))
+        numbering <- guarded(at)(LineNumbering(countBy, start, distance, restart))
+      yield numbering
+    }
+
+  val suppressLineNumbers: PropertyJsonCodec[SuppressLineNumbers] =
+    property(SuppressLineNumbers)(value => Vector("on" -> JsonValue.Bool(value.on)))(
+      (payload, at) =>
+        payload.required("on", at).flatMap {
+          case JsonValue.Bool(on) => Right(SuppressLineNumbers(on))
+          case other              =>
+            Left(DecodeError.TypeMismatch("boolean", JsonValue.kindOf(other), at.field("on")))
+        }
+    )
+
   /** The page properties. */
   val properties: PropertySupport = PropertySupport.of(
     pageSize,
@@ -178,7 +211,9 @@ object SectionJsonCodecs:
     pageNumbering,
     titlePage,
     verticalAlignment,
-    oddEvenPages
+    oddEvenPages,
+    lineNumbering,
+    suppressLineNumbers
   )
 
   val section: NodeJsonCodec[SectionNode] = new NodeJsonCodec[SectionNode]:

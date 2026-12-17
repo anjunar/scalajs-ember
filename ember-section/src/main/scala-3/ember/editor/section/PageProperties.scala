@@ -213,5 +213,9 @@ object PageProperties:
     PageNumbering,
     TitlePage,
     PageVerticalAlignment,
-    OddEvenPages
+    OddEvenPages,
+    LineNumbering
   )
+
+  /** The paragraph properties of pages: [[SuppressLineNumbers]] (WL9). */
+  val paragraphTypes: Vector[PropertyType[?]] = Vector(SuppressLineNumbers)

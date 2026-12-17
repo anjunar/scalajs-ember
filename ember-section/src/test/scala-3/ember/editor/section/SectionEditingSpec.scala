@@ -425,6 +425,46 @@ final class SectionEditingSpec extends AnyFlatSpec with Matchers:
     assert(Sections.of(session.document) eq before)
   }
 
+  "Line numbers" should "number the section of the caret, the section after it keeping none (WL9)" in {
+    val (session, _) = open()
+    caret(session, "p1-t", 0)
+    exec(session, SectionCommands.InsertSectionBreak, SectionStart.NextPage)
+    caret(session, "p0-t", 0)
+    val numbered = LineNumbering(restart = LineNumberRestart.Continuous)
+
+    exec(session, SectionCommands.ChangePageSetup, PageSetupChange(FormatSet.of(numbered)))
+
+    LineNumbering.of(session.document) shouldBe Vector(numbered, LineNumbering.off)
+    exec(session, HistoryCommands.Undo)
+    LineNumbering.of(session.document) shouldBe Vector(LineNumbering.off, LineNumbering.off)
+  }
+
+  it should "be inherited by a section that a break makes later" in {
+    val (session, _) = open()
+    caret(session, "p0-t", 0)
+    exec(session, SectionCommands.ChangePageSetup, PageSetupChange(FormatSet.of(LineNumbering())))
+    caret(session, "p2-t", 0)
+
+    exec(session, SectionCommands.InsertSectionBreak, SectionStart.Continuous)
+
+    LineNumbering.of(session.document) shouldBe Vector(LineNumbering(), LineNumbering())
+  }
+
+  it should "be taken back to the section before's" in {
+    val (session, _) = open()
+    caret(session, "p1-t", 0)
+    exec(session, SectionCommands.InsertSectionBreak, SectionStart.NextPage)
+    exec(session, SectionCommands.ChangePageSetup, PageSetupChange(FormatSet.of(LineNumbering())))
+
+    exec(
+      session,
+      SectionCommands.ChangePageSetup,
+      PageSetupChange(clear = Set(LineNumbering.propertyId))
+    )
+
+    LineNumbering.of(session.document) shouldBe Vector(LineNumbering.off, LineNumbering.off)
+  }
+
   private def session(): EditorSession = open()._1
 
   private val two: Vector[EditorNode] = paragraph("p0", "Eins") ++ paragraph("p1", "Zwei")

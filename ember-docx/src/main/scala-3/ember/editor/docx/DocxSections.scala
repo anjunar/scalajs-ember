@@ -222,11 +222,61 @@ private[docx] object DocxSections:
         aligns.find(_._2 == found.align).map(pair => element(local, "val" -> pair._1))
       }
 
+  private val restarts: Vector[(String, LineNumberRestart)] = Vector(
+    "newPage"    -> LineNumberRestart.EachPage,
+    "newSection" -> LineNumberRestart.EachSection,
+    "continuous" -> LineNumberRestart.Continuous
+  )
+
+  /** `w:lnNumType`: line numbers (WL9). A missing `countBy` numbers no line, as in LibreOffice, and
+    * `start` counts from 0, a first line numbered 1 having none (D-WL216). An element without line
+    * numbers is written back only where the file had one; a value Ember cannot read leaves the
+    * element in the carrier.
+    */
+  val lineNumbersField: Field[FormatProperty] = new Field[FormatProperty]:
+    val local                       = "lnNumType"
+    def owns(value: FormatProperty) = value.propertyId == LineNumbering.propertyId
+    def read(e: XElem)              =
+      def number(name: String): Option[Option[Int]] = e.attr(Wml.w(name)) match
+        case None      => Some(None)
+        case Some(raw) => raw.trim.toIntOption.map(Some(_))
+      (for
+        countBy  <- number("countBy")
+        start    <- number("start")
+        distance <- e.attr(Wml.w("distance")) match
+          case None    => Some(None)
+          case Some(_) => twips(e, "distance").map(Some(_))
+        restart <- e.attr(Wml.w("restart")) match
+          case None       => Some(LineNumberRestart.EachPage)
+          case Some(name) => restarts.find(_._1 == name).map(_._2)
+        value <-
+          try Some(LineNumbering(countBy.getOrElse(0), start.getOrElse(0) + 1, distance, restart))
+          catch case _: EditorContractViolation => None
+      yield value).toVector
+    def write(values: Vector[FormatProperty], original: Option[XElem]) =
+      values
+        .flatMap(LineNumbering.project)
+        .headOption
+        .filter(found => found != LineNumbering.off || original.isDefined)
+        .map { found =>
+          val attributes = Vector(
+            Some("countBy"                        -> found.countBy.toString),
+            Option.when(found.start != 1)("start" -> (found.start - 1).toString),
+            found.distance.map(distance => "distance" -> text(distance)),
+            restarts
+              .find(_._2 == found.restart)
+              .filter(_._2 != LineNumberRestart.EachPage)
+              .map(pair => "restart" -> pair._1)
+          ).flatten
+          element(local, attributes*)
+        }
+
   /** The properties of a section Ember maps, in the order of CT_SectPr. */
   val fields: Vector[Field[FormatProperty]] = Vector(
     typeField,
     sizeField,
     marginsField,
+    lineNumbersField,
     numberingField,
     columnsField,
     alignField,
