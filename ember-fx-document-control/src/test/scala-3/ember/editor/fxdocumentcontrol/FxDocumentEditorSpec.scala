@@ -546,8 +546,17 @@ final class FxDocumentEditorSpec extends AnyFunSuite:
 
       f.fx(f.editor.focus())
       f.settle()
+      // The caret where the view would draw it: the drawn caret goes when another window has the
+      // system's focus, as another suite's may while the suites run side by side.
+      def caretNow(): Option[(Double, Double, Double)] = f.fx {
+        val shown = f.editor.editor.view
+        f.session.selection
+          .collect { case range: RangeSelection => range.focus }
+          .flatMap(shown.positions.locate)
+          .flatMap(location => FxPositionMap.caretBox(shown.positions.caretShape(location, false)))
+      }
       // The zoom: the button goes by Word's steps, the slider anywhere; a click finds its place.
-      val caretBefore = f.fx(FxPositionMap.caretBox(f.editor.editor.view.caretElements)).get
+      val caretBefore = caretNow().get
       f.fx(bar.larger.fire())
       f.settle()
       assert(f.fx(f.editor.zoom) == 1.25)
@@ -561,7 +570,7 @@ final class FxDocumentEditorSpec extends AnyFunSuite:
       f.select(30, 12, 12)
       f.fx(f.editor.focus())
       f.settle()
-      val (x, top, bottom) = f.fx(FxPositionMap.caretBox(view.caretElements)).get
+      val (x, top, bottom) = caretNow().get
       assert(math.abs((bottom - top) - (caretBefore._3 - caretBefore._2)) < 0.5)
       f.select(0, 0, 0)
       f.settle()
