@@ -4,6 +4,7 @@ import ember.editor.core.*
 import ember.editor.format.*
 import ember.editor.list.{ListItemNode, ListKind, ListNode, ListNumbering, NumberingIndex}
 import ember.editor.richtext.ParagraphNode
+import ember.editor.note.{NoteIndex, NoteNode}
 import ember.editor.section.{FirstSectionNode, HeaderFooterNode, SectionNode}
 import ember.editor.table.{TableCellNode, TableNode, TableRowNode}
 
@@ -162,6 +163,8 @@ private[docx] object DocxLists:
       case root: ElementNode => container(root.id, root.children)
       case _                 => ()
     }
+    // A note holds lists as the body does (DX3).
+    NoteIndex.notesOf(document).foreach(note => container(note.id, note.children))
     runs.result()
 
   /** Whether `next` goes on the run that ends with `last`: one definition, at most one level
@@ -261,7 +264,8 @@ private[docx] object DocxLists:
           out(cell.id) = cell.copy(children = children(cell.children))
         case Some(story: HeaderFooterNode) =>
           out(story.id) = story.copy(children = children(story.children))
-        case _ => ()
+        case Some(note: NoteNode) => out(note.id) = note.copy(children = children(note.children))
+        case _                    => ()
     }
     (out.toMap, added.toVector.map(out))
 

@@ -4,6 +4,7 @@ import ember.editor.core.*
 import ember.editor.format.*
 import ember.editor.field.{FieldContext, TocEntries}
 import ember.editor.image.{ImageNode, MediaReference}
+import ember.editor.note.{NoteKind, NoteNode}
 import ember.editor.section.*
 
 import scala.concurrent.{ExecutionContext, Future}
@@ -223,6 +224,73 @@ object DocxExport:
             if sameContent(part.content, storyContent(part, story)) then id else freshStory(story)
           case None => freshStory(story)
 
+      // ---- Notes (DX3, D-WL188): each kind into the part it came from, after the notes the part
+      // keeps, under ids after theirs; or into a new part with Word's separators.
+      val noteParts = scala.collection.mutable.HashMap.empty[NoteKind, Option[StoryPart]]
+      def notePart(kind: NoteKind): Option[StoryPart] =
+        noteParts.getOrElseUpdate(
+          kind, {
+            val linked = existing
+              .filter(_.kind == DocxNotes.relationship(kind))
+              .flatMap(resolvedPart)
+              .headOption
+            linked match
+              case Some(found) if found.merged =>
+                val root = tree(found).getOrElse(DocxNotes.fresh(kind))
+                val part = new StoryPart(
+                  found.name,
+                  found.contentType,
+                  root.copy(children = Vector.empty),
+                  found.relationships
+                )
+                part.content = root.children.collect { case element: XElem => element }
+                stories(found.name) = part
+                Some(part)
+              case Some(_) =>
+                // A part the import kept unread: its notes are the file's.
+                losses.add(DocxLossKind.DroppedContent, "a note of a part Ember keeps unread")
+                None
+              case None =>
+                val base = DocxNotes.root(kind)
+                val name = Iterator
+                  .from(0)
+                  .map(n => if n == 0 then s"/word/$base.xml" else s"/word/$base$n.xml")
+                  .find(candidate => !taken(candidate) && !stories.contains(candidate))
+                  .get
+                taken += name
+                val root = DocxNotes.fresh(kind)
+                val part = new StoryPart(
+                  name,
+                  DocxNotes.contentType(kind),
+                  root.copy(children = Vector.empty),
+                  Vector.empty
+                )
+                part.content = root.elements
+                stories(name) = part
+                links.internal(
+                  DocxNotes.relationship(kind),
+                  PartName.relative(Some(mainPart), PartName.unsafe(name))
+                )
+                Some(part)
+          }
+        )
+      val nextNote = scala.collection.mutable.HashMap.empty[NoteKind, Int]
+      val noteSink = new DocxNotes.Sink:
+        def reference(note: NoteNode): Option[String] =
+          notePart(note.kind).map { part =>
+            val id = nextNote.getOrElse(
+              note.kind,
+              (DocxNotes.idsOf(XElem(Wml.w("notes"), children = part.content)) :+ 0).max + 1
+            )
+            nextNote(note.kind) = id + 1
+            part.content = part.content :+ XElem(
+              Wml.w(DocxNotes.note(note.kind)),
+              Vector(XAttr(Wml.w("id"), id.toString)),
+              part.writer.noteContent(note)
+            )
+            id.toString
+          }
+
       // ---- Sections (DX3): each section's `w:sectPr`, at its end. A section that came from the
       // file writes its own setup into the element it had; one made in Ember writes its whole setup.
       val sections = Sections.of(document)
@@ -301,7 +369,8 @@ object DocxExport:
         Some(pictures),
         breaks,
         Some(bookmarks),
-        fields
+        fields,
+        Some(noteSink)
       ).blocks(
         document
           .node(document.rootId)

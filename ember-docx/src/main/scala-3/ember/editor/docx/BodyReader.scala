@@ -6,6 +6,7 @@ import ember.editor.field.{FieldKind, FieldNode, ReferenceShow, TocNode}
 import ember.editor.format.*
 import ember.editor.image.{ImageNode, MediaReference}
 import ember.editor.link.{LinkNode, LinkTarget, LinkUrlPolicy}
+import ember.editor.note.{NoteKind, NoteNode}
 import ember.editor.richtext.{BreakKind, BreakNode}
 import ember.editor.section.{HeaderFooterNode, SectionNode}
 import ember.editor.table.{ColumnAlignment, TableCellNode, TableNode, TableRowNode}
@@ -40,6 +41,9 @@ private[docx] enum Inline:
 
   /** A field Ember maps (DX3): what it computes or a raw code, its result and its code. */
   case Field(read: FieldRead, marks: MarkSet)
+
+  /** A note's reference (DX3): the note's blocks, and the formatting of its reference. */
+  case Note(kind: NoteKind, blocks: Vector[Block], marks: MarkSet)
 
   /** A picture Ember maps (D-WL153): what it reads of it, and the drawing as the file wrote it. */
   case Picture(picture: PictureRead, drawing: String, marks: MarkSet)
@@ -94,7 +98,9 @@ private[docx] final class ReadContext(
     val pictures: Boolean = false,
     val sections: Boolean = false,
     val fields: Boolean = false,
-    val styleNames: Map[String, String] = Map.empty
+    val styleNames: Map[String, String] = Map.empty,
+    val notes: Option[NoteReader] = None,
+    val noteStory: Boolean = false
 ):
 
   /** The key of a style a field names, by its name or its key (DX3). */
@@ -497,8 +503,23 @@ private[docx] final class BodyReader(context: ReadContext):
               context.losses.add(DocxLossKind.PreservedOnly, child.name.toString)
               Some(foreign(child, Drawings.display(child, context.media)))
         case "footnoteReference" | "endnoteReference" | "footnoteRef" | "endnoteRef" =>
-          context.losses.add(DocxLossKind.PreservedOnly, child.name.toString)
-          Some(foreign(child, ForeignDisplay.Box("Note")))
+          val kind = DocxNotes.kindOf(local).get
+          // The mark that begins a note's text, which Ember draws itself (D-WL188).
+          if local == DocxNotes.mark(kind) && context.noteStory then
+            Some(foreign(child, ForeignDisplay.Hidden, "noteRef"))
+          else
+            val custom = child.attr(Wml.w("customMarkFollows")).exists(v => Values.onOff(Some(v)))
+            val note   =
+              for
+                reader <- context.notes
+                if local == DocxNotes.reference(kind) && !custom
+                id     <- child.attr(Wml.w("id"))
+                blocks <- reader.read(kind, id, marks)
+              yield Inline.Note(kind, blocks, marks)
+            note.orElse {
+              context.losses.add(DocxLossKind.PreservedOnly, child.name.toString)
+              Some(foreign(child, ForeignDisplay.Box("Note")))
+            }
         case _ =>
           context.losses.add(DocxLossKind.PreservedOnly, child.name.toString)
           Some(foreign(child, Drawings.display(child, context.media)))
@@ -603,6 +624,14 @@ private[docx] object Blocks:
           val id    = ids.next()
           val inner = inlines(children)
           nodes += LinkNode(id, inner, target)
+          id
+        case Inline.Note(kind, content, marks) =>
+          val id    = ids.next()
+          val inner = content.map(block)
+          val story =
+            if inner.nonEmpty then inner
+            else Vector(block(Block.Paragraph(Vector.empty, None, Vector.empty, MarkSet.empty)))
+          nodes += NoteNode(id, kind, story, marks)
           id
         case Inline.Picture(read, drawing, marks) =>
           val id = ids.next()
@@ -726,7 +755,10 @@ private[docx] object Blocks:
         case Inline.Foreign(_, _, marks, _, _) => add(wrapsOf(marks))
         case Inline.Picture(_, _, marks)       => add(wrapsOf(marks))
         case Inline.Field(_, marks)            => add(wrapsOf(marks))
-        case Inline.Link(_, children)          => children.foreach(inline)
+        case Inline.Note(_, content, marks)    =>
+          add(wrapsOf(marks))
+          content.foreach(block)
+        case Inline.Link(_, children) => children.foreach(inline)
       def block(item: Block): Unit = item match
         case Block.Paragraph(format, _, items, _) =>
           add(blockWrapsOf(format))
@@ -779,6 +811,7 @@ private[docx] object Blocks:
       case foreign: Inline.Foreign => foreign.copy(marks = marks(foreign.marks))
       case picture: Inline.Picture => picture.copy(marks = marks(picture.marks))
       case field: Inline.Field     => field.copy(marks = marks(field.marks))
+      case note: Inline.Note       => note.copy(marks = marks(note.marks))
       case link: Inline.Link       => link.copy(children = link.children.map(inline))
 
   /** Bookmarks as the targets of references (DX3, D-WL184). */

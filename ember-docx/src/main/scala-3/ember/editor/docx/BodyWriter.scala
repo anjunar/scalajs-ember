@@ -8,6 +8,7 @@ import ember.editor.image.ImageNode
 import ember.editor.format.*
 import ember.editor.link.LinkNode
 import ember.editor.list.{ListItemNode, ListKind, ListNode, ListNumbering, ListNumberings}
+import ember.editor.note.NoteNode
 import ember.editor.richtext.{BreakKind, BreakNode, ParagraphNode, ThematicBreakNode}
 import ember.editor.section.SectionNode
 import ember.editor.table.{ColumnAlignment, ColumnSpan, CoveredType, RowSpan, TableCellNode, TableGrid, TableNode, Tables}
@@ -89,7 +90,8 @@ private[docx] final class BodyWriter(
     pictures: Option[PictureWriter] = None,
     breaks: Map[NodeId, XElem] = Map.empty,
     bookmarks: Option[DocxBookmarks] = None,
-    fieldContext: FieldContext = FieldContext.flow
+    fieldContext: FieldContext = FieldContext.flow,
+    notes: Option[DocxNotes.Sink] = None
 ):
 
   private def fragment(text: String): Option[XElem] = XmlTree.parse(text, limits).toOption
@@ -731,6 +733,14 @@ private[docx] final class BodyWriter(
         else fragment(foreign.payload.content).map(Wrapped(_, wrapsOf(foreign.marks))).toVector
       case field: FieldNode =>
         fieldElements(field).map(Wrapped(_, wrapsOf(field.marks)))
+      case note: NoteNode =>
+        notes.flatMap(_.reference(note)) match
+          case Some(id) =>
+            val reference = Field.element(DocxNotes.reference(note.kind), "id" -> id)
+            Vector(Wrapped(run(referenceMarks(note), Vector(reference)), wrapsOf(note.marks)))
+          case None =>
+            losses.add(DocxLossKind.DroppedContent, "a note outside the text of the body")
+            Vector.empty
       case image: ImageNode =>
         pictures.flatMap(_.drawing(image)) match
           case Some(drawing) =>
@@ -757,6 +767,78 @@ private[docx] final class BodyWriter(
         losses.add(DocxLossKind.DroppedContent, other.getClass.getSimpleName)
         Vector.empty
     }
+
+  /** The formatting of a note's reference: its own, and where it is neither styled nor raised, as a
+    * note made in Ember is, Word's "footnote reference" or "endnote reference" of the sheet, else
+    * raised (D-WL188).
+    */
+  private def referenceMarks(note: NoteNode): MarkSet =
+    if note.marks.contains(CharacterStyle.markId) || note.marks.contains(VerticalPosition.markId)
+    then note.marks
+    else
+      sheet
+        .ofKind(StyleKind.Character)
+        .find(_.name.equalsIgnoreCase(DocxNotes.styleName(note.kind)))
+        .fold(note.marks + VerticalPosition(Script.Superscript))(style =>
+          note.marks + CharacterStyle(style.styleId)
+        )
+
+  /** The content of a note in its part: its blocks, and at the start of its first paragraph the
+    * mark that begins its text, which the import leaves out where it has the reference's
+    * formatting. A note that begins with a mark of other formatting kept it as the file wrote it.
+    */
+  def noteContent(note: NoteNode): Vector[XElem] =
+    val written                    = blocks(note.children)
+    val name                       = Wml.w(DocxNotes.mark(note.kind))
+    def bookmark(node: EditorNode) = node match
+      case foreign: ForeignInlineNode =>
+        fragment(foreign.payload.content).exists(found =>
+          found.name == Wml.w("bookmarkStart") || found.name == Wml.w("bookmarkEnd")
+        )
+      case _ => false
+    val leading = note.children.headOption
+      .flatMap(document.node)
+      .collect { case element: ElementNode => element.children }
+      .getOrElse(Vector.empty)
+      .flatMap(document.node)
+      .find(node => !bookmark(node))
+    val kept = leading.exists {
+      case foreign: ForeignInlineNode =>
+        fragment(foreign.payload.content).exists(_.descendants.exists(_.name == name)) &&
+        foreign.marks - DocxWrap.markId != note.marks - DocxWrap.markId
+      case _ => false
+    }
+    // Into the first block where it is a paragraph, inside the wrappers around it, as the import
+    // looks for it: a note that begins with a table has its mark where the file put it.
+    def into(elements: Vector[XElem]): Option[Vector[XElem]] =
+      elements.headOption.flatMap { first =>
+        val properties = Set("pPr", "sdtPr", "sdtEndPr", "customXmlPr").map(Wml.w)
+        def inside(element: XElem)(change: Vector[XElem] => Option[Vector[XElem]]): Option[XElem] =
+          val (own, others) = element.children.span {
+            case child: XElem => properties(child.name)
+            case _            => false
+          }
+          val content = others.collect { case child: XElem => child }
+          change(content).map(changed => element.copy(children = own ++ changed))
+        val changed =
+          if first.name == Wml.w("p") then
+            inside(first)(content =>
+              Some(run(referenceMarks(note), Vector(XElem(name))) +: content)
+            )
+          else if first.name == Wml.w("sdt") then
+            inside(first)(content =>
+              content.headOption
+                .filter(_.name == Wml.w("sdtContent"))
+                .flatMap(sdtContent =>
+                  into(sdtContent.elements)
+                    .map(inner => sdtContent.copy(children = inner) +: content.tail)
+                )
+            )
+          else if first.name == Wml.w("customXml") then inside(first)(into)
+          else None
+        changed.map(_ +: elements.tail)
+      }
+    if kept then written else into(written).getOrElse(written)
 
   /** Wrappers whose content is runs: the revisions of a run (CT_RunTrackChange). */
   private val revisions = Set("ins", "del", "moveFrom", "moveTo").map(Wml.w)

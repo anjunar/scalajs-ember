@@ -5,6 +5,7 @@ import ember.editor.format.*
 import ember.editor.image.{ImageNode, MediaReference}
 import ember.editor.link.LinkUrlPolicy
 import ember.editor.list.{ListKind, ListNode}
+import ember.editor.note.{NoteKind, NoteNode}
 import ember.editor.field.{FieldNode, TocNode}
 import ember.editor.section.{FirstSectionNode, HeaderFooterNode, OddEvenPages, PageSetup, SectionNode}
 
@@ -277,6 +278,45 @@ object DocxImport:
       val styleNames = styles.fold(Map.empty[String, String])(read =>
         read.styles.map(style => style.name.toLowerCase -> style.styleId.value).toMap
       )
+      val xmlOf = others.collect { case (part, _, DocxPartContent.Xml(text)) => part -> text }.toMap
+      // A part's own context: its relationships, its pictures.
+      def partContext(part: PartName, tree: XElem, noteStory: Boolean): ReadContext =
+        val own = rels.getOrElse(part, Vector.empty).filterNot(dropped)
+        new ReadContext(
+          props,
+          tree.declared,
+          own.map(found => found.id -> found.copy(kind = kind(found))).toMap,
+          links,
+          styles.fold(Map.empty[String, String])(_.renamed),
+          losses,
+          Some(uses),
+          mediaOf(own, stored),
+          pictures = schema.knows(ImageNode.typeId),
+          fields = fielded,
+          styleNames = styleNames,
+          noteStory = noteStory
+        )
+      // The notes parts, where the schema has notes (DX3, D-WL188): their notes are read where the
+      // body refers to them.
+      val noteParts: Map[NoteKind, (PartName, XElem)] =
+        if !schema.knows(NoteNode.typeId) then Map.empty
+        else
+          NoteKind.values.toVector.flatMap { noteKind =>
+            for
+              relationship <- mainRelationships.find(found =>
+                kind(found) == DocxNotes.relationship(noteKind) && !found.external
+              )
+              part <- relationship.target.toOption
+              text <- xmlOf.get(part)
+              tree <- XmlTree.parse(text, limits).toOption
+              if tree.name == Wml.w(DocxNotes.root(noteKind))
+            yield noteKind -> (part, tree)
+          }.toMap
+      val noteReader = Option.when(noteParts.nonEmpty)(
+        new NoteReader(noteParts.map { case (noteKind, (part, tree)) =>
+          noteKind -> (tree, partContext(part, tree, noteStory = true))
+        })
+      )
       val context = new ReadContext(
         props,
         documentTree.declared,
@@ -291,7 +331,8 @@ object DocxImport:
         pictures = schema.knows(ImageNode.typeId),
         sections = sectioned,
         fields = fielded,
-        styleNames = styleNames
+        styleNames = styleNames,
+        notes = noteReader
       )
       val body            = documentTree.child(Wml.w("body"))
       val bodyChildren    = body.toVector.flatMap(_.elements)
@@ -302,7 +343,10 @@ object DocxImport:
       val read = new BodyReader(context).blocks(content, Vector.empty, top = true)
       // The parts whose stories the sections hold, with their shells: the root element of each.
       val shells = scala.collection.mutable.LinkedHashMap.empty[PartName, XElem]
-      val xmlOf = others.collect { case (part, _, DocxPartContent.Xml(text)) => part -> text }.toMap
+      // Each notes part keeps its separators and the notes nothing refers to.
+      noteReader.foreach(reader =>
+        reader.shells.foreach((noteKind, shell) => shells(noteParts(noteKind)._1) = shell)
+      )
       // A header or footer part as the blocks of a story, read with the part's own relationships.
       def story(id: String): Option[Vector[Block]] =
         for
@@ -313,21 +357,8 @@ object DocxImport:
           if tree.name == Wml.w("hdr") || tree.name == Wml.w("ftr")
         yield
           shells(part) = tree.copy(children = Vector.empty)
-          val own          = rels.getOrElse(part, Vector.empty).filterNot(dropped)
-          val storyContext = new ReadContext(
-            props,
-            tree.declared,
-            own.map(found => found.id -> found.copy(kind = kind(found))).toMap,
-            links,
-            styles.fold(Map.empty[String, String])(_.renamed),
-            losses,
-            Some(uses),
-            mediaOf(own, stored),
-            pictures = schema.knows(ImageNode.typeId),
-            fields = fielded,
-            styleNames = styleNames
-          )
-          new BodyReader(storyContext).blocks(Wml.clean(tree).elements, Vector.empty)
+          new BodyReader(partContext(part, tree, noteStory = false))
+            .blocks(Wml.clean(tree).elements, Vector.empty)
       // The headers and footers a `w:sectPr` names, each role and variant once (D-WL161).
       def stories(sectPr: XElem): Vector[StoryBlocks] =
         sectPr.elements
