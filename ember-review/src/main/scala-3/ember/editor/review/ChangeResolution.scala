@@ -170,15 +170,20 @@ private[review] object ChangeResolution:
       case None        => scope.remove(node.id)
       case Some(marks) => ReviewEdits.remark(scope, node.id, _ => marks)
 
-  /** Rows, and blocks the flow passes as one, inserted or deleted whole. */
+  /** Rows, and blocks inserted or deleted whole: those the flow passes as one, and those a
+    * comparison flags with everything in them, a list or a quote (D-WL236).
+    */
   private def rowsAndBlocks(scope: TransformScope, accept: Boolean, target: ChangeTarget): Result =
     val document = scope.document
     val tables   = scala.collection.mutable.Set.empty[NodeId]
     val ids      = nodesInOrder(document).reverse.filter(id =>
       document.node(id).exists {
-        case _: TableRowNode                                     => true
-        case node: FormattedNode if ReviewFlow.passedWhole(node) => true
-        case _                                                   => false
+        case _: TableRowNode                                       => true
+        case node: FormattedNode if ReviewFlow.passedWhole(node)   => true
+        case node: FormattedNode if !node.isInstanceOf[MarkedNode] =>
+          !ReviewFlow.isTextBlock(document, id) && ReviewProperties.markIds
+            .exists(node.format.contains)
+        case _ => false
       }
     )
     for
@@ -269,13 +274,35 @@ private[review] object ChangeResolution:
       for
         _ <- ReviewEdits.reformat(scope, block, format => dropped.foldLeft(format)(_ - _))
         _ <-
-          if joins then
+          if !joins then done
+          else if stands(scope.document, block) then scope.remove(block)
+          else
             ReviewFlow
               .following(scope.document, block)
               .fold(done)(ReviewEdits.join(scope, block, _))
-          else done
       yield ()
     }
+
+  /** Whether a block whose mark goes is taken away instead of joined: it is empty, and the next
+    * text block is not beside it, as at the end of a cell or before a table (D-WL236). Joining
+    * would take the next text block's text out of its table or list, or keep an empty paragraph.
+    * The only block of its container stays.
+    */
+  private def stands(document: DocumentRead, block: NodeId): Boolean =
+    val empty = document
+      .childrenOf(block)
+      .forall(child =>
+        document.node(child).exists {
+          case run: TextNode => run.text.isEmpty
+          case _             => false
+        }
+      )
+    def beside = (document.parentOf(block), document.indexOfChild(block)) match
+      case (Some(parent), Some(index)) =>
+        document.childrenOf(parent).lift(index + 1).exists(ReviewFlow.isTextBlock(document, _))
+      case _ => true
+    def alone = document.parentOf(block).forall(document.childrenOf(_).length == 1)
+    empty && !beside && !alone
 
   /** The thread ids anchored in a document. */
   def threadsIn(document: DocumentRead): Set[NodeId] =
