@@ -16,8 +16,9 @@ import ember.editor.core.*
   * on JavaFX, a paragraph is one `TextFlow` whose runs and links are pieces of it, not nodes of
   * their own. Such a view is asked for no group; its descendants are not in the projection's index;
   * and when any of them changes, the projection calls [[refreshSubtree]] on it once, at the end of
-  * the commit. The browser backend owns no subtree, and the projection does not even look for
-  * owners there ([[ownsSubtrees]]).
+  * the commit. In the browser only the view of an opaque element owns its subtree (a section
+  * break's line, a note's reference); a backend that owns none says so ([[ownsSubtrees]]), and the
+  * projection does not even look for owners there.
   */
 trait ProjectionBackend[V, G]:
 

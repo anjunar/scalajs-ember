@@ -10,7 +10,9 @@ import scala.collection.mutable
   * Inline and not as classes with a style sheet: mail clients drop `<style>` and keep `style`, and
   * a mail body is what this output is for first (the owner's requirement of 2026-12-15). The root
   * is not written, only what it holds, so that the result can be pasted or placed in a page as it
-  * is; the head is never written, its effect is in the presentation.
+  * is; the head is never written, its effect is in the presentation. An opaque element is written
+  * as its own shape, without what it holds: a section break without its headers, a note's reference
+  * without its text (docs/WORD-LEVEL-PLAN.md, D-WL170).
   */
 object HtmlExport:
 
@@ -26,6 +28,7 @@ object HtmlExport:
     def collect(id: NodeId): Unit = document.node(id).foreach { node =>
       body += node
       node match
+        case _: OpaqueElementNode => ()
         case element: ElementNode => element.children.foreach(collect)
         case _                    => ()
     }

@@ -5,7 +5,7 @@ import ember.editor.document.{DocumentPages, DocumentProfile, DocumentViews, Pag
 import ember.editor.html.{HtmlAttribute, RenderProfile}
 import ember.editor.layout.Pages
 import ember.editor.section.{SectionLabels, SectionNode}
-import ember.editor.ui.{ContainerElement, NodeView, ViewSupport}
+import ember.editor.ui.{NodeView, OpaqueElement, ViewSupport}
 import com.anjunar.scalaee.ui.component.AbstractComponent
 import org.scalajs.dom
 
@@ -24,45 +24,46 @@ object PageViews:
 
   private val Owner = "data-ember-section-style"
 
-  /** The section break of the page view: hidden. */
+  /** The section break of the page view: hidden. Its headers and footers are shown in their own
+    * areas of the pages, not here.
+    */
   val hiddenSection: NodeView[SectionNode] = new NodeView[SectionNode]:
     val nodeType: NodeType[SectionNode] = SectionNode
 
     def create(node: SectionNode, profile: RenderProfile): AbstractComponent =
-      val element = new ContainerElement("div")
+      val element = new OpaqueElement("div")
       element.setAttributes(attributes(node) :+ HtmlAttribute("hidden", ""))
       element
 
     def update(component: AbstractComponent, node: SectionNode, profile: RenderProfile): Unit =
       component match
-        case element: ContainerElement =>
+        case element: OpaqueElement =>
           element.setAttributes(attributes(node) :+ HtmlAttribute("hidden", ""))
         case _ => ()
 
     def accepts(component: AbstractComponent, node: SectionNode, profile: RenderProfile) =
       component match
-        case element: ContainerElement => element.tagName == "div"
-        case _                         => false
+        case element: OpaqueElement => element.tagName == "div"
+        case _                      => false
 
   /** The section break of the flow view: a line with its name, in `language`. */
   def sectionLine(language: String = "en"): NodeView[SectionNode] = new NodeView[SectionNode]:
     val nodeType: NodeType[SectionNode] = SectionNode
 
     def create(node: SectionNode, profile: RenderProfile): AbstractComponent =
-      val element = new ContainerElement("div")
+      val element = new OpaqueElement("div")
       element.setAttributes(labelled(node))
-      element.setEditable(false)
       element
 
     def update(component: AbstractComponent, node: SectionNode, profile: RenderProfile): Unit =
       component match
-        case element: ContainerElement => element.setAttributes(labelled(node))
-        case _                         => ()
+        case element: OpaqueElement => element.setAttributes(labelled(node))
+        case _                      => ()
 
     def accepts(component: AbstractComponent, node: SectionNode, profile: RenderProfile) =
       component match
-        case element: ContainerElement => element.tagName == "div"
-        case _                         => false
+        case element: OpaqueElement => element.tagName == "div"
+        case _                      => false
 
     private def labelled(node: SectionNode): Vector[HtmlAttribute] =
       attributes(node) :+ HtmlAttribute.editor(

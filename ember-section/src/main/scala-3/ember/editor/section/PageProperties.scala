@@ -205,5 +205,6 @@ object PageProperties:
     SectionBreak,
     PageNumbering,
     TitlePage,
-    PageVerticalAlignment
+    PageVerticalAlignment,
+    OddEvenPages
   )

@@ -19,8 +19,7 @@ sealed trait SectionSetupNode extends ElementNode:
   * ([[FirstSectionNode]]).
   *
   * @param children
-  *   the header and footer stories of the section. Phase WL6 brings them; until then a section has
-  *   none.
+  *   the header and footer stories of the section ([[HeaderFooterNode]], D-WL161)
   */
 final case class SectionNode(
     id: NodeId,
@@ -50,7 +49,8 @@ object SectionNode extends ElementNodeType[SectionNode]:
     SectionNode(id, FormatSet.of(SectionBreak(start)))
 
   /** A marker stands among the root's children, as Word allows a section break only at the body's
-    * level; it carries page properties alone and, until WL6, no story.
+    * level; it carries page properties and its headers and footers. Whether even pages differ is
+    * the document's, said by the first section alone (D-WL162).
     */
   override def validate(node: SectionNode, document: DocumentRead): Vector[Violation] =
     val placed =
@@ -59,7 +59,17 @@ object SectionNode extends ElementNodeType[SectionNode]:
         Vector(
           Violation.reject(node, "A section break stands between the body's blocks.", document)
         )
-    placed ++ SectionSetup.validate(node, document)
+    val oddEven =
+      if node.setup.contains(OddEvenPages.propertyId) then
+        Vector(
+          Violation.reject(
+            node,
+            "Different odd and even pages are the document's: the first section says so.",
+            document
+          )
+        )
+      else Vector.empty
+    placed ++ oddEven ++ SectionSetup.validate(node, document)
 
 /** The first section's setup: a head part (docs/WORD-LEVEL-PLAN.md, 5.2.2), because the first
   * section has no marker in the body. A document has at most one, under a fixed id; without one the
@@ -121,7 +131,24 @@ private object SectionSetup:
           document
         )
     }
-    val stories =
-      if node.children.isEmpty then Vector.empty
-      else Vector(Violation.reject(node, "Sections have no stories yet (WL6).", document))
-    foreign.toVector ++ stories
+    val children = node.children.flatMap(document.node)
+    val stories  = children.collect {
+      case child if !child.isInstanceOf[HeaderFooterNode] =>
+        Violation.NodeRejected(
+          node.id,
+          "A section holds its headers and footers and nothing else.",
+          document.pathTo(child.id)
+        )
+    }
+    val twice = children
+      .collect { case story: HeaderFooterNode => story }
+      .groupBy(story => (story.role, story.variant))
+      .collect {
+        case ((role, variant), found) if found.length > 1 =>
+          Violation.reject(
+            node,
+            s"A section has one ${role.toString.toLowerCase} for its ${variant.toString.toLowerCase} pages.",
+            document
+          )
+      }
+    foreign.toVector ++ stories ++ twice.toVector.sortBy(_.toString)

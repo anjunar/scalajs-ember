@@ -26,5 +26,25 @@ object SectionHtml:
         case _                                                 => Vector(Css.pageBreakBefore(true))
       HtmlShape.Element("div", identity, presentation = page)
 
-  /** The section break, to add to a profile's HTML. */
-  val html: HtmlSupport = HtmlSupport.of(section)
+  /** A header or footer: a `div` that names its role and variant in the editor. The HTML export
+    * writes none, since a section break's stories are not written with it (D-WL170); a page view
+    * shows it in its own area.
+    */
+  val headerFooter: HtmlSemantics[HeaderFooterNode] = new HtmlSemantics[HeaderFooterNode]:
+    val nodeType: NodeType[HeaderFooterNode] = HeaderFooterNode
+
+    def shapeOf(node: HeaderFooterNode, profile: RenderProfile): HtmlShape =
+      val identity = profile match
+        case RenderProfile.Content => Vector.empty
+        case RenderProfile.Editor  =>
+          Vector(
+            HtmlAttribute.editor("node", node.id.value),
+            HtmlAttribute.editor(
+              "header-footer",
+              SectionLabels.wire(node.role) + "-" + SectionLabels.wire(node.variant)
+            )
+          )
+      HtmlShape.Element("div", identity)
+
+  /** The section break and the headers and footers, to add to a profile's HTML. */
+  val html: HtmlSupport = HtmlSupport.of(section, headerFooter)

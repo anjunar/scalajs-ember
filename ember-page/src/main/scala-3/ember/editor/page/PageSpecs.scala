@@ -15,7 +15,9 @@ private[page] enum Spec:
   /** `[from, to)` of a run's text. */
   case Run(node: NodeId, from: Int, to: Int)
 
-  /** A node without children of its own in the view: an atom, a break, a section break. */
+  /** A node without children of its own in the view: an atom, a break, an opaque element (a section
+    * break, a note's reference), which shows what it holds itself.
+    */
   case Leaf(node: NodeId)
 
 /** The parts of the page view, as data: which nodes a fragment of a block shows and how much of
@@ -24,8 +26,9 @@ private[page] enum Spec:
   * ==The text of a block==
   *
   * A text block's text is its inline content in document order: each run's text, one character for
-  * every other leaf (an inline picture, a line break). Line starts and the ranges of parts are
-  * offsets into it, as in `FxTextBlock`, where an inline atom is U+FFFC.
+  * every other leaf (an inline picture, a line break, a note's reference, which is opaque). Line
+  * starts and the ranges of parts are offsets into it, as in `FxTextBlock`, where an inline atom is
+  * U+FFFC.
   */
 private[page] object PageSpecs:
 
@@ -52,6 +55,7 @@ private[page] object PageSpecs:
     def length(id: NodeId): Int = document.node(id) match
       case Some(text: TextNode)       => text.text.length
       case Some(_: AtomNode)          => 1
+      case Some(_: OpaqueElementNode) => 1
       case Some(element: ElementNode) => element.children.map(length).sum
       case Some(_)                    => 1
       case None                       => 0
@@ -70,6 +74,9 @@ private[page] object PageSpecs:
       case Some(atom: AtomNode) =>
         out += atom -> offset
         offset += 1
+      case Some(opaque: OpaqueElementNode) =>
+        out += opaque -> offset
+        offset += 1
       case Some(element: ElementNode) => element.children.foreach(walk)
       case Some(other)                =>
         out += other -> offset
@@ -82,6 +89,7 @@ private[page] object PageSpecs:
   def whole(document: DocumentRead, id: NodeId): Spec = document.node(id) match
     case Some(text: TextNode)       => Spec.Run(id, 0, text.text.length)
     case Some(_: AtomNode)          => Spec.Leaf(id)
+    case Some(_: OpaqueElementNode) => Spec.Leaf(id)
     case Some(element: ElementNode) => Spec.Element(id, element.children.map(whole(document, _)))
     case _                          => Spec.Leaf(id)
 
@@ -101,6 +109,10 @@ private[page] object PageSpecs:
         else if start == end && inside(start) then Some(Spec.Run(id, 0, 0))
         else None
       case Some(_: AtomNode) =>
+        val start = offset
+        offset += 1
+        Option.when(start >= from && start < to)(Spec.Leaf(id))
+      case Some(_: OpaqueElementNode) =>
         val start = offset
         offset += 1
         Option.when(start >= from && start < to)(Spec.Leaf(id))

@@ -1,8 +1,8 @@
 package ember.editor.section
 
 import ember.editor.core.*
-import ember.editor.format.FollowingStyle
-import ember.editor.richtext.{Flow, TextEditing}
+import ember.editor.format.{FollowingStyle, ParagraphStyle, StyleId, StyleSheet}
+import ember.editor.richtext.{Flow, ParagraphNode, TextEditing}
 
 /** Which sections a change of the page setup applies to, as Word's Page Setup dialog asks. */
 enum SectionScope:
@@ -49,6 +49,38 @@ object SectionCommands:
   /** Removes a section break: its section joins the one before. */
   val RemoveSectionBreak: EditorCommand[NodeId] =
     EditorCommand.of[NodeId]("section.remove-break")
+
+  /** Puts the caret into the header or footer the target's pages show, at its start (D-WL163).
+    * Where no section up to the target's has one of its role and variant, it is made, in the first
+    * section, which every later section is linked to then: as Word does, whose sections link their
+    * headers to the one before until told otherwise. A new story holds one empty paragraph in the
+    * Header or Footer style.
+    */
+  val EditHeaderFooter: EditorCommand[HeaderFooterTarget] =
+    EditorCommand.of[HeaderFooterTarget]("section.edit-header-footer")
+
+  /** Links a section's header or footer to the one before (Word's "Link to Previous"), or unlinks
+    * it. Linking deletes the section's own story, so that it shows the one before; unlinking gives
+    * it a copy of what it showed, or an empty story where it showed none. The first section has
+    * nothing to link to.
+    */
+  val LinkHeaderFooter: EditorCommand[HeaderFooterLink] =
+    EditorCommand.of[HeaderFooterLink]("section.link-header-footer")
+
+  /** Deletes the header or footer the target's pages show: the target section's own, or the one it
+    * is linked to, which takes it away from every section linked to it as well.
+    */
+  val RemoveHeaderFooter: EditorCommand[HeaderFooterTarget] =
+    EditorCommand.of[HeaderFooterTarget]("section.remove-header-footer")
+
+  /** Says whether the even pages of the document have headers and footers of their own
+    * ([[OddEvenPages]], D-WL162).
+    */
+  val SetOddEvenPages: EditorCommand[Boolean] =
+    EditorCommand.of[Boolean]("section.set-odd-even-pages")
+
+/** Links a header or footer to the section before's, or unlinks it. */
+final case class HeaderFooterLink(target: HeaderFooterTarget, linked: Boolean)
 
 private[section] object SectionEditing:
 
@@ -131,9 +163,13 @@ private[section] object SectionEditing:
     val targets  = change.scope match
       case SectionScope.Whole    => Sections.of(document)
       case SectionScope.Selected => Sections.touchedBy(document, scope.selection)
-    // A break's kind is a marker's own, never the first section's.
+    // A break's kind is a marker's own, never the first section's; odd and even pages are the
+    // document's, set by their own command.
     def own(format: FormatSet): Vector[FormatProperty] =
-      format.properties.filterNot(_.propertyId == SectionBreak.propertyId)
+      format.properties.filterNot(property =>
+        property.propertyId == SectionBreak.propertyId ||
+          property.propertyId == OddEvenPages.propertyId
+      )
     def changed(section: Section)(format: FormatSet): FormatSet =
       (own(change.set) ++ own(change.each(section.setup)))
         .foldLeft(change.clear.foldLeft(format)(_ - _))(_ + _)
@@ -184,7 +220,8 @@ private[section] object SectionEditing:
     val marker   = for
       point         <- caret(scope)
       (run, offset) <- runAt(document, point)
-      top           <- Sections.topOf(document, run.id)
+      if Flow.storyOf(document, run.id) == document.rootId
+      top  <- Sections.topOf(document, run.id)
       edge <- if backward then Flow.firstRunIn(document, top) else Flow.lastRunIn(document, top)
       if edge == run.id && offset == (if backward then 0 else run.text.length)
       index   <- document.indexOfChild(top)
@@ -194,6 +231,164 @@ private[section] object SectionEditing:
       node <- document.node(sibling).collect { case section: SectionNode => section }
     yield node.id
     marker.fold(CommandResult.Pass)(remove(scope, _))
+
+  // -----------------------------------------------------------------------------------------
+  // Headers and footers
+  // -----------------------------------------------------------------------------------------
+
+  def editHeaderFooter(
+      scope: TransformScope,
+      generator: NodeIdGenerator,
+      target: HeaderFooterTarget
+  ): CommandResult =
+    val document = scope.document
+    val sections = Sections.of(document)
+    if !sections.indices.contains(target.section) then CommandResult.Pass
+    else
+      HeaderFooters.storyOf(document, target) match
+        case Some(story) => handled(caretInto(scope, story.id))
+        case None        =>
+          handled(
+            makeStory(scope, generator, sections.head, target.role, target.variant)
+              .flatMap(caretInto(scope, _))
+          )
+
+  def linkHeaderFooter(
+      scope: TransformScope,
+      generator: NodeIdGenerator,
+      link: HeaderFooterLink
+  ): CommandResult =
+    val document = scope.document
+    val target   = link.target
+    Sections.of(document).lift(target.section).filter(_.index > 0) match
+      case None          => CommandResult.Pass
+      case Some(section) =>
+        val own = HeaderFooters.ownOf(document, section, target.role, target.variant)
+        if link.linked then own.fold(CommandResult.Handled)(story => handled(leave(scope, story)))
+        else if own.isDefined then CommandResult.Handled
+        else
+          val before = HeaderFooters.storyOf(
+            document,
+            Sections.of(document),
+            target.section - 1,
+            target.role,
+            target.variant
+          )
+          handled(before match
+            case Some(story) => copyStory(scope, generator, story, section).map(_ => ())
+            case None        =>
+              makeStory(scope, generator, section, target.role, target.variant).map(_ => ()))
+
+  def removeHeaderFooter(scope: TransformScope, target: HeaderFooterTarget): CommandResult =
+    HeaderFooters.storyOf(scope.document, target) match
+      case Some(story) => handled(leave(scope, story))
+      case None        => CommandResult.Pass
+
+  def setOddEvenPages(scope: TransformScope, on: Boolean): CommandResult =
+    val document = scope.document
+    if HeaderFooters.oddEven(document) == on then CommandResult.Handled
+    else
+      Sections.of(document).headOption match
+        case None          => CommandResult.Pass
+        case Some(section) =>
+          handled(
+            setupOf(
+              scope,
+              section,
+              format => if on then format + OddEvenPages(true) else format - OddEvenPages.propertyId
+            )
+          )
+
+  // Removes a story; a selection in it goes to the start of the body first.
+  private def leave(scope: TransformScope, story: HeaderFooterNode): Either[UpdateError, Unit] =
+    val document = scope.document
+    val inside   = scope.selection.exists {
+      case range: RangeSelection =>
+        Vector(range.anchor, range.focus).exists(point =>
+          Flow.storyOfPoint(document, point) == story.id
+        )
+      case _ => false
+    }
+    val moved =
+      if !inside then Right(())
+      else
+        Flow
+          .firstCaret(document, document.rootId)
+          .fold[Either[UpdateError, Unit]](Right(()))(point =>
+            scope.select(RangeSelection.caret(point))
+          )
+    moved.flatMap(_ => scope.remove(story.id))
+
+  private def caretInto(scope: TransformScope, story: NodeId): Either[UpdateError, Unit] =
+    Flow
+      .firstCaret(scope.document, story)
+      .toRight(UpdateError.Rejected(SectionError("The story has no place for a caret.")))
+      .flatMap(point => scope.select(RangeSelection.caret(point)))
+
+  /** The node a section's stories stand under, made in the head for a first section without one. */
+  private def holderOf(scope: TransformScope, section: Section): Either[UpdateError, NodeId] =
+    section.node.flatMap(scope.document.node) match
+      case Some(node: SectionSetupNode) => Right(node.id)
+      case _                            =>
+        setupOf(scope, section, identity).flatMap(_ =>
+          FirstSectionNode
+            .of(scope.document)
+            .map(_.id)
+            .toRight(UpdateError.Rejected(SectionError("The first section has no node.")))
+        )
+
+  // A new story with one empty paragraph in the Header or Footer style, where the document has it.
+  private def makeStory(
+      scope: TransformScope,
+      generator: NodeIdGenerator,
+      section: Section,
+      role: HeaderFooterRole,
+      variant: HeaderFooterVariant
+  ): Either[UpdateError, NodeId] =
+    holderOf(scope, section).flatMap { holder =>
+      val document = scope.document
+      val ids      = generator.nextBatch(3, document.contains)
+      val style    = StyleId(role.toString)
+      val format   =
+        if StyleSheet.of(document).style(style).isDefined then FormatSet.of(ParagraphStyle(style))
+        else FormatSet.empty
+      scope
+        .insert(
+          holder,
+          document.childrenOf(holder).length,
+          HeaderFooterNode(ids(0), role, variant, Vector(ids(1))),
+          Vector(ParagraphNode(ids(1), Vector(ids(2)), format), TextNode(ids(2), ""))
+        )
+        .map(_ => ids(0))
+    }
+
+  // A copy of a story, with new ids, as a section's own.
+  private def copyStory(
+      scope: TransformScope,
+      generator: NodeIdGenerator,
+      story: HeaderFooterNode,
+      section: Section
+  ): Either[UpdateError, NodeId] =
+    holderOf(scope, section).flatMap { holder =>
+      val document = scope.document
+      val nodes    = document.subtreeOf(story.id).toVector.flatMap(document.node)
+      val fresh    = generator.nextBatch(nodes.length, document.contains)
+      val ids      = nodes.map(_.id).zip(fresh).toMap
+      def keyed(node: EditorNode): EditorNode =
+        def rekey[N <: EditorNode](kind: NodeType[N]): EditorNode =
+          kind.rekey(kind.project(node).get, ids(node.id))
+        def children[N <: ElementNode](kind: ElementNodeType[N], element: EditorNode): EditorNode =
+          kind.withChildren(kind.project(element).get, kind.project(node).get.children.map(ids))
+        val descriptor = document.schema.descriptorFor(node).get
+        val renamed    = rekey(descriptor)
+        descriptor match
+          case element: ElementNodeType[?] => children(element, renamed)
+          case _                           => renamed
+      val copied = nodes.map(keyed)
+      scope
+        .insert(holder, document.childrenOf(holder).length, copied.head, copied.tail)
+        .map(_ => copied.head.id)
+    }
 
   /** Sets the setup of a section's node, making the head's first section when there is none. */
   private def setupOf(

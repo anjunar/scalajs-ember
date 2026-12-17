@@ -160,6 +160,15 @@ object SectionJsonCodecs:
           .map(PageVerticalAlignment(_))
     )
 
+  val oddEvenPages: PropertyJsonCodec[OddEvenPages] =
+    property(OddEvenPages)(value => Vector("on" -> JsonValue.Bool(value.on)))((payload, at) =>
+      payload.required("on", at).flatMap {
+        case JsonValue.Bool(on) => Right(OddEvenPages(on))
+        case other              =>
+          Left(DecodeError.TypeMismatch("boolean", JsonValue.kindOf(other), at.field("on")))
+      }
+    )
+
   /** The page properties. */
   val properties: PropertySupport = PropertySupport.of(
     pageSize,
@@ -168,7 +177,8 @@ object SectionJsonCodecs:
     sectionBreak,
     pageNumbering,
     titlePage,
-    verticalAlignment
+    verticalAlignment,
+    oddEvenPages
   )
 
   val section: NodeJsonCodec[SectionNode] = new NodeJsonCodec[SectionNode]:
@@ -203,5 +213,40 @@ object SectionJsonCodecs:
     ): Either[DecodeError, FirstSectionNode] =
       FormatJson.readFormatAs("setup", payload, context).map(FirstSectionNode(id, _))
 
-  /** Both nodes and the page properties, to add to a profile's JSON. */
-  val json: JsonSupport = JsonSupport.of(section, firstSection).withProperties(properties)
+  /** A header or footer: its role and variant, `header` and `default` as JSON writes enum cases. */
+  val headerFooter: NodeJsonCodec[HeaderFooterNode] = new NodeJsonCodec[HeaderFooterNode]:
+    val nodeType: NodeType[HeaderFooterNode] = HeaderFooterNode
+
+    def encode(
+        node: HeaderFooterNode,
+        context: EncodeContext
+    ): Either[EncodeError, Vector[(String, JsonValue)]] =
+      Right(
+        Vector(
+          "role"    -> JsonValue.Str(wire(node.role)),
+          "variant" -> JsonValue.Str(wire(node.variant))
+        )
+      )
+
+    def decode(
+        id: NodeId,
+        payload: JsonValue.Obj,
+        context: DecodeContext
+    ): Either[DecodeError, HeaderFooterNode] =
+      for
+        role <- enumAt(payload, "role", HeaderFooterRole.values, "a header or footer role")(
+          context.path
+        )
+        variant <- enumAt(
+          payload,
+          "variant",
+          HeaderFooterVariant.values,
+          "a header or footer variant"
+        )(context.path)
+      yield HeaderFooterNode(id, role, variant)
+
+  /** The section nodes, their headers and footers, and the page properties, to add to a profile's
+    * JSON.
+    */
+  val json: JsonSupport =
+    JsonSupport.of(section, firstSection, headerFooter).withProperties(properties)

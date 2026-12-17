@@ -137,6 +137,21 @@ final class DocumentProjection private[ui] (
               "Ein Knoten mit Kindern braucht ein Element, an dem sie haengen koennen (§15.1)."
           )
 
+    /** An opaque element's view may show its subtree itself ([[OpaqueElement]], D-WL170): then no
+      * group is attached and its descendants have no views.
+      */
+    override def ownsSubtrees: Boolean = true
+
+    override def ownsSubtree(view: AbstractComponent): Boolean = view.isInstanceOf[OpaqueElement]
+
+    override def refreshSubtree(
+        view: AbstractComponent,
+        element: ElementNode,
+        document: DocumentRead
+    ): Unit = view match
+      case opaque: OpaqueElement => opaque.showSubtree(element, document)
+      case _                     => ()
+
     def setItems(group: Group, items: Vector[EditorNode]): Unit = group.setItems(items)
 
     def viewIn(group: Group, id: NodeId): Option[AbstractComponent] = group.componentFor(id)
