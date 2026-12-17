@@ -296,9 +296,9 @@ object DocxReviewSpec:
 
   /** A document with every kind of revision and three comments: a thread of two, resolved, on a
     * word; a comment with a reference and no range, as LibreOffice writes one; and one the text
-    * does not hold.
+    * does not hold. `edit` is applied to the text of each part.
     */
-  def reviewed(): Array[Byte] =
+  def reviewed(edit: (String, String) => String = (_, text) => text): Array[Byte] =
     val body =
       s"""<w:p><w:r><w:t xml:space="preserve">Alt </w:t></w:r><w:ins ${change(
           7
@@ -390,12 +390,12 @@ object DocxReviewSpec:
              |$overrides</Types>""".stripMargin
         ),
         Fixtures.deflated("_rels/.rels", Fixtures.packageRelationships),
-        Fixtures.deflated("word/document.xml", main),
+        Fixtures.deflated("word/document.xml", edit("word/document.xml", main)),
         Fixtures.deflated(
           "word/_rels/document.xml.rels",
           s"""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">$rels</Relationships>"""
         )
-      ) ++ parts.map((name, content, _, _, _) => Fixtures.deflated(name, content))
+      ) ++ parts.map((name, content, _, _, _) => Fixtures.deflated(name, edit(name, content)))
     )
 
   /** A document made in Ember: "Hallo Welt", " Welt" inserted by Demo, a comment on "Hallo". */

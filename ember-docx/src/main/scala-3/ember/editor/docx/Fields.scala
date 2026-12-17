@@ -136,6 +136,11 @@ private[docx] object Fields:
       var index = 0
       while index < blocks.length do
         begins(blocks(index)).flatMap(spec => ends(blocks, index).map(spec -> _)) match
+          // A table of contents in a tracked change stays its paragraphs: the node would lose the
+          // change (DX4).
+          case Some((_, last)) if revised(blocks.slice(index, last + 1)) =>
+            out ++= blocks.slice(index, last + 1)
+            index = last + 1
           case Some((spec, last)) =>
             if blocks.slice(index, last + 1).exists {
                 case paragraph: Block.Paragraph =>
@@ -155,6 +160,29 @@ private[docx] object Fields:
             out += blocks(index)
             index += 1
       out.result()
+
+  /** Whether any of `blocks` holds a tracked change of the review. */
+  private def revised(blocks: Vector[Block]): Boolean =
+    def marked(items: Vector[Inline]): Boolean = items.exists {
+      case Inline.Text(_, marks)  => marks.markIds.exists(ember.editor.review.ReviewMarks.changeIds)
+      case Inline.Break(_, marks) => marks.markIds.exists(ember.editor.review.ReviewMarks.changeIds)
+      case foreign: Inline.Foreign =>
+        foreign.marks.markIds.exists(ember.editor.review.ReviewMarks.changeIds)
+      case Inline.Field(_, marks) => marks.markIds.exists(ember.editor.review.ReviewMarks.changeIds)
+      case Inline.Note(_, _, marks) =>
+        marks.markIds.exists(ember.editor.review.ReviewMarks.changeIds)
+      case Inline.Picture(_, _, marks) =>
+        marks.markIds.exists(ember.editor.review.ReviewMarks.changeIds)
+      case Inline.Link(_, children) => marked(children)
+    }
+    blocks.exists {
+      case paragraph: Block.Paragraph =>
+        paragraph.format.exists(property =>
+          ember.editor.review.ReviewProperties.ids(property.propertyId) ||
+            property.propertyId == PendingFormatChange.propertyId
+        ) || marked(paragraph.inlines)
+      case _ => false
+    }
 
   // A bookmark a table of contents names: a link's place, or the bookmark of a `PAGEREF` or of a
   // `HYPERLINK \l`.

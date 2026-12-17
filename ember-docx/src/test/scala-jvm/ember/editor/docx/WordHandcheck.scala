@@ -40,7 +40,8 @@ object WordHandcheck:
 
   private def await[A](future: Future[A]): A = Await.result(future, Duration.Inf)
 
-  private val schema = DocxRoundTripSpec.schema
+  // The Word level with the review (DX4): it reads every file of the others as the Word level does.
+  private val schema = DocxReviewSpec.schema
 
   def main(args: Array[String]): Unit =
     args.toList match
@@ -51,14 +52,15 @@ object WordHandcheck:
         Files.createDirectories(folder)
         val media = DocxMediaStore.inMemory()
         Vector(
-          "01-formatvorlagen.docx"      -> styles,
-          "02-tabellen.docx"            -> tables,
-          "03-listen.docx"              -> lists,
-          "04-bilder.docx"              -> pictures(media),
-          "05-seiteneinrichtung.docx"   -> pageSetup(media),
-          "06-kopf-und-fusszeilen.docx" -> headersAndFooters,
-          "07-fussnoten.docx"           -> notes,
-          "08-verzeichnis.docx"         -> contents
+          "01-formatvorlagen.docx"             -> styles,
+          "02-tabellen.docx"                   -> tables,
+          "03-listen.docx"                     -> lists,
+          "04-bilder.docx"                     -> pictures(media),
+          "05-seiteneinrichtung.docx"          -> pageSetup(media),
+          "06-kopf-und-fusszeilen.docx"        -> headersAndFooters,
+          "07-fussnoten.docx"                  -> notes,
+          "08-verzeichnis.docx"                -> contents,
+          "09-kommentare-und-aenderungen.docx" -> review
         ).foreach((name, document) => keep(folder.resolve(name), document, media))
 
   // -------------------------------------------------------------------------------------------
@@ -166,12 +168,13 @@ object WordHandcheck:
     def document(
         blocks: Vector[NodeId],
         styles: Vector[StyleNode] = Vector.empty,
-        first: Option[FirstSectionNode] = None
+        first: Option[FirstSectionNode] = None,
+        parts: Vector[NodeId] = Vector.empty
     ): Document =
       val sheet = StyleSheetNode.of(DefaultTemplate.defaults, DefaultTemplate.styles ++ styles)
       val root  = RootNode(id(), blocks)
       val bare  = DefaultTemplate.headOf(id())
-      val head  = bare.copy(children = bare.children ++ first.map(_.id))
+      val head  = bare.copy(children = bare.children ++ first.map(_.id) ++ parts)
       val nodes = built.result() ++ Vector(root, head, sheet) ++ DefaultTemplate.styles ++ styles ++
         (DefaultTemplate.numberingNode +: DefaultTemplate.definitions) ++ first
       Document
@@ -762,4 +765,139 @@ object WordHandcheck:
         caption,
         b.para("Über diesem Absatz steht „Tabelle 1: Ein Beispiel“.")
       )
+    )
+
+  /** Comments and tracked changes (DX4, docs/RELEASE-3.2.0.md): a thread with a reply, a resolved
+    * one, an insertion, a deletion, a change of formatting, a paragraph inserted, a paragraph whose
+    * format changed, a move and a row inserted, with tracking on.
+    */
+  def review: Document =
+    val b   = new Blocks
+    val ada = ember.editor.review.Author("Ada Muster", "Ada Muster", "AM")
+    val bob = ember.editor.review.Author("Bob Beispiel", "Bob Beispiel", "BB")
+    val at  = ember.editor.review.Timestamp.parse("2026-12-17T09:00:00Z")
+    def change(id: String, author: ember.editor.review.Author) =
+      ember.editor.review.Change(id, author, at)
+    val open                                                               = b.id()
+    val resolved                                                           = b.id()
+    def comment(author: ember.editor.review.Author, value: String): NodeId =
+      b.add(ember.editor.review.CommentNode(b.id(), author, at, Vector(b.para(value))))
+    val first = b.add(
+      ember.editor.review.CommentThreadNode(
+        open,
+        Vector(
+          comment(ada, "Bitte prüfen: stimmt das Wort?"),
+          comment(bob, "Ja, das ist eine Antwort auf Adas Kommentar.")
+        )
+      )
+    )
+    val second = b.add(
+      ember.editor.review.CommentThreadNode(
+        resolved,
+        Vector(comment(bob, "Dieser Kommentar ist als erledigt markiert.")),
+        resolved = true
+      )
+    )
+    val comments = b.add(
+      ember.editor.review
+        .CommentsNode(ember.editor.review.CommentsNode.fixedId, Vector(first, second))
+    )
+    val tracking =
+      b.add(ember.editor.review.TrackChangesNode(ember.editor.review.TrackChangesNode.fixedId))
+    val refs = (thread: NodeId) => ember.editor.review.CommentRefs(Set(thread))
+    val row  = (values: Vector[String], format: FormatSet) =>
+      b.add(
+        TableRowNode(
+          b.id(),
+          values.map(value => b.add(TableCellNode(b.id(), Vector(b.para(value))))),
+          format
+        )
+      )
+    b.document(
+      Vector(
+        b.heading(HeadingLevel.H1, "Kommentare und Änderungen"),
+        b.para(
+          "Änderungen nachverfolgen ist eingeschaltet. Am Rand stehen zwei Kommentare und die " +
+            "Änderungen von Ada Muster und Bob Beispiel."
+        ),
+        b.paragraph(
+          FormatSet.empty,
+          b.text("Dieses "),
+          b.text("Wort", refs(open)),
+          b.text(" trägt einen Kommentar von Ada mit Bobs Antwort darunter; dieses "),
+          b.text("auch", refs(resolved)),
+          b.text(" einen erledigten von Bob.")
+        ),
+        b.paragraph(
+          FormatSet.empty,
+          b.text("Eingefügt von Ada: "),
+          b.text(
+            "dieser Text ist als eingefügt markiert.",
+            ember.editor.review.Inserted(change("c1", ada))
+          )
+        ),
+        b.paragraph(
+          FormatSet.empty,
+          b.text("Gelöscht von Bob: "),
+          b.text(
+            "dieser Text ist als gelöscht markiert.",
+            ember.editor.review.Deleted(change("c2", bob))
+          )
+        ),
+        b.paragraph(
+          FormatSet.empty,
+          b.text("Formatiert von Ada: "),
+          b.text(
+            "fett, vorher kursiv",
+            StandardMarks.Strong,
+            ember.editor.review.Reformatted(change("c3", ada), MarkSet.of(StandardMarks.Emphasis))
+          )
+        ),
+        b.paragraph(
+          FormatSet.of(ember.editor.review.ParagraphInserted(change("c4", bob))),
+          b.text("Dieser Absatz ist als Ganzes von Bob eingefügt.")
+        ),
+        b.paragraph(
+          FormatSet.of(
+            Alignment(Align.Center),
+            ember.editor.review.FormatChanged(
+              change("c5", ada),
+              FormatSet.empty,
+              Some(ember.editor.review.TextBlockKind.Paragraph)
+            )
+          ),
+          b.text("Dieser Absatz ist zentriert; vorher war er linksbündig.")
+        ),
+        b.paragraph(
+          FormatSet.empty,
+          b.text("Verschoben von hier: "),
+          b.text(
+            "der verschobene Satz.",
+            ember.editor.review.Deleted(change("c6", ada), Some("verschoben1"))
+          )
+        ),
+        b.paragraph(
+          FormatSet.empty,
+          b.text("Verschoben nach hier: "),
+          b.text(
+            "der verschobene Satz.",
+            ember.editor.review.Inserted(change("c7", ada), Some("verschoben1"))
+          )
+        ),
+        b.add(
+          TableNode(
+            b.id(),
+            Vector(
+              row(Vector("Zeile 1", "steht schon"), FormatSet.empty),
+              row(
+                Vector("Zeile 2", "von Bob eingefügt"),
+                FormatSet.of(ember.editor.review.RowInserted(change("c8", bob)))
+              )
+            ),
+            header = false,
+            Vector(ColumnAlignment.Default, ColumnAlignment.Default)
+          )
+        )
+      ),
+      parts = Vector(tracking, comments)
     )

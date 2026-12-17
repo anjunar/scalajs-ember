@@ -488,8 +488,10 @@ object DocxImport:
               val threadId = ids.next()
               threadIds(standIn) = threadId
               val built = thread.flatMap(id => reader.element(id)).map { element =>
+                // A comment holds no comment: the export writes none there.
                 val read = reviewed(
-                  new BodyReader(commentContext).blocks(Wml.clean(element).elements, Vector.empty)
+                  new BodyReader(commentContext).blocks(Wml.clean(element).elements, Vector.empty),
+                  comments = false
                 )
                 val content =
                   if read.nonEmpty then read

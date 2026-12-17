@@ -37,6 +37,12 @@ import scala.jdk.CollectionConverters.*
   */
 object SchemaCheck:
 
+  /** `--review`: the corpus read with the review (DX4), comments and changes mapped. */
+  @volatile private var review = false
+
+  private def readSchema: ember.editor.core.Schema =
+    if review then DocxReviewSpec.schema else DocxRoundTripSpec.schema
+
   private val Mc = "http://schemas.openxmlformats.org/markup-compatibility/2006"
 
   /** The schemas of the parts a package can hold, by the namespace of their root. */
@@ -251,7 +257,7 @@ object SchemaCheck:
       val bytes = Files.readAllBytes(file)
       val media = DocxMediaStore.inMemory()
       await(
-        DocxImport.read(bytes, DocxRoundTripSpec.schema, media, NodeIdGenerator.sequential("n"))
+        DocxImport.read(bytes, readSchema, media, NodeIdGenerator.sequential("n"))
       ) match
         case Left(error)     => Outcome(file.toString, "import", error.kind, Vector.empty)
         case Right(imported) =>
@@ -286,7 +292,7 @@ object SchemaCheck:
           val bytes = Files.readAllBytes(Paths.get(file))
           val media = DocxMediaStore.inMemory()
           val first = await(
-            DocxImport.read(bytes, DocxRoundTripSpec.schema, media, NodeIdGenerator.sequential("n"))
+            DocxImport.read(bytes, readSchema, media, NodeIdGenerator.sequential("n"))
           ).fold(e => throw new IllegalStateException(e.kind), identity)
           val out = await(DocxExport.write(first.document, media))
             .fold(e => throw new IllegalStateException(e.kind), _.bytes)
@@ -303,6 +309,8 @@ object SchemaCheck:
               }
             }
           return
+        case "--review" :: tail =>
+          review = true; rest = tail
         case "--details" :: file :: tail =>
           details = Some(Paths.get(file)); rest = tail
         case "--threads" :: n :: tail =>
@@ -340,6 +348,22 @@ object SchemaCheck:
       await(DocxExport.write(document, DocxMediaStore.inMemory()))
         .fold(e => throw new IllegalStateException(e.kind), _.bytes)
     )
+    // Comments and changes made in Ember, and the fixture of every kind of revision after a round
+    // trip with the review (DX4).
+    val reviewMade = await(DocxExport.write(DocxReviewSpec.made, DocxMediaStore.inMemory()))
+      .fold(e => throw new IllegalStateException(e.kind), _.bytes)
+    val reviewFixture = DocxReviewSpec.reviewed()
+    val reviewMedia   = DocxMediaStore.inMemory()
+    val reviewRead    = await(
+      DocxImport.read(
+        reviewFixture,
+        DocxReviewSpec.schema,
+        reviewMedia,
+        NodeIdGenerator.sequential("n")
+      )
+    ).fold(e => throw new IllegalStateException(e.kind), identity)
+    val reviewWritten = await(DocxExport.write(reviewRead.document, reviewMedia))
+      .fold(e => throw new IllegalStateException(e.kind), _.bytes)
     val fixture = Fixtures.docx()
     val media   = DocxMediaStore.inMemory()
     val again   = await(
@@ -348,14 +372,16 @@ object SchemaCheck:
     val written = await(DocxExport.write(again.document, media))
       .fold(e => throw new IllegalStateException(e.kind), _.bytes)
     for (name, result) <- Vector(
-        "a new document"                -> parts(schemas, None, fresh),
-        "a new document with a picture" -> parts(schemas, None, pictured),
-        "a new document with a table"   -> parts(schemas, None, tabled),
-        "a new document with lists"     -> parts(schemas, None, listed),
-        "a new document with sections"  -> parts(schemas, None, sectioned),
-        "a new document with fields"    -> parts(schemas, None, made(0)),
-        "a new document with a note"    -> parts(schemas, None, made(1)),
-        "the fixture"                   -> parts(schemas, Some(fixture), written)
+        "a new document"                           -> parts(schemas, None, fresh),
+        "a new document with a picture"            -> parts(schemas, None, pictured),
+        "a new document with a table"              -> parts(schemas, None, tabled),
+        "a new document with lists"                -> parts(schemas, None, listed),
+        "a new document with sections"             -> parts(schemas, None, sectioned),
+        "a new document with fields"               -> parts(schemas, None, made(0)),
+        "a new document with a note"               -> parts(schemas, None, made(1)),
+        "a new document with comments and changes" -> parts(schemas, None, reviewMade),
+        "the fixture of the review" -> parts(schemas, Some(reviewFixture), reviewWritten),
+        "the fixture"               -> parts(schemas, Some(fixture), written)
       )
     do
       println(s"$name: ${result.count(_.checked)} parts checked, ${result

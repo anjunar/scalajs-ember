@@ -189,6 +189,31 @@ def counts(doc):
         "tables": doc.getTextTables().getCount(),
         "graphics": graphics.getCount(),
         "pictures": pictures,
+        **review_counts(doc),
+    }
+
+
+def review_counts(doc):
+    """The tracked changes LibreOffice sees, by its kind, its comments and how many of them are
+    resolved, and whether it records changes (DX4)."""
+    redlines = {}
+    enumeration = doc.getRedlines().createEnumeration()
+    while enumeration.hasMoreElements():
+        kind = enumeration.nextElement().getPropertyValue("RedlineType")
+        redlines[kind] = redlines.get(kind, 0) + 1
+    comments = resolved = 0
+    fields = doc.getTextFields().createEnumeration()
+    while fields.hasMoreElements():
+        field = fields.nextElement()
+        if field.supportsService("com.sun.star.text.TextField.Annotation"):
+            comments += 1
+            if field.getPropertySetInfo().hasPropertyByName("Resolved") and field.getPropertyValue("Resolved"):
+                resolved += 1
+    return {
+        "redlines": redlines,
+        "comments": comments,
+        "resolved": resolved,
+        "records_changes": bool(doc.getPropertyValue("RecordChanges")),
     }
 
 
@@ -420,6 +445,13 @@ def main(argv):
                     result.get("tables"),
                     result.get("graphics"),
                 )
+                if result.get("redlines") or result.get("comments"):
+                    line += "  changes %s  comments %s (%s resolved)%s" % (
+                        sum(result["redlines"].values()),
+                        result["comments"],
+                        result["resolved"],
+                        "  recording" if result.get("records_changes") else "",
+                    )
             if "probe" in result:
                 line += "  probe %s" % json.dumps(result["probe"])
             if "error" in result:

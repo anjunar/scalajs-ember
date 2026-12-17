@@ -191,6 +191,9 @@ object CorpusRun:
         NodeIdGenerator.sequential("n")
       )
     ).fold(e => throw new IllegalStateException(e.kind), _.document)
+    // The test file itself beside its export, so that what a program sees in both can be compared.
+    Files.createDirectories(out)
+    Files.write(out.resolve("original-review.docx"), DocxReviewSpec.reviewed())
     checked(
       out,
       "dx4",

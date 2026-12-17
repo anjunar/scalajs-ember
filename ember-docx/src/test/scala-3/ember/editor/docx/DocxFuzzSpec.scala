@@ -1,6 +1,6 @@
 package ember.editor.docx
 
-import ember.editor.core.NodeIdGenerator
+import ember.editor.core.{Document, NodeIdGenerator, Schema}
 import org.scalatest.flatspec.AsyncFlatSpec
 import org.scalatest.matchers.should.Matchers
 
@@ -21,7 +21,14 @@ final class DocxFuzzSpec extends AsyncFlatSpec with Matchers:
   import DocxRoundTripSpec.{schema, withoutParts}
 
   /** What one changed file did: refused, or taken and written back as the same model. */
-  private def attempt(bytes: Array[Byte]): Future[String] =
+  private def attempt(bytes: Array[Byte]): Future[String] = attemptWith(bytes, schema, withoutParts)
+
+  /** The same with another schema and its comparison: the review's (DX4). */
+  private def attemptWith(
+      bytes: Array[Byte],
+      schema: Schema,
+      withoutParts: Document => String
+  ): Future[String] =
     DocxImport
       .read(bytes, schema, DocxMediaStore.inMemory(), NodeIdGenerator.sequential("n"))
       .flatMap {
@@ -44,9 +51,12 @@ final class DocxFuzzSpec extends AsyncFlatSpec with Matchers:
       .recover { case error: Throwable => "exception: " + error.getClass.getName }
 
   /** The outcomes of every case, one after the other. */
-  private def all(cases: Vector[Array[Byte]]): Future[Vector[String]] =
+  private def all(
+      cases: Vector[Array[Byte]],
+      one: Array[Byte] => Future[String] = attempt
+  ): Future[Vector[String]] =
     cases.foldLeft(Future.successful(Vector.empty[String])) { (done, bytes) =>
-      done.flatMap(outcomes => attempt(bytes).map(outcomes :+ _))
+      done.flatMap(outcomes => one(bytes).map(outcomes :+ _))
     }
 
   private val pieces = Vector(
@@ -405,4 +415,67 @@ final class DocxFuzzSpec extends AsyncFlatSpec with Matchers:
     yield
       outcomes.filterNot(o => o.startsWith("refused: xml:") || o == "taken") shouldBe empty
       outcomes.count(_ == "taken") should be > 150
+  }
+
+  /** Markup of the review, for its cases alone. */
+  private val reviewPieces = Vector(
+    "<w:ins w:id=\"90\" w:author=\"X\">",
+    "</w:ins>",
+    "<w:del w:id=\"91\" w:author=\"\" w:date=\"nonsense\">",
+    "</w:del>",
+    "<w:r><w:delText>y</w:delText></w:r>",
+    "<w:r><w:delInstrText> TOC </w:delInstrText></w:r>",
+    "<w:moveFrom w:id=\"92\">",
+    "</w:moveFrom>",
+    "<w:moveTo w:id=\"93\" w:author=\"X\">",
+    "</w:moveTo>",
+    "<w:moveFromRangeStart w:id=\"94\" w:name=\"move1\"/>",
+    "<w:moveFromRangeEnd w:id=\"94\"/>",
+    "<w:moveToRangeStart w:id=\"95\" w:name=\"\"/>",
+    "<w:moveToRangeEnd w:id=\"99\"/>",
+    "<w:commentRangeStart w:id=\"0\"/>",
+    "<w:commentRangeStart w:id=\"7\"/>",
+    "<w:commentRangeEnd w:id=\"1\"/>",
+    "<w:commentRangeEnd w:id=\"2\"/>",
+    "<w:r><w:commentReference w:id=\"3\"/></w:r>",
+    "<w:r><w:commentReference w:id=\"0\"/></w:r>",
+    "<w:rPrChange w:id=\"96\"><w:rPr><w:i/><w:u w:val=\"single\"/></w:rPr></w:rPrChange>",
+    "<w:pPrChange w:id=\"97\" w:author=\"X\"><w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr></w:pPrChange>",
+    "<w:pPrChange w:id=\"98\"><w:pPr><w:numPr><w:numId w:val=\"1\"/></w:numPr></w:pPr></w:pPrChange>",
+    "<w:trPr><w:del w:id=\"99\"/></w:trPr>",
+    "<w:trackRevisions/>",
+    "<w:trackRevisions w:val=\"0\"/>",
+    "<w:annotationRef/>",
+    "<w15:commentEx w15:paraId=\"0A000002\" w15:paraIdParent=\"0A000002\"/>",
+    "<w15:commentEx w15:paraId=\"0A000001\" w15:paraIdParent=\"0A000002\" w15:done=\"x\"/>",
+    "<w:comment w:id=\"0\" w:author=\"Z\"><w:p><w:r><w:t>wieder</w:t></w:r></w:p></w:comment>",
+    "<w:hyperlink w:anchor=\"x\">",
+    "</w:hyperlink>"
+  ) ++ storyPieces.take(4)
+
+  behavior of "the DOCX import of DX4, given changed files"
+
+  it should "write back what it takes of comments and tracked changes changed at random" in {
+    val random = new Random(1750L)
+    val parts  = Vector(
+      "word/document.xml",
+      "word/document.xml",
+      "word/comments.xml",
+      "word/commentsExtended.xml",
+      "word/settings.xml"
+    )
+    val cases = Vector.fill(300) {
+      val part = parts(random.nextInt(parts.length))
+      DocxReviewSpec.reviewed((name, text) =>
+        if name == part then changedElements(text, random, reviewPieces) else text
+      )
+    }
+    for outcomes <- all(
+        cases,
+        attemptWith(_, DocxReviewSpec.schema, DocxReviewSpec.withoutParts)
+      )
+    yield
+      // 6,000 cases of two other seeds were taken or refused as no XML, once.
+      outcomes.filterNot(o => o.startsWith("refused: xml:") || o == "taken") shouldBe empty
+      outcomes.count(_ == "taken") should be > 220
   }

@@ -120,6 +120,26 @@ private[docx] object DocxReview:
         case other        => other
       })
 
+  /** The marks of a piece of a line; a link has none of its own. */
+  def marksOf(inline: Inline): MarkSet = inline match
+    case Inline.Text(_, marks)       => marks
+    case Inline.Break(_, marks)      => marks
+    case foreign: Inline.Foreign     => foreign.marks
+    case Inline.Field(_, marks)      => marks
+    case Inline.Note(_, _, marks)    => marks
+    case Inline.Picture(_, _, marks) => marks
+    case _: Inline.Link              => MarkSet.empty
+
+  /** A piece of a line with `marks` in place of its own; a link stays as it is. */
+  def withMarks(inline: Inline, marks: MarkSet): Inline = inline match
+    case Inline.Text(text, _)             => Inline.Text(text, marks)
+    case Inline.Break(kind, _)            => Inline.Break(kind, marks)
+    case foreign: Inline.Foreign          => foreign.copy(marks = marks)
+    case Inline.Field(read, _)            => Inline.Field(read, marks)
+    case Inline.Note(kind, blocks, _)     => Inline.Note(kind, blocks, marks)
+    case Inline.Picture(read, drawing, _) => Inline.Picture(read, drawing, marks)
+    case link: Inline.Link                => link
+
   /** `inline` with `mark`, on every piece of it. */
   def marked(inline: Inline, mark: TextMark): Inline = inline match
     case Inline.Text(text, marks)             => Inline.Text(text, marks + mark)
@@ -263,10 +283,17 @@ private[docx] final class ReviewPass(
         val tag = foreign.tag
         if tag.startsWith("commentRangeStart:") then
           val id = tag.stripPrefix("commentRangeStart:")
-          known(id)(thread => if comments then open(id) = thread, out += foreign)
+          // A thread holds one range, its first: Word gives a reply the range of the comment it
+          // answers, and a second range would not come back as written (D-WL204).
+          known(id)(
+            thread =>
+              if comments && !anchored(thread) && !open.valuesIterator.contains(thread) then
+                open(id) = thread,
+            out += annotated(foreign)
+          )
         else if tag.startsWith("commentRangeEnd:") then
           val id = tag.stripPrefix("commentRangeEnd:")
-          known(id)(_ => open.remove(id), out += foreign)
+          known(id)(_ => open.remove(id), out += annotated(foreign))
         else if tag.startsWith("commentReference:") then
           known(tag.stripPrefix("commentReference:"))(
             thread =>
@@ -291,18 +318,69 @@ private[docx] final class ReviewPass(
     }
     // From the last to the first, so that a split leaves the places before it as they were.
     points.reverseIterator.foreach((at, thread) => anchor(out, at, thread))
+    val pieces = joined(out.toVector)
     // A change does not cross the edge of a link: what stands in a link, and what stands between
     // two, is a part of its own (D-WL205).
-    if !out.exists(_.isInstanceOf[Inline.Link]) then out.toVector
+    if !pieces.exists(_.isInstanceOf[Inline.Link]) then pieces
     else
       var part = ""
-      out.toVector.map {
+      pieces.map {
         case link: Inline.Link =>
           val inside = review.part()
           part = review.part()
           apart(link, inside)
         case other => if part.isEmpty then other else apart(other, part)
       }
+
+  /** Pieces side by side of one author's change of one kind at one time are one change (D-WL206):
+    * Word may write as one run what Ember holds as pieces, and the export writes each piece as a
+    * run with a revision of its own, which reads back as changes side by side.
+    */
+  private def joined(items: Vector[Inline]): Vector[Inline] =
+    val names                               = mutable.HashMap.empty[String, String]
+    var before                              = MarkSet.empty
+    def same(change: Change, other: Change) =
+      change.id != other.id && change.author == other.author && change.at == other.at
+    def name(change: Change, previous: Option[Change]): Change =
+      names.get(change.id).orElse(previous.filter(same(change, _)).map(_.id)) match
+        case Some(id) =>
+          names(change.id) = id
+          change.copy(id = id)
+        case None => change
+    def join(mark: TextMark): TextMark = mark match
+      case Inserted(change, move) =>
+        Inserted(
+          name(change, ReviewMarks.inserted(before).filter(_.move == move).map(_.change)),
+          move
+        )
+      case Deleted(change, move) =>
+        Deleted(
+          name(change, ReviewMarks.deleted(before).filter(_.move == move).map(_.change)),
+          move
+        )
+      case Reformatted(change, previous) =>
+        Reformatted(
+          name(
+            change,
+            ReviewMarks.reformatted(before).filter(_.previous == previous).map(_.change)
+          ),
+          previous
+        )
+      case other => other
+    items.map {
+      case link: Inline.Link =>
+        before = MarkSet.empty
+        link
+      case inline =>
+        val marks = DocxReview.marksOf(inline)
+        if !marks.markIds.exists(ReviewMarks.changeIds) then
+          before = marks
+          inline
+        else
+          val renamed = MarkSet.from(marks.marks.map(join))
+          before = renamed
+          DocxReview.withMarks(inline, renamed)
+    }
 
   /** `inline` with its changes set apart as `part`. Word's hyperlink holds revisions, never the
     * other way round, so the export writes a change on both sides of a link's edge as two; the
