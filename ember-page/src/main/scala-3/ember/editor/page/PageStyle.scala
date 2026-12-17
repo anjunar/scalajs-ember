@@ -96,6 +96,9 @@ object PageStyle:
        |[$Continued]::before{content:none!important}
        |li[$Continued]{list-style:none}
        |[$HeaderCopy]{user-select:none;-webkit-user-select:none}
+       |.ember-page-line-numbers{position:absolute;width:0;height:0;pointer-events:none;
+       |user-select:none;-webkit-user-select:none}
+       |.ember-page-line-numbers>span{position:absolute;white-space:nowrap;text-align:right}
        |.ember-page-measure{position:absolute!important;left:-100000px;top:0;visibility:hidden;
        |pointer-events:none;contain:layout style;padding:0!important;margin:0!important;border:0!important}
        |.ember-page-measure .ember-pages{background:none;padding:0;min-height:0}

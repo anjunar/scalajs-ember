@@ -34,6 +34,16 @@ object PageText:
     ("break-continuous", "Section break: continuous", "Abschnittsumbruch: fortlaufend"),
     ("break-even-page", "Section break: even page", "Abschnittsumbruch: gerade Seite"),
     ("break-odd-page", "Section break: odd page", "Abschnittsumbruch: ungerade Seite"),
+    ("line-numbers", "Line Numbers", "Zeilennummern"),
+    ("line-numbers-none", "None", "Keine"),
+    ("line-numbers-continuous", "Continuous", "Fortlaufend"),
+    ("line-numbers-page", "Restart Each Page", "Jede Seite neu beginnen"),
+    ("line-numbers-section", "Restart Each Section", "Jeden Abschnitt neu beginnen"),
+    (
+      "suppress-line-numbers",
+      "Suppress for Current Paragraph",
+      "Für aktuellen Absatz unterdrücken"
+    ),
     ("page-setup", "Page Setup", "Seite einrichten"),
     ("margin-top", "Top", "Oben"),
     ("margin-bottom", "Bottom", "Unten"),

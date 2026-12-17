@@ -14,7 +14,7 @@ import ember.editor.layout.{PageLayout, Pages}
 import ember.editor.page.PageView
 import ember.editor.richtext.{Flow, HeadingNode, ParagraphNode, RichText, StandardMarks}
 import ember.editor.search.{FindReplace, SearchQuery}
-import ember.editor.section.{HeaderFooterNode, HeaderFooterRole, HeaderFooterTarget, HeaderFooterVariant, PageSetupChange, SectionCommands, SectionScope, SectionStart}
+import ember.editor.section.{HeaderFooterNode, HeaderFooterRole, HeaderFooterTarget, HeaderFooterVariant, LineNumberRestart, LineNumbering, PageSetupChange, SectionCommands, SectionScope, SectionStart}
 import ember.editor.field.{FieldCommands, FieldKind, TocNode, TocSpec}
 import ember.editor.format.PageBreakBefore
 import ember.editor.note.{NoteCommands, NoteKind, NoteNode}
@@ -580,6 +580,64 @@ object PageFixtures:
         }*)
       }
     }*)
+
+  /** Numbers the lines of every section, every `countBy`th line from 1 on each page, or none for 0
+    * (WL9).
+    */
+  @JSExport
+  def lineNumbers(countBy: Int): Boolean =
+    val numbering =
+      if countBy == 0 then LineNumbering.off
+      else LineNumbering(countBy = countBy, restart = LineNumberRestart.EachPage)
+    session
+      .dispatch(
+        SectionCommands.ChangePageSetup,
+        PageSetupChange(set = FormatSet.of(numbering), scope = SectionScope.Whole)
+      )
+      .exists(_.wasHandled)
+
+  /** The line numbers of each page: the number, the right edge of its box, the middle of its box
+    * from top to bottom, and the left edge of the page's first column; with whether its layer is
+    * never edited and hidden from assistive technology.
+    */
+  @JSExport
+  def lineNumberBoxes(): js.Array[js.Array[js.Array[Any]]] =
+    js.Array((0 until view.pageCount).map { at =>
+      view.pageElement(at).fold(js.Array[js.Array[Any]]()) { sheet =>
+        val column = Option(sheet.querySelector(".ember-page-column"))
+          .map(_.getBoundingClientRect().left)
+          .getOrElse(0.0)
+        val layers = sheet.querySelectorAll(".ember-page-line-numbers").toVector
+        js.Array(layers.flatMap { layer =>
+          val closed = layer.getAttribute("contenteditable") == "false" &&
+            layer.getAttribute("aria-hidden") == "true"
+          layer.querySelectorAll("span").toVector.map { number =>
+            val box = number.getBoundingClientRect()
+            js.Array[Any](number.textContent, box.right, (box.top + box.bottom) / 2, column, closed)
+          }
+        }*)
+      }
+    }*)
+
+  /** The middle of each line of the `paragraph`th text block on screen, from top to bottom. */
+  @JSExport
+  def lineMiddles(paragraph: Int): js.Array[Double] =
+    textBlockAt(paragraph).fold(js.Array[Double]()) { block =>
+      val rects = view.elementsOf(block).flatMap { element =>
+        val range = surface.ownerDocument.createRange()
+        range.selectNodeContents(element)
+        val all = range.getClientRects()
+        (0 until all.length).map(i => all(i))
+      }
+      // One rectangle per line: the tallest of those that share a top.
+      val lines = rects
+        .filter(_.height > 0)
+        .groupBy(rect => math.round(rect.top))
+        .toVector
+        .sortBy(_._1)
+        .map((_, same) => same.maxBy(_.height))
+      js.Array(lines.map(rect => (rect.top + rect.bottom) / 2)*)
+    }
 
   /** Starts the `paragraph`th text block on a new page, or not. */
   @JSExport

@@ -2,13 +2,14 @@ package ember.editor.pageactions
 
 import ember.editor.actions.{ActionText, DocumentActions, EditorAddition, Measures, ParagraphRuler, RulerPage}
 import ember.editor.core.*
+import ember.editor.format.{FormatCommands, TextBlocks}
 import ember.editor.richtext.{BreakKind, RichText}
 import ember.editor.section.*
 import ember.editor.toolbar.*
 
 /** The Layout group of the Word profile (docs/WORD-LEVEL-PLAN.md, 5.12): margins, orientation,
-  * size, columns, breaks and the Page Setup dialog, over the sections the selection touches. An
-  * application hands it to a document editor beside the page module's view
+  * size, columns, breaks, line numbers and the Page Setup dialog, over the sections the selection
+  * touches. An application hands it to a document editor beside the page module's view
   * (`DocumentEditorOptions.additions`); an editor without pages leaves it out (D-WL112).
   */
 object PageActions extends EditorAddition:
@@ -65,6 +66,23 @@ object PageActions extends EditorAddition:
 
   /** A size upright, its width the smaller length. */
   def upright(size: PageSize): PageSize = if size.landscape then size.turned else size
+
+  /** The Line Numbers list, in Word's order: none, or numbers that restart where the key says. */
+  val lineNumbers: Vector[(String, Option[LineNumberRestart])] = Vector(
+    "none"       -> None,
+    "continuous" -> Some(LineNumberRestart.Continuous),
+    "page"       -> Some(LineNumberRestart.EachPage),
+    "section"    -> Some(LineNumberRestart.EachSection)
+  )
+
+  /** The key of the Line Numbers list a section's numbers show as. */
+  def lineNumbersKey(numbering: LineNumbering): String =
+    if !numbering.on then "none"
+    else
+      numbering.restart match
+        case LineNumberRestart.Continuous  => "continuous"
+        case LineNumberRestart.EachPage    => "page"
+        case LineNumberRestart.EachSection => "section"
 
 /** What the Breaks list inserts, in Word's order: a page or column break in the text, or a section
   * break.
@@ -158,7 +176,9 @@ final class PageActions(
   private def changeSelected(id: String, edit: PageSetup => PageSetup): Either[EditorError, Unit] =
     change(id, sections, SectionScope.Selected, edit)
 
-  /** The group: margins, orientation, size, columns, breaks and the Page Setup dialog. */
+  /** The group: margins, orientation, size, columns, breaks, line numbers and the Page Setup
+    * dialog.
+    */
   def group: ToolbarGroup =
     ToolbarGroup(
       text("layout"),
@@ -242,6 +262,23 @@ final class PageActions(
           () => ValueState(enabled, None),
           insertBreak
         ),
+        ToolbarChoice[String](
+          "line-numbers",
+          text("line-numbers"),
+          PageActions.lineNumbers.map((key, _) => ToolbarOption(key, text(s"line-numbers-$key"))),
+          () => ValueState(enabled, commonLines.map(PageActions.lineNumbersKey)),
+          lineNumbers
+        ),
+        ToolbarAction(
+          "suppress-line-numbers",
+          text("suppress-line-numbers"),
+          () =>
+            CommandState(
+              enabled && suppressible.nonEmpty,
+              Some(if suppressed then "true" else "false")
+            ),
+          () => suppressLineNumbers(!suppressed)
+        ),
         ToolbarDialog(
           "page-setup",
           text("page-setup"),
@@ -250,6 +287,66 @@ final class PageActions(
         )
       )
     )
+
+  // -----------------------------------------------------------------------------------------
+  // Line numbers (WL9)
+  // -----------------------------------------------------------------------------------------
+
+  /** The line numbers of every touched section, or none where they differ. */
+  def commonLines: Option[LineNumbering] =
+    val all = LineNumbering.of(session.document)
+    sections.flatMap(section => all.lift(section.index)).distinct match
+      case Vector(one) => Some(one)
+      case _           => None
+
+  /** Numbers the lines of the selected sections as the key of the Line Numbers list says: `none`,
+    * or `continuous`, `page` or `section` for where the count restarts. A section that numbers
+    * already keeps its step, first number and distance; one that does not starts with Word's: every
+    * line, from 1, at the automatic distance.
+    */
+  def lineNumbers(key: String): Either[EditorError, Unit] =
+    PageActions.lineNumbers.find(_._1 == key) match
+      case None               => Left(ToolbarFailure(text("line-numbers")))
+      case Some((_, restart)) =>
+        val first = LineNumbering
+          .of(session.document)
+          .lift(sections.headOption.fold(0)(_.index))
+          .filter(_.on)
+          .getOrElse(LineNumbering())
+        val value = restart.fold(LineNumbering.off)(at => first.copy(restart = at))
+        if commonLines.contains(value) then Right(())
+        else
+          dispatch(
+            "line-numbers",
+            SectionCommands.ChangePageSetup,
+            PageSetupChange(set = FormatSet.of(value))
+          )
+
+  // The paragraphs and headings of the selection, the blocks whose lines are counted.
+  private def suppressible: Vector[EditorNode] =
+    val document = session.document
+    TextBlocks
+      .blocksIn(document, session.selection)
+      .flatMap(document.node)
+      .filter(node => TextBlocks.isTextBlock(node))
+
+  private def suppressed: Boolean =
+    val blocks = suppressible
+    blocks.nonEmpty && blocks.forall {
+      case formatted: FormattedNode => formatted.format.get(SuppressLineNumbers).exists(_.on)
+      case _                        => false
+    }
+
+  /** Leaves the selected paragraphs out of the count, or takes them back into it. */
+  def suppressLineNumbers(on: Boolean): Either[EditorError, Unit] =
+    if on then
+      dispatch("suppress-line-numbers", FormatCommands.SetBlockFormat, SuppressLineNumbers(true))
+    else
+      dispatch(
+        "suppress-line-numbers",
+        FormatCommands.ClearBlockFormat,
+        SuppressLineNumbers.propertyId
+      )
 
   /** Inserts a break of the Breaks list at the selection. */
   def insertBreak(kind: PageBreak): Either[EditorError, Unit] = kind match

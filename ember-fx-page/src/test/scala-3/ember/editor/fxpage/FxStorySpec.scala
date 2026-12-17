@@ -6,7 +6,7 @@ import ember.editor.format.PageBreakBefore
 import ember.editor.fx.FxContainerView
 import ember.editor.note.{NoteCommands, NoteKind, NoteNode}
 import ember.editor.richtext.{HeadingNode, ParagraphNode, RichText}
-import ember.editor.section.{HeaderFooterRole, HeaderFooterTarget, HeaderFooterVariant, PageSetupChange, SectionColumns, SectionCommands, SectionScope}
+import ember.editor.section.{HeaderFooterRole, HeaderFooterTarget, HeaderFooterVariant, LineNumbering, PageSetupChange, SectionColumns, SectionCommands, SectionScope}
 import javafx.scene.input.{MouseButton, MouseEvent}
 import javafx.scene.text.TextFlow
 import org.scalatest.funsuite.AnyFunSuite
@@ -411,6 +411,45 @@ final class FxStorySpec extends AnyFunSuite:
       }
       columns(separator = false)
       assert(lines().isEmpty)
+      assert(f.sound().isEmpty, f.sound())
+    }
+  }
+
+  test("a section that numbers its lines shows the numbers left of its body, never in the text") {
+    using(new FxPageFixture(1)) { f =>
+      def numbers(page: Int): Vector[javafx.scene.text.Text] = f.fx {
+        f.column
+          .page(page)
+          .chromeNodes
+          .collect {
+            case text: javafx.scene.text.Text
+                if text.getStyleClass.contains("ember-fx-line-number") =>
+              text
+          }
+      }
+      assert(numbers(0).isEmpty)
+      val (paragraph, run) = firstParagraph(f)
+      val before           = f.text(paragraph)
+      caret(f, run, 0)
+      f.dispatch(
+        SectionCommands.ChangePageSetup,
+        PageSetupChange(FormatSet.of(LineNumbering(countBy = 2)))
+      )
+      f.settle()
+      val shown = numbers(0)
+      assert(shown.nonEmpty)
+      assert(shown.map(_.getText).take(3) == Vector("2", "4", "6"))
+      f.fx {
+        val page = f.column.layout.pages.head.geometry
+        shown.foreach(text =>
+          assert(text.getBoundsInParent.getMaxX <= page.start, s"${text.getBoundsInParent}")
+        )
+        assert(shown.map(_.getBoundsInParent.getMinY).sliding(2).forall(p => p(0) < p(1)))
+        assert(f.editor.view.textBlock(paragraph).get.plainText == before)
+      }
+      f.dispatch(SectionCommands.ChangePageSetup, PageSetupChange(FormatSet.of(LineNumbering.off)))
+      f.settle()
+      assert(numbers(0).isEmpty)
       assert(f.sound().isEmpty, f.sound())
     }
   }

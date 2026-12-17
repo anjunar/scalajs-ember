@@ -1,13 +1,14 @@
 package ember.editor.fxpage
 
 import ember.editor.core.*
-import ember.editor.format.{FormatMarkResolver, RepeatHeaderRow}
+import ember.editor.format.{FormatMarkResolver, RepeatHeaderRow, ResolvedRunFormat}
 import ember.editor.fx.*
 import ember.editor.field.{DateParts, FieldContext, FieldNode, FieldValues, TocNode}
 import ember.editor.layout.*
 import ember.editor.note.{NoteIndex, NoteKind, NoteNode, NoteValue}
 import ember.editor.richtext.{BreakKind, BreakNode, Flow, StructuralElementNode}
-import ember.editor.section.{HeaderFooterNode, Sections}
+import ember.editor.fxdocument.FxFormatting
+import ember.editor.section.{HeaderFooterNode, LineNumbering, Sections}
 import javafx.application.Platform
 import javafx.collections.{FXCollections, ObservableList}
 import javafx.event.EventHandler
@@ -735,8 +736,22 @@ final class FxPageColumn(
     shownBy.foreach((story, pages) =>
       if !livePage.get(story).exists(pages.contains) then livePage(story) = pages.head
     )
-    val usedMirrors                = mutable.HashSet.empty[(NodeId, Int)]
-    val usedLines                  = mutable.HashSet.empty[Region]
+    val usedMirrors = mutable.HashSet.empty[(NodeId, Int)]
+    val usedLines   = mutable.HashSet.empty[Region]
+    // Line numbers (WL9): the labels of each page, in the font of the document's defaults.
+    val numbers =
+      if !LineNumbering.any(document) then Vector.empty
+      else
+        val context = resolver.contextOf(document)
+        val style   =
+          FxFormatting.text(
+            ResolvedRunFormat(context.sheet.defaults.marks, Vector.empty),
+            FxTextStyle()
+          )
+        LineNumbers
+          .of(composed, input, measurer, document, context)
+          .map(_.map(label => (label, style)))
+    val usedNumbers                = mutable.HashSet.empty[Text]
     def used(line: Region): Region =
       usedLines += line
       line
@@ -802,10 +817,23 @@ final class FxPageColumn(
             )
           }
       }
+      // Each number ends where the label says, in the middle of its line's box.
+      val labels = numbers.lift(index).getOrElse(Vector.empty).map { (label, style) =>
+        val text   = lineNumber(index, label, style)
+        val bounds = text.getLayoutBounds
+        usedNumbers += text
+        (
+          text: Node,
+          geometry.start + label.end - bounds.getWidth,
+          geometry.top + label.top + (label.bottom - label.top - bounds.getHeight) / 2,
+          bounds.getWidth,
+          bounds.getHeight
+        )
+      }
       pageBoxes(index).showChrome(
         header.flatMap(area(_, top = true)).toVector ++ footer
           .flatMap(area(_, top = false))
-          .toVector ++ lines ++ columnLines
+          .toVector ++ lines ++ columnLines ++ labels
       )
     }
     mirrorsOf.filterInPlace { (key, mirror) =>
@@ -817,10 +845,25 @@ final class FxPageColumn(
     // Lines of places no page has any more go.
     separators.filterInPlace((_, line) => usedLines(line))
     columnLines.filterInPlace((_, line) => usedLines(line))
+    lineNumbers.filterInPlace((_, text) => usedNumbers(text))
     pageNumbersInMirrors()
     dimChrome()
 
   private val separators  = mutable.HashMap.empty[(Int, Double, Double), Region]
+  private val lineNumbers = mutable.HashMap.empty[(Int, LineLabel, FxTextStyle), Text]
+
+  // A line's number (WL9): never edited, never a node of the document.
+  private def lineNumber(page: Int, label: LineLabel, style: FxTextStyle): Text =
+    lineNumbers.getOrElseUpdate(
+      (page, label, style), {
+        val text = new Text(label.number.toString)
+        style.applyTo(text, view.theme)
+        text.setTextOrigin(VPos.TOP)
+        text.setMouseTransparent(true)
+        text.getStyleClass.add("ember-fx-line-number")
+        text
+      }
+    )
   private val columnLines = mutable.HashMap.empty[(Int, Double, Double), Region]
 
   // The line between two columns (`SectionColumns.separator`, WL6): black, as Word draws it.

@@ -240,3 +240,33 @@ test('a line stands in the middle of the gap between columns where the section w
   expect((await call(page, 'columnLineBoxes')).flat().length).toBe(0)
   await expectSound(page)
 })
+
+test('a section that numbers its lines shows each number beside its line, never in the text', async ({ page }) => {
+  await open(page, 'prose', 3)
+  expect((await call(page, 'lineNumberBoxes')).flat().length).toBe(0)
+  expect(await call(page, 'lineNumbers', 1)).toBe(true)
+  await settle(page)
+  const pages = await call(page, 'lineNumberBoxes')
+  expect(pages.length).toBeGreaterThan(1)
+  for (const numbers of pages) {
+    // Each page counts from 1, every line, left of the first column, in a layer never edited.
+    expect(numbers.map(([n]) => n)).toEqual(numbers.map((_, i) => String(i + 1)))
+    for (const [, right, , column, closed] of numbers) {
+      expect(right).toBeLessThan(column)
+      expect(closed).toBe(true)
+    }
+  }
+  // The numbers of the first paragraph stand in the middle of its lines.
+  const middles = await call(page, 'lineMiddles', 0)
+  expect(middles.length).toBeGreaterThan(1)
+  middles.forEach((middle, i) => expect(Math.abs(pages[0][i][2] - middle)).toBeLessThan(2))
+  await expectSound(page)
+  // Every second line, then none.
+  expect(await call(page, 'lineNumbers', 2)).toBe(true)
+  await settle(page)
+  expect((await call(page, 'lineNumberBoxes'))[0].slice(0, 3).map(([n]) => n)).toEqual(['2', '4', '6'])
+  expect(await call(page, 'lineNumbers', 0)).toBe(true)
+  await settle(page)
+  expect((await call(page, 'lineNumberBoxes')).flat().length).toBe(0)
+  await expectSound(page)
+})

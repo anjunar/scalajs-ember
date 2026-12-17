@@ -81,7 +81,16 @@ final class PageActionsSpec extends AnyFunSuite:
     assert(f.group.label == "Layout")
     assert(
       f.group.items.map(_.id) ==
-        Vector("margins", "orientation", "page-size", "columns", "breaks", "page-setup")
+        Vector(
+          "margins",
+          "orientation",
+          "page-size",
+          "columns",
+          "breaks",
+          "line-numbers",
+          "suppress-line-numbers",
+          "page-setup"
+        )
     )
     assert(
       f.group.items.map(_.label).take(4) == Vector(
@@ -133,6 +142,60 @@ final class PageActionsSpec extends AnyFunSuite:
     assert(f.choice[String]("margins").state().current == None)
     assert(f.choice[Boolean]("orientation").choose(false) == Right(()))
     assert(f.setups.map(_.size) == Vector(PageSize.Letter, PageSize.A4))
+
+  test("The Line Numbers list numbers the selected sections, the action leaves paragraphs out"):
+    val f = Fixture()
+    f.breakAt("p1-t")
+    f.caret("p0-t", 0)
+    val lines = f.choice[String]("line-numbers")
+    assert(
+      lines.options.map(_.label) == Vector(
+        "Keine",
+        "Fortlaufend",
+        "Jede Seite neu beginnen",
+        "Jeden Abschnitt neu beginnen"
+      )
+    )
+    assert(lines.state().current == Some("none"))
+
+    assert(lines.choose("section") == Right(()))
+    assert(
+      LineNumbering.of(f.session.document) ==
+        Vector(LineNumbering(restart = LineNumberRestart.EachSection), LineNumbering.off)
+    )
+    assert(lines.state().current == Some("section"))
+    f.undo()
+    assert(LineNumbering.of(f.session.document) == Vector(LineNumbering.off, LineNumbering.off))
+
+    // A section that numbers keeps its step when the restart changes.
+    f.session.dispatch(
+      SectionCommands.ChangePageSetup,
+      PageSetupChange(FormatSet.of(LineNumbering(countBy = 5)))
+    ): Unit
+    assert(lines.state().current == Some("page"))
+    assert(lines.choose("continuous") == Right(()))
+    assert(
+      LineNumbering.of(f.session.document).head ==
+        LineNumbering(countBy = 5, restart = LineNumberRestart.Continuous)
+    )
+    f.range("p0-t", "p2-t")
+    assert(lines.state().current == None)
+    assert(lines.choose("none") == Right(()))
+    assert(LineNumbering.of(f.session.document) == Vector(LineNumbering.off, LineNumbering.off))
+
+    val suppress = f.item[ToolbarAction]("suppress-line-numbers")
+    f.caret("p0-t", 0)
+    assert(suppress.label == "Für aktuellen Absatz unterdrücken")
+    assert(suppress.state() == CommandState(true, Some("false")))
+    assert(suppress.activate() == Right(()))
+    assert(suppress.state() == CommandState(true, Some("true")))
+    def own(block: String) = f.session.document.node(NodeId(block)).collect {
+      case paragraph: ParagraphNode => paragraph.format.get(SuppressLineNumbers)
+    }
+    assert(own("p0") == Some(Some(SuppressLineNumbers(true))))
+    assert(own("p1") == Some(None))
+    assert(suppress.activate() == Right(()))
+    assert(own("p0") == Some(None))
 
   test("Each choice is one step of the history"):
     val f = Fixture()

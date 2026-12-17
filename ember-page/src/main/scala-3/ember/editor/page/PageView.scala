@@ -1,18 +1,18 @@
 package ember.editor.page
 
 import ember.editor.core.*
-import ember.editor.document.{DocumentLabels, DocumentProfile, DocumentTabs, PagedDocumentView, RunTab, TabbedRun}
-import ember.editor.format.{Align, FormatContext, RepeatHeaderRow}
+import ember.editor.document.{DocumentLabels, DocumentProfile, DocumentTabs, FormatCss, PagedDocumentView, RunTab, TabbedRun}
+import ember.editor.format.{Align, FormatContext, RepeatHeaderRow, ResolvedRunFormat}
 import ember.editor.html.RenderProfile
 import ember.editor.field.{DateParts, FieldNode, FieldValues, TocEntries}
 import ember.editor.layout.*
 import ember.editor.note.{NoteIndex, NoteLabels, NoteNode, NoteValue}
 import ember.editor.richtext.{BreakKind, BreakNode, Flow, StructuralElementNode}
-import ember.editor.section.{HeaderFooterNode, Section, SectionNode, Sections}
+import ember.editor.section.{HeaderFooterNode, LineNumbering, Section, SectionNode, Sections}
 import ember.editor.ui.{ContainerElement, OpaqueElement, ProjectedView, TextRunElement, ViewSupport}
 import com.anjunar.scalaee.ui.browser.{DomNodes, DomRoot, UiBrowser}
 import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime, UiEnvironment}
-import com.anjunar.scalaee.ui.html.ElementComponent
+import com.anjunar.scalaee.ui.html.{ElementComponent, TextComponent}
 import org.scalajs.dom
 
 import scala.collection.mutable
@@ -2145,6 +2145,7 @@ final class PageView private (
           columns(pages(at), wantedColumns(layout.pages(at), sections))
       )
     placeStories(layout, pass)
+    placeLineNumbers(layout)
     collect(pass)
     // Pages the layout no longer has: their parts were taken by the pages before.
     while pages.length > math.max(1, layout.pages.length) do
@@ -2217,6 +2218,61 @@ final class PageView private (
     mark(element, Endnotes, fragment.part == 0 && firstEndnote.contains(fragment.block))
 
   private val Endnotes = "data-ember-endnotes"
+
+  // -----------------------------------------------------------------------------------------
+  // Line numbers (WL9)
+  // -----------------------------------------------------------------------------------------
+
+  // The layer of line numbers each page shows, with the labels it was made for: a page whose labels
+  // are the same keeps its layer.
+  private val lineLayers = mutable.HashMap.empty[PageBox, (PageElement, Vector[LineLabel])]
+
+  /** Puts each page's line numbers into a layer of its own, left of its columns, where a section
+    * numbers its lines: never edited, never read by the input, in the font of the document's
+    * defaults, each number in the middle of its line's box.
+    */
+  private def placeLineNumbers(layout: PageLayout): Unit =
+    val document = this.document
+    val input    = composedInput
+    val labels   =
+      if input == null || !LineNumbering.any(document) then Vector.empty
+      else LineNumbers.of(layout, input, measurer, document, formats)
+    lazy val font =
+      val defaults = ResolvedRunFormat(formats.sheet.defaults.marks, Vector.empty)
+      defaults.font.map(FormatCss.fontFamily).toVector ++
+        defaults.size.map(ember.editor.html.Css.fontSize)
+    pages.zipWithIndex.foreach { (page, at) =>
+      val wanted = labels.lift(at).getOrElse(Vector.empty)
+      val known  = lineLayers.get(page)
+      if !known.exists(_._2 == wanted) then
+        known.foreach((layer, _) =>
+          if layer.isBound && !layer.isDisposed then Runtime.unmount(layer)
+        )
+        lineLayers.remove(page)
+        layout.pages.lift(at).filter(_ => wanted.nonEmpty).foreach { shown =>
+          val geometry = shown.geometry
+          val layer    = Runtime.mount(new PageElement("div"), page.element)
+          layer.setAttribute("class", "ember-page-line-numbers")
+          layer.setAttribute("contenteditable", "false")
+          layer.setAttribute("aria-hidden", "true")
+          layer.setStyle("left", px(geometry.start))
+          layer.setStyle("top", px(geometry.top))
+          font.foreach(declaration => layer.setStyle(declaration.property.name, declaration.value))
+          wanted.foreach { label =>
+            val number = Runtime.mount(new PageElement("span"), layer)
+            val height = label.bottom - label.top
+            number.setStyle("right", px(-label.end))
+            number.setStyle("top", px(label.top))
+            number.setStyle("height", px(height))
+            number.setStyle("line-height", px(height))
+            val text = new TextComponent()
+            Runtime.mount(text, number): Unit
+            text.setText(label.number.toString)
+          }
+          lineLayers.update(page, (layer, wanted))
+        }
+    }
+    lineLayers.filterInPlace((page, _) => pages.contains(page))
 
   // -----------------------------------------------------------------------------------------
   // Headers and footers (WL6)
