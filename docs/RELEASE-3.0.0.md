@@ -1,8 +1,20 @@
 # scala-ee-ui-ember 3.0.0: release checklist
 
 Prepared 2026-12-16 with DX2 of the [Word-level plan](WORD-LEVEL-PLAN.md). The release is the owner's: nothing of it
-is tagged, signed or published, and `master` is pushed up to `10aea2b` (2026-12-16), with a green CI; what came after
-it is local. The owner's steps below start with one decision.
+is tagged, signed or published. The owner's steps below start with one decision.
+
+## The release base
+
+**3.0.0 is `de88925`** (`de889259fbbe64c6f92f1921c87abd38b3987174`, "Record the LibreOffice checks in the plan and the
+release checklist"): `master` as the owner pushed it on 2026-12-16 at 22:20 UTC, with every job of the CI green (run
+49919603938). The release is made on a branch `release/3.0.x` cut at that commit, which takes the version, the
+signed artifacts and the tag `v3.0.0`; nothing else goes onto it. `master` goes on with WL6 for 3.1: it is
+`3.1.0-SNAPSHOT` since `59d5feb`, and no commit on it after `de88925` is part of 3.0.0, this checklist's own updates
+included. A fix for 3.0 is made on `release/3.0.x` and brought to `master` as well.
+
+At `de88925` the READMEs of WL5's five modules (`ember-section`, `ember-layout`, `ember-page`, `ember-fx-page`,
+`ember-page-actions`) still say "Available from 3.1.0" and name `3.1.0`, from before the owner decided that WL5 ships
+with 3.0. The release commit sets them to `3.0.0` with the version (step 2); on `master` they were set in `59d5feb`.
 
 ## What 3.0.0 is
 
@@ -40,6 +52,14 @@ What is in it, by phase of the plan (section 9 and its appendices):
 * **WL5 ships with 3.0** (Q-WL13 of the plan, decided 2026-12-16 at 18:43 local time on a decision card: "Ja, master
   wie er ist als 3.0"). 3.0 is `master` as it is: formatting, DOCX and the page view. 3.1 gets the rest of the page
   functions as the plan has them, WL6 with DX3; 3.2 stays WL8 with DX4.
+
+## Settled after the push of `de88925`
+
+* **The CI is green at the release base.** On the owner's word `master` was pushed up to `de88925` on 2026-12-16
+  (`d5998b6`, the LibreOffice tools and a fixture of the browser harness; `565031b`, D-WL160; `de88925`, the plan
+  and this checklist). Its run 49919603938 passed every job: the Scala job, the browser suite, the Pages build and
+  the deploy, whose GitHub Pages deployment is `de88925`. D-WL160 holds in the three engines of the CI, not only
+  on this machine.
 
 ## Settled after the push of `10aea2b`
 
@@ -124,18 +144,35 @@ LibreOffice 26.8.3, headless, on 2026-12-16 (plan, appendix R; `tools/libreoffic
   `ember-document-formats`, `ember-docx`, `ember-actions` on both platforms, `ember-document`, `ember-fx-document`
   and `ember-fx-document-control`.
 
+After the push of `de88925`: the CI's run 49919603938, every job green (above).
+
 Not checked: Word (decision 1), the editors by hand since WL5's tests, and the whole gate since `cbac380`.
 
 ## The owner's steps
 
 In order. PowerShell, not Git Bash: in Git Bash sbt finds the MSYS `gpg` without the key.
 
-1. **Push and watch the CI.** `master` holds, after `10aea2b`, the LibreOffice tools with a fixture of the browser
-   harness, D-WL160 and these documents, not pushed. After the push every job of `verify` should be green on Java 25.
-   A push to `master` also deploys the browser demo to GitHub Pages.
-2. **Version.** In `build.sbt`, line 6: `version := "3.0.0-SNAPSHOT"` becomes `version := "3.0.0"`. The READMEs
-   already name `3.0.0`; `git grep -n '"3.0.0"' -- '*README.md'` lists them. Commit it
-   ("Release scala-ee-ui-ember 3.0.0").
+1. **The release branch.** With a clean working tree and no sbt server of this folder running (`sbt --client shutdown`
+   stops one, so that the build is loaded again from the branch), cut `release/3.0.x` at the release base and check
+   that it stands there. Git on this machine has `core.autocrlf=true` in its system configuration, and the repository
+   is LF throughout: switching branches without the option writes every file it touches with CRLF.
+
+   ```powershell
+   git -c core.autocrlf=false switch -c release/3.0.x de88925
+   ```
+
+   ```powershell
+   git log -1 --format=%H
+   ```
+
+   It prints `de889259fbbe64c6f92f1921c87abd38b3987174`. Everything from here to step 6 runs on this branch.
+2. **Version.** In `build.sbt`, line 6: `version := "3.0.0-SNAPSHOT"` becomes `version := "3.0.0"`. In the READMEs of
+   `ember-section`, `ember-layout`, `ember-page`, `ember-fx-page` and `ember-page-actions`, "Available from 3.1.0" and
+   the `"3.1.0"` of the dependency become `3.0.0` (`git grep -n '3\.1\.0' -- '*README.md'` lists the ten lines, and
+   lists none after). The other READMEs already name `3.0.0`; `git grep -n '"3.0.0"' -- '*README.md'` lists them.
+   Commit it on the branch ("Release scala-ee-ui-ember 3.0.0") with `git -c core.autocrlf=false commit`. Nothing
+   else changes: the CI runs on `master` and on pull requests, not on this branch, and the release commit changes
+   no code against `de88925`, whose run was green.
 3. **Stage and sign.** Clear the staging of 2.1.0, then sign:
 
    ```powershell
@@ -163,23 +200,28 @@ In order. PowerShell, not Git Bash: in Git Bash sbt finds the MSYS `gpg` without
 5. **Check from Central.** With an empty cache, in a scratch project:
    `"com.anjunar" %% "scala-ee-ui-ember-docx" % "3.0.0"` and `"com.anjunar" %% "scala-ee-ui-ember-fx-document-control" % "3.0.0"`
    on the JVM, `"com.anjunar" %% "scala-ee-ui-ember-document-control" % "3.0.0"` in a Scala.js project, resolve.
-6. **Tag and push.**
+6. **Tag and push.** The tag goes on the release commit of step 2, and the branch is pushed with it, not
+   `master`:
 
    ```powershell
    git tag -a v3.0.0 -m "scala-ee-ui-ember 3.0.0"
    ```
 
    ```powershell
-   git push origin master v3.0.0
+   git push origin release/3.0.x v3.0.0
    ```
 
 7. **GitHub release** `v3.0.0`, marked latest: the Word profile on both platforms, the pages, DOCX, the new names
    (link MIGRATION-3.0.md), Java 23+ for the JavaFX modules.
-8. **After the release.** TASTy-MiMa takes 3.0.0 as its baseline for 3.x (plan 6.2). The docs site (`scala-ee-docs`)
-   names Ember 2.0.0 and the old artifact names: a separate change in that repository.
+8. **After the release.** Back to `master` (`git -c core.autocrlf=false switch master`, after `sbt --client shutdown`),
+   which stays at `3.1.0-SNAPSHOT`; the release commit is not merged into it. TASTy-MiMa takes 3.0.0 as its baseline
+   for 3.x (plan 6.2). The docs site (`scala-ee-docs`) names Ember 2.0.0 and the old artifact names: a separate change
+   in that repository.
 
 ## If something goes wrong
 
 * A failed upload before PUBLISHED: fix, clear the staging, sign again, upload again under the same version (nothing
   was published).
-* After PUBLISHED, Central cannot be undone: a fix is 3.0.1.
+* After PUBLISHED, Central cannot be undone: a fix is 3.0.1, made on `release/3.0.x` and brought to `master`.
+* A fix needed before the release goes onto `release/3.0.x` as a commit of its own before the release commit, and
+  onto `master`; the base then is that commit, and the checks it needs are named with it.
