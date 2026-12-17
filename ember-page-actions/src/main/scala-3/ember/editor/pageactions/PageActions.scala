@@ -8,9 +8,9 @@ import ember.editor.section.*
 import ember.editor.toolbar.*
 
 /** The Layout group of the Word profile (docs/WORD-LEVEL-PLAN.md, 5.12): margins, orientation,
-  * size, columns, breaks, line numbers and the Page Setup dialog, over the sections the selection
-  * touches. An application hands it to a document editor beside the page module's view
-  * (`DocumentEditorOptions.additions`); an editor without pages leaves it out (D-WL112).
+  * size, columns, breaks, line numbers, hyphenation and the Page Setup dialog, over the sections
+  * the selection touches. An application hands it to a document editor beside the page module's
+  * view (`DocumentEditorOptions.additions`); an editor without pages leaves it out (D-WL112).
   */
 object PageActions extends EditorAddition:
 
@@ -176,8 +176,8 @@ final class PageActions(
   private def changeSelected(id: String, edit: PageSetup => PageSetup): Either[EditorError, Unit] =
     change(id, sections, SectionScope.Selected, edit)
 
-  /** The group: margins, orientation, size, columns, breaks, line numbers and the Page Setup
-    * dialog.
+  /** The group: margins, orientation, size, columns, breaks, line numbers, hyphenation and the Page
+    * Setup dialog.
     */
   def group: ToolbarGroup =
     ToolbarGroup(
@@ -279,6 +279,16 @@ final class PageActions(
             ),
           () => suppressLineNumbers(!suppressed)
         ),
+        ToolbarChoice[Boolean](
+          "hyphenation",
+          text("hyphenation"),
+          Vector(
+            ToolbarOption(false, text("hyphenation-none")),
+            ToolbarOption(true, text("hyphenation-automatic"))
+          ),
+          () => ValueState(enabled, Some(Hyphenation.of(session.document).auto)),
+          hyphenate
+        ),
         ToolbarDialog(
           "page-setup",
           text("page-setup"),
@@ -347,6 +357,14 @@ final class PageActions(
         FormatCommands.ClearBlockFormat,
         SuppressLineNumbers.propertyId
       )
+
+  /** Hyphenates the document automatically, or not: Word's Hyphenation list. Its zone, limit and
+    * capitals stay as they are.
+    */
+  def hyphenate(on: Boolean): Either[EditorError, Unit] =
+    val current = Hyphenation.of(session.document)
+    if current.auto == on then Right(())
+    else dispatch("hyphenation", SectionCommands.SetHyphenation, current.copy(auto = on))
 
   /** Inserts a break of the Breaks list at the selection. */
   def insertBreak(kind: PageBreak): Either[EditorError, Unit] = kind match

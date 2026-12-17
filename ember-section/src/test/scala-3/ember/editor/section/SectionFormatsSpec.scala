@@ -26,7 +26,8 @@ final class SectionFormatsSpec extends AnyFlatSpec with Matchers:
       PageNumbering(NumberFormat.LowerRoman, Some(1)),
       TitlePage(true),
       PageVerticalAlignment(PageAlign.Center),
-      LineNumbering(5, 3, Some(Length.millimetres(4)), LineNumberRestart.EachSection)
+      LineNumbering(5, 3, Some(Length.millimetres(4)), LineNumberRestart.EachSection),
+      Hyphenation(zone = Some(Length.millimetres(5)), limit = 2, caps = false)
     )
   )
 
@@ -78,6 +79,9 @@ final class SectionFormatsSpec extends AnyFlatSpec with Matchers:
     text should include("\"format\":\"lowerRoman\"")
     text should include("\"countBy\":5")
     text should include("\"restart\":\"eachSection\"")
+    text should include("\"caps\":false")
+    Hyphenation
+      .of(back) shouldBe Hyphenation(zone = Some(Length.millimetres(5)), limit = 2, caps = false)
   }
 
   it should "give each section the line numbers it says or the section before says (WL9)" in {

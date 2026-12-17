@@ -201,6 +201,31 @@ final class HeaderFooterSpec extends AnyFlatSpec with Matchers:
     HeaderFooters.oddEven(session.document) shouldBe false
   }
 
+  "Hyphenation" should "be the document's, said by the first section, and come back by undo" in {
+    val session = threeSections()
+    Hyphenation.of(session.document) shouldBe Hyphenation.off
+    val on = Hyphenation(limit = 3)
+
+    exec(session, SectionCommands.SetHyphenation, on) shouldBe CommandResult.Handled
+    Hyphenation.of(session.document) shouldBe on
+    FirstSectionNode.of(session.document).get.setup.get(Hyphenation) shouldBe Some(on)
+    range(session, ("p0-t", 0), ("p2-t", 1))
+    exec(
+      session,
+      SectionCommands.ChangePageSetup,
+      PageSetupChange(set = FormatSet.of(Hyphenation.off, TitlePage(true)))
+    ) shouldBe CommandResult.Handled
+    Hyphenation.of(session.document) shouldBe on
+
+    exec(session, SectionCommands.SetHyphenation, Hyphenation.off)
+    Hyphenation.of(session.document) shouldBe Hyphenation.off
+    FirstSectionNode.of(session.document).get.setup.contains(Hyphenation.propertyId) shouldBe false
+    exec(session, HistoryCommands.Undo)
+    Hyphenation.of(session.document) shouldBe on
+    an[EditorContractViolation] should be thrownBy Hyphenation(limit = -1)
+    an[EditorContractViolation] should be thrownBy Hyphenation(zone = Some(Length.emu(-1)))
+  }
+
   it should "be left out of a change of the page setup" in {
     val session = threeSections()
     range(session, ("p0-t", 0), ("p2-t", 1))
@@ -231,6 +256,8 @@ final class HeaderFooterSpec extends AnyFlatSpec with Matchers:
         .map(_.render)
 
     violations(Vector(marker)).mkString should include("odd and even pages")
+    violations(Vector(SectionNode(NodeId("m"), FormatSet.of(Hyphenation())))).mkString should
+      include("Hyphenation is the document's")
     violations(twice +: (story("h1") ++ story("h2"))).mkString should include(
       "one header for its default pages"
     )

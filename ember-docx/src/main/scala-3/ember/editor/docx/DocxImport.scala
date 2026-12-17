@@ -8,7 +8,7 @@ import ember.editor.list.{ListKind, ListNode}
 import ember.editor.note.{NoteKind, NoteNode}
 import ember.editor.review.{CommentNode, CommentThreadNode, CommentsNode, TrackChangesNode}
 import ember.editor.field.{FieldNode, TocNode}
-import ember.editor.section.{FirstSectionNode, HeaderFooterNode, LineNumbering, OddEvenPages, PageSetup, SectionNode}
+import ember.editor.section.{FirstSectionNode, HeaderFooterNode, Hyphenation, LineNumbering, OddEvenPages, PageSetup, SectionNode}
 
 import scala.concurrent.{ExecutionContext, Future}
 
@@ -531,10 +531,12 @@ object DocxImport:
       )
       val reviewNodes  = tracking.toVector ++ settled.fold(commentNodes)(commentNodes.map)
       val firstSection = firstSectPr.map { sectPr =>
-        val oddEven = DocxSections.oddEven(trees.get(Role.Settings).map(_._2))
+        val settings    = trees.get(Role.Settings).map(_._2)
+        val oddEven     = DocxSections.oddEven(settings)
+        val hyphenation = DocxSections.hyphenation(settings).filterNot(_ == Hyphenation.off)
         FirstSectionNode(
           FirstSectionNode.fixedId,
-          FormatSet.from(firstSetup ++ Option.when(oddEven)(OddEvenPages(true))),
+          FormatSet.from(firstSetup ++ Option.when(oddEven)(OddEvenPages(true)) ++ hyphenation),
           firstIds
         )
       }

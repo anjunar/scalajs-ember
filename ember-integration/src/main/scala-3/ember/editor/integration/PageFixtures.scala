@@ -14,9 +14,9 @@ import ember.editor.layout.{PageLayout, Pages}
 import ember.editor.page.PageView
 import ember.editor.richtext.{Flow, HeadingNode, ParagraphNode, RichText, StandardMarks}
 import ember.editor.search.{FindReplace, SearchQuery}
-import ember.editor.section.{HeaderFooterNode, HeaderFooterRole, HeaderFooterTarget, HeaderFooterVariant, LineNumberRestart, LineNumbering, PageSetupChange, SectionCommands, SectionScope, SectionStart}
+import ember.editor.section.{HeaderFooterNode, HeaderFooterRole, HeaderFooterTarget, HeaderFooterVariant, Hyphenation, LineNumberRestart, LineNumbering, PageSetupChange, SectionCommands, SectionScope, SectionStart}
 import ember.editor.field.{FieldCommands, FieldKind, TocNode, TocSpec}
-import ember.editor.format.PageBreakBefore
+import ember.editor.format.{PageBreakBefore, SuppressHyphenation}
 import ember.editor.note.{NoteCommands, NoteKind, NoteNode}
 import org.scalajs.dom
 
@@ -638,6 +638,62 @@ object PageFixtures:
         .map((_, same) => same.maxBy(_.height))
       js.Array(lines.map(rect => (rect.top + rect.bottom) / 2)*)
     }
+
+  /** Hyphenates the document automatically, or not (WL9). */
+  @JSExport
+  def hyphenation(on: Boolean): Boolean =
+    session
+      .dispatch(SectionCommands.SetHyphenation, if on then Hyphenation() else Hyphenation.off)
+      .exists(_.wasHandled)
+
+  /** Leaves the `paragraph`th text block out of the document's hyphenation. */
+  @JSExport
+  def suppressHyphenation(paragraph: Int): Boolean =
+    caret(paragraph, 0, after = false) &&
+      session.dispatch(FormatCommands.SetBlockFormat, SuppressHyphenation(true)).isRight
+
+  /** What the pages hyphenate: whether their root says so and its language, and the computed
+    * `hyphens` of the first part of each of the first `count` text blocks.
+    */
+  @JSExport
+  def hyphens(count: Int): js.Dictionary[Any] =
+    val root  = surface.querySelector(".ember-pages")
+    val parts = (0 until count).map { at =>
+      textBlockAt(at).flatMap(view.elementsOf(_).headOption).fold("") { element =>
+        val style = dom.window.getComputedStyle(element)
+        Option(style.getPropertyValue("hyphens"))
+          .filter(_.nonEmpty)
+          .getOrElse(style.getPropertyValue("-webkit-hyphens"))
+      }
+    }
+    js.Dictionary(
+      "on"     -> (root != null && root.hasAttribute("data-ember-hyphenate")),
+      "lang"   -> (if root == null then "" else Option(root.getAttribute("lang")).getOrElse("")),
+      "blocks" -> js.Array(parts*)
+    )
+
+  /** Gives the `paragraph`th text block a text that breaks only at soft hyphens: `count` times a
+    * word of two syllables.
+    */
+  @JSExport
+  def softHyphens(paragraph: Int, count: Int): Boolean =
+    select(paragraph, 0, paragraph, Int.MaxValue) &&
+      insertText(("Silben\u00adtrennung\u00ad" * count).stripSuffix("\u00ad"))
+
+  /** The run pieces that show a hyphen at a part's end: the last character of each, and the hyphen
+    * the engine draws after it.
+    */
+  @JSExport
+  def hyphenPieces(): js.Array[js.Array[String]] =
+    val found = surface.querySelectorAll("[data-ember-hyphen]")
+    js.Array((0 until found.length).map { at =>
+      val element = found(at).asInstanceOf[dom.Element]
+      val text    = element.textContent
+      js.Array(
+        text.lastOption.fold("")(char => f"${char.toInt}%04x"),
+        dom.window.getComputedStyle(element, "::after").getPropertyValue("content")
+      )
+    }*)
 
   /** Starts the `paragraph`th text block on a new page, or not. */
   @JSExport

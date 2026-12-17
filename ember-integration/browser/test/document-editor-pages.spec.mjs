@@ -278,6 +278,9 @@ test.describe('The document editor with pages', () => {
     await selectAndFocus(page, 3, 0, 3, 0)
     const ruler = page.locator('.ember-document-editor__ruler')
     await expect(ruler).toBeVisible()
+    // The ruler at the viewport's top, so that a tab dragged off it stays in the viewport, as
+    // Firefox wants it, below a toolbar of any height.
+    await ruler.evaluate(element => element.scrollIntoView({ block: 'start' }))
     const format = block => call(page, 'formatOf', block).then(JSON.parse)
     const box = selector => page.locator(selector).first().boundingBox()
     // The ruler stands where the caret's page stands, as wide.

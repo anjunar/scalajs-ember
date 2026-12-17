@@ -44,6 +44,9 @@ object PageText:
       "Suppress for Current Paragraph",
       "Für aktuellen Absatz unterdrücken"
     ),
+    ("hyphenation", "Hyphenation", "Silbentrennung"),
+    ("hyphenation-none", "None", "Keine"),
+    ("hyphenation-automatic", "Automatic", "Automatisch"),
     ("page-setup", "Page Setup", "Seite einrichten"),
     ("margin-top", "Top", "Oben"),
     ("margin-bottom", "Bottom", "Unten"),

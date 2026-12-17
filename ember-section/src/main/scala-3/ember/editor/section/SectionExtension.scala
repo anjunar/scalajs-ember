@@ -47,6 +47,9 @@ final class SectionExtension private (generator: NodeIdGenerator) extends Extens
         CommandRegistration(SectionCommands.RemoveHeaderFooter)((scope, target) =>
           SectionEditing.removeHeaderFooter(scope, target)
         ),
+        CommandRegistration(SectionCommands.SetHyphenation)((scope, value) =>
+          SectionEditing.setHyphenation(scope, value)
+        ),
         CommandRegistration(SectionCommands.SetOddEvenPages)((scope, on) =>
           SectionEditing.setOddEvenPages(scope, on)
         ),

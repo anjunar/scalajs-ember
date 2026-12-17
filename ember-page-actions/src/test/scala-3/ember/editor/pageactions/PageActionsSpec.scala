@@ -89,6 +89,7 @@ final class PageActionsSpec extends AnyFunSuite:
           "breaks",
           "line-numbers",
           "suppress-line-numbers",
+          "hyphenation",
           "page-setup"
         )
     )
@@ -196,6 +197,20 @@ final class PageActionsSpec extends AnyFunSuite:
     assert(own("p1") == Some(None))
     assert(suppress.activate() == Right(()))
     assert(own("p0") == Some(None))
+
+  test("The Hyphenation list turns the document's hyphenation on and off, as one step"):
+    val f           = Fixture()
+    val hyphenation = f.choice[Boolean]("hyphenation")
+    f.caret("p1-t", 0)
+    assert(hyphenation.options.map(_.label) == Vector("Keine", "Automatisch"))
+    assert(hyphenation.state().current == Some(false))
+    assert(hyphenation.choose(true) == Right(()))
+    assert(Hyphenation.of(f.session.document) == Hyphenation())
+    assert(hyphenation.state().current == Some(true))
+    f.undo()
+    assert(Hyphenation.of(f.session.document) == Hyphenation.off)
+    assert(hyphenation.choose(false) == Right(()))
+    assert(Hyphenation.of(f.session.document) == Hyphenation.off)
 
   test("Each choice is one step of the history"):
     val f = Fixture()

@@ -202,6 +202,32 @@ object SectionJsonCodecs:
         }
     )
 
+  val hyphenation: PropertyJsonCodec[Hyphenation] =
+    property(Hyphenation)(value =>
+      Vector(
+        "auto"  -> JsonValue.Bool(value.auto),
+        "limit" -> JsonValue.num(value.limit),
+        "caps"  -> JsonValue.Bool(value.caps)
+      ) ++ value.zone.map(zone => "zone" -> length(zone))
+    ) { (payload, at) =>
+      def flag(name: String): Either[DecodeError, Boolean] =
+        payload.required(name, at).flatMap {
+          case JsonValue.Bool(on) => Right(on)
+          case other              =>
+            Left(DecodeError.TypeMismatch("boolean", JsonValue.kindOf(other), at.field(name)))
+        }
+      for
+        auto  <- flag("auto")
+        limit <- payload.int("limit", at)
+        caps  <- flag("caps")
+        zone  <- payload.get("zone") match
+          case None | Some(JsonValue.Null) => Right(None)
+          case Some(value)                 =>
+            value.asInt(at.field("zone")).map(emu => Some(Length.emu(emu)))
+        hyphenation <- guarded(at)(Hyphenation(auto, zone, limit, caps))
+      yield hyphenation
+    }
+
   /** The page properties. */
   val properties: PropertySupport = PropertySupport.of(
     pageSize,
@@ -213,7 +239,8 @@ object SectionJsonCodecs:
     verticalAlignment,
     oddEvenPages,
     lineNumbering,
-    suppressLineNumbers
+    suppressLineNumbers,
+    hyphenation
   )
 
   val section: NodeJsonCodec[SectionNode] = new NodeJsonCodec[SectionNode]:

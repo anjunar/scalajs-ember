@@ -494,6 +494,54 @@ private[docx] object DocxSections:
         if on then inserted(kept, element("evenAndOddHeaders"), settingsOrder) else kept
       )
 
+  // The settings of hyphenation, in their order.
+  private val hyphenationSettings =
+    Vector("autoHyphenation", "consecutiveHyphenLimit", "hyphenationZone", "doNotHyphenateCaps")
+
+  /** The document's hyphenation as the settings say it (WL9), `None` where they say nothing of it.
+    * A zone or a limit Ember cannot read is Word's default, and the file's element stays as it
+    * stands while the document's hyphenation is unchanged.
+    */
+  def hyphenation(settings: Option[XElem]): Option[Hyphenation] =
+    settings.flatMap { found =>
+      def child(local: String): Option[XElem] = found.child(Wml.w(local))
+      Option.when(hyphenationSettings.exists(child(_).isDefined))(
+        Hyphenation(
+          auto = child("autoHyphenation").exists(element => Values.onOff(value(element))),
+          zone = child("hyphenationZone")
+            .flatMap(value)
+            .flatMap(Values.twips)
+            .filterNot(_.toEmu < 0),
+          limit = child("consecutiveHyphenLimit")
+            .flatMap(value)
+            .flatMap(Values.int)
+            .filter(n => n >= 0 && n <= 32767)
+            .getOrElse(0),
+          caps = !child("doNotHyphenateCaps").exists(element => Values.onOff(value(element)))
+        )
+      )
+    }
+
+  /** `settings` saying the document's hyphenation: the file's elements while they say the same,
+    * else Word's form of it in the settings' order.
+    */
+  def withHyphenation(settings: XElem, wanted: Hyphenation): XElem =
+    if hyphenation(Some(settings)).getOrElse(Hyphenation.off) == wanted then settings
+    else
+      val kept = settings.children.filter {
+        case found: XElem => !hyphenationSettings.exists(local => found.name == Wml.w(local))
+        case _            => true
+      }
+      val written = Vector(
+        Option.when(wanted.auto)(element("autoHyphenation")),
+        Option.when(wanted.limit > 0)(
+          element("consecutiveHyphenLimit", "val" -> wanted.limit.toString)
+        ),
+        wanted.zone.map(zone => element("hyphenationZone", "val" -> Values.twipsText(zone))),
+        Option.when(!wanted.caps)(element("doNotHyphenateCaps"))
+      ).flatten
+      settings.copy(children = written.foldLeft(kept)(inserted(_, _, settingsOrder)))
+
   /** `element` among `children` before the first that the order puts after it, the others as they
     * stand.
     */

@@ -214,7 +214,8 @@ object PageProperties:
     TitlePage,
     PageVerticalAlignment,
     OddEvenPages,
-    LineNumbering
+    LineNumbering,
+    Hyphenation
   )
 
   /** The paragraph properties of pages: [[SuppressLineNumbers]] (WL9). */

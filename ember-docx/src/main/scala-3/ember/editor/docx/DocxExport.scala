@@ -532,10 +532,16 @@ object DocxExport:
       )
       // Whether even pages have headers of their own: the document's, in its settings (D-WL162).
       val oddEven = HeaderFooters.oddEven(document)
-      // The settings: whether even pages have headers of their own, where the sections are mapped,
-      // and whether changes are tracked, where the review is (DX4).
+      // The settings: whether even pages have headers of their own and the hyphenation (WL9), where
+      // the sections are mapped, and whether changes are tracked, where the review is (DX4).
       def settingsOf(found: XElem): XElem =
-        val paged = if mapped then DocxSections.withOddEven(found, oddEven) else found
+        val paged =
+          if mapped then
+            DocxSections.withHyphenation(
+              DocxSections.withOddEven(found, oddEven),
+              Hyphenation.of(document)
+            )
+          else found
         if reviewing then DocxReview.withTracking(paged, tracking) else paged
       val stylesRel = Option.when(wantStyles)(
         DocxRelationship(

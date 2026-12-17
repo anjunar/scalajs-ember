@@ -69,7 +69,17 @@ object SectionNode extends ElementNodeType[SectionNode]:
           )
         )
       else Vector.empty
-    placed ++ oddEven ++ SectionSetup.validate(node, document)
+    val hyphenation =
+      if node.setup.contains(Hyphenation.propertyId) then
+        Vector(
+          Violation.reject(
+            node,
+            "Hyphenation is the document's: the first section says so.",
+            document
+          )
+        )
+      else Vector.empty
+    placed ++ oddEven ++ hyphenation ++ SectionSetup.validate(node, document)
 
 /** The first section's setup: a head part (docs/WORD-LEVEL-PLAN.md, 5.2.2), because the first
   * section has no marker in the body. A document has at most one, under a fixed id; without one the

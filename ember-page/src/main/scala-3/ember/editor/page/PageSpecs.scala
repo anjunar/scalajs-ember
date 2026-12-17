@@ -131,6 +131,12 @@ private[page] object PageSpecs:
       case _                          => Vector.empty
     Spec.Element(block, children)
 
+  /** The last run piece of a spec, by its run and its end: where a part's text ends. */
+  def lastRun(spec: Spec): Option[(NodeId, Int)] = spec match
+    case Spec.Run(id, _, to)       => Some((id, to))
+    case Spec.Element(_, children) => children.reverseIterator.flatMap(lastRun).nextOption()
+    case Spec.Leaf(_)              => None
+
   /** A container showing the leaves `included` names, each with the lines it shows (`None` for all
     * of them), the text blocks among them through `textRange`. Elements around no included leaf are
     * left out.

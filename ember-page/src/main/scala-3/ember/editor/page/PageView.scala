@@ -8,7 +8,7 @@ import ember.editor.field.{DateParts, FieldNode, FieldValues, TocEntries}
 import ember.editor.layout.*
 import ember.editor.note.{NoteIndex, NoteLabels, NoteNode, NoteValue}
 import ember.editor.richtext.{BreakKind, BreakNode, Flow, StructuralElementNode}
-import ember.editor.section.{HeaderFooterNode, LineNumbering, Section, SectionNode, Sections}
+import ember.editor.section.{HeaderFooterNode, Hyphenation, LineNumbering, Section, SectionNode, Sections}
 import ember.editor.ui.{ContainerElement, OpaqueElement, ProjectedView, TextRunElement, ViewSupport}
 import com.anjunar.scalaee.ui.browser.{DomNodes, DomRoot, UiBrowser}
 import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime, UiEnvironment}
@@ -467,6 +467,7 @@ final class PageView private (
     val body = Runtime.mount(new PageElement("div"), sheet)
     body.setAttribute("class", "ember-page-body")
     measureBody = body
+    hyphenation(document): Unit
 
     // Every block whole in one column of the first page, measured there, then laid out.
     val input = layoutInput(Set.empty)
@@ -527,7 +528,8 @@ final class PageView private (
   // The blocks a commit touched.
   private def touchedBy(commit: Commit): Set[NodeId] =
     val changes = commit.changes
-    if changes.documentReplaced then document.childrenOf(document.rootId).toSet
+    if hyphenation(document) || changes.documentReplaced then
+      document.childrenOf(document.rootId).toSet
     else
       (changes.changedNodes ++ changes.touchedAncestors ++ commit.invalidated)
         .filter(document.contains)
@@ -1549,6 +1551,8 @@ final class PageView private (
     val specs    = mutable.HashMap.empty[NodeId, Vector[Spec]]
     val all      = mutable.HashSet.empty[(NodeId, Int)]
     val replaced = mutable.ArrayBuffer.empty[AbstractComponent]
+    // The run pieces, by run and end, that end a part inside a word: they show a hyphen (WL9).
+    val hyphens = mutable.HashSet.empty[(NodeId, Int)]
 
   private def lookup(key: (NodeId, Int)): Option[Piece] =
     index.get(key._1).flatMap(_.find(_.ordinal == key._2)).filterNot(_.component.isDisposed)
@@ -1638,8 +1642,10 @@ final class PageView private (
     spec match
       case Spec.Run(_, from, to) =>
         component match
-          case run: TextRunElement => run.showRange(from, to)
-          case _                   => ()
+          case run: TextRunElement =>
+            run.showRange(from, to)
+            mark(run, PageStyle.Hyphen, pass.hyphens.contains((id, to)))
+          case _ => ()
         piece.from = from
         piece.to = to
       case Spec.Element(_, children) =>
@@ -1779,7 +1785,7 @@ final class PageView private (
     */
   private def label(component: AbstractComponent, id: NodeId): Unit =
     component match
-      case _: ElementComponent =>
+      case element: ElementComponent =>
         elementOf(component).foreach { found =>
           val style  = found.asInstanceOf[dom.html.Element].style
           val wanted = labelWidth(id)
@@ -1787,7 +1793,53 @@ final class PageView private (
             if wanted.isEmpty then style.removeProperty(DocumentLabels.WidthProperty): Unit
             else style.setProperty(DocumentLabels.WidthProperty, wanted)
         }
+        // A paragraph that leaves itself out of the document's hyphenation (WL9).
+        if hyphenating._1 && PageSpecs.isTextBlock(document, id) then
+          mark(element, PageStyle.NoHyphens, formats.block(document, id).suppressHyphenation)
       case _ => ()
+
+  // -----------------------------------------------------------------------------------------
+  // Hyphenation (WL9)
+  // -----------------------------------------------------------------------------------------
+
+  // What the pages hyphenate: whether the document hyphenates, and the language of its text.
+  private var hyphenating: (Boolean, Option[String]) = (false, None)
+
+  /** Brings the pages and the measuring box to the document's hyphenation and language: the root of
+    * both says the language of the document's text (`lang`), and hyphenates where the document
+    * does. Whether it changed: then every block is measured again.
+    */
+  private def hyphenation(document: DocumentRead): Boolean =
+    val wanted = (
+      Hyphenation.of(document).auto,
+      formats.textWith(document, document.rootId, MarkSet.empty).language.map(_.value)
+    )
+    if wanted == hyphenating then false
+    else
+      hyphenating = wanted
+      Vector(rootComponent, measureRoot).foreach { root =>
+        if root != null && root.isBound then
+          mark(root, PageStyle.Hyphenate, wanted._1)
+          wanted._2 match
+            case Some(tag) => root.setAttribute("lang", tag)
+            case None      => if root.attribute("lang").isDefined then root.removeAttribute("lang")
+      }
+      true
+
+  // Whether a part that ends at `at` of a text block's text ends inside a word: after a soft hyphen,
+  // or between two letters where the block is hyphenated.
+  private def splitsWord(block: NodeId, at: Int): Boolean =
+    val leaves                            = PageSpecs.leaves(document, block)
+    def charAt(offset: Int): Option[Char] = leaves.collectFirst {
+      case (text: TextNode, start) if offset >= start && offset < start + text.text.length =>
+        text.text.charAt(offset - start)
+    }
+    charAt(at - 1) match
+      case Some('\u00ad')                  => true
+      case Some(before) if before.isLetter =>
+        hyphenating._1 && charAt(at).exists(_.isLetter) &&
+        !formats.block(document, block).suppressHyphenation
+      case _ => false
 
   private def mark(element: ElementComponent, attribute: String, on: Boolean): Unit =
     if element.isBound then
@@ -2043,7 +2095,7 @@ final class PageView private (
       pass.specs.getOrElseUpdate(
         block, {
           val made =
-            fragmentsOf(block).getOrElse(Vector.empty).map(_._2).map(specOf)
+            fragmentsOf(block).getOrElse(Vector.empty).map(_._2).map(specOf(_, pass))
           val totals                  = mutable.HashMap.empty[NodeId, Int]
           def count(spec: Spec): Unit =
             totals.update(spec.node, totals.getOrElse(spec.node, 0) + 1)
@@ -2661,7 +2713,7 @@ final class PageView private (
       (read, leading)
 
   // The spec of one part of a block.
-  private def specOf(fragment: Fragment): Spec =
+  private def specOf(fragment: Fragment, pass: Pass): Spec =
     val block = fragment.block
     if fragment.isWhole then PageSpecs.whole(document, block)
     else if PageSpecs.isTextBlock(document, block) then
@@ -2669,7 +2721,12 @@ final class PageView private (
       val total = PageSpecs.textLength(document, block)
       val from  = lines.lift(fragment.from).getOrElse(total)
       val to    = fragment.to.fold(total)(line => lines.lift(line).getOrElse(total))
-      PageSpecs.range(document, block, from, to, fragment.to.isEmpty)
+      val spec  = PageSpecs.range(document, block, from, to, fragment.to.isEmpty)
+      // A part that ends inside a word, where its line was hyphenated, shows the hyphen the whole
+      // block showed there: the text of a part ends at the edge, where no engine draws one.
+      if to > from && to < total && splitsWord(block, to) then
+        PageSpecs.lastRun(spec).foreach(pass.hyphens += _)
+      spec
     else
       val marks  = measures.get(block).flatMap(m => Option(m.marks)).getOrElse(Vector.empty)
       val until  = fragment.to.getOrElse(marks.length)
@@ -3150,8 +3207,13 @@ final class PageView private (
               .when(local < text.length) {
                 range.setStart(text, local)
                 range.setEnd(text, local + 1)
+                // Chromium gives the letter after a soft hyphen where a line broke two boxes: the
+                // hyphen it drew at the end of the line above and the letter's own (WL9).
                 val rects = range.getClientRects()
-                Option.when(rects.length > 0)((rects(0).top, rects(0).bottom))
+                val drawn = (0 until rects.length).map(rects(_)).findLast(_.width > 0)
+                Option
+                  .when(rects.length > 0)(drawn.getOrElse(rects(0)))
+                  .map(rect => (rect.top, rect.bottom))
               }
               .flatten
           case (Right(leaf), at) =>

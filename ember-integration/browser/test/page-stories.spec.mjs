@@ -270,3 +270,38 @@ test('a section that numbers its lines shows each number beside its line, never 
   expect((await call(page, 'lineNumberBoxes')).flat().length).toBe(0)
   await expectSound(page)
 })
+
+test('a document that hyphenates says so to the engine in its language, but not where a paragraph leaves itself out', async ({ page }) => {
+  await open(page, 'prose', 3)
+  const before = await call(page, 'hyphens', 2)
+  expect(before.on).toBe(false)
+  expect(before.lang).toBe('en-US')
+  expect(before.blocks).toEqual(['manual', 'manual'])
+  expect(await call(page, 'hyphenation', true)).toBe(true)
+  await settle(page)
+  expect(await call(page, 'hyphens', 2)).toEqual({ on: true, lang: 'en-US', blocks: ['auto', 'auto'] })
+  await expectSound(page)
+  expect(await call(page, 'suppressHyphenation', 1)).toBe(true)
+  await settle(page)
+  expect((await call(page, 'hyphens', 2)).blocks).toEqual(['auto', 'manual'])
+  await expectSound(page)
+  expect(await call(page, 'undo')).toBe(true)
+  expect(await call(page, 'undo')).toBe(true)
+  await settle(page)
+  expect(await call(page, 'hyphens', 2)).toEqual({ on: false, lang: 'en-US', blocks: ['manual', 'manual'] })
+  await expectSound(page)
+})
+
+test('a part that ends at a soft hyphen shows the hyphen its line had', async ({ page }) => {
+  await open(page, 'prose', 3)
+  expect(await call(page, 'softHyphens', 0, 400)).toBe(true)
+  await settle(page)
+  expect(await call(page, 'partsOf', 0)).toBeGreaterThan(1)
+  const pieces = await call(page, 'hyphenPieces')
+  expect(pieces.length).toBeGreaterThan(0)
+  for (const [last, after] of pieces) {
+    expect(last).toBe('00ad')
+    expect(after).toBe('"-"')
+  }
+  await expectSound(page)
+})

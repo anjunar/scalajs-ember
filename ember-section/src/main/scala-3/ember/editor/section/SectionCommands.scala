@@ -79,6 +79,12 @@ object SectionCommands:
   val SetOddEvenPages: EditorCommand[Boolean] =
     EditorCommand.of[Boolean]("section.set-odd-even-pages")
 
+  /** Sets the document's automatic hyphenation ([[Hyphenation]], WL9): on the first section, as the
+    * document's own.
+    */
+  val SetHyphenation: EditorCommand[Hyphenation] =
+    EditorCommand.of[Hyphenation]("section.set-hyphenation")
+
 /** Links a header or footer to the section before's, or unlinks it. */
 final case class HeaderFooterLink(target: HeaderFooterTarget, linked: Boolean)
 
@@ -163,12 +169,13 @@ private[section] object SectionEditing:
     val targets  = change.scope match
       case SectionScope.Whole    => Sections.of(document)
       case SectionScope.Selected => Sections.touchedBy(document, scope.selection)
-    // A break's kind is a marker's own, never the first section's; odd and even pages are the
-    // document's, set by their own command.
+    // A break's kind is a marker's own, never the first section's; odd and even pages and
+    // hyphenation are the document's, set by their own commands.
     def own(format: FormatSet): Vector[FormatProperty] =
       format.properties.filterNot(property =>
         property.propertyId == SectionBreak.propertyId ||
-          property.propertyId == OddEvenPages.propertyId
+          property.propertyId == OddEvenPages.propertyId ||
+          property.propertyId == Hyphenation.propertyId
       )
     def changed(section: Section)(format: FormatSet): FormatSet =
       (own(change.set) ++ own(change.each(section.setup)))
@@ -298,6 +305,23 @@ private[section] object SectionEditing:
               scope,
               section,
               format => if on then format + OddEvenPages(true) else format - OddEvenPages.propertyId
+            )
+          )
+
+  def setHyphenation(scope: TransformScope, value: Hyphenation): CommandResult =
+    val document = scope.document
+    if Hyphenation.of(document) == value then CommandResult.Handled
+    else
+      Sections.of(document).headOption match
+        case None          => CommandResult.Pass
+        case Some(section) =>
+          handled(
+            setupOf(
+              scope,
+              section,
+              format =>
+                if value == Hyphenation.off then format - Hyphenation.propertyId
+                else format + value
             )
           )
 

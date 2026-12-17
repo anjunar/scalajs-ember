@@ -50,6 +50,19 @@ object PageStyle:
     */
   val Justified: String = "data-ember-justified"
 
+  /** On the root of the pages and of the measuring box where the document hyphenates (WL9): the
+    * columns hyphenate in the root's language (`lang`).
+    */
+  val Hyphenate: String = "data-ember-hyphenate"
+
+  /** On a paragraph that leaves itself out of the document's hyphenation (WL9). */
+  val NoHyphens: String = "data-ember-no-hyphens"
+
+  /** On the last piece of a run where a part ends inside a word (WL9): it shows the hyphen the line
+    * had in the whole block, which an engine does not draw at the end of a part's text.
+    */
+  val Hyphen: String = "data-ember-hyphen"
+
   /** On the one column of a page that has one: it stands in the body's flow rather than at a place.
     * A caret moved by the keys goes from line to line through the flow, and Firefox misses a line
     * in a positioned box at a page edge.
@@ -96,6 +109,9 @@ object PageStyle:
        |[$Continued]::before{content:none!important}
        |li[$Continued]{list-style:none}
        |[$HeaderCopy]{user-select:none;-webkit-user-select:none}
+       |[$Hyphenate] .ember-page-column{hyphens:auto;-webkit-hyphens:auto}
+       |[$Hyphenate] [$NoHyphens]{hyphens:manual;-webkit-hyphens:manual}
+       |[$Hyphen]::after{content:"-"}
        |.ember-page-line-numbers{position:absolute;width:0;height:0;pointer-events:none;
        |user-select:none;-webkit-user-select:none}
        |.ember-page-line-numbers>span{position:absolute;white-space:nowrap;text-align:right}
