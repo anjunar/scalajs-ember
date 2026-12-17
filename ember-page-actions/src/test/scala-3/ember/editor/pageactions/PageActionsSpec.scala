@@ -5,6 +5,7 @@ import ember.editor.core.*
 import ember.editor.document.{DocumentProfile, ProfileAddition}
 import ember.editor.format.DefaultTemplate
 import ember.editor.history.{History, HistoryCommands}
+import ember.editor.image.{ImageNode, MediaReference, MediaUrlPolicy, PositivePixels}
 import ember.editor.richtext.*
 import ember.editor.section.*
 import ember.editor.toolbar.*
@@ -31,9 +32,19 @@ final class PageActionsSpec extends AnyFunSuite:
     private val blocks = Vector("p0", "p1", "p2")
     private val nodes  = blocks.zipWithIndex.flatMap((name, index) =>
       Vector(
-        ParagraphNode(NodeId(name), Vector(NodeId(s"$name-t"))),
+        ParagraphNode(
+          NodeId(name),
+          Vector(NodeId(s"$name-t")) ++ Option.when(index == 2)(NodeId("img"))
+        ),
         TextNode(NodeId(s"$name-t"), s"Absatz $index")
       )
+    ) :+ ImageNode(
+      NodeId("img"),
+      MediaReference(MediaUrlPolicy.default.parse("media/a.png").toOption.get, None),
+      "Bild",
+      None,
+      PositivePixels.parse(120),
+      PositivePixels.parse(80)
     )
     private val template = DefaultTemplate.nodes
     private val document = Document
@@ -90,7 +101,9 @@ final class PageActionsSpec extends AnyFunSuite:
           "line-numbers",
           "suppress-line-numbers",
           "hyphenation",
-          "page-setup"
+          "page-setup",
+          "position",
+          "wrap-text"
         )
     )
     assert(
@@ -211,6 +224,61 @@ final class PageActionsSpec extends AnyFunSuite:
     assert(Hyphenation.of(f.session.document) == Hyphenation.off)
     assert(hyphenation.choose(false) == Right(()))
     assert(Hyphenation.of(f.session.document) == Hyphenation.off)
+
+  test("Wrap Text floats the selected picture or puts it in its line, as one step (WL9)"):
+    val f        = Fixture()
+    val wrap     = f.choice[String]("wrap-text")
+    def floating = f.session.document.node(NodeId("img")).collect { case image: ImageNode =>
+      image.format.get(Floating)
+    }
+    f.caret("p0-t", 0)
+    assert(!wrap.state().enabled)
+    assert(wrap.choose("square").isLeft)
+    f.session.update(_.select(NodeSelection(Set(NodeId("img")))): Unit): Unit
+    assert(wrap.options.map(_.label).take(2) == Vector("Mit Text in Zeile", "Quadrat"))
+    assert(wrap.state() == ValueState(true, Some("inline")))
+    assert(wrap.choose("top-and-bottom") == Right(()))
+    assert(floating == Some(Some(Floating(wrap = FloatWrap.TopAndBottom))))
+    assert(wrap.state().current == Some("top-and-bottom"))
+    assert(wrap.choose("behind") == Right(()))
+    assert(floating == Some(Some(Floating(wrap = FloatWrap.Behind))))
+    f.undo()
+    assert(floating == Some(Some(Floating(wrap = FloatWrap.TopAndBottom))))
+    assert(wrap.choose("inline") == Right(()))
+    assert(floating == Some(None))
+    assert(wrap.choose("inline") == Right(()))
+
+  test("Position aligns the selected picture in the margins, floating square from its line (WL9)"):
+    val f        = Fixture()
+    val position = f.choice[String]("position")
+    def floating = f.session.document.node(NodeId("img")).collect { case image: ImageNode =>
+      image.format.get(Floating)
+    }
+    f.session.update(_.select(NodeSelection(Set(NodeId("img")))): Unit): Unit
+    assert(position.options.length == 9)
+    assert(position.options.map(_.label).head == "Oben links")
+    assert(position.state() == ValueState(true, None))
+    assert(position.choose("bottom-end") == Right(()))
+    val placed = Floating(
+      FloatAxis(FloatFrom.Margin, align = Some(FloatAlign.End)),
+      FloatAxis(FloatFrom.Margin, align = Some(FloatAlign.End)),
+      FloatWrap.Square
+    )
+    assert(floating == Some(Some(placed)))
+    assert(position.state().current == Some("bottom-end"))
+    assert(f.choice[String]("wrap-text").choose("in-front") == Right(()))
+    assert(position.choose("top-center") == Right(()))
+    assert(
+      floating == Some(
+        Some(
+          placed.copy(
+            horizontal = FloatAxis(FloatFrom.Margin, align = Some(FloatAlign.Center)),
+            vertical = FloatAxis(FloatFrom.Margin, align = Some(FloatAlign.Start)),
+            wrap = FloatWrap.InFront
+          )
+        )
+      )
+    )
 
   test("Each choice is one step of the history"):
     val f = Fixture()

@@ -3,14 +3,16 @@ package ember.editor.pageactions
 import ember.editor.actions.{ActionText, DocumentActions, EditorAddition, Measures, ParagraphRuler, RulerPage}
 import ember.editor.core.*
 import ember.editor.format.{FormatCommands, TextBlocks}
+import ember.editor.image.{ImageCommands, ImageNode}
 import ember.editor.richtext.{BreakKind, RichText}
 import ember.editor.section.*
 import ember.editor.toolbar.*
 
 /** The Layout group of the Word profile (docs/WORD-LEVEL-PLAN.md, 5.12): margins, orientation,
-  * size, columns, breaks, line numbers, hyphenation and the Page Setup dialog, over the sections
-  * the selection touches. An application hands it to a document editor beside the page module's
-  * view (`DocumentEditorOptions.additions`); an editor without pages leaves it out (D-WL112).
+  * size, columns, breaks, line numbers, hyphenation, the Page Setup dialog, and a selected
+  * picture's position and wrapping (WL9), over the sections the selection touches. An application
+  * hands it to a document editor beside the page module's view (`DocumentEditorOptions.additions`);
+  * an editor without pages leaves it out (D-WL112).
   */
 object PageActions extends EditorAddition:
 
@@ -83,6 +85,36 @@ object PageActions extends EditorAddition:
         case LineNumberRestart.Continuous  => "continuous"
         case LineNumberRestart.EachPage    => "page"
         case LineNumberRestart.EachSection => "section"
+
+  /** The Wrap Text list, in Word's order: a picture in its line, or floating with the text wrapped
+    * as the key says (D-WL224).
+    */
+  val wraps: Vector[(String, Option[FloatWrap])] = Vector(
+    "inline"         -> None,
+    "square"         -> Some(FloatWrap.Square),
+    "tight"          -> Some(FloatWrap.Tight),
+    "through"        -> Some(FloatWrap.Through),
+    "top-and-bottom" -> Some(FloatWrap.TopAndBottom),
+    "behind"         -> Some(FloatWrap.Behind),
+    "in-front"       -> Some(FloatWrap.InFront)
+  )
+
+  /** The Position list, in Word's order: a floating picture aligned in the margins, down and
+    * across.
+    */
+  val positions: Vector[(String, (FloatAlign, FloatAlign))] =
+    for
+      (downKey, down) <- Vector(
+        "top"    -> FloatAlign.Start,
+        "middle" -> FloatAlign.Center,
+        "bottom" -> FloatAlign.End
+      )
+      (acrossKey, across) <- Vector(
+        "start"  -> FloatAlign.Start,
+        "center" -> FloatAlign.Center,
+        "end"    -> FloatAlign.End
+      )
+    yield (s"$downKey-$acrossKey", (down, across))
 
 /** What the Breaks list inserts, in Word's order: a page or column break in the text, or a section
   * break.
@@ -294,9 +326,112 @@ final class PageActions(
           text("page-setup"),
           () => CommandState(enabled),
           () => Right(form)
+        ),
+        ToolbarChoice[String](
+          "position",
+          text("position"),
+          PageActions.positions.map((key, _) => ToolbarOption(key, text(s"position-$key"))),
+          () => ValueState(enabled && sized, placedAt),
+          place
+        ),
+        ToolbarChoice[String](
+          "wrap-text",
+          text("wrap-text"),
+          PageActions.wraps.map((key, _) => ToolbarOption(key, text(s"wrap-$key"))),
+          () => ValueState(enabled && sized, picture.map(wrapKey)),
+          wrapText
         )
       )
     )
+
+  // -----------------------------------------------------------------------------------------
+  // Pictures: position and wrapping (WL9)
+  // -----------------------------------------------------------------------------------------
+
+  /** The picture the selection names: one selected as a node, or the one after a caret between
+    * children.
+    */
+  def picture: Option[ImageNode] =
+    val document = session.document
+    session.selection match
+      case Some(selection: NodeSelection) =>
+        selection.nodes.toVector.flatMap(document.node).collectFirst { case image: ImageNode =>
+          image
+        }
+      case Some(range: RangeSelection) =>
+        range.focus match
+          case Point.Children(parent, index, _) =>
+            document.childrenOf(parent).lift(index).flatMap(document.node).collect {
+              case image: ImageNode => image
+            }
+          case _ => None
+      case _ => None
+
+  // Only a picture that says its size floats: the composer keeps that much free.
+  private def sized: Boolean =
+    picture.exists(image => image.width.isDefined && image.height.isDefined)
+
+  private def wrapKey(image: ImageNode): String =
+    val wrap = image.format.get(Floating).map(_.wrap)
+    PageActions.wraps.find(_._2 == wrap).fold("inline")(_._1)
+
+  private def placedAt: Option[String] =
+    picture.flatMap(_.format.get(Floating)).flatMap { floating =>
+      (floating.vertical, floating.horizontal) match
+        case (
+              FloatAxis(FloatFrom.Margin, _, Some(down)),
+              FloatAxis(FloatFrom.Margin, _, Some(across))
+            ) =>
+          PageActions.positions.find(_._2 == (down, across)).map(_._1)
+        case _ => None
+    }
+
+  // Gives the selected picture a new format, as one step; nothing where it stays the same.
+  private def reformat(id: String, edit: ImageNode => FormatSet): Either[EditorError, Unit] =
+    picture.filter(_ => sized) match
+      case None        => Left(ToolbarFailure(text(id)))
+      case Some(image) =>
+        val format = edit(image)
+        if format == image.format then Right(())
+        else dispatch(id, ImageCommands.UpdateImage, (_: ImageNode).copy(format = format))
+
+  /** Wraps the text around the selected picture as the key of the Wrap Text list says, or puts it
+    * in its line. A picture that floats already keeps its place; one that comes out of its line
+    * stands at the start of its column, at the top of its paragraph.
+    */
+  def wrapText(key: String): Either[EditorError, Unit] =
+    PageActions.wraps.find(_._1 == key) match
+      case None            => Left(ToolbarFailure(text("wrap-text")))
+      case Some((_, wrap)) =>
+        reformat(
+          "wrap-text",
+          image =>
+            wrap.fold(image.format - Floating.propertyId)(kind =>
+              image.format + image.format
+                .get(Floating)
+                .fold(Floating(wrap = kind))(
+                  _.copy(wrap = kind)
+                )
+            )
+        )
+
+  /** Aligns the selected picture in the margins as the key of the Position list says. A picture in
+    * its line floats with the text wrapped square around it, as Word's list does; one that floats
+    * already keeps its wrapping and distances.
+    */
+  def place(key: String): Either[EditorError, Unit] =
+    PageActions.positions.find(_._1 == key) match
+      case None                      => Left(ToolbarFailure(text("position")))
+      case Some((_, (down, across))) =>
+        reformat(
+          "position",
+          image =>
+            val floating = image.format.get(Floating).getOrElse(Floating(wrap = FloatWrap.Square))
+            image.format + floating.copy(
+              horizontal = FloatAxis(FloatFrom.Margin, align = Some(across)),
+              vertical = FloatAxis(FloatFrom.Margin, align = Some(down))
+            )
+        )
 
   // -----------------------------------------------------------------------------------------
   // Line numbers (WL9)

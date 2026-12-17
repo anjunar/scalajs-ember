@@ -260,6 +260,34 @@ object DocumentEditorFixtures:
       editor.session.dispatch(ember.editor.richtext.RichText.InsertText, text).isRight &&
       editor.selection.write(editor.session.selection, WriteIntent.Explicit) != null
 
+  /** Inserts a picture of 120 by 80 px at an offset of a block's text, in its line, and selects it
+    * as a node (WL9).
+    */
+  @JSExport
+  def picture(block: Int, offset: Int): Boolean =
+    val image = ember.editor.image.ImageNode(
+      NodeId("picture-1"),
+      ember.editor.image.MediaReference(
+        ember.editor.image.MediaUrlPolicy.default.parse("/media/assets/fixture.png").toOption.get,
+        None
+      ),
+      "Bild",
+      None,
+      ember.editor.image.PositivePixels.parse(120),
+      ember.editor.image.PositivePixels.parse(80)
+    )
+    select(block, offset, block, offset) &&
+    editor.session.dispatch(ember.editor.image.ImageCommands.InsertImage, image).isRight && {
+      val document = editor.session.document
+      val placed   = document.nodes.collectFirst {
+        case inserted: ember.editor.image.ImageNode if inserted.alt == "Bild" => inserted.id
+      }
+      placed.exists(id =>
+        editor.session.update(_.select(NodeSelection(Set(id))): Unit).isRight &&
+          editor.selection.write(editor.session.selection, WriteIntent.Explicit) != null
+      )
+    }
+
   /** The text of each note of the document, in order. */
   @JSExport
   def noteTexts(): js.Array[String] =

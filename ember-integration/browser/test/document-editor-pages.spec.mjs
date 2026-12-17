@@ -227,6 +227,40 @@ test.describe('The document editor with pages', () => {
     await expect(page.locator('select[data-command="breaks"]')).toHaveValue('')
   })
 
+  test('the Layout group floats a selected picture: Wrap Text and Position (WL9)', async ({ page }) => {
+    await open(page)
+    const wrap = page.locator('select[data-command="wrap-text"]')
+    const position = page.locator('select[data-command="position"]')
+    await selectAndFocus(page, 3, 0, 3, 0)
+    await expect(wrap).toBeDisabled()
+    expect(await call(page, 'picture', 3, 0)).toBe(true)
+    await expect(wrap).toBeEnabled()
+    await expect(wrap).toHaveValue('0')
+    const picture = page.locator(`${surface} img[alt="Bild"]`)
+    await expect(picture).toHaveCount(1)
+    await expect(picture).not.toHaveAttribute('data-ember-float')
+
+    await wrap.selectOption({ label: 'Oben und unten' })
+    await expect(picture).toHaveAttribute('data-ember-float', '')
+    await expect(wrap).toHaveValue('4')
+    // Aligned at the bottom right of the margins: its page's body ends where the picture ends.
+    await position.selectOption({ label: 'Unten rechts' })
+    await expect(position).toHaveValue('8')
+    const ends = () =>
+      picture.evaluate(element => {
+        const body = element.closest('.ember-page').querySelector('.ember-page-body').getBoundingClientRect()
+        const box = element.getBoundingClientRect()
+        return [Math.round(body.right - box.right), Math.round(body.bottom - box.bottom)]
+      })
+    await expect.poll(ends).toEqual([0, 0])
+    await wrap.selectOption({ label: 'Hinter den Text' })
+    await expect(picture).toHaveAttribute('data-ember-float-behind', '')
+
+    // One step each: three undos put it back in its line.
+    for (let step = 0; step < 3; step++) expect(await call(page, 'undo')).toBe(true)
+    await expect(picture).not.toHaveAttribute('data-ember-float')
+  })
+
   test('the Header & Footer and References groups put stories on the pages (WL6)', async ({ page }) => {
     await open(page)
     const count = await call(page, 'pageCount')
