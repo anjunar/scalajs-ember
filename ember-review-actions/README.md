@@ -24,6 +24,8 @@ This is part of phase WL8 of [the Word-level plan](../docs/WORD-LEVEL-PLAN.md) (
 | `ReviewActions` | The group over one session: `group`, `toggleTracking`, `show`, `togglePane`, `commentForm` |
 | `ReviewViewState` | What the review's parts of one editor share: the display, whether the pane is shown, the `ReviewDecorations` |
 | `ReviewPane` | The pane's behaviour: `overview` (computed again only after the document changed), `goTo`, `accept`, `reject`, `reply`, `resolve`, `delete`, `describe`, `byline` |
+| `CompareAddition`, `CompareActions` | Word's Compare group (WL10): the Compare Documents dialog, whose result becomes the editor's document as one step undo takes back |
+| `DocumentVersions`, `DocumentVersion` | The versions the dialog offers, the application's; `asOpened` takes each editor's document as it opened |
 | `ReviewText` | The labels in English and German, under the editor's `ActionText`, whose own entries win |
 
 The display is a view option, no edit: it changes neither the document nor its history. The pane's times are

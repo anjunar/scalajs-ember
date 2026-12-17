@@ -13,6 +13,9 @@ import ember.editor.reviewactions.{CompareActions, DocumentVersion, DocumentVers
 import ember.editor.richtext.RichText
 import ember.editor.section.{HeaderFooterNode, SectionNode, TextBoxNode}
 import ember.editor.fxtestkit.FxTestRuntime
+import ember.editor.history.HistoryCommands
+import javafx.event.Event
+import javafx.scene.input.{KeyCode, KeyEvent}
 import javafx.stage.Stage
 import org.scalatest.funsuite.AnyFunSuite
 
@@ -134,6 +137,33 @@ final class FxDemoSpec extends AnyFunSuite:
         t.text
       }.mkString)
       assert(accepted == typed)
+      // Autocorrect (WL10) as JavaFX types: keys at the start, German quotes, the demo's own entry and
+      // a symbol; undo right after a correction takes back that correction alone.
+      assert(fx(editor.toolbar.buttons.map(_._1)).contains("autocorrect-options"))
+      fx(editor.session.update(_.select(RichText.caretAtStart(editor.session.document).get): Unit))
+      "udn \"so\" (c) dsa ".foreach { character =>
+        fx(
+          Event.fireEvent(
+            editor.editor.view.content,
+            new KeyEvent(
+              KeyEvent.KEY_TYPED,
+              character.toString,
+              "",
+              KeyCode.UNDEFINED,
+              false,
+              false,
+              false,
+              false
+            )
+          )
+        )
+      }
+      def start = fx(editor.session.document.inDocumentOrder.collect { case t: TextNode =>
+        t.text
+      }.mkString)
+      assert(start.startsWith("Und „so“ © das Neu: "), start.take(40))
+      fx(editor.session.dispatch(HistoryCommands.Undo, ()))
+      assert(start.startsWith("Und „so“ © dsa Neu: "), start.take(40))
       val before = fx(window.markdown)
       assert(before == null)
       fx(window.tabs.node.getSelectionModel.select(1))

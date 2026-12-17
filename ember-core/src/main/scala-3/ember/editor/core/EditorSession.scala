@@ -50,7 +50,7 @@ final class EditorSession private (initial: EditorState, config: SessionConfig):
 
   private var interceptors = Vector.empty[(Long, CommandInterceptor)]
 
-  private val pending = mutable.Queue.empty[Transaction => Unit]
+  private val pending = mutable.Queue.empty[(TransactionMeta, Transaction => Unit)]
 
   /** Der aktuelle Zustand. Ausserhalb jeder Closure lesbar und danach unveraenderlich. */
   def state: EditorState = currentState
@@ -126,9 +126,16 @@ final class EditorSession private (initial: EditorState, config: SessionConfig):
     * Anforderung sofort -- alles andere waere eine Ueberraschung.
     */
   def enqueueUpdate(body: Transaction => Unit): Unit =
+    enqueueUpdate(TransactionMeta.user)(body)
+
+  /** Asks for a change in a following commit, as [[enqueueUpdate]] does, with what its trigger says
+    * about it: a label and a history policy of its own, as autocorrect's correction after the
+    * typing that caused it, which undo takes back on its own (WL10).
+    */
+  def enqueueUpdate(meta: TransactionMeta)(body: Transaction => Unit): Unit =
     if disposedFlag then report(UpdateError.SessionDisposed)
     else
-      pending.enqueue(body)
+      pending.enqueue((meta, body))
       if !inUpdate then drain()
 
   // -----------------------------------------------------------------------------------------
@@ -409,8 +416,8 @@ final class EditorSession private (initial: EditorState, config: SessionConfig):
   /** Arbeitet die Warteschlange ab. Waehrend des Abarbeitens Angefordertes landet hinten. */
   private def drain(): Unit =
     while pending.nonEmpty && !disposedFlag do
-      val body = pending.dequeue()
-      runOnce(TransactionMeta.user, body).left.foreach(report)
+      val (meta, body) = pending.dequeue()
+      runOnce(meta, body).left.foreach(report)
 
   private def report(error: EditorError): Unit =
     config.errorSink(error)

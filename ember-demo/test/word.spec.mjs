@@ -56,6 +56,25 @@ test('typing in the Word page, then another page and back, keeps the document', 
   expect(errors).toEqual([])
 })
 
+// Autocorrect (WL10) as the browser types: the sample is German, so quotes are German ones; the
+// demo's own entries and a symbol are replaced; undo right after a correction takes back that
+// correction alone and keeps the typing. The options dialog shows the options as they are.
+test('typing in the Word page corrects as Word does, and undo takes a correction back', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await open(page)
+  await page.keyboard.type('udn "so" (c) dsa ')
+  await expect(firstPage(page)).toContainText('Und „so“ © das Ember Word-Editor')
+  await page.keyboard.press('Control+z')
+  await expect(firstPage(page)).toContainText('Und „so“ © dsa Ember Word-Editor')
+  await page.locator('.word-host [data-command="autocorrect-options"]').click()
+  const dialog = page.locator('dialog.ember-form-dialog')
+  await expect(dialog).toHaveAttribute('aria-label', 'AutoKorrektur-Optionen')
+  await expect(dialog.locator('textarea[name="entries"]')).toHaveValue(/^udn und$/m)
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click()
+  expect(errors).toEqual([])
+})
+
 test('Ctrl+F finds a word over all pages', async ({ page }) => {
   await open(page)
   await page.keyboard.press('Control+f')

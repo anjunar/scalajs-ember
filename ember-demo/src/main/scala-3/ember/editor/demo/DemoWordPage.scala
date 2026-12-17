@@ -14,6 +14,7 @@ import ember.editor.documentcontrol.{DocumentEditor, DocumentEditorOptions}
 import ember.editor.page.{PageOptions, PageViews}
 import ember.editor.pageactions.{HeaderFooterActions, MailingsActions, PageActions, ReferenceActions}
 import ember.editor.reviewactions.{CompareAddition, DocumentVersions}
+import ember.editor.autocorrect.AutoCorrectAddition
 import org.scalajs.dom
 
 /** What the Word page keeps while another page is shown: the document and the view. */
@@ -92,8 +93,8 @@ final class DemoWordPage(state: DemoWordState) extends ElementComponent:
 
 object DemoWordPage:
 
-  /** German actions, the page view first, the page module's actions, the review's (WL8) and Compare
-    * with the document as opened (WL10); spelling is the browser's.
+  /** German actions, the page view first, the page module's actions, the review's (WL8), Compare
+    * with the document as opened and the AutoCorrect options (WL10); spelling is the browser's.
     */
   val options: DocumentEditorOptions = DocumentEditorOptions(
     text = ActionText.German,
@@ -108,6 +109,7 @@ object DemoWordPage:
       ReferenceActions,
       MailingsActions,
       new BrowserReview(),
-      new CompareAddition(DocumentVersions.asOpened())
+      new CompareAddition(DocumentVersions.asOpened()),
+      new AutoCorrectAddition(WordSample.autoCorrect)
     )
   )

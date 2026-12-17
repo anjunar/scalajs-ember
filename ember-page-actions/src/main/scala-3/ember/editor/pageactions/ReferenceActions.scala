@@ -206,6 +206,9 @@ final class ReferenceActions(
               values.get("caption-position").contains("above")
             )
           )
+      ,
+      apply = text("ok"),
+      cancel = text("cancel")
     )
 
   /** Word's Cross-reference dialog: what to refer to and what of it to show. */
@@ -249,6 +252,9 @@ final class ReferenceActions(
               FieldCommands.InsertField,
               FieldKind.CrossReference(target.node, show)
             )
+      ,
+      apply = text("ok"),
+      cancel = text("cancel")
     )
 
   /** The group: contents, notes, captions and cross-references. */

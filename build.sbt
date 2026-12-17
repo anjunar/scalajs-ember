@@ -581,6 +581,54 @@ lazy val emberMerge = projectMatrix
     )
   )
 
+// WL10: autocorrect (docs/WORD-LEVEL-PLAN.md, 5.13): Word's AutoCorrect and AutoFormat As You Type through a command
+// interceptor around typing, each correction a step of the history of its own; the options dialog as an editor
+// addition. An addition to any profile with formatting, the mail profile's too (5.12).
+lazy val emberAutocorrect = projectMatrix
+  .in(file("ember-autocorrect"))
+  .withId("ember-autocorrect")
+  .dependsOn(
+    emberCore,
+    emberRichText,
+    emberFormat,
+    emberList,
+    emberLink,
+    emberTable,
+    emberDocumentFormats,
+    emberActions,
+    emberToolbarCore,
+    emberHistory       % "test->compile",
+    emberClipboardCore % "test->compile",
+    emberReview        % "test->compile"
+  )
+  .settings(
+    name        := "scala-ee-ui-ember-autocorrect",
+    moduleName  := "scala-ee-ui-ember-autocorrect",
+    description := "Word's AutoCorrect for Ember: corrections as the user types, each a step undo takes back."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "ember-core",
+        "ember-rich-text",
+        "ember-format",
+        "ember-list",
+        "ember-link",
+        "ember-table",
+        "ember-document-formats",
+        "ember-actions",
+        "ember-toolbar-core",
+        "ember-history",
+        "ember-clipboard-core",
+        "ember-review"
+      ),
+      forbiddenImports = forbiddenJfxImports ++
+        forbiddenUpwardImports.filterNot(Set("ember.editor.toolbar")) :+ "ember.editor.markdown"
+    )
+  )
+
 // WL8: the review (docs/WORD-LEVEL-PLAN.md, 5.9): comments as threads in the head with their ranges as a mark,
 // tracked changes as marks and properties written through a command interceptor (C-WL17), accept and reject, the
 // safety net, their JSON and HTML. An addition to the Word profile; the mail profile pays nothing for it (5.12).
@@ -1702,6 +1750,7 @@ lazy val emberSectionJS         = emberSection.js(scalaV)
 lazy val emberNoteJS            = emberNote.js(scalaV)
 lazy val emberFieldJS           = emberField.js(scalaV)
 lazy val emberMergeJS           = emberMerge.js(scalaV)
+lazy val emberAutocorrectJS     = emberAutocorrect.js(scalaV)
 lazy val emberReviewJS          = emberReview.js(scalaV)
 lazy val emberReviewActionsJS   = emberReviewActions.js(scalaV)
 lazy val emberLayoutJS          = emberLayout.js(scalaV)
@@ -1730,6 +1779,7 @@ lazy val crossModules = Seq(
   emberNote,
   emberField,
   emberMerge,
+  emberAutocorrect,
   emberReview,
   emberReviewActions,
   emberLayout,
@@ -2297,7 +2347,9 @@ lazy val emberDemo =
       emberPageActionsJS,
       emberReviewJS,
       emberReviewActionsJS,
-      emberBrowserReview
+      emberBrowserReview,
+      // Autocorrect and its options (WL10).
+      emberAutocorrectJS
     )
     .settings(
       name                                 := "scala-ee-ui-ember-demo",
@@ -2345,7 +2397,8 @@ lazy val emberDemo =
           "ember-page-actions",
           "ember-review",
           "ember-review-actions",
-          "ember-browser-review"
+          "ember-browser-review",
+          "ember-autocorrect"
         ),
         forbiddenImports = forbiddenUpwardImports
           .filterNot(name =>
@@ -3001,6 +3054,7 @@ lazy val emberFxDemo =
       emberFxPage,
       emberPageActions.jvm(scalaV),
       emberFxReview,
+      emberAutocorrect.jvm(scalaV),
       emberFxTestkit % "test->compile"
     )
     .settings(
