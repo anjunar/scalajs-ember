@@ -7,7 +7,10 @@ import ember.editor.demo.word.WordSample
 import ember.editor.field.{FieldNode, TocNode}
 import ember.editor.image.ImageNode
 import ember.editor.note.NoteNode
-import ember.editor.review.CommentNode
+import ember.editor.actions.ActionText
+import ember.editor.review.{CommentNode, ReviewCommands, ReviewOverview}
+import ember.editor.reviewactions.{CompareActions, DocumentVersion, DocumentVersions}
+import ember.editor.richtext.RichText
 import ember.editor.section.{HeaderFooterNode, SectionNode, TextBoxNode}
 import ember.editor.fxtestkit.FxTestRuntime
 import javafx.stage.Stage
@@ -102,6 +105,35 @@ final class FxDemoSpec extends AnyFunSuite:
       assert(
         WordSample.spelling.suggest("Dokumnet", Some("de-DE"), 8).headOption.contains("Dokument")
       )
+      // Compare (WL10) on the sample, with all it holds. Its tracked changes are accepted first, as
+      // Word asks; then a word typed at the start shows as the one change, nothing is left
+      // untracked, accepting gives the edited text.
+      assert(fx(editor.toolbar.buttons.map(_._1)).contains("compare-documents"))
+      fx(editor.session.dispatch(ReviewCommands.AcceptAll, ()))
+      val opened  = fx(editor.session.document)
+      val actions = fx(
+        new CompareActions(
+          editor.session,
+          DocumentVersions.of(DocumentVersion("sample", "Beispiel", () => Right(opened))),
+          () => CompareActions.DefaultAuthor,
+          ActionText.German
+        )
+      )
+      val typed = fx {
+        editor.session.update(_.select(RichText.caretAtStart(opened).get): Unit)
+        editor.session.dispatch(RichText.InsertText, "Neu: ")
+        editor.session.document.inDocumentOrder.collect { case t: TextNode => t.text }.mkString
+      }
+      val compared = fx(actions.compare("sample", "current", "Prüfer"))
+      assert(compared == Right(()), compared)
+      assert(fx(actions.untracked).isEmpty, fx(actions.untracked))
+      val found = fx(ReviewOverview.of(editor.session.document).changes)
+      assert(found.map(_.text) == Vector("Neu: "), found)
+      fx(editor.session.dispatch(ReviewCommands.AcceptAll, ()))
+      val accepted = fx(editor.session.document.inDocumentOrder.collect { case t: TextNode =>
+        t.text
+      }.mkString)
+      assert(accepted == typed)
       val before = fx(window.markdown)
       assert(before == null)
       fx(window.tabs.node.getSelectionModel.select(1))

@@ -43,7 +43,29 @@ object ReviewText:
     ("delete-thread", "Delete", "Löschen"),
     ("resolved", "Resolved", "Gelöst"),
     ("go-to", "Go to", "Gehe zu"),
-    ("reply-text", "Reply", "Antwort")
+    ("reply-text", "Reply", "Antwort"),
+    ("compare", "Compare", "Vergleichen"),
+    ("compare-documents", "Compare Documents", "Dokumente vergleichen"),
+    ("compare-original", "Original document", "Originaldokument"),
+    ("compare-revised", "Revised document", "Überarbeitetes Dokument"),
+    ("compare-label", "Label changes with", "Änderungen markieren mit"),
+    ("compare-current", "This document as it is", "Dieses Dokument, wie es ist"),
+    ("compare-as-opened", "This document as opened", "Dieses Dokument, wie geöffnet"),
+    (
+      "compare-same",
+      "Choose two different documents.",
+      "Wählen Sie zwei verschiedene Dokumente."
+    ),
+    (
+      "compare-original-changes",
+      "The original document has tracked changes. Accept or reject them first.",
+      "Das Originaldokument enthält nachverfolgte Änderungen. Nehmen Sie sie zuerst an oder lehnen Sie sie ab."
+    ),
+    (
+      "compare-revised-changes",
+      "The revised document has tracked changes. Accept or reject them first.",
+      "Das überarbeitete Dokument enthält nachverfolgte Änderungen. Nehmen Sie sie zuerst an oder lehnen Sie sie ab."
+    )
   )
 
   /** The labels in English. */

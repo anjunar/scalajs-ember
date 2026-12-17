@@ -10,6 +10,7 @@ import ember.editor.fxpage.FxPageViews
 import ember.editor.fxreview.FxReview
 import ember.editor.image.MediaUrlPolicy
 import ember.editor.pageactions.{HeaderFooterActions, MailingsActions, PageActions, ReferenceActions}
+import ember.editor.reviewactions.{CompareAddition, DocumentVersions}
 import javafx.geometry.Insets
 import javafx.scene.layout.Priority
 
@@ -88,16 +89,22 @@ object WordView {
     file.toUri.toString
   }
 
-  /** German actions, the page view first, the page module's actions and the review's (WL8), the
-    * typo checker.
+  /** German actions, the page view first, the page module's actions, the review's (WL8), Compare
+    * with the document as opened (WL10), the typo checker.
     */
   val options: FxDocumentEditorOptions = FxDocumentEditorOptions(
     text = ActionText.German,
     view = DocumentViewOption.Page,
     pages = Some(FxPageViews.pages()),
     profile = WordSample.editorProfileWith(media),
-    additions =
-      Vector(PageActions, HeaderFooterActions, ReferenceActions, MailingsActions, new FxReview()),
+    additions = Vector(
+      PageActions,
+      HeaderFooterActions,
+      ReferenceActions,
+      MailingsActions,
+      new FxReview(),
+      new CompareAddition(DocumentVersions.asOpened())
+    ),
     spelling = Some(WordSample.spelling)
   )
 }
