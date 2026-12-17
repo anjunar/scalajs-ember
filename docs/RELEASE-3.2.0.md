@@ -6,8 +6,9 @@ nothing of it is tagged, signed or published. 3.2.0 follows 3.0.0 and 3.1.0 ([RE
 
 ## The release base
 
-**3.2.0 is the commit that added this checklist**, the last commit of 3.2 on `master`; the commit after it names
-its hash here and moves `master` to `3.3.0-SNAPSHOT` for WL9, and no commit after the base is part of 3.2.0, this
+**3.2.0 is `0d3a927`** (`0d3a927dd74b162ba257dabb662087d7d4dd6a44`, "Plan 0.22: WL8 and DX4 recorded, the 3.2.0
+checklist (release base)"), the last commit of 3.2 on `master`, the one that added this checklist. `master` goes on
+with WL9: it is `3.3.0-SNAPSHOT` since the commit after it, and no commit after `0d3a927` is part of 3.2.0, this
 checklist's own updates included. The release is made on a branch `release/3.2.x` cut at the base, which takes the
 version, the signed artifacts and the tag `v3.2.0`; nothing else goes onto it. A fix for 3.2 is made on
 `release/3.2.x` and brought to `master` as well.
@@ -115,7 +116,7 @@ In order, after 3.1.0 is released. PowerShell, not Git Bash: in Git Bash sbt fin
    the option writes every file it touches with CRLF.
 
    ```powershell
-   git -c core.autocrlf=false switch -c release/3.2.x <base>
+   git -c core.autocrlf=false switch -c release/3.2.x 0d3a927
    ```
 
    ```powershell
