@@ -9,7 +9,7 @@ import ember.editor.layout.*
 import ember.editor.note.{NoteIndex, NoteLabels, NoteNode, NoteValue}
 import ember.editor.richtext.{BreakKind, BreakNode, Flow, StructuralElementNode}
 import ember.editor.image.ImageNode
-import ember.editor.section.{FloatWrap, Floating, HeaderFooterNode, Hyphenation, LineNumbering, Section, SectionNode, Sections}
+import ember.editor.section.{FloatWrap, Floating, HeaderFooterNode, Hyphenation, LineNumbering, Section, SectionNode, Sections, TextBoxNode}
 import ember.editor.ui.{ContainerElement, OpaqueElement, ProjectedView, TextRunElement, ViewSupport}
 import com.anjunar.scalaee.ui.browser.{DomNodes, DomRoot, UiBrowser}
 import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime, UiEnvironment}
@@ -91,7 +91,7 @@ final class PageView private (
   private[page] var language: String = "en"
 
   // The views of notes, fields and tables of contents, whose fields this view gives their pages.
-  private lazy val stories = new StoryViews(new FieldPages(language))
+  private lazy val stories = new StoryViews(new FieldPages(language), pages = true)
   private lazy val support = PageViews.paged(documentProfile, stories)
 
   // -----------------------------------------------------------------------------------------
@@ -255,9 +255,13 @@ final class PageView private (
         case run: TextRunElement => (run, piece.from)
     }
 
-  /** The headers and footers shown live and the blocks of the notes: outside the body's blocks. */
+  /** The headers and footers shown live, the blocks of the notes and those of the text boxes shown:
+    * outside the body's blocks.
+    */
   override def storyRoots: Vector[NodeId] =
-    liveAreas.keys.toVector ++ noteBlocks(document)
+    val document = this.document
+    liveAreas.keys.toVector ++ noteBlocks(document) ++
+      boxAreas.keysIterator.filter(document.contains).flatMap(document.childrenOf)
 
   // -----------------------------------------------------------------------------------------
   // The blocks of the layout (WL6)
@@ -283,10 +287,11 @@ final class PageView private (
       parent = document.parentOf(current)
     parent.map(_ => current)
 
-  // The blocks a commit may leave in place: the root's children, the notes' and the live stories'.
+  // The blocks a commit may leave in place: the root's children, the notes' and the live stories',
+  // the text boxes' shown.
   private def placedTops(document: DocumentRead): Set[NodeId] =
     document.childrenOf(document.rootId).toSet ++ noteBlocks(document) ++
-      liveAreas.keys.filter(document.contains).flatMap(document.childrenOf)
+      (liveAreas.keys ++ boxAreas.keys).filter(document.contains).flatMap(document.childrenOf)
 
   /** Builds a node's block again from the document (§15.4): every component of it is unmounted and
     * its parts are made anew where the layout puts them.
@@ -1309,6 +1314,8 @@ final class PageView private (
         val story = Option(element.closest(".ember-page-story")).flatMap(areaOf)
         if story.exists((area, _) => pressedOnStory(area, mouse)) then event.preventDefault()
         else if story.exists((area, _) => area.live && activeStory.contains(area.story)) then ()
+        // A text box's text is the engine's to place the caret in (WL9).
+        else if element.closest(".ember-text-box") != null then ()
         else if inBody && mouse.detail == 3 then
           paragraphAround(element).foreach { (from, to) =>
             event.preventDefault()
@@ -1514,13 +1521,16 @@ final class PageView private (
     if document.node(id).exists(_.isInstanceOf[HeaderFooterNode]) then None
     else storyBlockOf(document, id).orElse(Sections.topOf(document, id))
 
-  // The block of a note, a header or a footer a node is in, or is.
+  // The block of a note, a header, a footer or a text box a node is in, or is.
   private def storyBlockOf(document: DocumentRead, id: NodeId): Option[NodeId] =
     var current = id
     var parent  = document.parentOf(id)
     while parent.isDefined && !document
         .node(parent.get)
-        .exists(node => node.isInstanceOf[NoteNode] || node.isInstanceOf[HeaderFooterNode])
+        .exists(node =>
+          node.isInstanceOf[NoteNode] || node.isInstanceOf[HeaderFooterNode] ||
+            node.isInstanceOf[TextBoxNode]
+        )
     do
       current = parent.get
       parent = document.parentOf(current)
@@ -1802,7 +1812,7 @@ final class PageView private (
         // A floating picture leaves its line (WL9): [[placeFloats]] puts it where it stands.
         document.node(id) match
           case Some(image: ImageNode) =>
-            val floating = Floats.of(image).map(_._2)
+            val floating = Floats.of(image).map(_.floating)
             mark(element, PageStyle.Float, floating.isDefined)
             mark(element, PageStyle.FloatBehind, floating.exists(_.wrap == FloatWrap.Behind))
           case _ => ()
@@ -2214,6 +2224,10 @@ final class PageView private (
           columns(pages(at), wantedColumns(layout.pages(at), sections))
       )
     placeStories(layout, pass)
+    val floatBoxes =
+      if floatAnchors.isEmpty then Vector.empty
+      else Floats.boxes(layout, block => floatAnchors.getOrElse(block, Vector.empty))
+    placeTextBoxes(floatBoxes, pass)
     placeLineNumbers(layout)
     collect(pass)
     // Pages the layout no longer has: their parts were taken by the pages before.
@@ -2227,7 +2241,7 @@ final class PageView private (
       }
       if page.element.isBound && !page.element.isDisposed then Runtime.unmount(page.element)
       boxesWent = true
-    placeFloats(layout)
+    placeFloats(layout, floatBoxes)
     if boxesWent then
       boxesWent = false
       sweepAll()
@@ -2295,7 +2309,7 @@ final class PageView private (
 
   // The floating pictures of each block of the body that has some, as the last composition knew
   // them: all blocks read again for a fresh one, the touched ones for the others.
-  private val floatAnchors = mutable.HashMap.empty[NodeId, Vector[(ImageNode, Floating)]]
+  private val floatAnchors = mutable.HashMap.empty[NodeId, Vector[FloatingObject]]
   private var floatsRead   = false
 
   private def anchorFloats(touched: Set[NodeId], fresh: Boolean): Unit =
@@ -2305,7 +2319,11 @@ final class PageView private (
       document.childrenOf(document.rootId).foreach(top => anchorFloat(document, top))
       floatsRead = true
     else
-      touched.foreach(top => anchorFloat(document, top))
+      // A block of a story is no block of the body: what floats in it does not float on the pages.
+      touched.foreach(top =>
+        if !document.contains(top) || document.parentOf(top).contains(document.rootId) then
+          anchorFloat(document, top)
+      )
       if floatAnchors.nonEmpty then floatAnchors.filterInPlace((top, _) => document.contains(top))
 
   private def anchorFloat(document: DocumentRead, top: NodeId): Unit =
@@ -2342,38 +2360,124 @@ final class PageView private (
     }
 
   // Where each floating picture stands, from the containing box of its column: the body for the one
-  // column of a page in the body's flow, else the column (WL9).
-  private def placeFloats(layout: PageLayout): Unit =
-    if floatAnchors.nonEmpty then
-      val boxes  = Floats.boxes(layout, block => floatAnchors.getOrElse(block, Vector.empty))
-      val homeOf = mutable.HashMap.empty[AbstractComponent, (PageBox, Int)]
+  // column of a page in the body's flow, else the column (WL9). A text box has an area of its own.
+  private def placeFloats(layout: PageLayout, boxes: Vector[Vector[FloatBox]]): Unit =
+    if boxes.exists(_.nonEmpty) then
+      val document = this.document
+      val homeOf   = mutable.HashMap.empty[AbstractComponent, (PageBox, Int)]
       pages.foreach(page =>
         page.columns.zipWithIndex.foreach((c, i) => homeOf.update(c, (page, i)))
       )
       boxes.zipWithIndex.foreach { (onPage, at) =>
-        onPage.foreach { box =>
-          index.get(box.image).iterator.flatten.map(_.component).find(_.isBound).foreach {
-            picture =>
-              // The column the picture stands in, and its page.
-              var holder = picture.parent
-              while holder.exists(found => !homeOf.contains(found)) do
-                holder = holder.flatMap(_.parent)
-              holder.flatMap(homeOf.get).foreach { (page, column) =>
-                val shown    = layout.pages.lift(pages.indexOf(page)).getOrElse(layout.pages(at))
-                val geometry = shown.geometry
-                val c        = page.columns(column)
-                val origin   =
-                  if c.attribute(PageStyle.InFlow).isDefined then (0.0, 0.0)
-                  else placeOf.getOrElse(c, (0.0, 0.0))
-                picture match
-                  case element: ElementComponent =>
-                    element.setStyle("left", px(box.x - geometry.start - origin._1))
-                    element.setStyle("top", px(box.y - geometry.top - origin._2))
-                  case _ => ()
-              }
+        onPage
+          .filterNot(box => document.node(box.node).exists(_.isInstanceOf[TextBoxNode]))
+          .foreach { box =>
+            index.get(box.node).iterator.flatten.map(_.component).find(_.isBound).foreach {
+              picture =>
+                // The column the picture stands in, and its page.
+                var holder = picture.parent
+                while holder.exists(found => !homeOf.contains(found)) do
+                  holder = holder.flatMap(_.parent)
+                holder.flatMap(homeOf.get).foreach { (page, column) =>
+                  val shown    = layout.pages.lift(pages.indexOf(page)).getOrElse(layout.pages(at))
+                  val geometry = shown.geometry
+                  val c        = page.columns(column)
+                  val origin   =
+                    if c.attribute(PageStyle.InFlow).isDefined then (0.0, 0.0)
+                    else placeOf.getOrElse(c, (0.0, 0.0))
+                  picture match
+                    case element: ElementComponent =>
+                      element.setStyle("left", px(box.x - geometry.start - origin._1))
+                      element.setStyle("top", px(box.y - geometry.top - origin._2))
+                    case _ => ()
+                }
+            }
           }
-        }
       }
+
+  // -----------------------------------------------------------------------------------------
+  // Text boxes (WL9, D-WL226)
+  // -----------------------------------------------------------------------------------------
+
+  // The area of a page that shows a floating text box's text, live: the one place it is edited.
+  private final class BoxArea(val element: PageElement, val page: Int):
+    var shows: Vector[EditorNode] = Vector.empty
+
+  private val boxAreas = mutable.LinkedHashMap.empty[NodeId, BoxArea]
+
+  /** The text boxes shown on the pages, each with the page it stands on (for the tests). */
+  def textBoxPages: Vector[(NodeId, Int)] =
+    boxAreas.iterator.map((id, area) => id -> area.page).toVector
+
+  // Each floating text box of the body stands in an area of its page where the composer placed it,
+  // its blocks in it as a header's are in its area: drawn again when the box's story changed.
+  private def placeTextBoxes(boxes: Vector[Vector[FloatBox]], pass: Pass): Unit =
+    val document = this.document
+    val wanted   = mutable.LinkedHashMap.empty[NodeId, (Int, FloatBox)]
+    boxes.zipWithIndex.foreach { (onPage, at) =>
+      if at < pages.length then
+        onPage.foreach(box =>
+          if document.node(box.node).exists(_.isInstanceOf[TextBoxNode]) then
+            wanted.update(box.node, (at, box))
+        )
+    }
+    val before = boxAreas.keySet.toSet
+    boxAreas.filterInPlace { (id, area) =>
+      val keep = wanted.contains(id)
+      if !keep && area.element.isBound && !area.element.isDisposed then
+        Runtime.unmount(area.element)
+      keep
+    }
+    wanted.foreach { case (id, (at, box)) =>
+      val known = boxAreas.get(id)
+      val area  = known.filter(_.page == at).getOrElse {
+        val element = Runtime.mount(new PageElement("div"), pages(at).element)
+        element.setAttribute("class", "ember-text-box")
+        new BoxArea(element, at)
+      }
+      element(area, box)
+      val nodes   = nodesOf(id)
+      val changed =
+        !known.exists(_ eq area) || area.shows.length != nodes.length ||
+          area.shows.zip(nodes).exists((a, b) => !(a eq b)) ||
+          nodes.exists(node => refreshing(node.id)) ||
+          document
+            .childrenOf(id)
+            .exists(block => index.get(block).forall(_.forall(_.component.isDisposed)))
+      if changed then
+        // Blocks shown on another page before come over: the old area goes once it is empty.
+        document.childrenOf(id).zipWithIndex.foreach { (block, i) =>
+          realizeTop(block, PageSpecs.whole(document, block), area.element, i, pass)
+        }
+        area.shows = nodes
+        known
+          .filterNot(_ eq area)
+          .foreach(old =>
+            if old.element.isBound && !old.element.isDisposed then Runtime.unmount(old.element)
+          )
+      else
+        document
+          .childrenOf(id)
+          .foreach(block =>
+            byTop
+              .get(block)
+              .foreach(keys =>
+                pass.produced.getOrElseUpdate(block, mutable.HashSet.empty) ++= keys
+                pass.all ++= keys
+              )
+          )
+      boxAreas.update(id, area)
+    }
+    if before != boxAreas.keySet.toSet then storiesMoved = true
+
+  // An area's place and size on its page.
+  private def element(area: BoxArea, box: FloatBox): Unit =
+    val element = area.element
+    element.setStyle("left", px(box.x))
+    element.setStyle("top", px(box.y))
+    element.setStyle("width", px(box.width))
+    element.setStyle("height", px(box.height))
+    mark(element, PageStyle.FloatBehind, box.behind)
 
   // -----------------------------------------------------------------------------------------
   // Line numbers (WL9)

@@ -138,6 +138,73 @@ final class FloatsSpec extends AnyFlatSpec with Matchers:
 
   private val geometry = small
 
+  // A paragraph with a text box of 120 by 60 px that floats as given, and a floating picture in the
+  // box's own text.
+  private def documentWithBox(floating: Floating): Document =
+    val template = DefaultTemplate.nodes
+    val nodes    = Vector(
+      RootNode(id("root"), Vector(id("p"), id("q"))),
+      ParagraphNode(id("p"), Vector(id("p.t"), id("box"))),
+      TextNode(id("p.t"), "anchor"),
+      TextBoxNode(
+        id("box"),
+        Length.pixels(120),
+        Length.pixels(60),
+        Vector(id("in")),
+        FormatSet.of(floating)
+      ),
+      ParagraphNode(id("in"), Vector(id("in.t"), id("img"))),
+      TextNode(id("in.t"), "im Kasten"),
+      picture(Floating(vertical = FloatAxis(FloatFrom.Margin, Length.emu(150 * px)))),
+      ParagraphNode(id("q"), Vector(id("q.t"))),
+      TextNode(id("q.t"), "after")
+    ) ++ (HeadNode(id("head"), template.collect { case part: HeadPartNode => part.id }) +: template)
+    Document
+      .build(schema, id("root"), nodes, Some(id("head")))
+      .fold(violations => fail(violations.map(_.render).mkString("; ")), identity)
+
+  "A floating text box" should "keep its stretch free as a picture does, and not anchor the pictures in it" in {
+    val document = documentWithBox(
+      Floating(
+        horizontal = FloatAxis(FloatFrom.Margin, align = Some(FloatAlign.Center)),
+        vertical = FloatAxis(FloatFrom.Paragraph, Length.emu(20 * px)),
+        wrap = FloatWrap.Square
+      )
+    )
+    // The picture in the box floats in the box's story, never in the body's.
+    Floats.in(document, id("p")).map(_.node) shouldBe Vector(id("box"))
+    Floats.bands(document, id("p"), geometry) shouldBe Vector(paragraph(20, 80))
+
+    val input    = LayoutInput.of(document, FormatContext.of(document))
+    val fixed    = FixedMeasurer(Map.empty)
+    val measurer = new BlockMeasurer with FloatMeasurer:
+      def extent(block: NodeId, width: Double)          = fixed.extent(block, width)
+      def breakPoints(block: NodeId, width: Double)     = fixed.breakPoints(block, width)
+      def floatBands(block: NodeId, page: PageGeometry) = Floats.bands(document, block, page)
+    val layout = PageComposer.compose(input, measurer)
+    val page   = layout.pages.head.geometry
+
+    // The anchor's line fits above the box; the next paragraph goes below it.
+    tops(layout) shouldBe Vector(Vector((0.0, 20.0), (80.0, 20.0)))
+    Floats.boxes(layout, document) shouldBe Vector(
+      Vector(
+        FloatBox(
+          id("box"),
+          page.start + (page.bodyWidth - 120) / 2,
+          page.top + 20,
+          120,
+          60,
+          0,
+          false
+        )
+      )
+    )
+    // Without its floating it stands in its line.
+    Floats.of(
+      document.node(id("box")).get.asInstanceOf[TextBoxNode].copy(format = FormatSet.empty)
+    ) shouldBe None
+  }
+
   "A floating picture" should "keep the stretch it takes free, its wrap's distances included" in {
     val document = documentWith(
       picture(
@@ -176,7 +243,7 @@ final class FloatsSpec extends AnyFlatSpec with Matchers:
 
   it should "float only with its size, and not at all without a floating" in {
     val sized = picture(Floating())
-    Floats.of(sized).map(_._2) shouldBe Some(Floating())
+    Floats.of(sized).map(_.floating) shouldBe Some(Floating())
     Floats.of(sized.copy(height = None)) shouldBe None
     Floats.of(sized.copy(format = FormatSet.empty)) shouldBe None
     Floats.any(documentWith(sized)) shouldBe true

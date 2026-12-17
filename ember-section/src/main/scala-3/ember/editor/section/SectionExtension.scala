@@ -4,7 +4,7 @@ import ember.editor.core.*
 import ember.editor.richtext.RichText
 
 /** Sections and the page vocabulary as an extension (docs/WORD-LEVEL-PLAN.md, 5.2.3): the two
-  * section nodes with their headers and footers, the page properties, the commands of
+  * section nodes with their headers and footers, text boxes, the page properties, the commands of
   * [[SectionCommands]], Backspace and Delete next to a section break, which take the break away as
   * one unit, and the [[SectionIndex]] that keeps the sections from one keystroke to the next.
   *
@@ -21,8 +21,11 @@ final class SectionExtension private (generator: NodeIdGenerator) extends Extens
 
   override def contribute: ExtensionContributions =
     ExtensionContributions(
-      nodeTypes = Vector(SectionNode, FirstSectionNode, HeaderFooterNode),
-      transforms = Vector(RichText.StoryNeedsBlock(HeaderFooterNode, generator)),
+      nodeTypes = Vector(SectionNode, FirstSectionNode, HeaderFooterNode, TextBoxNode),
+      transforms = Vector(
+        RichText.StoryNeedsBlock(HeaderFooterNode, generator),
+        RichText.StoryNeedsBlock(TextBoxNode, generator)
+      ),
       fields = Vector(SectionIndex),
       properties =
         PageProperties.types ++ PageProperties.paragraphTypes ++ PageProperties.pictureTypes,
@@ -53,6 +56,9 @@ final class SectionExtension private (generator: NodeIdGenerator) extends Extens
         ),
         CommandRegistration(SectionCommands.SetOddEvenPages)((scope, on) =>
           SectionEditing.setOddEvenPages(scope, on)
+        ),
+        CommandRegistration(SectionCommands.InsertTextBox)((scope, spec) =>
+          TextBoxEditing.insert(scope, generator, spec)
         ),
         CommandRegistration(
           RichText.DeleteBackward,

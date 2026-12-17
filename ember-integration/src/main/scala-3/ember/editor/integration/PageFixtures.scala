@@ -18,7 +18,7 @@ import ember.editor.section.{HeaderFooterNode, HeaderFooterRole, HeaderFooterTar
 import ember.editor.field.{FieldCommands, FieldKind, TocNode, TocSpec}
 import ember.editor.format.{PageBreakBefore, SuppressHyphenation}
 import ember.editor.image.{ImageCommands, ImageNode, MediaReference, MediaUrlPolicy, PositivePixels}
-import ember.editor.section.{FloatAlign, FloatAxis, FloatFrom, FloatWrap, Floating}
+import ember.editor.section.{FloatAlign, FloatAxis, FloatFrom, FloatWrap, Floating, TextBoxInsert, TextBoxNode}
 import ember.editor.note.{NoteCommands, NoteKind, NoteNode}
 import org.scalajs.dom
 
@@ -734,6 +734,56 @@ object PageFixtures:
       }
     }
 
+  /** Puts a text box of 200 by 90 px at the start of the `paragraph`th text block, `down` pixels
+    * below the paragraph's top at the end of the margin, with a wrap as [[floatPicture]] names it
+    * (WL9); the caret goes into it.
+    */
+  @JSExport
+  def textBox(paragraph: Int, down: Int, wrap: String): Boolean =
+    FloatWrap.values.find(_.toString.equalsIgnoreCase(wrap)).exists { kind =>
+      caret(paragraph, 0, after = false) && session
+        .dispatch(
+          SectionCommands.InsertTextBox,
+          TextBoxInsert(
+            Length.pixels(200),
+            Length.pixels(90),
+            Some(
+              Floating(
+                FloatAxis(FloatFrom.Margin, align = Some(FloatAlign.End)),
+                FloatAxis(FloatFrom.Paragraph, Length.emu(down * 9525)),
+                kind
+              )
+            )
+          )
+        )
+        .exists(_.wasHandled) && {
+        port.sync(WriteIntent.Explicit): Unit
+        true
+      }
+    }
+
+  /** The text boxes shown on the pages: each one's page, left, top, width and height from the top
+    * start corner of its page, and its text (WL9).
+    */
+  @JSExport
+  def textBoxAreas(): js.Array[js.Array[Any]] =
+    val all   = surface.querySelectorAll(".ember-text-box")
+    val found = (0 until all.length)
+      .map(all(_).asInstanceOf[dom.Element])
+      .filter(_.closest(".ember-page-measure") == null)
+    js.Array(found.map { element =>
+      val (index, sheet) = pageOf(element)
+      val box            = element.getBoundingClientRect()
+      js.Array[Any](
+        index,
+        box.left - sheet.left,
+        box.top - sheet.top,
+        box.width,
+        box.height,
+        element.textContent
+      )
+    }*)
+
   /** Where each floating picture stands, from the top start corner of its page: its page, left,
     * top, width and height, whether the text stands over it, and its computed `z-index`.
     */
@@ -827,6 +877,7 @@ object PageFixtures:
         document.node(story) match
           case Some(node: HeaderFooterNode) => node.role.toString.toLowerCase
           case Some(_: NoteNode)            => "note"
+          case Some(_: TextBoxNode)         => "textBox"
           case _                            => "body"
       }
 

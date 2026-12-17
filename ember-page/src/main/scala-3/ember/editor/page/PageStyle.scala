@@ -120,6 +120,8 @@ object PageStyle:
        |[$Hyphen]::after{content:"-"}
        |.ember-page [$Float]{position:absolute;margin:0;max-width:none}
        |.ember-page [$FloatBehind]{z-index:-1}
+       |.ember-text-box{position:absolute;box-sizing:border-box;overflow:hidden;background:#fff;
+       |border:1px solid #000;padding:4.8px 9.6px}
        |.ember-float-gap{flex:none;user-select:none;-webkit-user-select:none}
        |.ember-page-line-numbers{position:absolute;width:0;height:0;pointer-events:none;
        |user-select:none;-webkit-user-select:none}

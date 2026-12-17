@@ -4,6 +4,7 @@ import ember.editor.core.*
 import ember.editor.field.{FieldContext, FieldNode, FieldValues, TocEntries, TocEntry, TocNode}
 import ember.editor.html.{HtmlAttribute, RenderProfile}
 import ember.editor.note.{NoteJsonCodecs, NoteLabels, NoteNode}
+import ember.editor.section.TextBoxNode
 import ember.editor.ui.{NodeView, OpaqueElement, ViewSupport}
 import com.anjunar.scalaee.ui.component.{AbstractComponent, Runtime}
 import com.anjunar.scalaee.ui.html.TextComponent
@@ -29,16 +30,23 @@ final class FieldPages(val language: String = "en"):
   /** Back to the flow view's context. */
   def reset(): Unit = lookup = (_, _) => flow
 
-/** The browser views of notes, fields and tables of contents (docs/WORD-LEVEL-PLAN.md, 5.2.1, 5.6
-  * and 5.7.6; WL6), the twin of `FxStoryViews`.
+/** The browser views of notes, fields, tables of contents (docs/WORD-LEVEL-PLAN.md, 5.2.1, 5.6 and
+  * 5.7.6; WL6) and text boxes (5.7.10; WL9), the twin of `FxStoryViews`.
   *
   * A note's reference is its number, raised, an opaque element of the text: the note's text is a
   * story of its own, listed after the body in the flow view ([[FlowNotes]]) and set at the foot of
   * its page in the page view. A field shows its value in the context [[fields]] gives, which a page
   * view fills with its pages; a table of contents lists the headings with their pages. The views
   * remember what they drew, so that a page view can tell which of them a new layout changed.
+  *
+  * @param pages
+  *   whether a page view shows them, which shows a floating text box's text in an area of its page
   */
-final class StoryViews(val fields: FieldPages, labels: NoteLabels = NoteLabels.shared):
+final class StoryViews(
+    val fields: FieldPages,
+    labels: NoteLabels = NoteLabels.shared,
+    pages: Boolean = false
+):
 
   /** The language fields are drawn in. */
   def language: String = fields.language
@@ -216,12 +224,59 @@ final class StoryViews(val fields: FieldPages, labels: NoteLabels = NoteLabels.s
       )
 
   /** The views, ahead of a profile's. */
-  def views: ViewSupport = ViewSupport.of(noteReference, field, tableOfContents)
+  /** A text box (WL9, D-WL226): in its line, a framed box of its text, which nobody types in; a
+    * page view shows a floating one where it stands, its text edited there, and leaves this one
+    * without a size.
+    */
+  val textBox: NodeView[TextBoxNode] = new NodeView[TextBoxNode]:
+    val nodeType: NodeType[TextBoxNode] = TextBoxNode
+
+    def create(node: TextBoxNode, profile: RenderProfile): AbstractComponent =
+      val made = new TextBoxElement(pages)
+      made.show(node)
+      made
+
+    override def create(
+        node: TextBoxNode,
+        document: DocumentRead,
+        profile: RenderProfile
+    ): AbstractComponent =
+      val made = new TextBoxElement(pages)
+      made.show(node)
+      made.showSubtree(node, document)
+      made
+
+    def update(component: AbstractComponent, node: TextBoxNode, profile: RenderProfile): Unit =
+      component match
+        case box: TextBoxElement => box.show(node)
+        case _                   => ()
+
+    override def update(
+        component: AbstractComponent,
+        node: TextBoxNode,
+        document: DocumentRead,
+        profile: RenderProfile
+    ): Unit =
+      component match
+        case box: TextBoxElement =>
+          box.show(node)
+          box.showSubtree(node, document)
+        case _ => ()
+
+    def accepts(component: AbstractComponent, node: TextBoxNode, profile: RenderProfile): Boolean =
+      component.isInstanceOf[TextBoxElement]
+
+  def views: ViewSupport = ViewSupport.of(noteReference, field, tableOfContents, textBox)
 
 object StoryViews:
 
   /** The attribute that carries a note's number in front of its text. */
   val NoteLabel: String = "data-ember-note-label"
+
+  /** The attribute of a text box in its line: `float` for one that floats, `inline` for one that
+    * stands in its line.
+    */
+  val TextBox: String = "data-ember-text-box"
 
   private val Owner = "data-ember-story-style"
 
@@ -248,6 +303,10 @@ object StoryViews:
       ".ember-note-space::after{content:'';position:absolute;left:0;bottom:6px;width:33%;" +
       "max-width:144px;border-top:1px solid #6b7280}" +
       ".ember-page-story{position:absolute;box-sizing:border-box;opacity:0.5}" +
+      s"[$TextBox]{display:inline-block;box-sizing:border-box;border:1px solid #6b7280;" +
+      "padding:2px 6px;max-width:100%;overflow:hidden;white-space:pre-wrap;vertical-align:top;" +
+      "text-indent:0;user-select:none;-webkit-user-select:none}" +
+      s".ember-page-column [$TextBox=float]{width:0!important;height:0;padding:0;border:0}" +
       ".ember-page-story[data-ember-story-active]{opacity:1}" +
       ".ember-page-story[data-ember-header-copy] *{user-select:none;-webkit-user-select:none}"
 
@@ -269,6 +328,38 @@ final class NoteReference(labels: NoteLabels)
       "sup",
       (self, element, document) => self.setText(labels.labelOf(document, element.id))
     )
+
+/** A text box in its line (WL9): its text, one line per block, in a frame of its width; on pages,
+  * where an area of its page shows its text, nothing.
+  */
+final class TextBoxElement(onPages: Boolean = false)
+    extends OpaqueElement(
+      "span",
+      (self, element, document) =>
+        if !onPages then
+          self.setText(
+            document
+              .childrenOf(element.id)
+              .map(block =>
+                document
+                  .subtreeOf(block)
+                  .flatMap(document.node)
+                  .collect { case text: TextNode => text.text }
+                  .mkString
+              )
+              .mkString("\n")
+          )
+    ):
+
+  /** Shows a text box's size and whether it floats. */
+  def show(node: TextBoxNode): Unit =
+    setAttributes(
+      Vector(
+        HtmlAttribute.editor("node", node.id.value),
+        HtmlAttribute.editor("text-box", if node.floating.isDefined then "float" else "inline")
+      )
+    )
+    setPresentation(Vector(ember.editor.html.Css.width(node.width)))
 
 /** A table of contents: one row per entry, the entry's label and text, a dotted leader, its page.
   */

@@ -2,6 +2,7 @@ package ember.editor.layout
 
 import ember.editor.core.*
 import ember.editor.image.ImageNode
+import ember.editor.richtext.Flow
 import ember.editor.section.*
 
 /** The stretch of its column that a floating picture keeps free of text (docs/WORD-LEVEL-PLAN.md,
@@ -19,7 +20,12 @@ final case class FloatBand(top: Double, bottom: Double, from: FloatFrom)
 trait FloatMeasurer:
   def floatBands(block: NodeId, geometry: PageGeometry): Vector[FloatBand]
 
-/** Where a floating picture stands on its page: `x` and `y` from the page's top start corner.
+/** What floats in a block's text: a picture or a text box, its size in pixels, and where it floats.
+  */
+final case class FloatingObject(node: NodeId, width: Double, height: Double, floating: Floating)
+
+/** Where a floating picture or text box stands on its page: `x` and `y` from the page's top start
+  * corner.
   *
   * @param column
   *   the column its anchor's first part stands in, counted over the page's regions in order
@@ -27,7 +33,7 @@ trait FloatMeasurer:
   *   whether the text stands over it
   */
 final case class FloatBox(
-    image: NodeId,
+    node: NodeId,
     x: Double,
     y: Double,
     width: Double,
@@ -46,15 +52,30 @@ final case class FloatBox(
   */
 object Floats:
 
-  /** A picture's floating, where it floats. */
-  def of(node: EditorNode): Option[(ImageNode, Floating)] = node match
+  /** A picture's or a text box's floating, where it floats: a picture that says its size and has a
+    * [[Floating]], a text box with one (D-WL226).
+    */
+  def of(node: EditorNode): Option[FloatingObject] = node match
     case image: ImageNode if image.width.isDefined && image.height.isDefined =>
-      image.format.get(Floating).map(image -> _)
+      image.format
+        .get(Floating)
+        .map(
+          FloatingObject(
+            image.id,
+            image.width.get.value.toDouble,
+            image.height.get.value.toDouble,
+            _
+          )
+        )
+    case box: TextBoxNode =>
+      box.floating.map(FloatingObject(box.id, Px.of(box.width), Px.of(box.height), _))
     case _ => None
 
-  /** The floating pictures anchored in a block, in document order. */
-  def in(document: DocumentRead, block: NodeId): Vector[(ImageNode, Floating)] =
-    document.subtreeOf(block).iterator.flatMap(document.node).flatMap(of).toVector
+  /** The floating pictures and text boxes anchored in a block, in document order: in its own story,
+    * not in a note's or a text box's in it.
+    */
+  def in(document: DocumentRead, block: NodeId): Vector[FloatingObject] =
+    (Iterator(block) ++ Flow.nodes(document, block)).flatMap(document.node).flatMap(of).toVector
 
   /** Whether the document has a floating picture. */
   def any(document: DocumentRead): Boolean =
@@ -76,10 +97,9 @@ object Floats:
     bands(in(document, block), geometry)
 
   /** The bands of the floating pictures `anchored` in one block. */
-  def bands(anchored: Vector[(ImageNode, Floating)], geometry: PageGeometry): Vector[FloatBand] =
+  def bands(anchored: Vector[FloatingObject], geometry: PageGeometry): Vector[FloatBand] =
     anchored.collect {
-      case (image, floating) if floating.wrap.wraps =>
-        val height      = image.height.get.value.toDouble
+      case FloatingObject(_, _, height, floating) if floating.wrap.wraps =>
         val vertical    = floating.vertical
         val (top, from) = vertical.from match
           case FloatFrom.Page =>
@@ -107,7 +127,7 @@ object Floats:
   /** Where the floating pictures of each page stand, those of each block given by `anchored`. */
   def boxes(
       layout: PageLayout,
-      anchored: NodeId => Vector[(ImageNode, Floating)]
+      anchored: NodeId => Vector[FloatingObject]
   ): Vector[Vector[FloatBox]] =
     layout.pages.map { page =>
       val geometry = page.geometry
@@ -138,9 +158,7 @@ object Floats:
                   val shift = if band.from == FloatFrom.Paragraph then boxTop else 0.0
                   (band.top + shift, band.bottom + shift)
                 }
-                own.map((image, floating) =>
-                  place(image, floating, geometry, column.box, boxTop, index)
-                )
+                own.map(place(_, geometry, column.box, boxTop, index))
             cursor = fragment.top + fragment.height
             placed
           }
@@ -149,16 +167,14 @@ object Floats:
 
   // A picture's box on its page, its anchor block's box beginning at `boxTop` of the body.
   private def place(
-      image: ImageNode,
-      floating: Floating,
+      floater: FloatingObject,
       geometry: PageGeometry,
       column: ColumnBox,
       boxTop: Double,
       index: Int
   ): FloatBox =
-    val width          = image.width.get.value.toDouble
-    val height         = image.height.get.value.toDouble
-    val (left, across) = floating.horizontal.from match
+    val FloatingObject(node, width, height, floating) = floater
+    val (left, across)                                = floating.horizontal.from match
       case FloatFrom.Page   => (0.0, geometry.width)
       case FloatFrom.Margin => (geometry.start, geometry.bodyWidth)
       case _                => (geometry.start + column.x, column.width)
@@ -169,7 +185,7 @@ object Floats:
         geometry.top + boxTop +
           (if floating.vertical.align.isDefined then 0.0 else Px.of(floating.vertical.offset))
     FloatBox(
-      image.id,
+      node,
       left + along(floating.horizontal, across, width),
       y,
       width,

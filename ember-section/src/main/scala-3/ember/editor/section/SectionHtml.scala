@@ -46,5 +46,19 @@ object SectionHtml:
           )
       HtmlShape.Element("div", identity)
 
-  /** The section break and the headers and footers, to add to a profile's HTML. */
-  val html: HtmlSupport = HtmlSupport.of(section, headerFooter)
+  /** A text box: a `span` that names it in the editor. The HTML export writes the box and not its
+    * text, as it writes a note's reference without the note (D-WL170, D-WL226); a page view shows
+    * the text in the box.
+    */
+  val textBox: HtmlSemantics[TextBoxNode] = new HtmlSemantics[TextBoxNode]:
+    val nodeType: NodeType[TextBoxNode] = TextBoxNode
+
+    def shapeOf(node: TextBoxNode, profile: RenderProfile): HtmlShape =
+      val identity = profile match
+        case RenderProfile.Content => Vector.empty
+        case RenderProfile.Editor  =>
+          Vector(HtmlAttribute.editor("node", node.id.value), HtmlAttribute.editor("text-box", ""))
+      HtmlShape.TextRun("span", "", identity, Vector.empty)
+
+  /** The section break, the headers and footers and text boxes, to add to a profile's HTML. */
+  val html: HtmlSupport = HtmlSupport.of(section, headerFooter, textBox)

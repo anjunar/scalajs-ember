@@ -356,8 +356,35 @@ object SectionJsonCodecs:
         )(context.path)
       yield HeaderFooterNode(id, role, variant)
 
-  /** The section nodes, their headers and footers, and the page properties, to add to a profile's
-    * JSON.
+  /** A text box: its width and height in EMU, and its format with its floating (WL9). */
+  val textBox: NodeJsonCodec[TextBoxNode] = new NodeJsonCodec[TextBoxNode]:
+    val nodeType: NodeType[TextBoxNode] = TextBoxNode
+
+    def encode(
+        node: TextBoxNode,
+        context: EncodeContext
+    ): Either[EncodeError, Vector[(String, JsonValue)]] =
+      FormatJson
+        .format(node.format, context)
+        .map(format =>
+          Vector("width" -> length(node.width), "height" -> length(node.height)) ++ format
+        )
+
+    def decode(
+        id: NodeId,
+        payload: JsonValue.Obj,
+        context: DecodeContext
+    ): Either[DecodeError, TextBoxNode] =
+      val at = context.path
+      for
+        width  <- lengthAt(payload, "width", at)
+        height <- lengthAt(payload, "height", at)
+        format <- FormatJson.readFormat(payload, context)
+        box    <- guarded(at)(TextBoxNode(id, width, height, format = format))
+      yield box
+
+  /** The section nodes, their headers and footers, text boxes and the page properties, to add to a
+    * profile's JSON.
     */
   val json: JsonSupport =
-    JsonSupport.of(section, firstSection, headerFooter).withProperties(properties)
+    JsonSupport.of(section, firstSection, headerFooter, textBox).withProperties(properties)

@@ -85,6 +85,13 @@ object SectionCommands:
   val SetHyphenation: EditorCommand[Hyphenation] =
     EditorCommand.of[Hyphenation]("section.set-hyphenation")
 
+  /** Puts a text box at the caret, as Word's Draw Text Box does, and the caret into it
+    * ([[TextBoxNode]], WL9): only in the text of the body, a header or a footer; elsewhere the
+    * command passes.
+    */
+  val InsertTextBox: EditorCommand[TextBoxInsert] =
+    EditorCommand.of[TextBoxInsert]("section.insert-text-box")
+
 /** Links a header or footer to the section before's, or unlinks it. */
 final case class HeaderFooterLink(target: HeaderFooterTarget, linked: Boolean)
 
