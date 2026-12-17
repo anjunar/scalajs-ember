@@ -768,6 +768,19 @@ object PageFixtures:
       js.Array[Double](index, box.top - sheet.top, box.bottom - sheet.top)
     }*)
 
+  /** The pages the row of the `paragraph`th text block stands on, in order: one for each part of it
+    * (WL9).
+    */
+  @JSExport
+  def rowPages(paragraph: Int): js.Array[Int] =
+    val document = session.document
+    val row      = textBlockAt(paragraph).flatMap(block =>
+      document
+        .ancestorsOf(block)
+        .find(id => document.node(id).exists(_.isInstanceOf[ember.editor.table.TableRowNode]))
+    )
+    js.Array(row.toVector.flatMap(view.elementsOf).map(pageOf(_)._1)*)
+
   /** The body of the `at`th page from its top start corner: left, top, right and bottom. */
   @JSExport
   def bodyBox(at: Int): js.Array[Double] =

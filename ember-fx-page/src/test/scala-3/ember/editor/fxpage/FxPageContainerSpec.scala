@@ -140,6 +140,39 @@ final class FxPageContainerSpec extends AnyFunSuite:
     }
   }
 
+  test(
+    "a row taller than what is left of a page breaks across it between lines of its cells (WL9)"
+  ) {
+    using(new FxPageFixture(0, content = Some(FxContainerDocument.table(60)))) { f =>
+      val table = f.fx(container(f))
+      // The last cell on the table's first page: its row grows by many lines.
+      val (block, first) = f.fx {
+        val first  = f.column.layout.pagesOf(table).head
+        val blocks = FxPageColumn.textBlocksIn(
+          f.editor.view.viewFor(table).get.asInstanceOf[FxContainerView]
+        )
+        // A block of a later part has an empty first fragment.
+        (blocks.filter(_.fragments.length == 1).last.nodeId, first)
+      }
+      f.caretAt(block, f.text(block).length)
+      f.dispatch(
+        ember.editor.richtext.RichText.InsertText,
+        " Ein Satz, der die Zeile wachsen lässt." * 12
+      )
+      f.settle()
+      f.fx {
+        val shown = f.block(block).fragments.filterNot(_.isEmpty)
+        assert(shown.length == 2, f.block(block).fragments.map(_.lines.length))
+        val pages = shown.map { fragment =>
+          f.column.pageIndexAt(f.editor.view.positions.origin(fragment).getY + fragment.top + 1)
+        }
+        assert(pages == Vector(first, first + 1), pages)
+        assert(linesInBodies(f, table, 12).isEmpty, linesInBodies(f, table, 12))
+      }
+      assert(f.sound().isEmpty, f.sound())
+    }
+  }
+
   test("a cell on the next page is typed in there; a click on the header copy goes to the header") {
     using(new FxPageFixture(0, content = Some(FxContainerDocument.table(60)))) { f =>
       val table         = f.fx(container(f))

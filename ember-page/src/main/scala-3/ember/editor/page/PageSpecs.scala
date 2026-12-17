@@ -1,7 +1,7 @@
 package ember.editor.page
 
 import ember.editor.core.*
-import ember.editor.richtext.{BreakNode, HeadingNode, ParagraphNode}
+import ember.editor.richtext.{BreakNode, HeadingNode, ParagraphNode, StructuralElementNode}
 
 /** What one part of the page view shows of a node (docs/WORD-LEVEL-PLAN.md, C-WL10): the node with
   * the parts of its children, a range of a run's text, or a node whole that has no children.
@@ -139,7 +139,8 @@ private[page] object PageSpecs:
 
   /** A container showing the leaves `included` names, each with the lines it shows (`None` for all
     * of them), the text blocks among them through `textRange`. Elements around no included leaf are
-    * left out.
+    * left out, but for the cells of a row that is shown: a row that breaks across pages shows every
+    * cell in each of its parts, empty where the cell has nothing there (WL9).
     */
   def container(
       document: DocumentRead,
@@ -152,9 +153,25 @@ private[page] object PageSpecs:
       case None                           =>
         document.node(id) match
           case Some(element: ElementNode) =>
-            val kids = element.children.flatMap(container(document, _, included))
-            Option.when(kids.nonEmpty)(Spec.Element(id, kids))
+            val kids = element.children.map(kid => kid -> container(document, kid, included))
+            if kids.forall(_._2.isEmpty) then None
+            else if isRow(document, element) then
+              Some(
+                Spec.Element(
+                  id,
+                  kids.map((kid, spec) => spec.getOrElse(Spec.Element(kid, Vector.empty)))
+                )
+              )
+            else Some(Spec.Element(id, kids.flatMap(_._2)))
           case _ => None
+
+  // A table's row: a structural element in a structural element.
+  private def isRow(document: DocumentRead, element: ElementNode): Boolean =
+    element.isInstanceOf[StructuralElementNode] &&
+      document
+        .parentOf(element.id)
+        .flatMap(document.node)
+        .exists(_.isInstanceOf[StructuralElementNode])
 
   /** Whether the part of a text block that a spec shows ends with a line of its own to give: no
     * text at all, or a line break or a newline at its end. Such a part needs a render-only `<br>`

@@ -121,8 +121,10 @@ final class PageView private (
     // The drift this measure is younger than: a sweep checks the older ones (F-WL5P-1).
     var epoch: Int                            = driftEpoch
     var points: IndexedSeq[BreakPoint] | Null = null
-    var marks: Vector[(NodeId, Int)] | Null   = null
-    val starts                                = mutable.HashMap.empty[NodeId, Vector[Int]]
+    // The lines of the text blocks, or the whole leaves, each break point stands for: one, or the
+    // lines of a band of a row that breaks across pages (WL9).
+    var marks: Vector[Vector[(NodeId, Int)]] | Null = null
+    val starts                                      = mutable.HashMap.empty[NodeId, Vector[Int]]
     // The break point each note's reference stands on (WL6).
     val notes = mutable.HashMap.empty[NodeId, Int]
 
@@ -2832,13 +2834,13 @@ final class PageView private (
     else
       val marks  = measures.get(block).flatMap(m => Option(m.marks)).getOrElse(Vector.empty)
       val until  = fragment.to.getOrElse(marks.length)
-      val shown  = marks.slice(fragment.from, until)
+      val shown  = marks.slice(fragment.from, until).flatten
       val byLeaf = shown
         .groupBy(_._1)
         .view
         .mapValues(lines => (lines.map(_._2).min, lines.map(_._2).max))
         .toMap
-      val counts   = marks.groupBy(_._1).view.mapValues(_.length).toMap
+      val counts   = marks.flatten.groupBy(_._1).view.mapValues(_.length).toMap
       val included = byLeaf.map { case (leaf, (first, last)) =>
         val count = counts.getOrElse(leaf, 1)
         if first == 0 && last == count - 1 then leaf -> None
@@ -3117,13 +3119,13 @@ final class PageView private (
     find(block).flatMap(elementOf) match
       case None =>
         into.points = IndexedSeq(BreakPoint(0, into.extent.height))
-        into.marks = Vector(block -> 0)
+        into.marks = Vector(Vector(block -> 0))
       case Some(element) =>
         // Rectangles are in the viewport's pixels, at the zoom; the points in CSS pixels.
         val scale  = zoomFactor
         val origin = element.getBoundingClientRect().top - into.extent.spaceBefore * scale
         val points = mutable.ArrayBuffer.empty[BreakPoint]
-        val marks  = Vector.newBuilder[(NodeId, Int)]
+        val marks  = mutable.ArrayBuffer.empty[Vector[(NodeId, Int)]]
         def whole(id: NodeId, header: Boolean = false): Unit =
           find(id).flatMap(elementOf).foreach { found =>
             val rect = found.getBoundingClientRect()
@@ -3132,7 +3134,7 @@ final class PageView private (
               (rect.bottom - origin) / scale,
               header = header
             )
-            marks += id -> 0
+            marks += Vector(id -> 0)
           }
         def text(id: NodeId): Unit =
           find(id).flatMap(elementOf) match
@@ -3152,15 +3154,44 @@ final class PageView private (
                   (bottom - origin) / scale,
                   forced.get(line)
                 )
-                marks += id -> line
+                marks += Vector(id -> line)
               }
             case None => ()
         def rows(table: ElementNode, repeat: Boolean): Unit =
           var leading = repeat
           table.children.foreach { row =>
             leading = leading && document.node(row).exists(repeats)
-            whole(row, leading)
+            document.node(row) match
+              // A row that breaks across pages gives the lines of its cells as bands (WL9).
+              case Some(cells: ElementNode) if !leading && RowBands.splits(cells) =>
+                band(row, cells)
+              case _ => whole(row, leading)
           }
+        // The lines of a row's cells, read as any lines are, then put together in bands; the notes
+        // that stand on them, on their bands.
+        def band(row: NodeId, cells: ElementNode): Unit =
+          val before = points.length
+          cells.children.foreach(walk)
+          val lines = points.slice(before, points.length).toVector
+          val held  = marks.slice(before, marks.length).toVector
+          points.dropRightInPlace(lines.length)
+          marks.dropRightInPlace(held.length)
+          if lines.isEmpty then whole(row)
+          else
+            val edges = find(row).flatMap(elementOf).map(_.getBoundingClientRect())
+            val bands = RowBands.of(
+              lines.indices.map(at => lines(at) -> at),
+              edges.fold(Double.PositiveInfinity)(rect => (rect.top - origin) / scale),
+              edges.fold(Double.NegativeInfinity)(rect => (rect.bottom - origin) / scale)
+            )
+            val bandOf = bands.zipWithIndex.flatMap((entry, at) => entry._2.map(_ -> at)).toMap
+            into.notes.mapValuesInPlace((_, at) =>
+              if at >= before then before + bandOf.getOrElse(at - before, 0) else at
+            )
+            bands.foreach { (point, members) =>
+              points += point
+              marks += members.flatMap(held(_))
+            }
         def walk(id: NodeId): Unit =
           if PageSpecs.isTextBlock(document, id) then text(id)
           else
@@ -3178,9 +3209,9 @@ final class PageView private (
             case _ => ()
         if points.isEmpty then
           points += BreakPoint(into.extent.spaceBefore, into.extent.height - into.extent.spaceAfter)
-          marks += block -> 0
+          marks += Vector(block -> 0)
         into.points = points.toIndexedSeq
-        into.marks = marks.result()
+        into.marks = marks.toVector
 
   // The line each note reference of a text block stands on: the box its middle falls in.
   private def notesIn(
@@ -3378,7 +3409,7 @@ final class PageView private (
     else
       measures.get(block).flatMap(m => Option(m.marks)).foreach { marks =>
         val until = fragment.to.getOrElse(marks.length)
-        Vector(marks.lift(fragment.from), marks.lift(until - 1)).flatten
+        Vector(marks.lift(fragment.from), marks.lift(until - 1)).flatten.flatten
           .map(_._1)
           .distinct
           .foreach { leaf =>

@@ -512,7 +512,22 @@ final class FxPageColumn(
       var leading = repeat
       table.placed.foreach { row =>
         leading = leading && FxPageColumn.repeats(document, row.nodeId)
-        whole(row.node, leading)
+        row match
+          // A row that breaks across pages gives the lines of its cells as bands (WL9).
+          case cells: FxContainerView
+              if !leading && row.node.isVisible &&
+                document.node(row.nodeId).exists(RowBands.splits) =>
+            val before = out.length
+            cells.placed.foreach(walk)
+            val lines = out.slice(before, out.length).toVector
+            out.dropRightInPlace(lines.length)
+            if lines.isEmpty then whole(row.node)
+            else
+              val y = at(row.node) + row.node.getLayoutBounds.getMinY
+              out ++= RowBands
+                .of(lines.map(_ -> ()), y, y + row.node.getLayoutBounds.getHeight)
+                .map(_._1)
+          case _ => whole(row.node, leading)
       }
     def walk(child: FxView): Unit = child match
       case block: FxTextBlock =>
