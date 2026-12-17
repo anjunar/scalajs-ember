@@ -10,7 +10,7 @@ import ember.editor.fxpage.FxPageViews
 import ember.editor.fxreview.FxReview
 import ember.editor.image.MediaUrlPolicy
 import ember.editor.pageactions.{HeaderFooterActions, MailingsActions, PageActions, ReferenceActions}
-import ember.editor.reviewactions.{CompareAddition, DocumentVersions}
+import ember.editor.reviewactions.{CompareAddition, DocumentVersions, ProtectAddition}
 import ember.editor.autocorrect.AutoCorrectAddition
 import javafx.geometry.Insets
 import javafx.scene.layout.Priority
@@ -91,7 +91,8 @@ object WordView {
   }
 
   /** German actions, the page view first, the page module's actions, the review's (WL8), Compare
-    * with the document as opened and the AutoCorrect options (WL10), the typo checker.
+    * with the document as opened, Restrict Editing and the AutoCorrect options (WL10), the typo
+    * checker.
     */
   val options: FxDocumentEditorOptions = FxDocumentEditorOptions(
     text = ActionText.German,
@@ -105,6 +106,7 @@ object WordView {
       MailingsActions,
       new FxReview(),
       new CompareAddition(DocumentVersions.asOpened()),
+      new ProtectAddition(),
       new AutoCorrectAddition(WordSample.autoCorrect)
     ),
     spelling = Some(WordSample.spelling)

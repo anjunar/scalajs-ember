@@ -13,7 +13,7 @@ import ember.editor.browserreview.BrowserReview
 import ember.editor.documentcontrol.{DocumentEditor, DocumentEditorOptions}
 import ember.editor.page.{PageOptions, PageViews}
 import ember.editor.pageactions.{HeaderFooterActions, MailingsActions, PageActions, ReferenceActions}
-import ember.editor.reviewactions.{CompareAddition, DocumentVersions}
+import ember.editor.reviewactions.{CompareAddition, DocumentVersions, ProtectAddition}
 import ember.editor.autocorrect.AutoCorrectAddition
 import org.scalajs.dom
 
@@ -94,7 +94,8 @@ final class DemoWordPage(state: DemoWordState) extends ElementComponent:
 object DemoWordPage:
 
   /** German actions, the page view first, the page module's actions, the review's (WL8), Compare
-    * with the document as opened and the AutoCorrect options (WL10); spelling is the browser's.
+    * with the document as opened, Restrict Editing and the AutoCorrect options (WL10); spelling is
+    * the browser's.
     */
   val options: DocumentEditorOptions = DocumentEditorOptions(
     text = ActionText.German,
@@ -110,6 +111,7 @@ object DemoWordPage:
       MailingsActions,
       new BrowserReview(),
       new CompareAddition(DocumentVersions.asOpened()),
+      new ProtectAddition(),
       new AutoCorrectAddition(WordSample.autoCorrect)
     )
   )

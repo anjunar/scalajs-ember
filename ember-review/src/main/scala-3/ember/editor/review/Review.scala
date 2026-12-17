@@ -107,7 +107,9 @@ object ReviewCommands:
     ResolveThread,
     ReopenThread,
     DeleteThread,
-    DeleteComment
+    DeleteComment,
+    ProtectionCommands.Protect,
+    ProtectionCommands.Unprotect
   )
 
 /** Set while the review itself accepts or rejects: its edits change the original, which the safety
@@ -140,14 +142,16 @@ final class ReviewExtension private (generator: NodeIdGenerator, settings: Revie
 
   override def contribute: ExtensionContributions =
     ExtensionContributions(
-      nodeTypes = Vector(TrackChangesNode, CommentsNode, CommentThreadNode, CommentNode),
+      nodeTypes =
+        Vector(TrackChangesNode, CommentsNode, CommentThreadNode, CommentNode, ProtectionNode),
       transforms = Vector(RichText.StoryNeedsBlock(CommentNode, generator)),
-      fields = Vector(Resolving),
+      fields = Vector(Resolving, Unprotecting),
       marks = ReviewMarks.descriptors,
       properties = ReviewProperties.descriptors,
-      preCommitRules =
+      preCommitRules = Protection.rule(settings.authors) +: (
         if settings.policy == TrackingPolicy.Strict then Vector(ReviewExtension.safetyNet)
-        else Vector.empty,
+        else Vector.empty
+      ),
       commands = commands
     )
 
@@ -230,6 +234,12 @@ final class ReviewExtension private (generator: NodeIdGenerator, settings: Revie
       ),
       CommandRegistration(DeleteComment)((scope, comment) =>
         handled(Comments.deleteComment(scope, comment))
+      ),
+      CommandRegistration(ProtectionCommands.Protect)((scope, request) =>
+        handled(Protection.protect(scope, request))
+      ),
+      CommandRegistration(ProtectionCommands.Unprotect)((scope, password) =>
+        handled(Protection.unprotect(scope, password))
       )
     )
 

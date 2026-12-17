@@ -200,6 +200,14 @@ final class FormDialog(form: DialogForm, closed: () => Unit) extends ElementComp
                 setAttribute("cols", columns.toString)
                 setAttribute("spellcheck", "false")
                 Runtime.mount(TextComponent(value), this)
+          case FormField.Secret(key, label, columns, _) =>
+            new ElementComponent:
+              val tagName                  = "input"
+              override def compose(): Unit =
+                setAttribute("type", "password")
+                setAttribute("name", key)
+                setAttribute("size", columns.toString)
+                setAttribute("autocomplete", "new-password")
         field match
           case _: FormField.Check =>
             Runtime.mount(control, this)
@@ -223,7 +231,7 @@ final class FormDialog(form: DialogForm, closed: () => Unit) extends ElementComp
             .getOrElse(field.value)
         case _: FormField.Choice =>
           ToolbarField.element[dom.HTMLSelectElement](control).map(_.value).getOrElse(field.value)
-        case _: FormField.Text =>
+        case _: FormField.Text | _: FormField.Secret =>
           ToolbarField.element[dom.HTMLInputElement](control).map(_.value).getOrElse(field.value)
         case _: FormField.Lines =>
           ToolbarField

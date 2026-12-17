@@ -31,6 +31,7 @@ This is phase WL8 of [the Word-level plan](../docs/WORD-LEVEL-PLAN.md) (section 
 | `ReviewOverview` | The changes and comment threads in document order, for a reviewing pane: `ChangeEntry`, `ThreadEntry`, `CommentEntry` |
 | `ReviewDecorations` | A `DecorationSource`: each author's colour on inserted and deleted text, open comment ranges, change bars as margin items (`ReviewDecorations.ChangeBar`) |
 | `Compare`, `Comparison`, `CompareError`, `Untracked`, `ComparedDocument` | Word's Compare (WL10): `Compare.documents(original, revised, author)` gives the revised document with the differences as tracked changes, so that accepting all gives the revised one and rejecting all the original; `hasChanges`; what no change can carry is `Untracked` |
+| `ProtectionNode`, `EditingRestriction`, `ProtectionHash`, `ProtectionCommands`, `ProtectionRequest`, `ProtectionError` | Word's Restrict Editing (WL10): read only, comments, tracked changes or forms, enforced by a rule of the review on every edit, outside the editable ranges a DOCX file marks; the password as Word hashes it, so that Word and Ember open each other's protection |
 
 While tracking is on, the review's command interceptor turns an edit into its tracked form before it runs: typing
 inserts marked text, deleting marks text deleted (an author's own insertion goes at once), a format change keeps

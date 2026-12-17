@@ -175,6 +175,11 @@ final class FxFormDialog private[fxtoolbar] (form: DialogForm, finished: () => U
         options.find(_.value == value).foreach(combo.setValue)
         combo.setAccessibleText(label)
         combo
+      case FormField.Secret(_, label, columns, _) =>
+        val secret = new jfxc.PasswordField()
+        secret.setPrefColumnCount(columns)
+        secret.setAccessibleText(label)
+        secret
       case FormField.Lines(_, label, value, rows, columns) =>
         val area = new jfxc.TextArea(value)
         area.setPrefRowCount(rows)

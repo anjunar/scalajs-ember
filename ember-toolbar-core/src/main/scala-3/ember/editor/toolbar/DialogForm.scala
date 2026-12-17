@@ -83,6 +83,11 @@ enum FormField:
     */
   case Lines(key: String, label: String, value: String, rows: Int = 6, columns: Int = 40)
 
+  /** A password (WL10): its characters are not shown and the browser does not keep it. Its `value`
+    * is the empty string: a dialog never shows a password.
+    */
+  case Secret(key: String, label: String, columns: Int = 20, value: String = "")
+
   def key: String
   def label: String
   def value: String

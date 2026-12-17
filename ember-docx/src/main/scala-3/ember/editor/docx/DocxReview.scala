@@ -84,6 +84,125 @@ private[docx] object DocxReview:
         else kept
       )
 
+  // -------------------------------------------------------------------------------------------
+  // Restrict Editing (WL10, D-WL246)
+  // -------------------------------------------------------------------------------------------
+
+  /** Whether a schema has the protection: then `w:documentProtection` is mapped. */
+  def protecting(schema: Schema): Boolean = schema.knows(ProtectionNode.typeId)
+
+  /** The protection the settings name: `w:documentProtection` with a restriction Ember knows, and
+    * the hash of its password in either form Word writes, the transitional `w:hash` with
+    * `w:cryptAlgorithmSid` or the newer `w:hashValue` with `w:algorithmName`. A hash of an
+    * algorithm Ember does not know is kept as it is and matches no password.
+    */
+  def protection(settings: Option[XElem]): Option[ProtectionNode] =
+    settings.flatMap(_.child(Wml.w("documentProtection"))).flatMap { element =>
+      def attribute(local: String) = element.attr(Wml.w(local)).map(_.trim).filter(_.nonEmpty)
+      attribute("edit").flatMap(EditingRestriction.named).map { restriction =>
+        val transitional = for
+          hash <- attribute("hash")
+          salt <- attribute("salt")
+        yield ProtectionHash(
+          attribute("cryptAlgorithmSid")
+            .flatMap(_.toIntOption)
+            .flatMap(ProtectionHash.algorithmOfSid)
+            .getOrElse("sid:" + attribute("cryptAlgorithmSid").getOrElse("")),
+          hash,
+          salt,
+          attribute("cryptSpinCount").flatMap(_.toIntOption).getOrElse(0)
+        )
+        val newer = for
+          hash      <- attribute("hashValue")
+          salt      <- attribute("saltValue")
+          algorithm <- attribute("algorithmName")
+        yield ProtectionHash(
+          algorithm,
+          hash,
+          salt,
+          attribute("spinCount").flatMap(_.toIntOption).getOrElse(0)
+        )
+        ProtectionNode(
+          ProtectionNode.fixedId,
+          restriction,
+          Values.onOff(element.attr(Wml.w("enforcement"))),
+          transitional.orElse(newer)
+        )
+      }
+    }
+
+  /** The attributes of `w:documentProtection` that say what Ember maps. */
+  private val protectionAttributes: Set[String] = Set(
+    "edit",
+    "enforcement",
+    "cryptProviderType",
+    "cryptAlgorithmClass",
+    "cryptAlgorithmType",
+    "cryptAlgorithmSid",
+    "cryptSpinCount",
+    "hash",
+    "salt",
+    "algorithmName",
+    "hashValue",
+    "saltValue",
+    "spinCount"
+  )
+
+  /** `settings` with the document's protection: the file's element while it says the same, else one
+    * written as Word 2013 writes it, with the file's other attributes (its formatting restriction).
+    */
+  def withProtection(settings: XElem, protection: Option[ProtectionNode]): XElem =
+    if DocxReview.protection(Some(settings)) == protection then settings
+    else
+      val found = settings.child(Wml.w("documentProtection"))
+      val kept  = settings.children.filter {
+        case element: XElem => element.name != Wml.w("documentProtection")
+        case _              => true
+      }
+      protection match
+        case None       => settings.copy(children = kept)
+        case Some(node) =>
+          val others = found.toVector
+            .flatMap(_.attributes)
+            .filterNot(attribute =>
+              attribute.name.namespace == Wml.W && protectionAttributes(attribute.name.local)
+            )
+          val password = node.password.toVector.flatMap { hash =>
+            val sid = ProtectionHash.sidOf(hash.algorithm)
+            sid.fold(
+              Vector(
+                "algorithmName" -> hash.algorithm,
+                "hashValue"     -> hash.hash,
+                "saltValue"     -> hash.salt,
+                "spinCount"     -> hash.spinCount.toString
+              )
+            )(sid =>
+              Vector(
+                "cryptProviderType"   -> (if sid == 4 then "rsaFull" else "rsaAES"),
+                "cryptAlgorithmClass" -> "hash",
+                "cryptAlgorithmType"  -> "typeAny",
+                "cryptAlgorithmSid"   -> sid.toString,
+                "cryptSpinCount"      -> hash.spinCount.toString,
+                "hash"                -> hash.hash,
+                "salt"                -> hash.salt
+              )
+            )
+          }
+          val element = Field.element(
+            "documentProtection",
+            (Vector(
+              "edit"        -> node.restriction.wordName,
+              "enforcement" -> (if node.enforced then "1" else "0")
+            ) ++ password)*
+          )
+          settings.copy(children =
+            DocxSections.inserted(
+              kept,
+              element.copy(attributes = element.attributes ++ others),
+              DocxSections.settingsOrder
+            )
+          )
+
   /** The revision elements of a run's properties and of a paragraph's mark. */
   val markRevisions: Set[XName] = Set("ins", "del", "moveFrom", "moveTo").map(Wml.w)
 

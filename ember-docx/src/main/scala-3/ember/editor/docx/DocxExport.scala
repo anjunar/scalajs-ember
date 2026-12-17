@@ -5,7 +5,7 @@ import ember.editor.format.*
 import ember.editor.field.{FieldContext, TocEntries}
 import ember.editor.image.{ImageNode, MediaReference}
 import ember.editor.note.{NoteKind, NoteNode}
-import ember.editor.review.TrackChangesNode
+import ember.editor.review.{ProtectionNode, TrackChangesNode}
 import ember.editor.section.*
 
 import scala.concurrent.{ExecutionContext, Future}
@@ -130,6 +130,9 @@ object DocxExport:
       // known before any block is written.
       val reviewing = DocxReview.mapped(document.schema)
       val tracking  = reviewing && TrackChangesNode.isOn(document)
+      // Restrict Editing, where the schema has it (WL10, D-WL246).
+      val protecting = DocxReview.protecting(document.schema)
+      val protection = ProtectionNode.of(document)
       // The recipients of a mail merge are the document's own; Word keeps a link to a data source
       // instead, so they stay behind, and the merge fields with them (D-WL231).
       if ember.editor.field.MailMergeNode.of(document).isDefined then
@@ -540,7 +543,7 @@ object DocxExport:
         else None
       val writtenNumbering = numbering.part()
       val wantNumbering    = numbered.isEmpty && writtenNumbering.isDefined
-      val wantSettings     = settings.isEmpty && (main.isEmpty || tracking)
+      val wantSettings     = settings.isEmpty && (main.isEmpty || tracking || protection.isDefined)
       val wantCore         = core.isEmpty && metadata.values.exists((name, _) =>
         DocxMetadata.elements.exists(e => e._1 == name && e._2)
       )
@@ -559,7 +562,8 @@ object DocxExport:
               Hyphenation.of(document)
             )
           else found
-        if reviewing then DocxReview.withTracking(paged, tracking) else paged
+        val reviewed = if reviewing then DocxReview.withTracking(paged, tracking) else paged
+        if protecting then DocxReview.withProtection(reviewed, protection) else reviewed
       val stylesRel = Option.when(wantStyles)(
         DocxRelationship(
           links.fresh(),

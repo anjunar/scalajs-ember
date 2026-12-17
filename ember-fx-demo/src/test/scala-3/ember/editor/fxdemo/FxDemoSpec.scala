@@ -140,6 +140,7 @@ final class FxDemoSpec extends AnyFunSuite:
       // Autocorrect (WL10) as JavaFX types: keys at the start, German quotes, the demo's own entry and
       // a symbol; undo right after a correction takes back that correction alone.
       assert(fx(editor.toolbar.buttons.map(_._1)).contains("autocorrect-options"))
+      assert(fx(editor.toolbar.buttons.map(_._1)).contains("restrict-editing"))
       fx(editor.session.update(_.select(RichText.caretAtStart(editor.session.document).get): Unit))
       "udn \"so\" (c) dsa ".foreach { character =>
         fx(
