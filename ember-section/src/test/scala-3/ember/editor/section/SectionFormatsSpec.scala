@@ -61,7 +61,9 @@ final class SectionFormatsSpec extends AnyFlatSpec with Matchers:
 
   "Every page property" should "have a codec" in {
     SectionJsonCodecs.properties.codecs.map(_.propertyId).toSet shouldBe
-      (PageProperties.types ++ PageProperties.paragraphTypes).map(_.propertyId).toSet
+      (PageProperties.types ++ PageProperties.paragraphTypes ++ PageProperties.pictureTypes)
+        .map(_.propertyId)
+        .toSet
   }
 
   "A document with sections" should "come back from JSON as it was" in {
@@ -100,6 +102,42 @@ final class SectionFormatsSpec extends AnyFlatSpec with Matchers:
     LineNumbering(countBy = 3).shows(6) shouldBe true
     LineNumbering(countBy = 3).shows(7) shouldBe false
     LineNumbering.off.shows(0) shouldBe false
+  }
+
+  "A floating picture's place" should "go through JSON, and refuse what Word does not place" in {
+    val codec = SectionJsonCodecs.floating
+    val value = Floating(
+      FloatAxis(FloatFrom.Margin, align = Some(FloatAlign.Center)),
+      FloatAxis(FloatFrom.Paragraph, Length.millimetres(5)),
+      FloatWrap.Behind,
+      FloatDistances(top = Length.millimetres(1), end = Length.millimetres(2))
+    )
+    val json = JsonValue.obj(codec.encode(value)*)
+    codec.decode(json, DiagnosticPath.Root) shouldBe Right(value)
+    json.fields.map(_._1) shouldBe Vector(
+      "acrossFrom",
+      "acrossAlign",
+      "downFrom",
+      "down",
+      "wrap",
+      "distanceTop",
+      "distanceEnd"
+    )
+    val plain = JsonValue.obj(codec.encode(Floating())*)
+    plain.fields.map(_._1) shouldBe Vector("acrossFrom", "downFrom", "wrap")
+    codec.decode(plain, DiagnosticPath.Root) shouldBe Right(Floating())
+    codec
+      .decode(
+        JsonValue.obj(codec.encode(Floating()).map {
+          case ("downFrom", _) => "downFrom" -> JsonValue.Str("column")
+          case other           => other
+        }*),
+        DiagnosticPath.Root
+      )
+      .isLeft shouldBe true
+    an[EditorContractViolation] should be thrownBy Floating(horizontal = FloatAxis(FloatFrom.Line))
+    an[EditorContractViolation] should be thrownBy
+      Floating(distances = FloatDistances(start = Length.millimetres(-1)))
   }
 
   "A section" should "refuse a paragraph's property, and take its line numbers" in {

@@ -1,7 +1,7 @@
 package ember.editor.layout
 
 import ember.editor.core.*
-import ember.editor.section.{PageAlign, SectionStart}
+import ember.editor.section.{FloatFrom, PageAlign, SectionStart}
 
 import scala.collection.mutable
 
@@ -94,6 +94,17 @@ final class Composition private[layout] (
     case _                    => None
 
   private val storyHeights = mutable.HashMap.empty[(NodeId, Double), Double]
+
+  // ---------------------------------------------------------------------------------------------
+  // Floating pictures (WL9)
+  // ---------------------------------------------------------------------------------------------
+
+  private val floatMeasurer: Option[FloatMeasurer] = measurer match
+    case floats: FloatMeasurer => Some(floats)
+    case _                     => None
+
+  // The geometry of the page being composed, for the bands of pictures placed on the page.
+  private var pageGeometry = PageGeometry(0, 0, 0, 0, 0, 0)
 
   private def storyHeight(story: NodeId, width: Double): Double =
     storyMeasurer.fold(0.0)(story_ =>
@@ -352,9 +363,10 @@ final class Composition private[layout] (
           )
         return (blank, Some(State(cursor, number + 1, natural = false, begun = true)))
 
-    val first       = !at.begun || (cursor.block == 0 && cursor.line == 0 && cursor.part == 0)
-    val pageOf      = cursor.section
-    val geometry    = geometryOf(cursor.section, number, first, blank = false)
+    val first    = !at.begun || (cursor.block == 0 && cursor.line == 0 && cursor.part == 0)
+    val pageOf   = cursor.section
+    val geometry = geometryOf(cursor.section, number, first, blank = false)
+    pageGeometry = geometry
     val regions     = Vector.newBuilder[Region]
     var top         = 0.0
     var empty       = true
@@ -719,14 +731,63 @@ final class Composition private[layout] (
 
     def stop(reason: ColumnEnd): Unit = end = Some(reason)
 
+    // The stretches floating pictures keep free of text, from the column's top (WL9): a block's own
+    // are known when it begins, measured from where its first part would stand, and the text after
+    // that, its own lines included, goes below them. `Floats.boxes` places the pictures the same
+    // way.
+    val bands   = mutable.ArrayBuffer.empty[(Double, Double)]
+    val claimed = mutable.HashSet.empty[NodeId]
+    // Where the column stood before the block it claimed for, which may still move on.
+    var beforeClaim                     = Option.empty[(NodeId, Double, Double, Int)]
+    def claim(block: LayoutBlock): Unit =
+      floatMeasurer.foreach { floats =>
+        val found = floats.floatBands(block.id, pageGeometry)
+        if found.nonEmpty then
+          beforeClaim = Some((block.id, used, hang, bands.length))
+          found.foreach { band =>
+            val shift = if band.from == FloatFrom.Paragraph then used else -top
+            if band.bottom > band.top then bands += ((band.top + shift, band.bottom + shift))
+          }
+      }
+    // Text that stands in a band goes below it.
+    def leaveBands(): Unit =
+      var moved = true
+      while moved do
+        moved = false
+        bands.foreach { (from, to) =>
+          if from <= used + Px.Slack && to > used then
+            used = to
+            hang = 0.0
+            moved = true
+        }
+    // The top of the next band below the text, where it comes before the column's foot.
+    def nextBand(room: Double): Option[Double] =
+      bands.iterator.map(_._1).filter(_ > used + Px.Slack).minOption.filter(_ - used < room)
+    // A column that is full above a band goes on below it.
+    def full(band: Option[Double]): Unit = band match
+      case Some(at) =>
+        used = bands.collect { case (from, to) if from == at => to }.max
+        hang = 0.0
+      case None => stop(ColumnEnd.Full)
+
     while end.isEmpty do
+      leaveBands()
+      if cursor.block < blocks.length && cursor.line == 0 && cursor.part == 0 &&
+        floatMeasurer.isDefined && !claimed(blocks(cursor.block).id)
+      then
+        val first = blocks(cursor.block)
+        claimed += first.id
+        claim(first)
+        leaveBands()
       if cursor.block >= blocks.length then stop(ColumnEnd.Section)
       else if pending.nonEmpty then
         // A note goes on in the next column: so does the text after it.
         stop(ColumnEnd.Full)
       else
         val block  = blocks(cursor.block)
-        val room   = height - used - area
+        val free   = height - used - area
+        val band   = nextBand(free)
+        val room   = band.fold(free)(_ - used)
         val extent = this.extent(block, width)
         // A column that holds a carried note is not empty: its text may move on.
         val atTop  = used == 0 && !carriedIn
@@ -743,7 +804,7 @@ final class Composition private[layout] (
             if block.rules.keepWithNext && !atTop &&
               !chainFits(section, cursor.block, room - whole - cost, width) &&
               chainFits(section, cursor.block, height - extent.height, width)
-            then stop(ColumnEnd.Full)
+            then full(band)
             else
               place(
                 Fragment(block.id, 0, 0, None, top + used, math.min(whole, room), offset),
@@ -753,11 +814,11 @@ final class Composition private[layout] (
               nextBlock()
           else if begins && block.kind == BlockKind.Text && block.rules.keepLines && !block.forced &&
             !atTop
-          then stop(ColumnEnd.Full)
+          then full(band)
           else
             val points = linesOf(block, width)
             if points.isEmpty then
-              if !atTop then stop(ColumnEnd.Full)
+              if !atTop then full(band)
               else if strict then
                 failed = true
                 stop(ColumnEnd.Full)
@@ -797,7 +858,7 @@ final class Composition private[layout] (
                   linesCost
                 )
               outcome match
-                case Lines.Move => stop(ColumnEnd.Full)
+                case Lines.Move => full(band)
                 case Lines.Fail =>
                   failed = true
                   stop(ColumnEnd.Full)
@@ -810,7 +871,18 @@ final class Composition private[layout] (
                   place(fragment.copy(top = top + used))
                   placeNotesOf(between(cursor.line, next))
                   cursor = Cursor(cursor.section, cursor.block, next, cursor.part + 1)
-                  stop(forced.fold(ColumnEnd.Full)(ColumnEnd.of))
+                  forced match
+                    case Some(kind) => stop(ColumnEnd.of(kind))
+                    case None       => full(band)
+    // A block that claimed bands and then moved on to the next column takes them along.
+    beforeClaim.foreach { (block, before, hangBefore, count) =>
+      if cursor.block < blocks.length && blocks(cursor.block).id == block && cursor.line == 0 &&
+        cursor.part == 0
+      then
+        used = before
+        hang = hangBefore
+        bands.dropRightInPlace(bands.length - count)
+    }
     (
       Filled1(fragments.result(), cursor, end.get, used, failed),
       ColumnNotes(notes.result(), area, used, pending, carriedIn || pending.nonEmpty)

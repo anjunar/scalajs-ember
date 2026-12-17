@@ -141,9 +141,22 @@ object DocxExport:
         toc => TocEntries.of(document, toc.spec, fields).map(_.target)
       )
       // The part names in use: every writer of a picture takes its new names from them.
-      val taken    = scala.collection.mutable.HashSet.from(parts.map(_.name))
+      val taken = scala.collection.mutable.HashSet.from(parts.map(_.name))
+      // Pictures float where the schema has pages (WL9, D-WL223).
+      val floats = document.schema.knows(SectionNode.typeId) &&
+        document.schema.knows(FirstSectionNode.typeId)
       val pictures =
-        new PictureWriter(mainName, parts, existing, loaded, links, losses, limits, Some(taken))
+        new PictureWriter(
+          mainName,
+          parts,
+          existing,
+          loaded,
+          links,
+          losses,
+          limits,
+          Some(taken),
+          floats
+        )
       val shell = main
         .flatMap(tree)
         .getOrElse(
@@ -168,7 +181,7 @@ object DocxExport:
       ):
         val links    = new LinkIds(rels)
         val pictures =
-          new PictureWriter(name, parts, rels, loaded, links, losses, limits, Some(taken))
+          new PictureWriter(name, parts, rels, loaded, links, losses, limits, Some(taken), floats)
         val writer = new BodyWriter(
           document,
           props,

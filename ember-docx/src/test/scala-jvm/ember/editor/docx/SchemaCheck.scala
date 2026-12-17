@@ -335,6 +335,30 @@ object SchemaCheck:
     )
     val pictured = await(DocxExport.write(withPicture, pictureMedia))
       .fold(e => throw new IllegalStateException(e.kind), _.bytes)
+    // Floating pictures made in Ember, in anchors of the export's own (WL9, D-WL223): every wrap,
+    // the tight and the through one with their outline.
+    import ember.editor.section.*
+    val floatingPictures = FloatWrap.values.toVector.zipWithIndex.foldLeft(empty) {
+      case (document, (wrap, index)) =>
+        DocxPictureSpec.added(
+          document,
+          ember.editor.image.ImageNode(
+            NodeId(s"floating$index"),
+            stored,
+            alt = wrap.toString,
+            format = FormatSet.of(
+              Floating(
+                FloatAxis(FloatFrom.Margin, align = Some(FloatAlign.Center)),
+                FloatAxis(FloatFrom.Paragraph, Length.emu(9525 * index)),
+                wrap,
+                FloatDistances(top = Length.emu(9525))
+              )
+            )
+          )
+        )
+    }
+    val floated = await(DocxExport.write(floatingPictures, pictureMedia))
+      .fold(e => throw new IllegalStateException(e.kind), _.bytes)
     // A table and lists made in Ember (D-WL143, D-WL149).
     val tabled = await(DocxExport.write(DocxTableSpec.made, DocxMediaStore.inMemory()))
       .fold(e => throw new IllegalStateException(e.kind), _.bytes)
@@ -374,6 +398,7 @@ object SchemaCheck:
     for (name, result) <- Vector(
         "a new document"                           -> parts(schemas, None, fresh),
         "a new document with a picture"            -> parts(schemas, None, pictured),
+        "a new document with floating pictures"    -> parts(schemas, None, floated),
         "a new document with a table"              -> parts(schemas, None, tabled),
         "a new document with lists"                -> parts(schemas, None, listed),
         "a new document with sections"             -> parts(schemas, None, sectioned),

@@ -39,13 +39,14 @@ final class DocxPictureSpec extends AsyncFlatSpec with Matchers:
       // The run's formatting stands on the picture, the drawing in its carrier.
       inline.marks.contains(StandardMarks.Strong.markId) shouldBe true
       drawingOf(inline) should include("a:srcRect")
-      // The floating picture stands in the line; its anchor is kept and the loss reported.
+      // The floating picture floats where the schema has pages (WL9, D-WL223; DocxFloatingSpec);
+      // its anchor is kept.
       val floating = images(1)
       floating.title shouldBe None
       floating.source shouldBe inline.source
       drawingOf(floating) should include("wp:anchor")
       drawingOf(floating) should include("wp:wrapSquare")
-      imported.losses should contain(DocxLoss(DocxLossKind.PreservedOnly, "wp:anchor"))
+      floating.format.get(ember.editor.section.Floating) shouldBe defined
   }
 
   it should "keep what it shows by neither engine, and show the fallback picture of a foreign object" in {

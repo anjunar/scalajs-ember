@@ -595,9 +595,12 @@ private[docx] final class BodyReader(context: ReadContext):
         case "drawing" if context.pictures =>
           Drawings.picture(child, context.media) match
             case Some(read) =>
-              // A floating picture stands in the line where its anchor is, until WL9 (D-WL154).
-              if read.anchored then context.losses.add(DocxLossKind.PreservedOnly, "wp:anchor")
-              Some(Inline.Picture(read, context.fragment(child), marks))
+              // A floating picture floats where the schema has pages (WL9, D-WL223); elsewhere it
+              // stands in the line where its anchor is (D-WL154).
+              val floating = Option.when(context.sections)(Drawings.floating(child)).flatten
+              if read.anchored && floating.isEmpty then
+                context.losses.add(DocxLossKind.PreservedOnly, "wp:anchor")
+              Some(Inline.Picture(read.copy(floating = floating), context.fragment(child), marks))
             case None =>
               context.losses.add(DocxLossKind.PreservedOnly, child.name.toString)
               Some(foreign(child, Drawings.display(child, context.media)))
@@ -756,7 +759,7 @@ private[docx] object Blocks:
             read.title,
             read.width,
             read.height,
-            FormatSet.of(DocxDrawing(drawing)),
+            FormatSet.from(Vector(DocxDrawing(drawing)) ++ read.floating),
             marks
           )
           id

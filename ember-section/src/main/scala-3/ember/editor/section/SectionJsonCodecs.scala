@@ -228,6 +228,54 @@ object SectionJsonCodecs:
       yield hyphenation
     }
 
+  // One axis of a floating picture, flat under its prefix: `acrossFrom`, `across`, `acrossAlign`.
+  private def axis(prefix: String, value: FloatAxis): Vector[(String, JsonValue)] =
+    Vector(prefix + "From" -> JsonValue.Str(wire(value.from))) ++
+      Option.when(value.offset != Length.zero)(prefix -> length(value.offset)) ++
+      value.align.map(align => prefix + "Align" -> JsonValue.Str(wire(align)))
+
+  private def axisAt(
+      payload: JsonValue.Obj,
+      prefix: String,
+      at: DiagnosticPath
+  ): Either[DecodeError, FloatAxis] =
+    for
+      from <- enumAt(payload, prefix + "From", FloatFrom.values, "a frame of a floating picture")(
+        at
+      )
+      offset <- optionalLength(payload, prefix, at)
+      align  <- payload.get(prefix + "Align") match
+        case None | Some(JsonValue.Null) => Right(None)
+        case Some(_)                     =>
+          enumAt(payload, prefix + "Align", FloatAlign.values, "an alignment")(at).map(Some(_))
+    yield FloatAxis(from, offset, align)
+
+  val floating: PropertyJsonCodec[Floating] =
+    property(Floating) { value =>
+      val distances = value.distances
+      axis("across", value.horizontal) ++ axis("down", value.vertical) ++
+        Vector("wrap" -> JsonValue.Str(wire(value.wrap))) ++
+        Vector(
+          "distanceTop"    -> distances.top,
+          "distanceBottom" -> distances.bottom,
+          "distanceStart"  -> distances.start,
+          "distanceEnd"    -> distances.end
+        ).collect { case (name, distance) if distance != Length.zero => name -> length(distance) }
+    } { (payload, at) =>
+      for
+        horizontal <- axisAt(payload, "across", at)
+        vertical   <- axisAt(payload, "down", at)
+        wrap       <- enumAt(payload, "wrap", FloatWrap.values, "a wrap")(at)
+        top        <- optionalLength(payload, "distanceTop", at)
+        bottom     <- optionalLength(payload, "distanceBottom", at)
+        start      <- optionalLength(payload, "distanceStart", at)
+        end        <- optionalLength(payload, "distanceEnd", at)
+        floating   <- guarded(at)(
+          Floating(horizontal, vertical, wrap, FloatDistances(top, bottom, start, end))
+        )
+      yield floating
+    }
+
   /** The page properties. */
   val properties: PropertySupport = PropertySupport.of(
     pageSize,
@@ -240,7 +288,8 @@ object SectionJsonCodecs:
     oddEvenPages,
     lineNumbering,
     suppressLineNumbers,
-    hyphenation
+    hyphenation,
+    floating
   )
 
   val section: NodeJsonCodec[SectionNode] = new NodeJsonCodec[SectionNode]:

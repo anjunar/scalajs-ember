@@ -3,6 +3,7 @@ package ember.editor.docx
 import ember.editor.core.*
 import ember.editor.document.ForeignDisplay
 import ember.editor.image.{ImageNode, MediaReference, PositivePixels}
+import ember.editor.section.*
 
 /** A picture's drawing as the file wrote it (docs/WORD-LEVEL-PLAN.md, appendix B; D-WL153): the
   * `w:drawing` with its frame, `wp:inline` or `wp:anchor`, its graphic and the picture's own
@@ -27,7 +28,8 @@ private[docx] final case class PictureRead(
     title: Option[String],
     width: Option[PositivePixels],
     height: Option[PositivePixels],
-    anchored: Boolean
+    anchored: Boolean,
+    floating: Option[Floating] = None
 )
 
 /** Drawings, pictures and the pictures foreign objects show (D-WL153 to D-WL158). */
@@ -421,6 +423,207 @@ private[docx] object Drawings:
     }
 
   // -------------------------------------------------------------------------------------------
+  // Floating pictures (WL9, D-WL223)
+  // -------------------------------------------------------------------------------------------
+
+  private def length(value: Option[String]): Length =
+    value
+      .flatMap(_.trim.toLongOption)
+      .filter(v => v.abs <= Int.MaxValue)
+      .fold(Length.zero)(v => Length.emu(v.toInt))
+
+  private def distance(frame: XElem, local: String): Length =
+    val read = length(frame.attr(plain(local)))
+    if read.toEmu < 0 then Length.zero else read
+
+  // One axis of `wp:positionH` or `wp:positionV`: an alignment wins over an offset.
+  private def axis(position: Option[XElem], across: Boolean): FloatAxis =
+    val from = position.flatMap(_.attr(plain("relativeFrom"))).getOrElse("") match
+      case "page"                 => FloatFrom.Page
+      case "margin"               => FloatFrom.Margin
+      case "column" if across     => FloatFrom.Column
+      case "character" if across  => FloatFrom.Character
+      case "paragraph" if !across => FloatFrom.Paragraph
+      case "line" if !across      => FloatFrom.Line
+      case _ if across            => if position.isEmpty then FloatFrom.Column else FloatFrom.Page
+      case _ => if position.isEmpty then FloatFrom.Paragraph else FloatFrom.Page
+    val align = position.flatMap(_.child(wp("align"))).map(_.text.trim).collect {
+      case "left" | "top" | "inside"      => FloatAlign.Start
+      case "center"                       => FloatAlign.Center
+      case "right" | "bottom" | "outside" => FloatAlign.End
+    }
+    val offset = position
+      .flatMap(_.child(wp("posOffset")))
+      .fold(Length.zero)(found => length(Some(found.text)))
+    FloatAxis(from, offset, align)
+
+  /** Where a floating picture of the file stands and how the text goes around it; none for a
+    * picture in the line. Word's frames Ember has no case for are read as the nearest one: the
+    * margin areas and the inside and outside margins as the page; a simple position from the page's
+    * corner as offsets from the page. The export writes the file's elements back while the value
+    * stays the same (D-WL223).
+    */
+  def floating(drawing: XElem): Option[Floating] =
+    frame(drawing).filter(_.name == wp("anchor")).map { anchor =>
+      val simple = anchor.attr(plain("simplePos")).exists(value => Values.onOff(Some(value)))
+      val (horizontal, vertical) =
+        if simple then
+          val at = anchor.child(wp("simplePos"))
+          (
+            FloatAxis(FloatFrom.Page, length(at.flatMap(_.attr(plain("x"))))),
+            FloatAxis(FloatFrom.Page, length(at.flatMap(_.attr(plain("y")))))
+          )
+        else
+          (
+            axis(anchor.child(wp("positionH")), across = true),
+            axis(anchor.child(wp("positionV")), across = false)
+          )
+      val behind = anchor.attr(plain("behindDoc")).exists(value => Values.onOff(Some(value)))
+      val wrap   = anchor.elements.map(_.name).collectFirst {
+        case XName(Wml.WP, "wrapTopAndBottom") => FloatWrap.TopAndBottom
+        case XName(Wml.WP, "wrapSquare")       => FloatWrap.Square
+        case XName(Wml.WP, "wrapTight")        => FloatWrap.Tight
+        case XName(Wml.WP, "wrapThrough")      => FloatWrap.Through
+      }
+      Floating(
+        horizontal,
+        vertical,
+        wrap.getOrElse(if behind then FloatWrap.Behind else FloatWrap.InFront),
+        FloatDistances(
+          distance(anchor, "distT"),
+          distance(anchor, "distB"),
+          distance(anchor, "distL"),
+          distance(anchor, "distR")
+        )
+      )
+    }
+
+  private def position(name: String, value: FloatAxis): XElem =
+    val from = value.from match
+      case FloatFrom.Page      => "page"
+      case FloatFrom.Margin    => "margin"
+      case FloatFrom.Column    => "column"
+      case FloatFrom.Paragraph => "paragraph"
+      case FloatFrom.Character => "character"
+      case FloatFrom.Line      => "line"
+    val across = name == "positionH"
+    val inner  = value.align match
+      case Some(align) =>
+        val word = align match
+          case FloatAlign.Start  => if across then "left" else "top"
+          case FloatAlign.Center => "center"
+          case FloatAlign.End    => if across then "right" else "bottom"
+        XElem.of(wp("align"))(XText(word))
+      case None => XElem.of(wp("posOffset"))(XText(value.offset.toEmu.toString))
+    XElem.of(wp(name), plain("relativeFrom") -> from)(inner)
+
+  private def wrapElement(wrap: FloatWrap): XElem =
+    // A tight or a through wrap needs an outline: the picture's box, in Word's 21600 units.
+    def polygon = XElem.of(wp("wrapPolygon"), plain("edited") -> "0")(
+      XElem.of(wp("start"), plain("x") -> "0", plain("y") -> "0")(),
+      XElem.of(wp("lineTo"), plain("x") -> "0", plain("y") -> "21600")(),
+      XElem.of(wp("lineTo"), plain("x") -> "21600", plain("y") -> "21600")(),
+      XElem.of(wp("lineTo"), plain("x") -> "21600", plain("y") -> "0")(),
+      XElem.of(wp("lineTo"), plain("x") -> "0", plain("y") -> "0")()
+    )
+    wrap match
+      case FloatWrap.TopAndBottom => XElem.of(wp("wrapTopAndBottom"))()
+      case FloatWrap.Square       => XElem.of(wp("wrapSquare"), plain("wrapText") -> "bothSides")()
+      case FloatWrap.Tight   => XElem.of(wp("wrapTight"), plain("wrapText") -> "bothSides")(polygon)
+      case FloatWrap.Through =>
+        XElem.of(wp("wrapThrough"), plain("wrapText") -> "bothSides")(polygon)
+      case FloatWrap.InFront | FloatWrap.Behind => XElem.of(wp("wrapNone"))()
+
+  private val wraps = Set("wrapNone", "wrapSquare", "wrapTight", "wrapThrough", "wrapTopAndBottom")
+
+  private def distances(element: XElem, value: FloatDistances): XElem =
+    Vector(
+      "distT" -> value.top,
+      "distB" -> value.bottom,
+      "distL" -> value.start,
+      "distR" -> value.end
+    ).foldLeft(element)((at, entry) => set(at, plain(entry._1), entry._2.toEmu.toString))
+
+  /** A drawing placed as `wanted` says: in the line for none, floating for one. A drawing that says
+    * the same already stays as the file wrote it; one that floats otherwise gets the place, the
+    * wrap and the distances written in, its other elements kept; one that changes between the line
+    * and floating gets the other frame, with its size, its effect extent, its description and its
+    * graphic (D-WL223).
+    */
+  def placed(drawing: XElem, wanted: Option[Floating]): XElem =
+    frame(drawing).fold(drawing) { frame =>
+      val anchored = frame.name == wp("anchor")
+      if floating(drawing) == wanted && (wanted.isDefined || !anchored) then drawing
+      else
+        val newFrame = wanted match
+          case None =>
+            val kept = Vector("extent", "effectExtent", "docPr", "cNvGraphicFramePr", "graphic")
+              .flatMap(local => frame.child(wp(local)).orElse(frame.child(a(local))))
+            XElem(
+              wp("inline"),
+              Vector("distT", "distB", "distL", "distR").map(local => XAttr(plain(local), "0")),
+              kept,
+              frame.declared
+            )
+          case Some(value) if anchored =>
+            val wrapKind =
+              frame.elements.find(e => e.name.namespace == Wml.WP && wraps(e.name.local))
+            val sameWrap = floating(drawing).map(_.wrap).contains(value.wrap)
+            val children = frame.children.map {
+              case e: XElem if e.name == wp("positionH") => position("positionH", value.horizontal)
+              case e: XElem if e.name == wp("positionV") => position("positionV", value.vertical)
+              case e: XElem if wrapKind.exists(_ eq e) && !sameWrap => wrapElement(value.wrap)
+              case other                                            => other
+            }
+            val withPositions =
+              if frame.child(wp("positionH")).isDefined then children
+              else
+                // A simple position: the two axes go after it.
+                children.flatMap {
+                  case e: XElem if e.name == wp("simplePos") =>
+                    Vector(
+                      e,
+                      position("positionH", value.horizontal),
+                      position("positionV", value.vertical)
+                    )
+                  case other => Vector(other)
+                }
+            val behind = set(
+              set(distances(frame, value.distances), plain("simplePos"), "0"),
+              plain("behindDoc"),
+              if value.wrap == FloatWrap.Behind then "1" else "0"
+            )
+            behind.copy(children = withPositions)
+          case Some(value) =>
+            val attributes = distances(XElem(wp("anchor")), value.distances).attributes ++ Vector(
+              XAttr(plain("simplePos"), "0"),
+              XAttr(plain("relativeHeight"), "251658240"),
+              XAttr(plain("behindDoc"), if value.wrap == FloatWrap.Behind then "1" else "0"),
+              XAttr(plain("locked"), "0"),
+              XAttr(plain("layoutInCell"), "1"),
+              XAttr(plain("allowOverlap"), "1")
+            )
+            val own   = Vector("extent", "effectExtent").flatMap(local => frame.child(wp(local)))
+            val after =
+              Vector("docPr", "cNvGraphicFramePr").flatMap(local => frame.child(wp(local))) ++
+                frame.child(a("graphic")).toVector
+            XElem(
+              wp("anchor"),
+              attributes,
+              Vector(
+                XElem.of(wp("simplePos"), plain("x") -> "0", plain("y") -> "0")(),
+                position("positionH", value.horizontal),
+                position("positionV", value.vertical)
+              ) ++ own ++ Vector(wrapElement(value.wrap)) ++ after,
+              frame.declared
+            )
+        drawing.copy(children = drawing.children.map {
+          case element: XElem if element eq frame => newFrame
+          case other                              => other
+        })
+    }
+
+  // -------------------------------------------------------------------------------------------
   // The bytes of a picture
   // -------------------------------------------------------------------------------------------
 
@@ -483,7 +686,8 @@ private[docx] final class PictureWriter(
     links: LinkIds,
     losses: DocxLoss.Report,
     limits: DocxLimits,
-    taken: Option[scala.collection.mutable.HashSet[String]] = None
+    taken: Option[scala.collection.mutable.HashSet[String]] = None,
+    floats: Boolean = false
 ):
 
   private val main = PartName.unsafe(mainName)
@@ -562,8 +766,11 @@ private[docx] final class PictureWriter(
         losses.add(DocxLossKind.DroppedContent, "a picture without bytes of PNG, JPEG, GIF or BMP")
         None
       case Some(id) =>
+        // Floating or in the line as the picture says, where the schema has pages (D-WL223).
+        def placed(drawing: XElem): XElem =
+          if floats then Drawings.placed(drawing, image.format.get(Floating)) else drawing
         carrier match
-          case Some(drawing) => Some(Drawings.updated(drawing, image, id))
+          case Some(drawing) => Some(placed(Drawings.updated(drawing, image, id)))
           case None          =>
             // The size the bytes say, for a side the picture does not give.
             val own             = loaded.get(image.source).flatMap(Drawings.intrinsic)
@@ -579,5 +786,5 @@ private[docx] final class PictureWriter(
             )
             // Alternative text and title as for a picture of the file.
             Some(
-              Drawings.updated(drawing, image.copy(width = None, height = None), id)
+              placed(Drawings.updated(drawing, image.copy(width = None, height = None), id))
             )

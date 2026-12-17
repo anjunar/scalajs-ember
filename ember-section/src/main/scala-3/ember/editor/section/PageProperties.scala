@@ -220,3 +220,6 @@ object PageProperties:
 
   /** The paragraph properties of pages: [[SuppressLineNumbers]] (WL9). */
   val paragraphTypes: Vector[PropertyType[?]] = Vector(SuppressLineNumbers)
+
+  /** The picture properties of pages: [[Floating]] (WL9). */
+  val pictureTypes: Vector[PropertyType[?]] = Vector(Floating)
