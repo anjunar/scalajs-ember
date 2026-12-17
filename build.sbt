@@ -506,12 +506,54 @@ lazy val emberNote = projectMatrix
     )
   )
 
+// WL6: fields (docs/WORD-LEVEL-PLAN.md, 5.6): page numbers, page counts, dates, document properties, running titles,
+// sequences for captions and cross-references as inline atoms whose text is computed (`FieldValues`), the table of
+// contents as a block atom with derived entries, their commands, JSON and HTML. Added to the Word profile by the page
+// modules; the mail profile pays nothing for it (5.12).
+lazy val emberField = projectMatrix
+  .in(file("ember-field"))
+  .withId("ember-field")
+  .dependsOn(
+    emberCore,
+    emberRichText,
+    emberFormat,
+    emberList,
+    emberNote,
+    emberJson,
+    emberHtml,
+    emberHistory         % "test->compile",
+    emberDocumentFormats % "test->compile"
+  )
+  .settings(
+    name        := "scala-ee-ui-ember-field",
+    moduleName  := "scala-ee-ui-ember-field",
+    description := "Fields, the table of contents, captions and cross-references for Ember's Word profile."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "ember-core",
+        "ember-rich-text",
+        "ember-format",
+        "ember-list",
+        "ember-note",
+        "ember-json",
+        "ember-html",
+        "ember-history",
+        "ember-document-formats"
+      ),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports :+ "ember.editor.markdown"
+    )
+  )
+
 // WL5: the page composer (docs/WORD-LEVEL-PLAN.md, 5.7.2 and 5.7.3): the measurer SPI and the pure, incremental
 // composer from blocks and sections to pages, columns and parts of blocks. On no view module and no third-party library.
 lazy val emberLayout = projectMatrix
   .in(file("ember-layout"))
   .withId("ember-layout")
-  .dependsOn(emberCore, emberRichText, emberFormat, emberSection, emberNote, emberDocumentFormats)
+  .dependsOn(emberCore, emberRichText, emberFormat, emberSection, emberNote, emberField, emberDocumentFormats)
   .settings(
     name        := "scala-ee-ui-ember-layout",
     moduleName  := "scala-ee-ui-ember-layout",
@@ -528,6 +570,8 @@ lazy val emberLayout = projectMatrix
           "ember-format",
           "ember-section",
           "ember-note",
+          "ember-field",
+          "ember-list",
           "ember-document-formats",
           "ember-json",
           "ember-html"
@@ -1514,6 +1558,7 @@ lazy val emberDecorationJS      = emberDecoration.js(scalaV)
 lazy val emberSearchJS          = emberSearch.js(scalaV)
 lazy val emberSectionJS         = emberSection.js(scalaV)
 lazy val emberNoteJS            = emberNote.js(scalaV)
+lazy val emberFieldJS           = emberField.js(scalaV)
 lazy val emberLayoutJS          = emberLayout.js(scalaV)
 lazy val emberViewJS            = emberView.js(scalaV)
 lazy val emberHtmlJS            = emberHtml.js(scalaV)
@@ -1538,6 +1583,7 @@ lazy val crossModules = Seq(
   emberSearch,
   emberSection,
   emberNote,
+  emberField,
   emberLayout,
   emberRichText,
   emberList,
@@ -1709,6 +1755,7 @@ lazy val emberPage =
       emberFormatJS,
       emberSectionJS,
       emberNoteJS,
+      emberFieldJS,
       emberLayoutJS,
       emberDocumentFormatsJS,
       emberDocument,
@@ -1734,6 +1781,7 @@ lazy val emberPage =
           "ember-format",
           "ember-section",
           "ember-note",
+          "ember-field",
           "ember-layout",
           "ember-list",
           "ember-link",
@@ -1995,6 +2043,7 @@ lazy val emberIntegration =
           "ember-decoration",
           "ember-section",
           "ember-note",
+          "ember-field",
           "ember-layout",
           "ember-page",
           "ember-page-actions",
@@ -2493,6 +2542,7 @@ lazy val emberFxPage =
       emberFormat.jvm(scalaV),
       emberSection.jvm(scalaV),
       emberNote.jvm(scalaV),
+      emberField.jvm(scalaV),
       emberLayout.jvm(scalaV),
       emberDocumentFormats.jvm(scalaV),
       emberFxInput               % "test->compile",
@@ -2519,6 +2569,7 @@ lazy val emberFxPage =
           "ember-formatJVM",
           "ember-sectionJVM",
           "ember-noteJVM",
+          "ember-fieldJVM",
           "ember-layoutJVM",
           "ember-document-formatsJVM",
           "ember-fx-document",

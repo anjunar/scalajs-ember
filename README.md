@@ -191,6 +191,7 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-search`](ember-search/README.md) | JS + JVM | `search` | core, rich-text, decoration | Find and replace over every story |
 | [`ember-section`](ember-section/README.md) | JS + JVM | `section` | core, rich-text, format, json, html | Sections, page setup, section breaks, headers and footers; an addition to the Word profile |
 | [`ember-note`](ember-note/README.md) | JS + JVM | `note` | core, rich-text, format, json, html | Footnotes and endnotes; an addition to the Word profile |
+| [`ember-field`](ember-field/README.md) | JS + JVM | `field` | core, rich-text, format, list, note, json, html | Fields, the table of contents, captions and cross-references; an addition to the Word profile |
 | [`ember-layout`](ember-layout/README.md) | JS + JVM | `layout` | core, rich-text, format, section, document-formats | The page composer: blocks and sections in, pages out |
 | [`ember-page-actions`](ember-page-actions/README.md) | JS + JVM | `pageactions` | core, rich-text, section, actions, toolbar-core | Word's Layout group: margins, orientation, size, columns, breaks, the Page Setup dialog |
 | [`ember-json`](ember-json/README.md) | JS + JVM | `json` | core | Versioned JSON wire format, schema migration |
@@ -235,7 +236,7 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-integration`](ember-integration/README.md) | JS | `integration` | every module | Real-browser test harness, not published |
 
 `ember-core`, `ember-rich-text`, `ember-history`, `ember-json`, `ember-html`, `ember-markdown`,
-`ember-format`, `ember-standard-formats`, `ember-document-formats`, `ember-docx`, `ember-actions`, `ember-decoration`, `ember-search`, `ember-section`, `ember-note`, `ember-layout`, `ember-page-actions`, `ember-input`, `ember-input-support`, `ember-clipboard-core`, `ember-forms-core`, `ember-toolbar-core` and `ember-view` are headless – no DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`, `ember-document`, `ember-page`,
+`ember-format`, `ember-standard-formats`, `ember-document-formats`, `ember-docx`, `ember-actions`, `ember-decoration`, `ember-search`, `ember-section`, `ember-note`, `ember-field`, `ember-layout`, `ember-page-actions`, `ember-input`, `ember-input-support`, `ember-clipboard-core`, `ember-forms-core`, `ember-toolbar-core` and `ember-view` are headless – no DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`, `ember-document`, `ember-page`,
 `ember-code-highlighting`, `ember-browser-decoration`, `ember-browser`, `ember-browser-support`, `ember-toolbar`, `ember-control`,
 `ember-document-control`, `ember-integration` and `ember-demo` depend on Scala EE UI (1.1: `scala-ee-ui-browser` and `scala-ee-ui-ssr`), the
 last three also on its forms or viewport modules. The boundary lint blocks `scala-ee-ui` (and the old `scalajs-ui`)

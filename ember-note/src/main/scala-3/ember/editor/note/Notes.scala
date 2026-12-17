@@ -27,6 +27,9 @@ final case class NoteNode(
     marks: MarkSet = MarkSet.empty
 ) extends OpaqueElementNode
     with StoryNode
+    with MarkedNode:
+
+  def withMarks(marks: MarkSet): NoteNode = copy(marks = marks)
 
 object NoteNode extends ElementNodeType[NoteNode]:
 
