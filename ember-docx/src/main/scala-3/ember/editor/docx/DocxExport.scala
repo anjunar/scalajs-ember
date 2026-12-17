@@ -47,6 +47,17 @@ object DocxExport:
   )(using ExecutionContext): Future[Either[DocxError, DocxExported]] =
     new Writer(document, media, limits, fields).write.run
 
+  /** Writes `document` as a template, a `.dotx` file (WL10, D-WL261): the same as [[write]] but for
+    * the type of its main part.
+    */
+  private[docx] def writeTemplate(
+      document: DocumentRead,
+      media: DocxMediaStore,
+      fields: FieldContext,
+      limits: DocxLimits
+  )(using ExecutionContext): Future[Either[DocxError, DocxExported]] =
+    new Writer(document, media, limits, fields, Some(Wml.TemplateType)).write.run
+
   private val MainName      = "/word/document.xml"
   private val StylesName    = "/word/styles.xml"
   private val NumberingName = "/word/numbering.xml"
@@ -65,7 +76,8 @@ object DocxExport:
       document: DocumentRead,
       media: DocxMediaStore,
       limits: DocxLimits,
-      fields: FieldContext
+      fields: FieldContext,
+      mainType: Option[String] = None
   )(using ExecutionContext):
 
     private val losses = new DocxLoss.Report
@@ -643,7 +655,9 @@ object DocxExport:
       def xml(name: String, content: XElem): Array[Byte]     = Utf8.encode(XmlWriter.write(content))
       def content(name: String): Step[(String, Array[Byte])] =
         if name == mainName then
-          Step.pure(main.fold(Wml.MainType)(_.contentType) -> xml(name, mainTree))
+          Step.pure(
+            mainType.orElse(main.map(_.contentType)).getOrElse(Wml.MainType) -> xml(name, mainTree)
+          )
         else if storyTrees.contains(name) then
           Step.pure(stories(name).contentType -> xml(name, storyTrees(name)))
         else if name == StylesName && wantStyles then

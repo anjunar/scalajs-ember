@@ -12,6 +12,7 @@ import ember.editor.image.MediaUrlPolicy
 import ember.editor.pageactions.{HeaderFooterActions, MailingsActions, PageActions, ReferenceActions}
 import ember.editor.reviewactions.{CompareAddition, DocumentVersions, ProtectAddition}
 import ember.editor.autocorrect.AutoCorrectAddition
+import ember.editor.templates.TemplateAddition
 import javafx.geometry.Insets
 import javafx.scene.layout.Priority
 
@@ -107,7 +108,8 @@ object WordView {
       new FxReview(),
       new CompareAddition(DocumentVersions.asOpened()),
       new ProtectAddition(),
-      new AutoCorrectAddition(WordSample.autoCorrect)
+      new AutoCorrectAddition(WordSample.autoCorrect),
+      new TemplateAddition()
     ),
     spelling = Some(WordSample.spelling)
   )

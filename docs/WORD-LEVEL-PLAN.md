@@ -1154,6 +1154,16 @@ places of pictures and text boxes (written and read in the line, reported), no b
 drawings but a shape with text, no `.ott` written (a template is read as a document), no flat XML (`.fodt`) and no encrypted files (refused as
 protected). Nothing a file names outside the package is ever fetched.
 
+| Feature | Model | Views | Actions | DOCX |
+| --- | --- | --- | --- | --- |
+| Template gallery | `ember-templates`: a template is a document (`DocumentTemplate`, built when it is used), the gallery the application's (`TemplateGallery`), Ember's own templates first or not at all (D-WL257). `Templates.applyStyles` gives a document a template's styles as Word updates them from a template: its defaults, its styles in place of the document's of the same id or after them, the document's own kept, the numbering definitions its styles name and the document lacks; the body as it was (D-WL258). Ember's templates are four of its own, a blank document, a letter, a report and meeting minutes, in English or German, on the default template's styles and with nodes every Word profile has (D-WL260) | nothing new: a new document and a document with other styles are documents of the profile | the Templates group (`TemplateAddition`): New from Template with the gallery's templates, the new document handed to the application, which by default makes it the editor's as one step undo takes back; Styles from Template, a gallery of the templates in their first heading's look, which gives the document the styles of the one chosen as one step undo takes back and shows the one whose styles the document has (D-WL259) | a `.dotx` file is read as a template and written back as one; `DocxTemplates` tells a template, makes the document a template starts, and writes any document as a template (D-WL261) |
+
+What the template gallery does not do, by decision: no online templates and no pictures of pages in the gallery;
+no template attached to a document and kept in step with it (Word's attached template and "Automatically update
+document styles" when the document opens); no Organizer that copies single styles; no themes, no style sets but the
+templates' styles, no building blocks; placeholders are text in brackets, not Word's placeholder controls; and no
+`.ott` written (an `.ott` file is read as a document).
+
 ## 6. Changes to existing code
 
 ### 6.1 The changes (C-WL)
@@ -1325,6 +1335,7 @@ Names are proposals. "Cross" means built for JS and JVM, like the headless modul
 | `ember-merge` | cross | Finish & Merge (`MailMerge`) and recipients from CSV (`MergeTable`); the mail merge's model is `ember-field`'s (D-WL227 to D-WL229) | new (WL10) |
 | `ember-autocorrect` | cross | Word's AutoCorrect and AutoFormat As You Type, the options dialog; an addition to the mail and the Word profile (D-WL238 to D-WL241) | new (WL10) |
 | `ember-odt` | cross | ODT import and export of the Word profile on `ember-docx`'s ZIP and XML layer (D-WL248 to D-WL256) | new (WL10) |
+| `ember-templates` | cross | the template gallery: templates as documents, a new document from one, a document given a template's styles, Ember's four templates, the Templates group (D-WL257 to D-WL260) | new (WL10) |
 | `ember-json`, `ember-html`, `ember-markdown`, `ember-clipboard`, `ember-history`, `ember-input` | cross | as in 6.1 | extended |
 | `ember-view` | cross | the platform-neutral projection that FX3 is building; + mount at a node, refresh for derived changes, fragments | extended |
 | `ember-document-formats` | cross | the Word profile, headless half: its extension set and format supports (the twin of `ember-standard-formats`) | new |
@@ -1342,6 +1353,7 @@ Names are proposals. "Cross" means built for JS and JVM, like the headless modul
 
 ```text
 core ◄─ rich-text ◄─ format ◄─ list, table, review ◄─ document-formats ◄─ docx ◄─ odt
+format, list, table, actions ◄─ templates
 format ◄─ section, note ◄─ field          section, note, field, document-formats ◄─ layout ◄─ page, fx-page
 field, section ◄─ merge
 section, note, field, merge, actions ◄─ page-actions
@@ -1821,6 +1833,11 @@ S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-W
 | D-WL254 | Styles: Word's Normal and Heading 1 to 6 are LibreOffice's `Standard` and `Heading_20_1` to `Heading_20_6` both ways, unless a file has styles of those names already; other names are encoded as ODF encodes them (`_20_` for a space), the display name where it differs. The import keeps the gallery, priority, hidden flag and links of the template's built-in styles and shows a file's own styles in the gallery. Table and list styles are not OpenDocument's: their effect is written on the tables, lists and text, reported where a style is not the template's own, whose table styles the import adds again | table styles as LibreOffice's table templates; every style under its encoded id | 5.13 |
 | D-WL255 | Sections are page styles (`Standard`, then `Section_1` and on) with their page layouts. Word's top margin is where the text begins, OpenDocument's where the header begins: the export writes the header distance as the margin and the rest as the header's height, and the import adds them up again. Word's headers and footers carry over from the section before, OpenDocument's page styles stand alone: the export writes every page style with its resolved stories, all bands of a role some page shows (an empty one where a page shows none, as OpenDocument shows the plain band where a left or first one is missing); the import writes a section's story only where it differs from what Word would carry over, comparing the bands without the values of their fields and the names of automatic styles, as LibreOffice writes each page style with its own field values | a section's stories always written; headers compared as written | 5.13 |
 | D-WL256 | What a table style gives a region (the header row's bold white text, banded shading) is written where OpenDocument can carry it: shading, borders and margins on the cells, and on the paragraphs and runs of a cell the difference between their formatting resolved with and without their place in the table, so that a paragraph style keeps its precedence over the table style. A note or text box in a cell gets nothing from it, as in Word | the table style's region formatting laid on directly; the table style lost | 5.13 |
+| D-WL257 | The template gallery is a module of its own, `ember-templates`, on the format, list and table modules and the toolbar's model, with no page module: a template is a document (`DocumentTemplate(id, name, description, document)`), built for the editor's schema when it is used, so that an application can read a file only then; `DocumentTemplate.of` takes a document the application holds, such as one it read from a `.dotx` file. The gallery is the application's (`TemplateGallery`): Ember's own (`builtIn`), the application's (`of`), or both (`withBuiltIn`) (WL10) | templates as `.dotx` files among the resources, read by `ember-docx` when the gallery opens: every editor with templates would carry DOCX and wait for a read | 5.13 |
+| D-WL258 | A template's styles go into a document as Word updates a document's styles from its template: the template's document defaults; each of its styles in place of the document's of the same id, or after the document's own; the document's other styles kept, so that no paragraph loses the style it names; the numbering definitions the template's styles name and the document lacks added, one the document has kept, so that its lists keep their numbers. Nothing of the body changes. The step restores the changed head nodes alone (C-WL13); a protection that locks the head refuses it as any edit, and tracked changes do not record it, as Word does not | the template's styles alone, the document's own removed; Word's Organizer, style by style | 5.13 |
+| D-WL259 | The Templates group (`TemplateAddition`, `TemplateActions`): New from Template, a dialog with the gallery's templates and their descriptions; the new document goes to the application (`NewDocument`), whose default makes it the editor's as one step undo takes back, as Finish & Merge and Compare do; an application with several editors opens it in another, as Word opens a window. Styles from Template, a gallery of the templates in their first heading's font, size and colour, gives the editor's document the styles of the one chosen as one step undo takes back, and shows the template whose styles the document has. Toolbar ids `new-from-template` and `template-styles` | Word's File, New with pictures of the first page; the Design tab's style sets apart from the templates | 5.13 |
+| D-WL260 | Ember's templates are its own, not Microsoft's (whose designs and texts are theirs): a blank document with the default template, a letter in Cambria with sender line, address, date, subject and closing as styles of its own, a report in teal with a title rule, headings, lists and a Grid Table 4, and meeting minutes in Arial with dark heading bars and two tables. Their text is English or German by the toolbar's language, and so is the language of their document defaults; placeholders stand in square brackets. They use the nodes every document of the Word profile has and no field, section or note, so that the profile with pages and the one without both take them | templates with page numbers and a header, which the profile without pages cannot hold; one language | 5.13 |
+| D-WL261 | DOCX: a `.dotx` (and `.dotm`, its macros never carried) is read as a document whose main part keeps the template's type, so that the export writes a template back as one, as the import did before WL10. `DocxTemplates.isTemplate` tells one, `asDocument` gives the document a template starts, which the export writes as `.docx`, and `write` writes any document as a template. ODT: an `.ott` is read as a document (D-WL248), and none is written | a template flag in the model; templates written only from templates | 5.13 |
 
 ## 14. Questions and decisions
 
@@ -6062,3 +6079,30 @@ Findings, all fixed before the commit, with a spec each:
 
 Not verified: Word itself reading Ember's ODT, other programs than LibreOffice, and the corpus (its files are not
 ODT, and only Ember's own exports go to LibreOffice).
+
+### W.6 Template gallery
+
+`ember-templates` and `DocxTemplates` (5.13, D-WL257 to D-WL261). Checked on 2026-12-17:
+
+* **Specs, both rows.** `TemplatesSpec`, 7 tests on the JVM and on Scala.js: every template in both languages is a
+  document of the Word profile with pages and without; a template's styles replace the document's of the same id,
+  add the others, keep the document's own and its body, give the template's defaults, change nothing but the sheet
+  when applied again, and bring the numbering definitions the document lacks; the Templates group makes a letter
+  from New from Template and undo brings the document back; the gallery shows the four templates in their
+  heading's look, marks the blank one for the profile's empty document, gives the document the minutes' styles and undo takes
+  them back; an application's template comes after Ember's; every template written as DOCX, `.dotx` and ODT and
+  read back with its text and its heading style, DOCX without a loss, ODT with the table style it writes on the
+  cells (D-WL256). `DocxTemplatesSpec` (both rows): a template written, read as one, written back as one, made a
+  document.
+* **Both demos.** The Templates group in the Word page and the JavaFX Word tab: `word.spec.mjs` gives the sample the
+  minutes' styles from the gallery (Arial on the title), undoes it, makes a letter from New from Template and undoes
+  that, in Chromium, Firefox and WebKit; `FxDemoSpec` does the same through the JavaFX toolbar's list and dialog.
+* **LibreOffice 26.8, headless**, on Ember's exports only (`TemplateHandcheck` of the JVM test sources writes them):
+  the four German templates as DOCX and ODT open without repair, each on one page, with their paragraphs and
+  tables; the letter, the report and the minutes looked at as Ember means them. Ember's page view draws the minutes
+  as LibreOffice does.
+
+Found and changed on the way: the minutes' heading bars got their own colour as a border, so that the text stands
+inside the bar, and a header row's text is bold where the table style (Table Grid) gives it nothing.
+
+Not verified: Word opening the templates and a `.dotx` written by Ember (no Word on this machine, Q-WL5).

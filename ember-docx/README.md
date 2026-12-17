@@ -33,6 +33,7 @@ appendices P, Q, T and U).
 | `DocxDrawing` | A picture's drawing as the file wrote it: crop, rotation, effects, a floating picture's anchor |
 | `DocxSectionExtras` | A section as the file wrote it: what Ember does not model of its `w:sectPr`, with the references of its headers and footers |
 | `DocxFieldCode` | A field's code as the file wrote it, written back while the field is of the kind it was read as |
+| `DocxTemplates` | Word's templates: whether a document was read from a `.dotx` file, the document a template starts, a document written as a template (WL10) |
 
 ## Use
 

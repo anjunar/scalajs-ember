@@ -15,6 +15,7 @@ import ember.editor.page.{PageOptions, PageViews}
 import ember.editor.pageactions.{HeaderFooterActions, MailingsActions, PageActions, ReferenceActions}
 import ember.editor.reviewactions.{CompareAddition, DocumentVersions, ProtectAddition}
 import ember.editor.autocorrect.AutoCorrectAddition
+import ember.editor.templates.TemplateAddition
 import org.scalajs.dom
 
 /** What the Word page keeps while another page is shown: the document and the view. */
@@ -112,6 +113,7 @@ object DemoWordPage:
       new BrowserReview(),
       new CompareAddition(DocumentVersions.asOpened()),
       new ProtectAddition(),
-      new AutoCorrectAddition(WordSample.autoCorrect)
+      new AutoCorrectAddition(WordSample.autoCorrect),
+      new TemplateAddition()
     )
   )

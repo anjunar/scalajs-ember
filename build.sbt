@@ -1499,6 +1499,62 @@ lazy val emberOdt = projectMatrix
     )
   )
 
+// WL10: the template gallery (docs/WORD-LEVEL-PLAN.md, 5.13): templates as documents, a new document from one, a
+// document given a template's styles, Ember's own templates, and the Templates group as an editor addition (D-WL257).
+lazy val emberTemplates = projectMatrix
+  .in(file("ember-templates"))
+  .withId("ember-templates")
+  .dependsOn(
+    emberCore,
+    emberRichText,
+    emberFormat,
+    emberList,
+    emberTable,
+    emberActions,
+    emberToolbarCore,
+    emberHistory         % "test->compile",
+    emberDocumentFormats % "test->compile",
+    emberOdt             % "test->compile"
+  )
+  .settings(
+    name        := "scala-ee-ui-ember-templates",
+    moduleName  := "scala-ee-ui-ember-templates",
+    description := "The template gallery of Ember's Word profile: new documents from templates, their styles."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "ember-core",
+        "ember-rich-text",
+        "ember-format",
+        "ember-list",
+        "ember-link",
+        "ember-code",
+        "ember-image",
+        "ember-table",
+        "ember-markdown",
+        "ember-json",
+        "ember-html",
+        "ember-standard-formats",
+        "ember-history",
+        "ember-decoration",
+        "ember-document-formats",
+        "ember-section",
+        "ember-note",
+        "ember-field",
+        "ember-review",
+        "ember-docx",
+        "ember-odt",
+        "ember-actions",
+        "ember-toolbar-core"
+      ),
+      forbiddenImports = forbiddenJfxImports ++
+        forbiddenUpwardImports.filterNot(Set("ember.editor.toolbar")) :+ "ember.editor.markdown"
+    )
+  )
+
 // FX4 of docs/JAVAFX-PLAN.md: the platform-neutral half of `ember-browser-support`, as `ember-standard-formats` is of
 // `ember-standard`. The binding tables of every feature over `ember-input`'s intents and key chords, and the caret
 // motion by visual line (XT-WL3 and XT-WL6 of the word-processor plan), for the browser and JavaFX alike.
@@ -1807,6 +1863,7 @@ lazy val emberStandardFormatsJS = emberStandardFormats.js(scalaV)
 lazy val emberDocumentFormatsJS = emberDocumentFormats.js(scalaV)
 lazy val emberDocxJS            = emberDocx.js(scalaV)
 lazy val emberOdtJS             = emberOdt.js(scalaV)
+lazy val emberTemplatesJS       = emberTemplates.js(scalaV)
 lazy val emberInputSupportJS    = emberInputSupport.js(scalaV)
 lazy val emberClipboardCoreJS   = emberClipboardCore.js(scalaV)
 lazy val emberFormsCoreJS       = emberFormsCore.js(scalaV)
@@ -1845,6 +1902,7 @@ lazy val crossModules = Seq(
   emberDocumentFormats,
   emberDocx,
   emberOdt,
+  emberTemplates,
   emberInputSupport,
   emberClipboardCore,
   emberFormsCore,
@@ -2397,7 +2455,9 @@ lazy val emberDemo =
       emberReviewActionsJS,
       emberBrowserReview,
       // Autocorrect and its options (WL10).
-      emberAutocorrectJS
+      emberAutocorrectJS,
+      // The template gallery (WL10).
+      emberTemplatesJS
     )
     .settings(
       name                                 := "scala-ee-ui-ember-demo",
@@ -2446,7 +2506,8 @@ lazy val emberDemo =
           "ember-review",
           "ember-review-actions",
           "ember-browser-review",
-          "ember-autocorrect"
+          "ember-autocorrect",
+          "ember-templates"
         ),
         forbiddenImports = forbiddenUpwardImports
           .filterNot(name =>
@@ -3103,6 +3164,7 @@ lazy val emberFxDemo =
       emberPageActions.jvm(scalaV),
       emberFxReview,
       emberAutocorrect.jvm(scalaV),
+      emberTemplates.jvm(scalaV),
       emberFxTestkit % "test->compile"
     )
     .settings(

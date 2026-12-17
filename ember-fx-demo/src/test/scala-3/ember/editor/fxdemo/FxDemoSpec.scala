@@ -14,6 +14,8 @@ import ember.editor.richtext.RichText
 import ember.editor.section.{HeaderFooterNode, SectionNode, TextBoxNode}
 import ember.editor.fxtestkit.FxTestRuntime
 import ember.editor.history.HistoryCommands
+import ember.editor.format.{FontFamily, FontName, StyleId, StyleSheet}
+import ember.editor.toolbar.FormOption
 import javafx.event.Event
 import javafx.scene.input.{KeyCode, KeyEvent}
 import javafx.stage.Stage
@@ -165,6 +167,48 @@ final class FxDemoSpec extends AnyFunSuite:
       assert(start.startsWith("Und „so“ © das Neu: "), start.take(40))
       fx(editor.session.dispatch(HistoryCommands.Undo, ()))
       assert(start.startsWith("Und „so“ © dsa Neu: "), start.take(40))
+      // The template gallery (WL10): the minutes' styles on the sample, then a letter from New from
+      // Template; undo takes each back.
+      assert(fx(editor.toolbar.buttons.map(_._1)).contains("new-from-template"))
+      val styleSets =
+        fx(
+          editor.toolbar
+            .field("template-styles")
+            .get
+            .asInstanceOf[javafx.scene.control.ComboBox[Any]]
+        )
+      assert(fx(styleSets.getItems.size) == 4)
+      def titleFont = fx(
+        StyleSheet
+          .of(editor.session.document)
+          .style(StyleId("Title"))
+          .get
+          .format
+          .marks
+          .get(FontFamily.markId)
+      )
+      val arial = Some(FontFamily(FontName("Arial")))
+      fx(styleSets.getSelectionModel.select(3))
+      assert(titleFont == arial, titleFont)
+      fx(editor.session.dispatch(HistoryCommands.Undo, ()))
+      assert(titleFont != arial, titleFont)
+      fx(editor.toolbar.button("new-from-template").get.fire())
+      val newDialog = fx(editor.toolbar.openDialog.get)
+      assert(fx(newDialog.title) == "Neu aus Vorlage")
+      fx {
+        val choice =
+          newDialog.control("template").get.asInstanceOf[javafx.scene.control.ComboBox[FormOption]]
+        choice.setValue(choice.getItems.toArray.collectFirst {
+          case option: FormOption if option.value == "letter" => option
+        }.get)
+        newDialog.applyNow()
+      }
+      def texts = fx(editor.session.document.inDocumentOrder.collect { case t: TextNode =>
+        t.text
+      }.toVector)
+      assert(texts.contains("[Betreff]"), texts.take(5))
+      fx(editor.session.dispatch(HistoryCommands.Undo, ()))
+      assert(!texts.contains("[Betreff]"))
       val before = fx(window.markdown)
       assert(before == null)
       fx(window.tabs.node.getSelectionModel.select(1))

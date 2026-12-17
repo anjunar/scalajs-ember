@@ -113,6 +113,37 @@ test('Restrict Editing protects the Word page until its password lifts it', asyn
   expect(errors).toEqual([])
 })
 
+// The template gallery (WL10): a template's styles give the sample the minutes' look, New from
+// Template makes the page a letter; each is a step undo takes back.
+test('a template\'s styles and New from Template, each a step undo takes back', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await open(page)
+  const title = () => firstPage(page).getByText('Ember Word-Editor', { exact: true })
+  const font = async () => title().evaluate(element => getComputedStyle(element).fontFamily)
+  expect(await font()).not.toContain('Arial')
+  const gallery = page.locator('.word-host select[data-command="template-styles"]')
+  await expect(gallery.locator('option')).toHaveText(['Leeres Dokument', 'Brief', 'Bericht', 'Protokoll'])
+  await gallery.selectOption({ label: 'Protokoll' })
+  await expect.poll(font).toContain('Arial')
+  await expect(gallery.locator('option:checked')).toHaveText('Protokoll')
+  await title().click()
+  await page.keyboard.press('Control+z')
+  await expect.poll(font).not.toContain('Arial')
+  await page.locator('.word-host [data-command="new-from-template"]').click()
+  const dialog = page.locator('dialog.ember-form-dialog')
+  await expect(dialog).toHaveAttribute('aria-label', 'Neu aus Vorlage')
+  await dialog.locator('select[name="template"]').selectOption('letter')
+  await dialog.getByRole('button', { name: 'Erstellen' }).click()
+  await expect(dialog).toBeHidden()
+  await expect(firstPage(page)).toContainText('[Betreff]')
+  await expect(sheets(page)).toHaveCount(1)
+  await firstPage(page).getByText('[Betreff]').click()
+  await page.keyboard.press('Control+z')
+  await expect(firstPage(page)).toContainText('Ember Word-Editor')
+  expect(errors).toEqual([])
+})
+
 test('Ctrl+F finds a word over all pages', async ({ page }) => {
   await open(page)
   await page.keyboard.press('Control+f')
