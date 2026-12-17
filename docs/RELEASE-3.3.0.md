@@ -6,9 +6,10 @@ is tagged, signed or published. 3.3.0 follows 3.0.0, 3.1.0 and 3.2.0 ([RELEASE-3
 
 ## The release base
 
-**3.3.0 is the commit that added this checklist**, the last commit of 3.3 on `master`; the commit after it names
-its hash here and moves `master` to `3.4.0-SNAPSHOT` for WL10, and no commit after the base is part of 3.3.0, this
-checklist's own updates included. The release is made on a branch `release/3.3.x` cut at the base, which takes the
+**3.3.0 is `78a883d`** (`78a883d3dee6815f5bd2a0190a19e972cbf5f8cf`, "Plan 0.23: WL9 recorded, the 3.3.0 checklist
+(release base)"), the last commit of 3.3 on `master`, the one that added this checklist. `master` goes on with WL10:
+it is `3.4.0-SNAPSHOT` since the commit after it, and no commit after `78a883d` is part of 3.3.0, this checklist's
+own updates included. The release is made on a branch `release/3.3.x` cut at the base, which takes the
 version, the signed artifacts and the tag `v3.3.0`; nothing else goes onto it. A fix for 3.3 is made on
 `release/3.3.x` and brought to `master` as well.
 
@@ -114,7 +115,7 @@ In order, after 3.2.0 is released. PowerShell, not Git Bash: in Git Bash sbt fin
    the option writes every file it touches with CRLF.
 
    ```powershell
-   git -c core.autocrlf=false switch -c release/3.3.x <base>
+   git -c core.autocrlf=false switch -c release/3.3.x 78a883d
    ```
 
    ```powershell
