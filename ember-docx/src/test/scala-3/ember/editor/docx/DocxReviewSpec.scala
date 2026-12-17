@@ -74,6 +74,31 @@ final class DocxReviewSpec extends AsyncFlatSpec with Matchers:
         Vector(false, true)
   }
 
+  it should "read a moved paragraph mark as a deleted one, and report the move (D-WL214)" in {
+    val moved = reviewed((part, text) =>
+      if part != "word/document.xml" then text
+      else
+        text.replace(
+          "<w:p><w:moveFromRangeStart",
+          s"""<w:p><w:pPr><w:rPr><w:moveFrom ${change(24)}/></w:rPr></w:pPr><w:moveFromRangeStart"""
+        )
+    )
+    for imported <- read(moved)
+    yield
+      val document  = imported.document
+      val paragraph = document.nodes
+        .collect { case found: ParagraphNode => found }
+        .toVector
+        .find(_.children.flatMap(document.node).exists {
+          case text: TextNode => text.text == "verschoben"
+          case _              => false
+        })
+        .get
+      ReviewProperties.paragraphDeleted(paragraph.format).map(_.change.author.name) shouldBe
+        Some("Ada Muster")
+      imported.losses.map(_.what) should contain("moveFrom of a paragraph mark")
+  }
+
   it should "read the comments as threads: replies, resolved, and one without a range" in {
     for imported <- read(reviewed())
     yield

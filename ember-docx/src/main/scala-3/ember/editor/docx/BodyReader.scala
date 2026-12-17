@@ -325,6 +325,13 @@ private[docx] final class BodyReader(context: ReadContext):
         val deleted = ofMark
           .find(e => e.name == Wml.w("del") || e.name == Wml.w("moveFrom"))
           .map(e => ParagraphDeleted(review.change(e)))
+        // A paragraph's mark has no move in Ember: moved, it is inserted or deleted, and the
+        // move is reported (D-WL214).
+        ofMark
+          .filter(e => e.name == Wml.w("moveTo") || e.name == Wml.w("moveFrom"))
+          .foreach(e =>
+            context.losses.add(DocxLossKind.DroppedProperty, s"${e.name.local} of a paragraph mark")
+          )
         val changed = found.child(Wml.w("pPrChange")).map { element =>
           val change = review.change(element)
           val before = element.child(Wml.w("pPr"))
