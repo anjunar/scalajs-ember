@@ -254,7 +254,19 @@ final class DocumentEditor private (
     // The status bar follows the pages: their count, the page of the selection.
     private val laidOut = pages.map(_.onLayout(() => refreshStatus(wordsNow = false)))
 
+    // What the additions that draw on the view hang on it (D-WL202).
+    var attached: Vector[Subscription] = Vector.empty
+
+    def attachAdditions(): Unit =
+      val parts =
+        new DocumentEditorView(DocumentEditor.this, view, selection, painter, container, surface)
+      attached = options.additionsInUse.collect { case addition: DocumentViewAddition =>
+        addition.attach(parts)
+      }
+
     def dispose(): Unit =
+      attached.foreach(_.dispose())
+      attached = Vector.empty
       holder.release()
       flowNotes.dispose()
       clipboard.dispose()
@@ -387,6 +399,7 @@ final class DocumentEditor private (
       if focused then shown.selection.importNative(): Unit
       shown.dispose()
       shown = new Shown(if on then mountPages() else None)
+      shown.attachAdditions()
       if focused then shown.selection.scope.focus()
       shown.selection.write(session.selection, WriteIntent.Explicit): Unit
       shown.toolbar.refresh()
@@ -524,6 +537,8 @@ final class DocumentEditor private (
 
   /** Puts the focus into the document. */
   def focus(): Unit = selection.scope.focus()
+
+  shown.attachAdditions()
 
   def dispose(): Unit = if !disposed then
     flushChanges()

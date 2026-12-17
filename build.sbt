@@ -1969,6 +1969,49 @@ lazy val emberDocumentControl =
       )
     )
 
+// WL8: the review in the browser's document editor: the display, the change bars and the reviewing pane
+// (docs/WORD-LEVEL-PLAN.md, 5.9; D-WL202). An application adds it to the editor; the editor does not depend on it.
+lazy val emberBrowserReview =
+  Project(id = "ember-browser-review", base = file("ember-browser-review"))
+    .enablePlugins(ScalaJSPlugin)
+    .dependsOn(
+      emberDocumentControl,
+      emberReviewJS,
+      emberReviewActionsJS,
+      emberBrowser,
+      emberBrowserDecoration,
+      emberDecorationJS,
+      emberActionsJS
+    )
+    .settings(
+      name        := "scala-ee-ui-ember-browser-review",
+      moduleName  := "scala-ee-ui-ember-browser-review",
+      description := "Comments and tracked changes in the browser's document editor: the display, change bars, the reviewing pane."
+    )
+    .settings(testSettings)
+    .settings(domSettings)
+    .settings(commonJsSettings)
+    .settings(publishSettings)
+    .settings(uiCoreSettings)
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "ember-core",
+          "ember-review",
+          "ember-review-actions",
+          "ember-document-control",
+          "ember-browser",
+          "ember-browser-decoration",
+          "ember-decoration",
+          "ember-actions",
+          "ember-toolbar-core",
+          "ember-ui"
+        ),
+        forbiddenImports = Seq("ember.editor.forms", "ember.editor.control", "ui.forms", "ui.viewport"),
+        allowedModules = uiModules
+      )
+    )
+
 // Optional command UI. Native dialogs use ui-core; no forms service or viewport runtime.
 lazy val emberToolbar =
   Project(id = "ember-toolbar", base = file("ember-toolbar"))
@@ -2095,7 +2138,10 @@ lazy val emberIntegration =
       emberTableJS,
       emberControl,
       emberDecorationJS,
-      emberDocxJS
+      emberDocxJS,
+      emberReviewJS,
+      emberReviewActionsJS,
+      emberBrowserReview
     )
     .settings(
       name                            := "scala-ee-ui-ember-integration",
@@ -2154,7 +2200,10 @@ lazy val emberIntegration =
           "ember-layout",
           "ember-page",
           "ember-page-actions",
-          "ember-docx"
+          "ember-docx",
+          "ember-review",
+          "ember-review-actions",
+          "ember-browser-review"
         ),
         // Wie bei `standard` fehlt `ember.editor.ui` mit Absicht: der Harness haengt an der
         // Projektion, das ist seit P09 sein Zweck. Seit P19b faehrt er ausserdem das
@@ -2201,10 +2250,13 @@ lazy val emberDemo =
       emberStandard,
       emberCodeHighlighting,
       emberTableJS,
-      // The Word editor's page (D-WL123).
+      // The Word editor's page (D-WL123), with the review (WL8).
       emberDocumentControl,
       emberPage,
-      emberPageActionsJS
+      emberPageActionsJS,
+      emberReviewJS,
+      emberReviewActionsJS,
+      emberBrowserReview
     )
     .settings(
       name                                 := "scala-ee-ui-ember-demo",
@@ -2249,7 +2301,10 @@ lazy val emberDemo =
           "ember-table",
           "ember-document-control",
           "ember-page",
-          "ember-page-actions"
+          "ember-page-actions",
+          "ember-review",
+          "ember-review-actions",
+          "ember-browser-review"
         ),
         forbiddenImports = forbiddenUpwardImports
           .filterNot(name =>
@@ -2636,6 +2691,47 @@ lazy val emberFxDocumentControl =
       )
     )
 
+// WL8: the review in the JavaFX document editor, the twin of `ember-browser-review` (docs/WORD-LEVEL-PLAN.md, 5.9;
+// D-WL202): the display, the change bars, the reviewing pane.
+lazy val emberFxReview =
+  Project(id = "ember-fx-review", base = file("ember-fx-review"))
+    .dependsOn(
+      emberFx,
+      emberFxDecoration,
+      emberFxDocumentControl,
+      emberReview.jvm(scalaV),
+      emberReviewActions.jvm(scalaV),
+      emberDecoration.jvm(scalaV),
+      emberActions.jvm(scalaV),
+      emberFxTestkit % "test->compile"
+    )
+    .settings(
+      name        := "scala-ee-ui-ember-fx-review",
+      moduleName  := "scala-ee-ui-ember-fx-review",
+      description := "Comments and tracked changes in the JavaFX document editor: the display, change bars, the reviewing pane."
+    )
+    .settings(testSettings)
+    .settings(publishSettings)
+    .settings(fxSettings)
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "ember-fx",
+          "ember-fx-decoration",
+          "ember-fx-document-control",
+          "ember-reviewJVM",
+          "ember-review-actionsJVM",
+          "ember-decorationJVM",
+          "ember-actionsJVM",
+          "ember-toolbar-coreJVM",
+          "ember-coreJVM",
+          "ember-fx-testkit"
+        ),
+        forbiddenImports = fxForbiddenImports.filterNot(name => Set("ember.editor.toolbar")(name)),
+        forbiddenModules = fxForbiddenModules
+      )
+    )
+
 // WL5: the page view on JavaFX, the twin of `ember-page`: `ember-layout`'s pages drawn with JavaFX's own layout, a
 // paragraph across a page edge as mirrored flows, printing through `PrinterJob`. The controls do not depend on it
 // (D-WL77): an application that wants pages hands its views to the editor.
@@ -2855,10 +2951,11 @@ lazy val emberFxDemo =
     .enablePlugins(ScalaEeReflectionPlugin)
     .dependsOn(
       emberFxControl,
-      // The Word editor's tab (D-WL123).
+      // The Word editor's tab (D-WL123), with the review (WL8).
       emberFxDocumentControl,
       emberFxPage,
       emberPageActions.jvm(scalaV),
+      emberFxReview,
       emberFxTestkit % "test->compile"
     )
     .settings(
@@ -2890,6 +2987,7 @@ lazy val fxModules =
     emberFxDocumentControl,
     emberFxSpelling,
     emberFxPage,
+    emberFxReview,
     emberFxDemo
   )
 
@@ -2913,6 +3011,7 @@ lazy val root = Project(id = "ember-root", base = file("."))
       emberStandard,
       emberDocument,
       emberDocumentControl,
+      emberBrowserReview,
       emberPage,
       emberIntegration,
       emberDemo
@@ -2938,7 +3037,8 @@ lazy val root = Project(id = "ember-root", base = file("."))
         emberFxControl.id,
         emberFxDocumentControl.id,
         emberFxSpelling.id,
-        emberFxPage.id
+        emberFxPage.id,
+        emberFxReview.id
       ))
         .map(_ + "/publishLocal")
         .mkString(";", ";", "")

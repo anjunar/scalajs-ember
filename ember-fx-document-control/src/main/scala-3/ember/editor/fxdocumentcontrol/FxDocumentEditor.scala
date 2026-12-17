@@ -109,6 +109,8 @@ final class FxDocumentEditor private (
   private var laidOut: Subscription                = Subscription.cancelled
   // The flow view's notes after the body, while the continuous view is shown (WL6).
   private var flowFollow: Subscription = Subscription.cancelled
+  // What the additions that draw on the view hang on it (D-WL202).
+  private var attached = Vector.empty[Subscription]
 
   // D-WL116. Writing a long document as JSON takes longer than a keystroke may: the listeners hear
   // of changes once typing pauses, as the word count does, and a change still waiting is told when
@@ -367,12 +369,36 @@ final class FxDocumentEditor private (
     }
     columns = FxTableColumnResize.attach(editorComponent.view)
     painter = FxDecorations.attach(decorations, editorComponent.view)
+    val parts = new FxDocumentEditorView(this, editorComponent.view, painter, placeSide)
+    attached = options.additionsInUse.collect { case addition: FxDocumentViewAddition =>
+      addition.attach(parts)
+    }
     editorComponent.view.content.addEventHandler(
       ContextMenuEvent.CONTEXT_MENU_REQUESTED,
       (event: ContextMenuEvent) => showSpellingMenu(event)
     )
 
+  // A node on the right of the editable view: the two in a row where the view stood.
+  private def placeSide(side: javafx.scene.Node): Subscription =
+    val shown    = editorComponent.node
+    val children = holder.node.getChildren
+    val at       = children.indexOf(shown)
+    if at < 0 then Subscription.cancelled
+    else
+      val row = new javafx.scene.layout.HBox(4.0)
+      children.set(at, row)
+      row.getChildren.addAll(shown, side)
+      javafx.scene.layout.HBox.setHgrow(shown, Priority.ALWAYS)
+      javafx.scene.layout.VBox.setVgrow(row, Priority.ALWAYS)
+      Subscription { () =>
+        row.getChildren.clear()
+        val now = holder.node.getChildren.indexOf(row)
+        if now >= 0 then holder.node.getChildren.set(now, shown)
+      }
+
   private def unmountView(): Unit =
+    attached.foreach(_.dispose())
+    attached = Vector.empty
     menu.foreach(_.hide())
     laidOut.dispose()
     flowFollow.dispose()
@@ -468,6 +494,8 @@ final class FxDocumentEditor private (
 
   override protected def onDispose(): Unit =
     flushChanges()
+    attached.foreach(_.dispose())
+    attached = Vector.empty
     if commits != null then commits.dispose()
     paged.foreach(_.dispose())
     if columns != null then columns.dispose()

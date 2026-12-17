@@ -7,6 +7,7 @@ import ember.editor.actions.{ActionText, DocumentViewOption}
 import ember.editor.demo.word.WordSample
 import ember.editor.fxdocumentcontrol.{FxDocumentEditor, FxDocumentEditorOptions}
 import ember.editor.fxpage.FxPageViews
+import ember.editor.fxreview.FxReview
 import ember.editor.pageactions.{HeaderFooterActions, PageActions, ReferenceActions}
 import javafx.geometry.Insets
 import javafx.scene.layout.Priority
@@ -37,12 +38,15 @@ final class WordView extends VBox {
 
 object WordView {
 
-  /** German actions, the page view first, the page module's actions, the typo checker. */
+  /** German actions, the page view first, the page module's actions and the review's (WL8), the
+    * typo checker.
+    */
   val options: FxDocumentEditorOptions = FxDocumentEditorOptions(
     text = ActionText.German,
     view = DocumentViewOption.Page,
     pages = Some(FxPageViews.pages()),
-    additions = Vector(PageActions, HeaderFooterActions, ReferenceActions),
+    profile = WordSample.editorProfile,
+    additions = Vector(PageActions, HeaderFooterActions, ReferenceActions, new FxReview()),
     spelling = Some(WordSample.spelling)
   )
 }

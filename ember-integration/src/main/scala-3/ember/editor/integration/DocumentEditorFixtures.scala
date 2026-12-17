@@ -98,6 +98,46 @@ object DocumentEditorFixtures:
         ""
       case Left(error) => error
 
+  // The review of the editor [[mountReview]] mounted last (WL8).
+  private var review: ember.editor.reviewactions.ReviewViewState = null
+  private val reviewer                                           = new ReviewFixtures.Who()
+
+  /** Mounts the editor with the review (WL8, D-WL202): the review's profile addition, its group and
+    * `BrowserReview` over the view. `author` edits until [[actAs]] names another; the clock stands
+    * still at 2027-01-15 08:00 UTC.
+    */
+  @JSExport
+  def mountReview(container: dom.Element, language: String, author: String): String =
+    dispose()
+    reviewer.current = ReviewFixtures.author(author)
+    review = new ember.editor.reviewactions.ReviewViewState()
+    val options = DocumentEditorOptions(
+      text = ActionText.forLanguage(language),
+      name = "Dokument",
+      profile = new DocumentProfile(additions = Vector(ReviewFixtures.addition(reviewer))),
+      additions = Vector(new ember.editor.browserreview.BrowserReview(review))
+    )
+    DocumentEditor.mount(container, None, options) match
+      case Right(mounted) =>
+        editor = mounted
+        changes = 0
+        editor.onChange(_ => changes += 1)
+        ""
+      case Left(error) => error
+
+  /** Edits as another author from now on. */
+  @JSExport
+  def actAs(author: String): Unit = reviewer.current = ReviewFixtures.author(author)
+
+  /** Shows the review another way: `all-markup`, `simple-markup`, `final` or `original`. */
+  @JSExport
+  def reviewDisplay(key: String): Unit =
+    ember.editor.review.ReviewDisplay.of(key).foreach(display => review.display = display)
+
+  /** The document's changes and threads, as the pane lists them. */
+  @JSExport
+  def reviewOverview(): String = ReviewFixtures.overview(editor.session.document)
+
   /** The pictures of the last file [[mountDocx]] read, by the address the document holds. */
   private var docxStore: DocxMediaStore.InMemory = DocxMediaStore.inMemory()
 

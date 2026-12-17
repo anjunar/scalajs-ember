@@ -2,10 +2,11 @@ package ember.editor.demo.word
 
 import ember.editor.core.*
 import ember.editor.decoration.SpellChecker
-import ember.editor.document.DocumentProfile
+import ember.editor.document.{DocumentProfile, ProfileAddition}
 import ember.editor.format.*
 import ember.editor.json.DocumentJson
 import ember.editor.layout.Pages
+import ember.editor.review.{Author, AuthorProvider, Review, ReviewSettings}
 import ember.editor.list.{ListItemNode, ListKind, ListNode, ListNumbering}
 import ember.editor.richtext.{HeadingLevel, HeadingNode, ParagraphNode, StandardMarks}
 import ember.editor.table.{ColumnSpan, Covered, TableCellNode, TableNode, TableRowNode}
@@ -17,8 +18,15 @@ import ember.editor.table.{ColumnSpan, Covered, TableCellNode, TableNode, TableR
   */
 object WordSample:
 
-  /** The profile of the demos' Word editor: the Word profile with pages. */
-  def profile: DocumentProfile = Pages.profile(new DocumentProfile())
+  /** Comments and tracked changes (WL8), by the demo's one author. */
+  val review: ProfileAddition =
+    Review.addition(ReviewSettings(authors = AuthorProvider.fixed(Author("demo", "Demo", "DE"))))
+
+  /** The demos' Word profile, with the review; the editors add the pages. */
+  def editorProfile: DocumentProfile = new DocumentProfile(additions = Vector(review))
+
+  /** The profile of the demos' Word editor: the Word profile with pages and the review. */
+  def profile: DocumentProfile = Pages.profile(editorProfile)
 
   /** The sample as Ember JSON for [[profile]]. */
   def json: Either[String, String] =

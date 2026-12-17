@@ -87,6 +87,7 @@ private[review] object ChangeResolution:
           _ <- all(pieces.reverse) {
             case Piece.Chars(run, from, to) =>
               resolveMarks(types, run.marks, accept, target) match
+                case None if from == 0 && to == run.text.length => removeRun(scope, run)
                 case None        => ReviewEdits.removeSlice(scope, run.id, from, to)
                 case Some(marks) =>
                   ReviewEdits.markSlice(scope, generator, run.id, from, to, _ => marks)
@@ -110,6 +111,22 @@ private[review] object ChangeResolution:
           }
           _ <- rowsAndBlocks(scope, accept, target)
         yield ()
+
+  /** Takes a whole run that goes. A run is not left empty with its change on it: the pane would
+    * list a change without text, and the change bar stay (WL8). The only child of its block is
+    * kept, empty and without the review's marks, for the block to have a run.
+    */
+  private def removeRun(scope: TransformScope, run: TextNode): Result =
+    val alone = scope.document.parentOf(run.id).forall(scope.document.childrenOf(_).length == 1)
+    if !alone then scope.remove(run.id)
+    else
+      scope.replace(
+        run.id,
+        run.copy(
+          text = "",
+          marks = ReviewMarks.changeIds.foldLeft(run.marks)(_ - _)
+        )
+      )
 
   /** The marks a run or unit keeps, or `None` where it goes. */
   private def resolveMarks(

@@ -175,7 +175,7 @@ final class SelectionPort private (
       case None         =>
         selection match
           case None                        => SelectionWrite.Skipped(SkipReason.NoSelection)
-          case Some(range: RangeSelection) => writePoints(range.anchor, range.focus)
+          case Some(range: RangeSelection) => writePoints(shown(range.anchor), shown(range.focus))
           case Some(nodes: NodeSelection)  => writeNodes(nodes)
           case Some(other)                 =>
             // A foreign selection kind (§11 keeps the contract open). It has a mapper in the
@@ -187,6 +187,22 @@ final class SelectionPort private (
               case None                  => SelectionWrite.Skipped(SkipReason.NoSelection)
 
   private var representations = Vector.empty[(Long, Selection => Option[(Point, Point)])]
+  private var presenters      = Vector.empty[(Long, Point => Point)]
+
+  /** Teaches the port where the browser shows a point the view does not show (WL8, D-WL200): a
+    * point in text that a display of the review hides is written beside it, where the caret can be
+    * seen. The model keeps its point; what the port writes it recognises as its own echo.
+    */
+  def present(presenter: Point => Point): Subscription =
+    if disposedFlag then Subscription.cancelled
+    else
+      nextHandle += 1
+      val handle = nextHandle
+      presenters = presenters :+ (handle, presenter)
+      Subscription(() => presenters = presenters.filterNot(_._1 == handle))
+
+  private def shown(point: Point): Point =
+    presenters.foldLeft(point)((at, entry) => entry._2(at))
 
   /** Teaches the port how a foreign selection kind looks as a native range.
     *

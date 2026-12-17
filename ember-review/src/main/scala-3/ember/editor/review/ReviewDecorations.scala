@@ -148,8 +148,8 @@ final class ReviewDecorations(initial: ReviewDisplay = ReviewDisplay.AllMarkup)
             if shown.showsComments && !shown.hides(marks) &&
               ReviewMarks.comments(marks).exists(open(document, _))
             then out += Decoration.inline(run.id, 0, run.text.length, ReviewDecorations.Comment)
-          if ReviewMarks.inserted(marks).isDefined || ReviewMarks.deleted(marks).isDefined ||
-            ReviewMarks.reformatted(marks).isDefined
+          if run.text.nonEmpty && (ReviewMarks.inserted(marks).isDefined ||
+              ReviewMarks.deleted(marks).isDefined || ReviewMarks.reformatted(marks).isDefined)
           then changed = true
         }
         inlineAtomsChanged(document, block) match

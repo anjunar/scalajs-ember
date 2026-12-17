@@ -9,6 +9,7 @@ import com.anjunar.scalaee.ui.html.TextComponent.text
 import com.anjunar.scalaee.ui.html.{ElementComponent, TextComponent}
 import ember.editor.actions.{ActionText, DocumentViewOption}
 import ember.editor.demo.word.WordSample
+import ember.editor.browserreview.BrowserReview
 import ember.editor.documentcontrol.{DocumentEditor, DocumentEditorOptions}
 import ember.editor.page.{PageOptions, PageViews}
 import ember.editor.pageactions.{HeaderFooterActions, PageActions, ReferenceActions}
@@ -90,12 +91,15 @@ final class DemoWordPage(state: DemoWordState) extends ElementComponent:
 
 object DemoWordPage:
 
-  /** German actions, the page view first, the page module's actions; spelling is the browser's. */
+  /** German actions, the page view first, the page module's actions and the review's (WL8);
+    * spelling is the browser's.
+    */
   val options: DocumentEditorOptions = DocumentEditorOptions(
     text = ActionText.German,
     view = DocumentViewOption.Page,
     name = "Word-Dokument",
     // The desk around the sheets is the demo's, light or dark; the sheets stay paper.
     pages = Some(PageViews.pages(PageOptions(desk = "var(--desk)"))),
-    additions = Vector(PageActions, HeaderFooterActions, ReferenceActions)
+    profile = WordSample.editorProfile,
+    additions = Vector(PageActions, HeaderFooterActions, ReferenceActions, new BrowserReview())
   )

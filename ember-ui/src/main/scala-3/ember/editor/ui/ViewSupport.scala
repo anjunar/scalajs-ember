@@ -74,7 +74,16 @@ object ViewSupport:
 
   /** Leitet die Adapter aus einer Menge semantischer Beschreibungen ab. */
   def semantic(support: HtmlSupport): ViewSupport =
-    new ViewSupport(support.entries.map(fromSemantics))
+    new ViewSupport(support.entries.map(fromSemantics(_, support)))
 
-  private def fromSemantics[N <: EditorNode](semantics: HtmlSemantics[N]): NodeView[?] =
-    NodeView.semantic(semantics)
+  // A view of one description, with the support's refinements on its shape in a document: the
+  // review's `<ins>` and `<del>` in the editor as in its HTML (C-WL18, D-WL200).
+  private def fromSemantics[N <: EditorNode](
+      semantics: HtmlSemantics[N],
+      support: HtmlSupport
+  ): NodeView[?] =
+    NodeView.semantic(new HtmlSemantics[N]:
+      def nodeType: NodeType[N]                               = semantics.nodeType
+      def shapeOf(node: N, profile: RenderProfile): HtmlShape = semantics.shapeOf(node, profile)
+      override def shapeIn(node: N, document: DocumentRead, profile: RenderProfile): HtmlShape =
+        support.refine(node, document, profile, semantics.shapeIn(node, document, profile)))

@@ -29,11 +29,21 @@ final class HtmlSupport private (
     entries.iterator
       .map(describeIn(_, node, document, profile))
       .collectFirst { case Some(shape) => shape }
-      .map(shape =>
-        refinements.foldLeft(shape)((shaped, refinement) =>
-          refinement.refine(node, document, profile, shaped)
-        )
-      )
+      .map(refine(node, document, profile, _))
+
+  /** `shape`, a description's shape of `node`, with this support's refinements applied in order
+    * (C-WL18): what [[shapeIn]] gives, for a view that asked one description itself, as the
+    * editor's views do (D-WL200).
+    */
+  def refine(
+      node: EditorNode,
+      document: DocumentRead,
+      profile: RenderProfile,
+      shape: HtmlShape
+  ): HtmlShape =
+    refinements.foldLeft(shape)((shaped, refinement) =>
+      refinement.refine(node, document, profile, shaped)
+    )
 
   def knows(node: EditorNode): Boolean = shapeOf(node, RenderProfile.Content).isDefined
 

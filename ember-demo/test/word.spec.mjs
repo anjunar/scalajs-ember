@@ -120,3 +120,31 @@ for (const scheme of ['light', 'dark']) {
     expect(flow.surfaceInk).toBe('rgb(0, 0, 0)')
   })
 }
+
+// WL8: the review on the Word page. Track Changes on, typing is inserted text on the page, with a
+// change bar; the display for review hides it, the reviewing pane lists it beside the pages.
+test('the Word page tracks changes and lists them in the reviewing pane', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await open(page)
+  const count = Number((await pageStatus(page).textContent()).match(/von (\d+)/)[1])
+  await page.locator('.word-host [data-command="track-changes"]').click()
+  await expect(page.locator('.word-host [data-command="track-changes"]')).toHaveAttribute('aria-pressed', 'true')
+  await page.keyboard.type('Neu: ')
+  await expect(firstPage(page).locator('ins')).toHaveText('Neu: ')
+  await expect(page.locator('.word-host .ember-review-bar')).toHaveCount(1)
+  const display = page.locator('.word-host select[data-command="review-display"]')
+  await display.selectOption({ label: 'Original' })
+  await expect(firstPage(page)).not.toContainText('Neu:', { useInnerText: true })
+  await display.selectOption({ label: 'Alle Markups' })
+  await expect(firstPage(page)).toContainText('Neu: Ember Word-Editor', { useInnerText: true })
+  await page.locator('.word-host [data-command="reviewing-pane"]').click()
+  const pane = page.locator('.word-host aside.ember-review-pane')
+  await expect(pane).toBeVisible()
+  await expect(pane.locator('.ember-review-pane__change .ember-review-pane__byline')).toHaveText(/^Demo, /)
+  await pane.getByRole('button', { name: 'Ablehnen' }).click()
+  await expect(pane.locator('.ember-review-pane__empty')).toBeVisible()
+  await expect(firstPage(page)).toContainText('Ember Word-Editor')
+  await expect(pageStatus(page)).toHaveText(`Seite 1 von ${count}`)
+  expect(errors).toEqual([])
+})

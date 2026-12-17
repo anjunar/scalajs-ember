@@ -97,12 +97,17 @@ object ReviewOverview:
       val text: StringBuilder
   )
 
+  private def nonEmpty(piece: Piece): Boolean = piece match
+    case Piece.Chars(_, from, to) => from < to
+    case _                        => true
+
   private def changesOf(document: DocumentRead): Vector[ChangeEntry] =
     val ordering: Ordering[Point] = (left, right) => document.comparePoints(left, right)
     trackedStories(document).flatMap { story =>
       val done = Vector.newBuilder[(Point, ChangeEntry)]
       var open = Map.empty[String, Open]
-      ReviewFlow.all(document, story).foreach { piece =>
+      // An empty run has nothing to show and breaks no change in two.
+      ReviewFlow.all(document, story).filter(nonEmpty).foreach { piece =>
         val records = recordsOf(document, piece)
         open.foreach { (id, entry) =>
           if !records.exists(_._1.id == id) then done += entry.start -> entryOf(entry)

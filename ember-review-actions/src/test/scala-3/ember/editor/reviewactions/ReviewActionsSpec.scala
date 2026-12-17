@@ -139,3 +139,37 @@ final class ReviewActionsSpec extends AnyFlatSpec with Matchers with LoneElement
     pane.delete(thread) shouldBe Right(())
     pane.overview.isEmpty shouldBe true
   }
+
+  "The group's Accept and Reject" should "leave no empty run with a change behind (WL8)" in {
+    val session = open()
+    val group   = new ReviewAddition().groups(session, ActionText.English, () => true).loneElement
+    action(group, "track-changes").activate() shouldBe Right(())
+    def runs = session.document
+      .subtreeOf(session.document.rootId)
+      .flatMap(session.document.node)
+      .collect { case text: TextNode => text }
+      .toVector
+    def at(offset: Int): Point =
+      var left = offset
+      val run  = runs
+        .find(r =>
+          if left <= r.text.length then true
+          else
+            left -= r.text.length
+            false
+        )
+        .get
+      Point.textBefore(run.id, left)
+    session.update(_.select(RangeSelection.caret(at(14))): Unit)
+    session.dispatch(RichText.InsertText, " Neu.").fold(e => fail(e.render), identity)
+    session.update(_.select(RangeSelection(at(4), at(9))): Unit)
+    session.dispatch(RichText.DeleteBackward, ()).fold(e => fail(e.render), identity)
+    session.update(_.select(RangeSelection.caret(at(0))): Unit)
+    action(group, "next-change").activate() shouldBe Right(())
+    action(group, "accept").activate() shouldBe Right(())
+    action(group, "next-change").activate() shouldBe Right(())
+    action(group, "reject").activate() shouldBe Right(())
+    runs.map(_.text).mkString shouldBe "Ein hier."
+    runs.filter(run => ReviewMarks.changeIds.exists(run.marks.get(_).isDefined)) shouldBe empty
+    new ReviewPane(session).overview.isEmpty shouldBe true
+  }
