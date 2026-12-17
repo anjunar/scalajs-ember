@@ -66,8 +66,7 @@ final class ShellActionsSpec extends AnyFunSuite:
     )
 
   test("A picture file goes into the text where the profile takes its address"):
-    val media   = MediaUrlPolicy(schemes = Set("https", "data"))
-    val fixture = new RibbonFixture(ActionText.German, Vector("Hallo"), media)
+    val fixture = RibbonFixture("Hallo")
     fixture.caret("t0", 5)
     fixture.shell.picture = Some(picture(1208, 400))
     assert(fixture.press("picture-file") == done)
@@ -77,8 +76,14 @@ final class ShellActionsSpec extends AnyFunSuite:
     assert(image.width.map(_.value).contains(604) && image.height.map(_.value).contains(200))
     assert(fixture.shell.reported.isEmpty)
 
-  test("Where the profile does not take the file's address the user is told, and nothing changes"):
-    val fixture = RibbonFixture("Hallo")
+  test("A file is not offered where the document could not take it"):
+    val fixture = new RibbonFixture(ActionText.German, Vector("Hallo"), MediaUrlPolicy.default)
+    val offered = new ShellActions(fixture.parts).items.map(_.id)
+    assert(!offered.contains("picture-file") && !offered.contains("replace-picture"))
+
+  test("Where the profile refuses the store's address the user is told, and nothing changes"):
+    val store: PictureStore = (_, answer) => answer(Right("http://example.org/baum.png"))
+    val fixture = new RibbonFixture(ActionText.German, Vector("Hallo"), pictures = Some(store))
     fixture.caret("t0", 5)
     fixture.shell.picture = Some(picture(100, 100))
     val before = fixture.session.document

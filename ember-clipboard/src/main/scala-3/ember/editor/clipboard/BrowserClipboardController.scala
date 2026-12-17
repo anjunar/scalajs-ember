@@ -4,6 +4,7 @@ import ember.editor.browser.*
 import ember.editor.core.*
 import ember.editor.input.*
 import org.scalajs.dom
+import scala.concurrent.{ExecutionContext, Future}
 import scala.scalajs.js
 import scala.util.control.NonFatal
 final class BrowserClipboardController(
@@ -41,6 +42,48 @@ final class BrowserClipboardController(
       host.removeEventListener("paste", pasteListener)
       host.removeEventListener("beforeinput", beforeListener, true)
 
+  // What the last copy or cut came to, for a button that asked for it.
+  private var answered = Option.empty[Either[ClipboardError, Unit]]
+
+  /** Copies, or cuts, from a button (docs/RIBBON-PLAN.md, 13.6): the browser fires the event its
+    * keys fire, which this controller answers with every format. The focus has to be in the host.
+    * An error where the browser does not run the command, or nothing is selected.
+    */
+  def copy(cut: Boolean = false): Either[ClipboardError, Unit] =
+    answered = None
+    if live then
+      host.ownerDocument
+        .asInstanceOf[js.Dynamic]
+        .execCommand(if cut then "cut" else "copy"): Unit
+    answered.getOrElse(Left(ClipboardError("Der Browser hat den Befehl nicht ausgeführt.")))
+
+  /** The same over the asynchronous clipboard, where the browser refuses the command: HTML and
+    * plain text.
+    */
+  def copyAsync(port: AsyncClipboardPort, cut: Boolean)(using
+      ExecutionContext
+  ): Future[Either[ClipboardError, Unit]] =
+    if !live then Future.successful(Left(ClipboardError("Der Editor ist entsorgt.")))
+    else if cut then
+      if editable then service.cutAsync(port)
+      else
+        Future.successful(
+          Left(ClipboardError("Ausschneiden ist im aktuellen Editorzustand nicht möglich."))
+        )
+    else service.copy().fold(error => Future.successful(Left(error)), port.write)
+
+  /** Pastes at the selection what a button read from the asynchronous clipboard
+    * ([[BrowserAsyncClipboard]]).
+    */
+  def paste(data: ClipboardData): Either[ClipboardError, Vector[String]] =
+    if !live || !editable then
+      Left(ClipboardError("Einfügen ist im aktuellen Editorzustand nicht möglich."))
+    else
+      service.paste(data).map { decoded =>
+        selection.sync(): Unit
+        decoded.diagnostics
+      }
+
   private def owned(event: dom.Event): Boolean =
     live && !event.defaultPrevented && input.ownsEvent(event)
   private def editable: Boolean =
@@ -77,6 +120,7 @@ final class BrowserClipboardController(
           if result.isRight && cut then
             claim("deleteByCut")
             selection.sync(): Unit
+          answered = Some(result.map(_ => ()))
           report(result.map(_ => Vector.empty))
         }
 

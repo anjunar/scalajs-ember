@@ -65,6 +65,10 @@ final case class DocumentEditorOptions(
   private[documentcontrol] def additionsInUse: Vector[EditorAddition] =
     additions.filter(addition => !addition.needsPages || pagesInUse.isDefined)
 
+  /** The addition whose chrome stands in the toolbar's place, if there is one: the last. */
+  private[documentcontrol] def chromeInUse: Option[EditorChromeAddition] =
+    additionsInUse.collect { case addition: EditorChromeAddition => addition }.lastOption
+
 /** The editor of the Word profile in the browser (docs/WORD-LEVEL-PLAN.md, 5.12): a toolbar of the
   * profile's actions over the editable document, which shows the formatting `ember-format`
   * resolves, with tab stops, the style gallery and the font and paragraph dialogs. Its value is
@@ -79,6 +83,9 @@ final case class DocumentEditorOptions(
   * Since WL5 it shows pages where the options give the page module's addition, and switches between
   * them and the continuous surface ([[showPages]]) with the selection and the history kept.
   *
+  * An addition may bring another command surface, a ribbon ([[EditorChromeAddition]],
+  * docs/RIBBON-PLAN.md): it then stands where the toolbar would be, and no toolbar is mounted.
+  *
   * `mount` puts it into a container, which it owns until `dispose`.
   */
 final class DocumentEditor private (
@@ -91,6 +98,7 @@ final class DocumentEditor private (
 
   private val holder      = new CompositionHolder()
   private val profile     = options.profileInUse
+  private val chromeAdded = options.chromeInUse
   private val pageSupport = options.pagesInUse
   private val toolbarHost = container.ownerDocument.createElement("div")
   private val rulerHost   = container.ownerDocument.createElement("div")
@@ -130,14 +138,20 @@ final class DocumentEditor private (
   private val columns =
     TableColumnResize.attach(session, surface.asInstanceOf[dom.HTMLElement])
 
-  private val codec = new ClipboardCodec(
-    "ember.document",
-    resolved.schema,
-    profile.json,
-    profile.html,
-    profile.htmlImport,
-    htmlPolicy = profile.htmlPolicy
-  )
+  private val codec =
+    val plain = new ClipboardCodec(
+      "ember.document",
+      resolved.schema,
+      profile.json,
+      profile.html,
+      profile.htmlImport,
+      htmlPolicy = profile.htmlPolicy
+    )
+    // A chrome has a button for Paste, to which the browser hands HTML and text only.
+    if chromeAdded.isDefined then plain.carrying else plain
+
+  /** The profile the editor works with: the options', with what the pages add. */
+  private[documentcontrol] def profileInUse: DocumentProfile = profile
 
   /** The actions of the toolbar, and of an application's own menus. */
   val actions: DocumentActions =
@@ -226,9 +240,9 @@ final class DocumentEditor private (
       EditorBindings.everything,
       KeyboardBindings.fromChords(
         DocumentInput.keys ++ DocumentInput.find(
-          () => toolbar.showDialog("find-replace"),
+          () => showDialog("find-replace"),
           forward => actions.findAgain(forward),
-          message => toolbar.announce(message)
+          message => announce(message)
         )
       ) ++ KeyboardBindings.fromChords(DocumentInput.tab) ++ EditorBindings.everythingKeyboard ++
         TableBindings.keyboard,
@@ -239,17 +253,27 @@ final class DocumentEditor private (
 
     private val compositions = HistoryBindings.groupCompositions(input, history)
 
-    private val clipboard = new BrowserClipboardController(session, selection, input, codec)
+    val clipboard = new BrowserClipboardController(session, selection, input, codec)
 
-    val toolbar: EditorToolbar = UiBrowser.render(toolbarHost)(
-      new EditorToolbar(
-        session,
-        selection,
-        Vector.empty,
-        options.text("toolbar"),
-        groups
+    private var toolbarMade = false
+
+    // Where a chrome stands in its place the toolbar is not built, unless an application asks for
+    // it: it then hangs on no document (D-RB2).
+    lazy val toolbar: EditorToolbar =
+      toolbarMade = true
+      UiBrowser.render(
+        if chromeAdded.isEmpty then toolbarHost else container.ownerDocument.createElement("div")
+      )(
+        new EditorToolbar(
+          session,
+          selection,
+          Vector.empty,
+          options.text("toolbar"),
+          groups
+        )
       )
-    )
+
+    if chromeAdded.isEmpty then toolbar: Unit
 
     // The status bar follows the pages: their count, the page of the selection.
     private val laidOut = pages.map(_.onLayout(() => refreshStatus(wordsNow = false)))
@@ -271,7 +295,7 @@ final class DocumentEditor private (
       flowNotes.dispose()
       clipboard.dispose()
       compositions.dispose()
-      Runtime.unmount(toolbar)
+      if toolbarMade then Runtime.unmount(toolbar)
       input.dispose()
       cells.dispose()
       painter.dispose()
@@ -312,8 +336,25 @@ final class DocumentEditor private (
       rulerFrame = dom.window.requestAnimationFrame { _ =>
         rulerFrame = 0
         if shown != null && !disposed then
-          rulerBar.foreach(_.show(shown.pages.flatMap(paged => pageEdge.map(_ -> paged.zoom))))
+          rulerBar.foreach(
+            _.show(
+              shown.pages
+                .filter(_ => rulerWanted)
+                .flatMap(paged => pageEdge.map(_ -> paged.zoom))
+            )
+          )
       }
+
+  private var rulerWanted = true
+
+  /** Whether the ruler is shown above the pages; none where no addition gives one. */
+  def rulerShown: Option[Boolean] = Option.when(rulerBar.isDefined)(rulerWanted)
+
+  /** Shows the ruler above the pages, or takes it away. */
+  def showRuler(on: Boolean): Unit =
+    rulerWanted = on
+    refreshRuler()
+    refreshCommands()
 
   // The client x of the start edge of the page the caret's paragraph stands on.
   private def pageEdge: Option[Double] =
@@ -372,6 +413,8 @@ final class DocumentEditor private (
       paged.setZoom(value)
       zoomLevel = paged.zoom
       refreshStatus(wordsNow = false)
+      // The toolbar shows no zoom, a chrome may.
+      mountedChrome.foreach(_.refresh())
     }
 
   /** The view the editor shows now: the continuous surface, or the pages. */
@@ -402,7 +445,7 @@ final class DocumentEditor private (
       shown.attachAdditions()
       if focused then shown.selection.scope.focus()
       shown.selection.write(session.selection, WriteIntent.Explicit): Unit
-      shown.toolbar.refresh()
+      refreshCommands()
       revealSelection()
       refreshStatus(wordsNow = false)
       switched.foreach(_(on))
@@ -437,8 +480,43 @@ final class DocumentEditor private (
     */
   def input: BrowserInputController = shown.input
 
-  /** The toolbar. */
+  /** The toolbar. Where an addition's chrome stands in its place it is in no document: the chrome
+    * has the commands then ([[chrome]], [[showDialog]], [[refreshCommands]]).
+    */
   def toolbar: EditorToolbar = shown.toolbar
+
+  // Whether the keyboard is a Mac's, for how a shortcut is written.
+  private[documentcontrol] def keyboardIsMac: Boolean =
+    val navigator = container.ownerDocument.asInstanceOf[js.Dynamic].defaultView.navigator
+    val platform  = navigator.userAgentData
+    val name      =
+      if js.isUndefined(platform) || platform == null then navigator.platform.toString
+      else platform.platform.toString
+    name.toLowerCase.startsWith("mac")
+
+  private var mountedChrome: Option[EditorChrome] = None
+
+  /** What an addition brought in the toolbar's place, such as a ribbon (docs/RIBBON-PLAN.md, 16.1).
+    */
+  def chrome: Option[EditorChrome] = mountedChrome
+
+  /** The editor around the document as the items of a ribbon see it: its clipboard, its view, its
+    * zoom, its ruler, printing and choosing a picture file.
+    */
+  lazy val shell: EditorShell =
+    new BrowserShell(this, surface, () => shown.clipboard, Vector(toolbarHost, statusHost))
+
+  /** Opens the dialog of an item by its id, as its button does, whichever surface has the button.
+    */
+  def showDialog(id: String): Either[EditorError, Unit] =
+    mountedChrome.fold(toolbar.showDialog(id))(_.showDialog(id))
+
+  /** Shows a message where refusals are shown: in the toolbar, or in the chrome in its place. */
+  def announce(message: String): Unit =
+    mountedChrome.fold(toolbar.announce(message))(_.announce(message))
+
+  /** Reads the commands' states again, after a change the session does not tell of. */
+  def refreshCommands(): Unit = mountedChrome.fold(toolbar.refresh())(_.refresh())
 
   private val spellingMenu = new SpellingMenu(container, options.text("spelling"), () => focus())
 
@@ -476,7 +554,7 @@ final class DocumentEditor private (
             (
               word,
               true,
-              () => actions.correct(found, word).left.foreach(e => toolbar.announce(e.message))
+              () => actions.correct(found, word).left.foreach(e => announce(e.message))
             )
           )
       spellingMenu.show(
@@ -533,10 +611,26 @@ final class DocumentEditor private (
 
   def editable_=(on: Boolean): Unit =
     input.setMode(if on then EditorMode.Editable else EditorMode.ReadOnly)
-    toolbar.refresh()
+    refreshCommands()
 
   /** Puts the focus into the document. */
   def focus(): Unit = selection.scope.focus()
+
+  chromeAdded.foreach { addition =>
+    toolbarHost.setAttribute("class", "ember-document-editor__chrome")
+    mountedChrome = Some(
+      addition.chrome(
+        new EditorChromeHost(
+          this,
+          toolbarHost.asInstanceOf[dom.html.Element],
+          container,
+          surface,
+          statusHost,
+          () => available
+        )
+      )
+    )
+  }
 
   shown.attachAdditions()
 
@@ -547,6 +641,8 @@ final class DocumentEditor private (
     surface.removeEventListener("contextmenu", contextMenu)
     spellingMenu.close(refocus = false)
     proofing.foreach(_.dispose())
+    mountedChrome.foreach(_.dispose())
+    mountedChrome = None
     shown.dispose()
     columns.dispose()
     statusBar.dispose()

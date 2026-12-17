@@ -219,6 +219,22 @@ final class FxEditorInput private (val view: FxDocumentView, val options: FxInpu
     if live && composition.isEmpty && FxKeyChords.isText(event) then
       if typed(event.getCharacter) then event.consume()
 
+  /** Does what a chord does by the tables, without a key event in the view: a command surface that
+    * has the focus hands over what it does not use itself (docs/RIBBON-PLAN.md, 9.3). Answers
+    * whether a binding took it; the caret's keys are the view's own and are not taken.
+    */
+  def press(chord: KeyChord): Boolean =
+    live && !readOnly && composition.isEmpty && KeyChord.isShortcutCandidate(chord) && {
+      run(options.keys.resolveAll(chord)) match
+        case Outcome.Handled =>
+          edited()
+          true
+        case Outcome.Rejected(error) =>
+          report(error)
+          true
+        case Outcome.Passed => false
+    }
+
   /** A key press as a chord; `true` when the editor took it. */
   private[fxinput] def keyDown(chord: KeyChord): Boolean =
     if !KeyChord.isShortcutCandidate(chord) then

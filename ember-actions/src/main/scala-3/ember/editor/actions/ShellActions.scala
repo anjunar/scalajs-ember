@@ -1,7 +1,7 @@
 package ember.editor.actions
 
 import ember.editor.core.*
-import ember.editor.image.PositivePixels
+import ember.editor.image.{MediaUrl, PositivePixels}
 import ember.editor.toolbar.*
 
 /** The items over the editor around the document (docs/RIBBON-PLAN.md, 5.6): the clipboard, a
@@ -63,64 +63,66 @@ final class ShellActions(parts: EditorParts):
   // Picture files
   // ---------------------------------------------------------------------------------------------
 
-  private def picked(
-      use: RibbonItems => (ember.editor.image.MediaUrl, PickedPicture) => Either[EditorError, Unit]
-  ): Either[EditorError, Unit] =
-    shell.choosePicture match
-      case None         => Left(ToolbarFailure(text("picture-file")))
-      case Some(choose) =>
-        val items = new RibbonItems(
-          parts.session,
-          parts.actions,
-          parts.text,
-          parts.available,
-          parts.links,
-          parts.media
-        )
-        done(
-          choose { picture =>
-            parts.pictures
-              .getOrElse(PictureStore.asPicked)
-              .store(
-                picture,
-                stored =>
-                  stored
-                    .flatMap(address =>
-                      parts.media
-                        .parse(address)
-                        .left
-                        .map(_ => ToolbarFailure(text("picture-refused", picture.name)))
-                    )
-                    .flatMap(url => use(items)(url, picture))
-                    .left
-                    .foreach(shell.report)
-              )
-          }
-        )
+  // The chooser, where the document can take what it gives: the profile accepts its addresses, or
+  // the application stores the files.
+  private val chooser: Option[PictureChooser] = shell.choosePicture.filter(chooser =>
+    parts.pictures.isDefined || parts.media.schemes.contains(chooser.scheme)
+  )
 
-  private def pictures: Vector[ToolbarItem] =
-    if shell.choosePicture.isEmpty then Vector.empty
-    else
-      Vector(
-        action(
-          "picture-file",
-          "image",
-          () => CommandState(enabled),
-          () =>
-            picked(items =>
-              (url, picture) => items.insertPicture(url, "", ShellActions.fitting(picture))
-            )
-        ),
-        action(
-          "replace-picture",
-          "image_arrow_up",
-          () => CommandState(enabled && parts.actions.picture.isDefined),
-          () =>
-            picked(items =>
-              (url, picture) => items.replacePicture(url, ShellActions.sizeOf(picture))
-            )
-        )
+  // The user chooses a file, the store gives it an address, and `use` puts that into the document.
+  // Both may take their time, so what goes wrong is told to the shell.
+  private def picked(chooser: PictureChooser)(
+      use: (RibbonItems, MediaUrl, PickedPicture) => Either[EditorError, Unit]
+  ): Either[EditorError, Unit] =
+    val items = new RibbonItems(
+      parts.session,
+      parts.actions,
+      parts.text,
+      parts.available,
+      parts.links,
+      parts.media
+    )
+    def accepted(address: String, picture: PickedPicture): Either[EditorError, MediaUrl] =
+      parts.media
+        .parse(address)
+        .left
+        .map(_ => ToolbarFailure(text("picture-refused", picture.name)))
+    done(
+      chooser.choose { picture =>
+        parts.pictures
+          .getOrElse(PictureStore.asPicked)
+          .store(
+            picture,
+            _.flatMap(accepted(_, picture))
+              .flatMap(use(items, _, picture))
+              .left
+              .foreach(shell.report)
+          )
+      }
+    )
+
+  private def pictures: Vector[ToolbarItem] = chooser.toVector.flatMap { chooser =>
+    Vector(
+      action(
+        "picture-file",
+        "image",
+        () => CommandState(enabled),
+        () =>
+          picked(chooser)((items, url, picture) =>
+            items.insertPicture(url, "", ShellActions.fitting(picture))
+          )
+      ),
+      action(
+        "replace-picture",
+        "image_arrow_up",
+        () => CommandState(enabled && parts.actions.picture.isDefined),
+        () =>
+          picked(chooser)((items, url, picture) =>
+            items.replacePicture(url, ShellActions.sizeOf(picture))
+          )
       )
+    )
+  }
 
   // ---------------------------------------------------------------------------------------------
   // The view

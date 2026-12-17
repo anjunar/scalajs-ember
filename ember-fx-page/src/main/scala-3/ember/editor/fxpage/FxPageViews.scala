@@ -11,6 +11,7 @@ import javafx.geometry.{Insets, Pos}
 import javafx.scene.control.Label
 import javafx.scene.layout.{Border, BorderStroke, BorderStrokeStyle, BorderWidths, CornerRadii, HBox, Priority, Region}
 import javafx.scene.paint.Color
+import javafx.stage.Window
 
 /** The JavaFX views the pages bring (docs/WORD-LEVEL-PLAN.md, 5.7.1, 5.7.5 and 5.7.6): the page
   * root for the page view, a section break's view in both views, and the views of notes, fields and
@@ -155,7 +156,11 @@ object FxPageViews:
         def setZoom(value: Double): Unit                 = view.setZoom(value)
         def onLayout(listener: () => Unit): Subscription =
           root.fold(Subscription.cancelled)(_.onLayout(listener))
+        override def print: Option[Window => Either[String, Boolean]] =
+          root.map(column => FxPagePrinter.ask(column, _))
         def dispose(): Unit = following.dispose()
+
+    override def prints: Boolean = true
 
     override def attachFlow(view: FxDocumentView): Subscription = FxPageViews.attachFlow(view)
 

@@ -23,6 +23,28 @@ final class ClipboardCodec(
     htmlPolicy: HtmlImportPolicy = HtmlImportPolicy.default
 ):
   require(profile.nonEmpty && maxSourceChars > 0)
+
+  // Whether the HTML of a copy carries the internal format (XT-RB2).
+  private var carries = false
+
+  /** This codec, with the internal format inside the HTML it writes as well, in an attribute of the
+    * first element: for a paste by a button, to which a browser hands HTML and plain text only
+    * (docs/RIBBON-PLAN.md, 13.6). Every codec reads it, as long as the HTML still says the same.
+    */
+  def carrying: ClipboardCodec =
+    val made = new ClipboardCodec(
+      profile,
+      schema,
+      json,
+      html,
+      htmlImport,
+      maxSourceChars,
+      atomText,
+      htmlPolicy
+    )
+    made.carries = true
+    made
+
   private val limits = DecodeLimits.default.copy(
     maxSourceChars = maxSourceChars,
     maxNodes = 20000,
@@ -47,11 +69,11 @@ final class ClipboardCodec(
         )
       )
       .flatMap(_.toOption)
-    val written = DocumentJson
+    val content = DocumentJson
       .encode(fragment.document, json)
       .toOption
       .orElse(headless.flatMap(DocumentJson.encode(_, json).toOption))
-    val internal = written.map { document =>
+    val internal = content.map { document =>
       JsonText.render(
         JsonValue.obj(
           "format"    -> JsonValue.Str("ember-fragment"),
@@ -63,10 +85,16 @@ final class ClipboardCodec(
         )
       )
     }
+    // Too large with the fragment in it, the HTML goes without.
+    val written = render(fragment.document).map(html =>
+      internal
+        .filter(_ => carries)
+        .flatMap(FragmentHtml.carry(html, _))
+        .filter(_.length <= maxSourceChars)
+        .getOrElse(html)
+    )
     val formats = Map(ClipboardMime.Text -> plain) ++
-      internal.map(ClipboardMime.Internal -> _) ++ render(fragment.document).map(
-        ClipboardMime.Html -> _
-      )
+      internal.map(ClipboardMime.Internal -> _) ++ written.map(ClipboardMime.Html -> _)
     if formats.values.exists(_.length > maxSourceChars) then
       Left(ClipboardError("Clipboard-Inhalt überschreitet das Größenlimit."))
     else Right(ClipboardData(formats))
@@ -83,28 +111,10 @@ final class ClipboardCodec(
             mime match
               case ClipboardMime.Internal => decodeInternal(source).map(_ -> Vector.empty[String])
               case ClipboardMime.Html     =>
-                HtmlImport
-                  .imported(
-                    source,
-                    schema,
-                    htmlImport,
-                    NodeIdGenerator.sequential("html"),
-                    NodeId("root"),
-                    htmlPolicy
-                      .copy(limits = HtmlLimits(maxSourceChars = maxSourceChars, maxDepth = 64))
-                  )
-                  .left
-                  .map(error => ClipboardError(error.render))
-                  .flatMap { parsed =>
-                    val roots = parsed.document.childrenOf(parsed.document.rootId)
-                    def open(id: Option[NodeId]): Int =
-                      if id.flatMap(parsed.document.node).exists(_.isInstanceOf[ParagraphNode]) then
-                        1
-                      else 0
-                    DocumentFragment
-                      .create(parsed.document, open(roots.headOption), open(roots.lastOption))
-                      .map(_ -> parsed.diagnostics.map(_.render))
-                  }
+                carried(source)
+                  .map(_ -> Vector.empty[String])
+                  .map(Right(_))
+                  .getOrElse(imported(source))
               case _ => plain(source).map(_ -> Vector.empty[String])
           result match
             case Right((fragment, notes)) =>
@@ -114,6 +124,31 @@ final class ClipboardCodec(
     }
     chosen.toRight(ClipboardError(if diagnostics.isEmpty then "Kein unterstütztes Clipboard-Format."
     else diagnostics.mkString("; ")))
+
+  // The internal format the HTML carries, if it carries one this profile reads (XT-RB2).
+  private def carried(source: String): Option[DocumentFragment] =
+    FragmentHtml.read(source).flatMap(decodeInternal(_).toOption)
+
+  private def imported(source: String): Either[ClipboardError, (DocumentFragment, Vector[String])] =
+    HtmlImport
+      .imported(
+        source,
+        schema,
+        htmlImport,
+        NodeIdGenerator.sequential("html"),
+        NodeId("root"),
+        htmlPolicy.copy(limits = HtmlLimits(maxSourceChars = maxSourceChars, maxDepth = 64))
+      )
+      .left
+      .map(error => ClipboardError(error.render))
+      .flatMap { parsed =>
+        val roots                         = parsed.document.childrenOf(parsed.document.rootId)
+        def open(id: Option[NodeId]): Int =
+          if id.flatMap(parsed.document.node).exists(_.isInstanceOf[ParagraphNode]) then 1 else 0
+        DocumentFragment
+          .create(parsed.document, open(roots.headOption), open(roots.lastOption))
+          .map(_ -> parsed.diagnostics.map(_.render))
+      }
 
   private def decodeInternal(source: String): Either[ClipboardError, DocumentFragment] =
     val at       = DiagnosticPath.Root

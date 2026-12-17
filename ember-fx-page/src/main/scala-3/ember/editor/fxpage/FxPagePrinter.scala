@@ -2,6 +2,7 @@ package ember.editor.fxpage
 
 import javafx.print.{PageLayout as PrintLayout, PageOrientation, Paper, Printer, PrinterJob}
 import javafx.scene.transform.Scale
+import javafx.stage.Window
 
 import scala.jdk.CollectionConverters.*
 
@@ -74,6 +75,17 @@ object FxPagePrinter:
       Left(s"printPage failed after $printed pages: ${job.getJobStatus}")
     else if job.endJob() then Right(printed)
     else Left(s"endJob failed: ${job.getJobStatus}")
+
+  /** Asks the user for a printer, with the platform's dialog over `owner`, and prints a column's
+    * pages: whether they printed, `false` where the user cancelled, or why not.
+    */
+  def ask(column: FxPageColumn, owner: Window): Either[String, Boolean] =
+    val job = PrinterJob.createPrinterJob()
+    if job == null then Left("No printer is installed.")
+    else if !job.showPrintDialog(owner) then
+      job.cancelJob()
+      Right(false)
+    else print(column, job).map(_ => true)
 
   /** Prints a column's pages to a file through a printer that writes files, without a dialog: the
     * given printer, or else the platform's PDF printer.

@@ -32,7 +32,7 @@ final class FxReview(state: ReviewViewState = new ReviewViewState())
     )
     val pane = new FxReviewPane(
       new ReviewPane(editor.session, editor.options.text, () => editor.editable),
-      () => if editor.toolbar != null then editor.toolbar.refresh()
+      () => editor.refreshCommands()
     )
     var side         = Subscription.cancelled
     def show(): Unit =
@@ -46,7 +46,7 @@ final class FxReview(state: ReviewViewState = new ReviewViewState())
     show()
     val following = state.onChange(() =>
       show()
-      if editor.toolbar != null then editor.toolbar.refresh()
+      editor.refreshCommands()
     )
     Subscription { () =>
       following.dispose()

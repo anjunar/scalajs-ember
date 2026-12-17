@@ -28,6 +28,18 @@ final class PickedPicture(
     val height: Option[Int] = None
 )
 
+/** The platform's dialog for a picture file. */
+trait PictureChooser:
+
+  /** The scheme of the addresses it gives, `data` or `file`. A document takes such an address only
+    * where the profile's media policy accepts the scheme; else the application needs a
+    * [[PictureStore]], and without one nothing offers a file.
+    */
+  def scheme: String
+
+  /** Asks the user for a file; `use` is not called where they choose none. */
+  def choose(use: PickedPicture => Unit): Unit
+
 /** Where an application puts a picture the user chose: it answers the address the document then
   * holds, when it has one, or why there is none.
   */
@@ -93,7 +105,7 @@ trait EditorShell:
   def print: Option[() => Unit]
 
   /** Asks the user for a picture file; none where the platform has no chooser. */
-  def choosePicture: Option[(PickedPicture => Unit) => Unit]
+  def choosePicture: Option[PictureChooser]
 
   /** Calls `listener` after the pointer made a selection or placed the caret in the document: what
     * the format painter waits for.

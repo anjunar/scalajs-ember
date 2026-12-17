@@ -6,6 +6,7 @@ import ember.editor.core.*
 import ember.editor.document.{DocumentProfile, ProfileAddition}
 import ember.editor.field.FieldExtension
 import ember.editor.history.History
+import ember.editor.image.MediaUrlPolicy
 import ember.editor.note.NoteExtension
 import ember.editor.pageactions.*
 import ember.editor.review.*
@@ -28,17 +29,19 @@ final class WordRibbonSpec extends AnyFunSuite:
       def copy(): Either[EditorError, Unit]       = Right(())
       def paste(): Either[EditorError, Unit]      = Right(())
       def pastePlain(): Either[EditorError, Unit] = Right(())
-    def clipboard: Option[ShellClipboard]                      = Some(clip)
-    def canShowPages: Boolean                                  = true
-    def showsPages: Boolean                                    = true
-    def showPages(on: Boolean): Boolean                        = true
-    def zoom: Double                                           = 1
-    def setZoom(value: Double): Unit                           = ()
-    def zoomToFit(fit: ZoomFit): Unit                          = ()
-    def rulerShown: Option[Boolean]                            = Some(true)
-    def showRuler(on: Boolean): Unit                           = ()
-    def print: Option[() => Unit]                              = Some(() => ())
-    def choosePicture: Option[(PickedPicture => Unit) => Unit] = Some(_ => ())
+    def clipboard: Option[ShellClipboard]     = Some(clip)
+    def canShowPages: Boolean                 = true
+    def showsPages: Boolean                   = true
+    def showPages(on: Boolean): Boolean       = true
+    def zoom: Double                          = 1
+    def setZoom(value: Double): Unit          = ()
+    def zoomToFit(fit: ZoomFit): Unit         = ()
+    def rulerShown: Option[Boolean]           = Some(true)
+    def showRuler(on: Boolean): Unit          = ()
+    def print: Option[() => Unit]             = Some(() => ())
+    def choosePicture: Option[PictureChooser] = Some(new PictureChooser:
+      val scheme: String                           = "data"
+      def choose(use: PickedPicture => Unit): Unit = ())
     def onPointerSelection(listener: () => Unit): Subscription = Subscription.cancelled
     def focusDocument(): Unit                                  = ()
     def report(error: EditorError): Unit                       = fail(error.render)
@@ -96,7 +99,14 @@ final class WordRibbonSpec extends AnyFunSuite:
     val groups: Vector[ToolbarGroup] =
       actions.groups ++ additions.flatMap(_.groups(session, text, () => true))
 
-    val parts = new EditorParts(session, actions, text, () => true, new FullShell)
+    val parts = new EditorParts(
+      session,
+      actions,
+      text,
+      () => true,
+      new FullShell,
+      media = MediaUrlPolicy(schemes = Set("https", "data"))
+    )
 
     def model(options: RibbonOptions = RibbonOptions()): RibbonModel =
       RibbonSetup.model(parts, groups, additions, options)

@@ -27,6 +27,11 @@ trait FxPagedView:
     */
   def onLayout(listener: () => Unit): Subscription
 
+  /** Asks the user for a printer and prints the pages, over a window: whether they printed, or why
+    * not. None where the module does not print.
+    */
+  def print: Option[javafx.stage.Window => Either[String, Boolean]] = None
+
   /** Stops following the view; the view itself is disposed by its owner. */
   def dispose(): Unit
 
@@ -49,6 +54,9 @@ trait FxDocumentPages:
 
   /** Makes the page root of a view made with [[paged]] follow it, and gives its pages. */
   def attach(view: FxDocumentView): FxPagedView
+
+  /** Whether the pages it attaches print ([[FxPagedView.print]]). */
+  def prints: Boolean = false
 
   /** Makes a view made with [[flow]] follow its session where it shows more than the body: the
     * notes listed after it (WL6). Nothing by default.

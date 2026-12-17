@@ -429,6 +429,19 @@ final class BrowserInputController private (
             case Outcome.Passed          => InputOutcome.LeftNative(named)
             case Outcome.Rejected(error) => InputOutcome.Refused(named, error)
 
+  /** Does what a shortcut does, without a key event in the surface: a command surface that has the
+    * focus hands over what it does not use itself (docs/RIBBON-PLAN.md, 9.3). Answers whether a
+    * binding took it.
+    */
+  def press(shortcut: Shortcut): Boolean =
+    currentState == ControllerState.Ready && currentMode != EditorMode.ReadOnly && {
+      run(keyboard.resolveAll(shortcut)) match
+        case Outcome.Handled =>
+          port.sync(): Unit
+          true
+        case _ => false
+    }
+
   // -----------------------------------------------------------------------------------------
   // -----------------------------------------------------------------------------------------
   // Composition (§15.3)

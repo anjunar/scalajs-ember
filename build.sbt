@@ -670,7 +670,8 @@ lazy val emberReviewActions = projectMatrix
         "ember-clipboard-core",
         "ember-format",
         "ember-page-actions",
-        "ember-search"
+        "ember-search",
+        "ember-image"
       ),
       forbiddenImports = forbiddenJfxImports ++
         forbiddenUpwardImports.filterNot(Set("ember.editor.toolbar")) ++

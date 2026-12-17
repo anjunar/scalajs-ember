@@ -120,6 +120,8 @@ object RibbonText:
     ("alt-text", "Alt Text…", "Alternativtext…"),
     ("replace-picture", "Change Picture…", "Bild ändern…"),
     ("print", "Print", "Drucken"),
+    ("not-printed", "Not printed: %s", "Nicht gedruckt: %s"),
+    ("pictures", "Pictures", "Bilder"),
     // Their dialogs
     ("link-address", "Address", "Adresse"),
     ("link-text", "Text to display", "Anzuzeigender Text"),

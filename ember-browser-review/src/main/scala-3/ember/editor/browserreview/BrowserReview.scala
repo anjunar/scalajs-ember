@@ -46,7 +46,7 @@ final class BrowserReview(state: ReviewViewState = new ReviewViewState())
     val pane = new BrowserReviewPane(
       new ReviewPane(editor.session, editor.options.text, () => editor.editable),
       surface,
-      () => editor.toolbar.refresh()
+      () => editor.refreshCommands()
     )
     def show(): Unit =
       surface.setAttribute(BrowserReview.DisplayAttribute, state.display.key)
@@ -57,7 +57,7 @@ final class BrowserReview(state: ReviewViewState = new ReviewViewState())
     show()
     val following = state.onChange(() =>
       show()
-      editor.toolbar.refresh()
+      editor.refreshCommands()
     )
     Subscription { () =>
       following.dispose()

@@ -31,6 +31,27 @@ final class ClipboardSpec extends AnyFlatSpec with Matchers:
     copied.formats(ClipboardMime.Html) should include("<strong>Hello</strong>")
     copied.formats(ClipboardMime.Html) should not include "data-ember"
   }
+  it should "carry the internal content inside the HTML where a codec is told to" in {
+    val f = new ClipboardFixture("<p><strong>Hello</strong> world</p>")
+    f.select(0, 5)
+    val service = new ClipboardService(f.session, f.codec.carrying)
+    val plain   = f.service.copy().toOption.get
+    val copied  = service.copy().toOption.get
+    copied.formats(ClipboardMime.Internal) shouldBe plain.formats(ClipboardMime.Internal)
+    // What a button reads from the browser's asynchronous clipboard: no format of the editor's own.
+    val html    = ClipboardData(copied.formats - ClipboardMime.Internal)
+    val decoded = f.codec.decode(html).toOption.get
+    decoded.mime shouldBe ClipboardMime.Html
+    decoded.fragment.document shouldBe f.codec.decode(plain).toOption.get.fragment.document
+    // Changed by another program since, the HTML counts, with what it says.
+    val changed = html.formats(ClipboardMime.Html).replace(">Hello<", ">Hallo<")
+    val other   = f.codec.decode(ClipboardData(Map(ClipboardMime.Html -> changed))).toOption.get
+    f.codec.text(other.fragment.document) shouldBe "Hallo"
+    // A fragment of another profile is read as the HTML it stands in.
+    val foreign = html.formats(ClipboardMime.Html).replace("standard/1", "foreign/1")
+    val read    = f.codec.decode(ClipboardData(Map(ClipboardMime.Html -> foreign))).toOption.get
+    f.codec.text(read.fragment.document) shouldBe "Hello"
+  }
   it should "fall back after incompatible profiles and corrupt internal data" in {
     val f = new ClipboardFixture()
     f.select(0, 5)

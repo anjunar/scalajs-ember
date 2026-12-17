@@ -52,7 +52,9 @@ private[actions] final class FakeShell extends EditorShell:
   def focusDocument(): Unit            = ask("focus"): Unit
   def report(error: EditorError): Unit = reported :+= error
 
-  def choosePicture: Option[(PickedPicture => Unit) => Unit] = Some(use => picture.foreach(use))
+  def choosePicture: Option[PictureChooser] = Some(new PictureChooser:
+    val scheme: String                           = "data"
+    def choose(use: PickedPicture => Unit): Unit = picture.foreach(use))
 
   def onPointerSelection(listener: () => Unit): Subscription =
     pointer :+= listener
@@ -67,7 +69,7 @@ private[actions] final class FakeShell extends EditorShell:
 private[actions] final class RibbonFixture(
     val text: ActionText,
     paragraphs: Vector[String],
-    media: MediaUrlPolicy = MediaUrlPolicy.default,
+    media: MediaUrlPolicy = RibbonFixture.media,
     pictures: Option[PictureStore] = None
 ):
 
@@ -192,6 +194,9 @@ private[actions] final class RibbonFixture(
     ): Unit
 
 private[actions] object RibbonFixture:
+
+  /** A policy that takes a file's own address, as a profile needs for pictures without a store. */
+  val media: MediaUrlPolicy = MediaUrlPolicy(schemes = Set("https", "data"))
 
   def apply(paragraphs: String*): RibbonFixture =
     new RibbonFixture(ActionText.German, paragraphs.toVector)
