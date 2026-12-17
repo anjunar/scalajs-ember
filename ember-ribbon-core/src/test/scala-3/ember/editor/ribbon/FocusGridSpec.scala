@@ -5,21 +5,27 @@ import org.scalatest.funsuite.AnyFunSuite
 import scala.util.Random
 
 /** Where the arrow keys go (docs/RIBBON-PLAN.md, 9.3), over layouts of every shape;
-  * `RibbonDefinitionSpec` of `ember-actions` runs the same checks over the Word profile's ribbon.
+  * `WordRibbonSpec` of `ember-review-actions` runs the same checks over the Word profile's ribbon.
   */
 final class FocusGridSpec extends AnyFunSuite:
 
   import FocusKey.*
 
-  private def cell(group: Int, x: Double, y: Double, width: Double, height: Double) =
-    FocusCell(group, Box(x, y, width, height))
+  private def cell(
+      group: Int,
+      x: Double,
+      y: Double,
+      width: Double,
+      height: Double,
+      column: Int = 0
+  ) = FocusCell(group, column, Box(x, y, width, height))
 
   // A tall button, a stack of three, then a strip of two rows, then a stack of one.
   private val panel = Vector(
     cell(0, 0, 0, 50, 82),
-    cell(0, 56, 0, 100, 26),
-    cell(0, 56, 28, 80, 26),
-    cell(0, 56, 56, 120, 26),
+    cell(0, 56, 0, 100, 26, 1),
+    cell(0, 56, 28, 80, 26, 1),
+    cell(0, 56, 56, 120, 26, 1),
     cell(1, 200, 10, 136, 26),
     cell(1, 337, 10, 54, 26),
     cell(1, 200, 46, 26, 26),
@@ -54,6 +60,22 @@ final class FocusGridSpec extends AnyFunSuite:
     assert(walk(8, Right, Right, Left, Left) == 8)
   }
 
+  test("no column of a group is passed over either") {
+    // A tall button, a stack of one, which the line through the button's middle does not meet, and
+    // another tall button.
+    val cells = Vector(
+      cell(0, 0, 0, 50, 82),
+      cell(0, 56, 0, 100, 26, 1),
+      cell(0, 162, 0, 50, 82, 2)
+    )
+    def go(at: FocusAt, key: FocusKey) = FocusGrid.next(cells, at, key).get
+    val start                          = FocusGrid.at(cells, 0)
+    assert(go(start, Right).cell == 1)
+    assert(go(go(start, Right), Right).cell == 2)
+    assert(go(go(go(start, Right), Right), Left).cell == 1)
+    assert(go(go(go(go(start, Right), Right), Left), Left).cell == 0)
+  }
+
   test("up and down in the group, along a column that is kept") {
     assert(walk(4, Down) == 8)
     assert(walk(4, Down, Up) == 4)
@@ -74,36 +96,38 @@ final class FocusGridSpec extends AnyFunSuite:
     assert(walk(7, Last) == 10)
   }
 
+  // Groups of one to three columns, each a tall control, a stack or a strip.
   private def generated(random: Random): Vector[FocusCell] =
-    var left = 0.0
-    Vector
-      .tabulate(1 + random.nextInt(6)) { group =>
-        left += 20
-        val start = left
-        random.nextInt(3) match
-          case 0 =>
-            left += 60
-            Vector(cell(group, start, 0, 60, 82))
-          case 1 =>
-            val rows = Vector.tabulate(1 + random.nextInt(3))(row =>
-              cell(group, start, row * 28.0, 40.0 + random.nextInt(90), 26)
-            )
-            left = rows.map(_.box.right).max
-            rows
-          case _ =>
-            val count = 2 + random.nextInt(2)
-            val space = (82.0 - count * 26) / (count + 1)
-            val rows  = Vector.tabulate(count) { row =>
+    var left                                              = 0.0
+    def drawn(group: Int, column: Int): Vector[FocusCell] =
+      left += 6
+      val start = left
+      val cells = random.nextInt(3) match
+        case 0 => Vector(cell(group, start, 0, 60, 82, column))
+        case 1 =>
+          Vector.tabulate(1 + random.nextInt(3))(row =>
+            cell(group, start, row * 28.0, 40.0 + random.nextInt(90), 26, column)
+          )
+        case _ =>
+          val count = 2 + random.nextInt(2)
+          val space = (82.0 - count * 26) / (count + 1)
+          Vector
+            .tabulate(count) { row =>
               var x = start
               Vector.fill(1 + random.nextInt(6)) {
                 val width = if random.nextInt(4) == 0 then 90.0 else 26.0
-                val made  = cell(group, x, space + row * (26 + space), width, 26)
+                val made  = cell(group, x, space + row * (26 + space), width, 26, column)
                 x += width + 1
                 made
               }
             }
-            left = rows.flatten.map(_.box.right).max
-            rows.flatten
+            .flatten
+      left = cells.map(_.box.right).max
+      cells
+    Vector
+      .tabulate(1 + random.nextInt(6)) { group =>
+        left += 14
+        Vector.tabulate(1 + random.nextInt(3))(drawn(group, _)).flatten
       }
       .flatten
 

@@ -1,8 +1,9 @@
 package ember.editor.pageactions
 
-import ember.editor.actions.{ActionText, EditorAddition}
+import ember.editor.actions.{ActionText, EditorAddition, EditorParts, RibbonAddition}
 import ember.editor.core.*
 import ember.editor.field.{FieldCommands, FieldKind}
+import ember.editor.ribbon.RibbonFragment
 import ember.editor.richtext.{Flow, RichText}
 import ember.editor.section.*
 import ember.editor.toolbar.*
@@ -13,9 +14,15 @@ import ember.editor.toolbar.*
   * header or footer and closing it. An application hands it to a document editor that shows pages
   * (`DocumentEditorOptions.additions`), beside [[PageActions]] and [[ReferenceActions]].
   */
-object HeaderFooterActions extends EditorAddition:
+object HeaderFooterActions extends EditorAddition with RibbonAddition:
 
   override def needsPages: Boolean = true
+
+  override def ribbonTexts(language: String): Map[String, String] =
+    PageRibbonText.forLanguage(language)
+
+  /** Where the items go in a ribbon (docs/RIBBON-PLAN.md, 5.4). */
+  def ribbon(parts: EditorParts): RibbonFragment = PageRibbon.headerFooter(parts)
 
   override def groups(
       session: EditorSession,
@@ -88,10 +95,14 @@ final class HeaderFooterActions(
         .orElse(HeaderFooters.targetOf(document, node.id))
     )
 
-  // Keeps the selection while it is outside the headers and footers: the toolbar asks every item
-  // for its state after each commit, so the group sees each selection the user makes there.
+  // Keeps the selection while it is outside the headers and footers: after each commit, so that the
+  // group sees each selection the user makes there. It listens itself, since a ribbon asks only the
+  // items it shows for their state, where the toolbar asks every one (F-RB3). The session ends with
+  // its editor, and the listener with it.
   private def remember(): Unit =
     if story.isEmpty then session.selection.foreach(selection => bodySelection = Some(selection))
+
+  session.onCommit(commit => if commit.selectionChanged then remember()): Unit
 
   private def inStory: Boolean =
     remember()

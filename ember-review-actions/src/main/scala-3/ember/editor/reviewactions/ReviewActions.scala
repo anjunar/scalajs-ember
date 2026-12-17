@@ -1,8 +1,9 @@
 package ember.editor.reviewactions
 
-import ember.editor.actions.{ActionText, EditorAddition}
+import ember.editor.actions.{ActionText, EditorAddition, EditorParts, RibbonAddition}
 import ember.editor.core.*
 import ember.editor.review.*
+import ember.editor.ribbon.RibbonFragment
 import ember.editor.toolbar.*
 
 /** The review as an editor addition (docs/WORD-LEVEL-PLAN.md, 5.9 and 5.12; D-WL202): the Review
@@ -13,7 +14,14 @@ import ember.editor.toolbar.*
   * `BrowserReview` (`ember-browser-review`) and `FxReview` (`ember-fx-review`) extend it with what
   * they draw: the display, the change bars, the pane.
   */
-class ReviewAddition(val state: ReviewViewState = new ReviewViewState()) extends EditorAddition:
+class ReviewAddition(val state: ReviewViewState = new ReviewViewState())
+    extends EditorAddition
+    with RibbonAddition:
+
+  override def ribbonTexts(language: String): Map[String, String] = ReviewRibbon.texts(language)
+
+  /** Where the items go in a ribbon (docs/RIBBON-PLAN.md, 5.4). */
+  def ribbon(parts: EditorParts): RibbonFragment = ReviewRibbon.review(parts)
 
   override def groups(
       session: EditorSession,

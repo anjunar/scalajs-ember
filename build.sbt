@@ -639,10 +639,14 @@ lazy val emberReviewActions = projectMatrix
     emberRichText,
     emberReview,
     emberActions,
+    emberRibbonCore,
     emberToolbarCore,
     emberHistory         % "test->compile",
     emberDocumentFormats % "test->compile",
-    emberClipboardCore   % "test->compile"
+    emberClipboardCore   % "test->compile",
+    // RB2: the whole Word ribbon is tested where its last fragment comes from.
+    emberPageActions % "test->compile",
+    emberSearch      % "test->compile"
   )
   .settings(
     name        := "scala-ee-ui-ember-review-actions",
@@ -658,12 +662,15 @@ lazy val emberReviewActions = projectMatrix
         "ember-rich-text",
         "ember-review",
         "ember-actions",
+        "ember-ribbon-core",
         "ember-toolbar-core",
         "ember-decoration",
         "ember-history",
         "ember-document-formats",
         "ember-clipboard-core",
-        "ember-format"
+        "ember-format",
+        "ember-page-actions",
+        "ember-search"
       ),
       forbiddenImports = forbiddenJfxImports ++
         forbiddenUpwardImports.filterNot(Set("ember.editor.toolbar")) ++
@@ -1591,11 +1598,17 @@ lazy val emberActions = projectMatrix
     emberFormat,
     emberHistory,
     emberToolbarCore,
+    // RB2: the ribbon's definition and its items (docs/RIBBON-PLAN.md, 5.4 and 5.6).
+    emberRibbonCore,
     emberInput,
     emberList,
     emberTable,
+    emberLink,
+    emberImage,
+    emberClipboardCore,
     emberDecoration,
-    emberSearch
+    emberSearch,
+    emberInputSupport % "test->compile"
   )
   .settings(
     name        := "scala-ee-ui-ember-actions",
@@ -1612,6 +1625,7 @@ lazy val emberActions = projectMatrix
         "ember-format",
         "ember-history",
         "ember-toolbar-core",
+        "ember-ribbon-core",
         "ember-input",
         "ember-table",
         "ember-list",
@@ -1619,7 +1633,8 @@ lazy val emberActions = projectMatrix
         "ember-image",
         "ember-clipboard-core",
         "ember-decoration",
-        "ember-search"
+        "ember-search",
+        "ember-input-support"
       ),
       forbiddenImports = forbiddenJfxImports ++
         forbiddenUpwardImports.filterNot(Set("ember.editor.toolbar", "ember.editor.input")) ++
@@ -1644,6 +1659,7 @@ lazy val emberPageActions = projectMatrix
     emberMerge,
     emberImage,
     emberActions,
+    emberRibbonCore,
     emberToolbarCore,
     emberHistory         % "test->compile",
     emberDocumentFormats % "test->compile"
@@ -1668,6 +1684,7 @@ lazy val emberPageActions = projectMatrix
         "ember-merge",
         "ember-image",
         "ember-actions",
+        "ember-ribbon-core",
         "ember-toolbar-core",
         "ember-history",
         "ember-document-formats"

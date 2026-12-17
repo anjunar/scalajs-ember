@@ -1,9 +1,10 @@
 package ember.editor.pageactions
 
-import ember.editor.actions.{ActionText, DocumentActions, EditorAddition, Measures, ParagraphRuler, RulerPage}
+import ember.editor.actions.{ActionText, DocumentActions, EditorAddition, EditorParts, Measures, ParagraphRuler, RibbonAddition, RulerPage}
 import ember.editor.core.*
 import ember.editor.format.{FormatCommands, TextBlocks}
 import ember.editor.image.{ImageCommands, ImageNode}
+import ember.editor.ribbon.RibbonFragment
 import ember.editor.richtext.{BreakKind, Flow, RichText}
 import ember.editor.section.*
 import ember.editor.toolbar.*
@@ -14,9 +15,15 @@ import ember.editor.toolbar.*
   * application hands it to a document editor beside the page module's view
   * (`DocumentEditorOptions.additions`); an editor without pages leaves it out (D-WL112).
   */
-object PageActions extends EditorAddition:
+object PageActions extends EditorAddition with RibbonAddition:
 
   override def needsPages: Boolean = true
+
+  override def ribbonTexts(language: String): Map[String, String] =
+    PageRibbonText.forLanguage(language)
+
+  /** Where the items go in a ribbon (docs/RIBBON-PLAN.md, 5.4). */
+  def ribbon(parts: EditorParts): RibbonFragment = PageRibbon.layout(parts)
 
   override def groups(
       session: EditorSession,

@@ -4,6 +4,8 @@ import ember.editor.core.*
 import ember.editor.decoration.{BlockText, Misspelling}
 import ember.editor.format.*
 import ember.editor.history.{History, HistoryCommands}
+import ember.editor.image.{ImageNode, MediaUrlPolicy}
+import ember.editor.link.LinkUrlPolicy
 import ember.editor.list.{ListNumberings, NumberingCommands}
 import ember.editor.richtext.{Flow, RangeFormatting, RichText, StandardMarks, TypingMarks}
 import ember.editor.search.{FindReplace, SearchProblem, SearchQuery}
@@ -521,6 +523,75 @@ final class DocumentActions(
           if word.isEmpty then tx.dispatch(RichText.DeleteBackward): Unit
           else tx.dispatch(RichText.InsertText, word): Unit
     }
+
+  // ---------------------------------------------------------------------------------------------
+  // The ribbon's items
+  // ---------------------------------------------------------------------------------------------
+
+  /** The items a ribbon shows beyond [[groups]] (docs/RIBBON-PLAN.md, 5.6 and appendix A.2): the
+    * format painter, larger and smaller text, select all, a page break, a table by a grid and by
+    * numbers, a picture from an address, links, symbols, a line, indents and spacing as numbers, a
+    * table's header row, alignment and properties, a picture's size and alternative text. The
+    * toolbar does not have them; an application may put one into a group of its own.
+    *
+    * @param links
+    *   the link targets the profile accepts (`DocumentProfile.links`)
+    * @param media
+    *   the pictures' addresses it accepts (`DocumentProfile.media`)
+    */
+  def ribbonItems(
+      links: LinkUrlPolicy = LinkUrlPolicy.default,
+      media: MediaUrlPolicy = MediaUrlPolicy.default
+  ): Vector[ToolbarItem] =
+    new RibbonItems(session, this, text, available, links, media).all
+
+  /** The picture the selection names: one selected as a node, or the one after a caret between
+    * children.
+    */
+  def picture: Option[ImageNode] =
+    val document = session.document
+    session.selection match
+      case Some(selection: NodeSelection) =>
+        selection.nodes.toVector.flatMap(document.node).collectFirst { case image: ImageNode =>
+          image
+        }
+      case Some(range: RangeSelection) =>
+        range.focus match
+          case Point.Children(parent, index, _) =>
+            document.childrenOf(parent).lift(index).flatMap(document.node).collect {
+              case image: ImageNode => image
+            }
+          case _ => None
+      case _ => None
+
+  /** The resolved alignment of a text block. */
+  private[actions] def alignmentOf(block: NodeId): Align =
+    context.block(session.document, block).alignment
+
+  private var brush = false
+
+  /** Whether the format painter holds a formatting and waits for a selection to put it on. */
+  def painting: Boolean = brush && session.state.fields(FormatPainter).isDefined
+
+  /** Copies the formatting at the selection for [[paint]], or lets go of it. */
+  private[actions] def togglePainter(): Either[EditorError, Unit] =
+    val held = painting
+    brush = !held
+    session
+      .update(TransactionMeta.labelled("format-painter")) { tx =>
+        if held then tx.setField(FormatPainter, None)
+        else tx.dispatch(FormatCommands.CopyFormat): Unit
+      }
+      .map(_ => ())
+
+  /** Puts the copied formatting on the selection, once, if the format painter waits for one: what
+    * an editor calls after the pointer made a selection in the document.
+    */
+  def paint(): Either[EditorError, Unit] =
+    if !painting then Right(())
+    else
+      brush = false
+      command("format-painter", FormatCommands.PasteFormat, ())
 
   // ---------------------------------------------------------------------------------------------
   // Find and replace

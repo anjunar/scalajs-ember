@@ -98,20 +98,22 @@ object BoundControl:
   final class Grid private[ribbon] (
       val grid: ToolbarGrid,
       val icon: Option[String],
+      written: String,
       val size: ControlSize,
       val extra: Vector[BoundEntry]
   ) extends BoundControl:
     def id: String            = grid.id
-    val label: String         = RibbonLabels.panel(grid.label)
+    val label: String         = RibbonLabels.panel(written)
     def items: Vector[String] = grid.id +: extra.flatMap(_.items)
 
   final class Stepper private[ribbon] (
       val number: ToolbarNumber,
+      written: String,
       val width: Double,
       val caption: String
   ) extends BoundControl:
     def id: String            = number.id
-    val label: String         = RibbonLabels.panel(number.label)
+    val label: String         = RibbonLabels.panel(written)
     def items: Vector[String] = Vector(number.id)
 
   final class Check private[ribbon] (val command: BoundCommand) extends BoundControl:

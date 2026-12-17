@@ -159,7 +159,7 @@ object PanelGeometry:
     tab.groups.zipWithIndex.flatMap { (group, index) =>
       left += 9
       val layout = group.layouts(math.min(layouts(index), group.layouts.size - 1))
-      val made   = layout.columns.flatMap { column =>
+      val made   = layout.columns.zipWithIndex.flatMap { (column, at) =>
         val start = left
         val rows  = column match
           case ResolvedColumn.Tall(one)      => Vector((0.0, Height, Vector(one)))
@@ -167,14 +167,14 @@ object PanelGeometry:
             stacked.zipWithIndex.map((one, row) => (row * (Row + 2), Row, Vector(one)))
           case ResolvedColumn.Strip(rows) =>
             val space = (Height - rows.size * Row) / (rows.size + 1)
-            rows.zipWithIndex.map((row, at) => (space + at * (Row + space), Row, row))
+            rows.zipWithIndex.map((row, line) => (space + line * (Row + space), Row, row))
         val drawn = rows.flatMap { (top, height, row) =>
           var x = start
           row.flatMap { control =>
             val boxes = widthOf(control).map { width =>
               val box = Box(x, top, width, height)
               x += width + 1
-              control -> FocusCell(index, box)
+              control -> FocusCell(index, at, box)
             }
             boxes.filter(_._1.focusable)
           }

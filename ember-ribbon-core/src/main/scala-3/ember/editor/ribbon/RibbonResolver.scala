@@ -23,18 +23,24 @@ object RibbonResolver:
     *   the ribbon's own items, shown where the definition places them
     * @param more
     *   the label of the tab "More"; without one its items are left out and reported
+    * @param written
+    *   how the ribbon writes a label: with the soft hyphens a language gives its long words
+    * @param earlier
+    *   what the merge reported, so that the resolved ribbon has all reports
     */
   def resolve(
       ribbon: Ribbon,
       toolbar: Vector[ToolbarGroup],
       items: Vector[ToolbarItem] = Vector.empty,
-      more: Option[String] = Some("More")
+      more: Option[String] = Some("More"),
+      written: String => String = identity,
+      earlier: Vector[RibbonReport] = Vector.empty
   ): ResolvedRibbon =
     val known   = (toolbar.flatMap(_.items) ++ items).reverseIterator.map(i => i.id -> i).toMap
-    val binding = new Binding(known, ribbon.icons)
+    val binding = new Binding(known, Dress(ribbon.icons.get, written))
     val twice   = ribbon.tabs.map(_.id).diff(ribbon.tabs.map(_.id).distinct).distinct
     val tabs    = ribbon.tabs.flatMap(binding.tab)
-    val quick   = ribbon.quickAccess.flatMap(known.get).flatMap(BoundCommand.of(_, binding.icon))
+    val quick   = ribbon.quickAccess.flatMap(known.get).flatMap(BoundCommand.of(_, binding.dress))
 
     val placed = quick.map(_.id).toSet ++ tabs.flatMap(_.groups).flatMap(_.items) ++ ribbon.hidden
     val left   = toolbar
@@ -50,7 +56,7 @@ object RibbonResolver:
     new ResolvedRibbon(
       all,
       quick,
-      twice.map(id => RibbonReport.Duplicate(s"tab $id")) ++ binding.reports ++ lost
+      earlier ++ twice.map(id => RibbonReport.Duplicate(s"tab $id")) ++ binding.reports ++ lost
     )
 
   private def withLeft(
@@ -60,7 +66,7 @@ object RibbonResolver:
       binding: Binding
   ): Vector[ResolvedTab] =
     val groups = left.zipWithIndex.flatMap { case ((name, items), index) =>
-      val controls = items.flatMap(item => defaultForm(item, binding.icon))
+      val controls = items.flatMap(item => defaultForm(item, binding.dress.icon))
       val columns  = controls.grouped(RibbonMerge.Rows).map(Column.Stack(_)).toVector
       binding.group(
         More,
@@ -107,11 +113,9 @@ object RibbonResolver:
     case _: ToolbarGrid       => Some(new Control.Grid(item.id, ControlSize.Medium))
     case _                    => None
 
-  private final class Binding(known: Map[String, ToolbarItem], icons: Map[String, String]):
+  private final class Binding(known: Map[String, ToolbarItem], val dress: Dress):
 
     var reports: Vector[RibbonReport] = Vector.empty
-
-    val icon: String => Option[String] = icons.get
 
     private def wrong(item: String, reason: String): None.type =
       reports = (reports :+ RibbonReport.WrongForm(item, reason)).distinct
@@ -121,14 +125,16 @@ object RibbonResolver:
       val twice = tab.groups.map(_.id).diff(tab.groups.map(_.id).distinct).distinct
       reports ++= twice.map(id => RibbonReport.Duplicate(s"group ${tab.id}/$id"))
       val groups = tab.groups.distinctBy(_.id).flatMap(group(tab.id, _))
+      val here   = groups.flatMap(_.layouts).flatMap(_.controls).map(_.id).toSet
       Option.when(groups.nonEmpty)(
         new ResolvedTab(
           tab.id,
-          tab.label,
+          dress.written(tab.label),
           tab.context,
           groups,
           tab.scaling.map(id => groups.indexWhere(_.id == id)).filter(_ >= 0),
-          tab.touch.filter(known.contains)
+          // A menu of the definition is no item, and stands in a tab all the same.
+          tab.touch.filter(id => here(id) || known.contains(id))
         )
       )
 
@@ -145,10 +151,10 @@ object RibbonResolver:
         }
         new ResolvedGroup(
           group.id,
-          group.label,
+          dress.written(group.label),
           group.icon.orElse(layouts.head.controls.iterator.flatMap(iconOf).nextOption()),
           layouts,
-          group.launcher.flatMap(known.get).flatMap(BoundCommand.of(_, icon)),
+          group.launcher.flatMap(known.get).flatMap(BoundCommand.of(_, dress)),
           essentials(group, layouts.head)
         )
       }
@@ -170,7 +176,7 @@ object RibbonResolver:
       case gallery: BoundControl.Gallery      => gallery.gallery.icon
       case button: BoundControl.GalleryButton => button.gallery.icon
       case grid: BoundControl.Grid            => grid.icon
-      case stepper: BoundControl.Stepper      => icon(stepper.id).orElse(stepper.number.icon)
+      case stepper: BoundControl.Stepper      => dress.icon(stepper.id).orElse(stepper.number.icon)
       case check: BoundControl.Check          => check.command.icon
       case _                                  => None
 
@@ -200,14 +206,14 @@ object RibbonResolver:
       val bound = menu.flatMap {
         case MenuEntry.Item(id) =>
           known.get(id).flatMap { item =>
-            BoundCommand.of(item, icon) match
+            BoundCommand.of(item, dress) match
               case Some(command) => Some(new BoundEntry.Command(command))
               case None          => wrong(id, "only a command or a dialog is a menu entry")
           }
         case MenuEntry.Options(id) =>
           known.get(id).flatMap {
             case choice: ToolbarChoice[?] =>
-              Some(new BoundEntry.Options(BoundChoice.of(choice, icon)))
+              Some(new BoundEntry.Options(BoundChoice.of(choice, dress)))
             case _ => wrong(id, "only a choice has options")
           }
         case MenuEntry.Header(label) => Some(new BoundEntry.Header(label))
@@ -235,7 +241,7 @@ object RibbonResolver:
       known
         .get(id)
         .flatMap(item =>
-          BoundCommand.of(item, icon) match
+          BoundCommand.of(item, dress) match
             case Some(command) => use(command)
             case None          => wrong(id, "a button needs a command or a dialog")
         )
@@ -254,12 +260,18 @@ object RibbonResolver:
       case menu: Control.Menu =>
         val bound = entries(menu.entries)
         Option.when(bound.exists(_.items.nonEmpty))(
-          new BoundControl.Menu(menu.id, menu.label, Some(menu.icon), bound, menu.size)
+          new BoundControl.Menu(
+            menu.id,
+            dress.written(menu.label),
+            Some(menu.icon),
+            bound,
+            menu.size
+          )
         )
       case choice: Control.Choice =>
         known.get(choice.item).flatMap {
           case item: ToolbarChoice[?] =>
-            val bound = BoundChoice.of(item, icon)
+            val bound = BoundChoice.of(item, dress)
             val needs = choice.form == ChoiceForm.Segmented || choice.form == ChoiceForm.RadioLarge
             if needs && !bound.options.forall(_.icon.isDefined) then
               wrong(choice.item, "a button per option needs an icon for each")
@@ -270,7 +282,7 @@ object RibbonResolver:
       case field: Control.Field =>
         known.get(field.item).flatMap {
           case value: ToolbarValue[?] =>
-            BoundValue.of(value, icon) match
+            BoundValue.of(value, dress) match
               case bound: BoundValue => Some(new BoundControl.Field(bound, field.width))
               case _                 => wrong(field.item, "a colour is no field")
           case _ => wrong(field.item, "not a value")
@@ -278,7 +290,7 @@ object RibbonResolver:
       case colour: Control.Colour =>
         known.get(colour.item).flatMap {
           case value: ToolbarValue[?] =>
-            BoundValue.of(value, icon) match
+            BoundValue.of(value, dress) match
               case bound: BoundColour => Some(new BoundControl.Colour(bound, colour.offers))
               case _                  => wrong(colour.item, "not a colour")
           case _ => wrong(colour.item, "not a value")
@@ -288,7 +300,7 @@ object RibbonResolver:
           case item: ToolbarGallery[?] =>
             Some(
               new BoundControl.Gallery(
-                BoundGallery.of(item, icon),
+                BoundGallery.of(item, dress),
                 math.max(1, gallery.columns),
                 entries(gallery.extra)
               )
@@ -300,7 +312,7 @@ object RibbonResolver:
           case item: ToolbarGallery[?] =>
             Some(
               new BoundControl.GalleryButton(
-                BoundGallery.of(item, icon),
+                BoundGallery.of(item, dress),
                 button.size,
                 button.form,
                 entries(button.extra)
@@ -314,7 +326,8 @@ object RibbonResolver:
             Some(
               new BoundControl.Grid(
                 item,
-                icon(item.id).orElse(item.icon),
+                dress.icon(item.id).orElse(item.icon),
+                dress.written(item.label),
                 grid.size,
                 entries(grid.extra)
               )
@@ -325,7 +338,9 @@ object RibbonResolver:
         known.get(stepper.item).flatMap {
           case item: ToolbarNumber =>
             val caption = stepper.caption.getOrElse(RibbonLabels.panel(item.label))
-            Some(new BoundControl.Stepper(item, stepper.width, caption))
+            Some(
+              new BoundControl.Stepper(item, dress.written(item.label), stepper.width, caption)
+            )
           case _ => wrong(stepper.item, "not a number")
         }
       case check: Control.Check =>

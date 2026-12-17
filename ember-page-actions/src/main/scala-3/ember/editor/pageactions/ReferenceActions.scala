@@ -1,9 +1,10 @@
 package ember.editor.pageactions
 
-import ember.editor.actions.{ActionText, EditorAddition}
+import ember.editor.actions.{ActionText, EditorAddition, EditorParts, RibbonAddition}
 import ember.editor.core.*
 import ember.editor.field.*
 import ember.editor.note.{NoteCommands, NoteIndex, NoteKind, NoteLabels, NoteNode}
+import ember.editor.ribbon.RibbonFragment
 import ember.editor.richtext.Flow
 import ember.editor.toolbar.*
 
@@ -12,9 +13,15 @@ import ember.editor.toolbar.*
   * application hands it to a document editor that shows pages (`DocumentEditorOptions.additions`),
   * whose profile has the page module's notes and fields.
   */
-object ReferenceActions extends EditorAddition:
+object ReferenceActions extends EditorAddition with RibbonAddition:
 
   override def needsPages: Boolean = true
+
+  override def ribbonTexts(language: String): Map[String, String] =
+    PageRibbonText.forLanguage(language)
+
+  /** Where the items go in a ribbon (docs/RIBBON-PLAN.md, 5.4). */
+  def ribbon(parts: EditorParts): RibbonFragment = PageRibbon.references(parts)
 
   override def groups(
       session: EditorSession,

@@ -7,8 +7,10 @@ final case class Box(x: Double, y: Double, width: Double, height: Double):
   def centreX: Double = x + width / 2
   def centreY: Double = y + height / 2
 
-/** A control in the panel as the keyboard sees it: where it is and which group it belongs to. */
-final case class FocusCell(group: Int, box: Box)
+/** A control in the panel as the keyboard sees it: where it is, and which group and which column of
+  * the group's layout it belongs to.
+  */
+final case class FocusCell(group: Int, column: Int, box: Box)
 
 /** A key that moves the focus in the panel. */
 enum FocusKey:
@@ -36,10 +38,10 @@ final case class FocusAt(cell: Int, row: Double, column: Double)
 /** Where an arrow key goes in the panel (docs/RIBBON-PLAN.md, 9.3): by geometry, since a group
   * mixes tall controls, stacks and strips, and "the control below" is no index.
   *
-  * Sideways the focus goes along its line through the controls of its group, then into the next
-  * group: to the first control on the line there, or, where the group has none on it, to the one
-  * nearest to it. No group is passed over (D-RB22), and a step back ends where the step began. Up
-  * and down it stays in its group.
+  * Sideways the focus goes along its line through the controls of its column, then into the next
+  * column: to the first control on the line there, or, where the column has none on it, to the one
+  * nearest to it. No column is passed over (D-RB22), so every control is reached, and a step back
+  * ends where the step began. Up and down the focus stays in its group.
   */
 object FocusGrid:
 
@@ -77,28 +79,29 @@ object FocusGrid:
       forward: Boolean
   ): Option[FocusAt] =
     val here = cells(from.cell)
-    // In a group that has nothing on the line of travel the focus goes along its own row.
+    // In a column that has nothing on the line of travel the focus goes along its own row.
     val row              = if onRow(here.box, from.row) then from.row else here.box.centreY
     def beside(box: Box) =
       if forward then box.x >= here.box.right - Slack else box.right <= here.box.x + Slack
     // The one the focus meets first, coming from its side.
-    def near(index: Int) = if forward then cells(index).box.x else -cells(index).box.right
-    val inGroup          = cells.indices.filter(index =>
-      cells(index).group == here.group && index != from.cell && onRow(cells(index).box, row) &&
+    def near(index: Int)       = if forward then cells(index).box.x else -cells(index).box.right
+    def place(cell: FocusCell) = (cell.group, cell.column)
+    val inColumn               = cells.indices.filter(index =>
+      place(cells(index)) == place(here) && index != from.cell && onRow(cells(index).box, row) &&
         beside(cells(index).box)
     )
-    inGroup
+    inColumn
       .minByOption(near)
       .orElse {
-        val others =
-          cells
-            .map(_.group)
-            .distinct
-            .filter(g => if forward then g > here.group else g < here.group)
+        val order  = Ordering[(Int, Int)]
+        val others = cells
+          .map(place)
+          .distinct
+          .filter(at => if forward then order.gt(at, place(here)) else order.lt(at, place(here)))
         val next = if forward then others.minOption else others.maxOption
-        next.flatMap { group =>
+        next.flatMap { column =>
           cells.indices
-            .filter(cells(_).group == group)
+            .filter(index => place(cells(index)) == column)
             // Of two rows as near to the line the upper one, from either side: the way back is the
             // way there.
             .minByOption { index =>

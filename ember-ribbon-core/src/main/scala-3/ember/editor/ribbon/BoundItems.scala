@@ -3,6 +3,13 @@ package ember.editor.ribbon
 import ember.editor.core.*
 import ember.editor.toolbar.*
 
+/** How the ribbon dresses the items: their icons, by item id or `id:n`, and how it writes a label.
+  */
+private[ribbon] final class Dress(
+    val icon: String => Option[String],
+    val written: String => String
+)
+
 /** What an item needs of the platform to run. */
 trait RibbonHost:
 
@@ -31,13 +38,13 @@ final class BoundCommand private[ribbon] (
 
 private[ribbon] object BoundCommand:
 
-  def of(item: ToolbarItem, icons: String => Option[String]): Option[BoundCommand] = item match
+  def of(item: ToolbarItem, dress: Dress): Option[BoundCommand] = item match
     case action: ToolbarAction =>
       Some(
         new BoundCommand(
           action.id,
-          action.label,
-          icons(action.id).orElse(action.icon),
+          dress.written(action.label),
+          dress.icon(action.id).orElse(action.icon),
           opensDialog = false,
           action.state,
           _ => action.activate()
@@ -47,8 +54,8 @@ private[ribbon] object BoundCommand:
       Some(
         new BoundCommand(
           dialog.id,
-          dialog.label,
-          icons(dialog.id).orElse(dialog.icon),
+          dress.written(dialog.label),
+          dress.icon(dialog.id).orElse(dialog.icon),
           opensDialog = true,
           dialog.state,
           host => dialog.form().map(host.open)
@@ -86,16 +93,19 @@ final class BoundChoice private[ribbon] (
 
 private[ribbon] object BoundChoice:
 
-  def of(choice: ToolbarChoice[?], icons: String => Option[String]): BoundChoice =
-    bind(choice, icons)
+  def of(choice: ToolbarChoice[?], dress: Dress): BoundChoice =
+    bind(choice, dress)
 
-  private def bind[A](choice: ToolbarChoice[A], icons: String => Option[String]): BoundChoice =
+  private def bind[A](choice: ToolbarChoice[A], dress: Dress): BoundChoice =
     new BoundChoice(
       choice.id,
-      choice.label,
-      icons(choice.id),
+      dress.written(choice.label),
+      dress.icon(choice.id),
       choice.options.zipWithIndex.map((option, index) =>
-        new BoundOption(option.label, icons(s"${choice.id}:$index").orElse(option.icon))
+        new BoundOption(
+          dress.written(option.label),
+          dress.icon(s"${choice.id}:$index").orElse(option.icon)
+        )
       ),
       () =>
         val state = choice.state()
@@ -133,16 +143,16 @@ final class BoundGallery private[ribbon] (
 
 private[ribbon] object BoundGallery:
 
-  def of(gallery: ToolbarGallery[?], icons: String => Option[String]): BoundGallery =
-    bind(gallery, icons)
+  def of(gallery: ToolbarGallery[?], dress: Dress): BoundGallery =
+    bind(gallery, dress)
 
-  private def bind[A](gallery: ToolbarGallery[A], icons: String => Option[String]): BoundGallery =
+  private def bind[A](gallery: ToolbarGallery[A], dress: Dress): BoundGallery =
     var from  = Vector.empty[GalleryEntry[A]]
     var drawn = Vector.empty[BoundPreview]
     new BoundGallery(
       gallery.id,
-      gallery.label,
-      icons(gallery.id),
+      dress.written(gallery.label),
+      dress.icon(gallery.id),
       () =>
         val entries = gallery.entries()
         if !(entries eq from) then
@@ -207,14 +217,14 @@ final class BoundColour private[ribbon] (
 
 private[ribbon] object BoundValue:
 
-  def of(value: ToolbarValue[?], icons: String => Option[String]): BoundValue | BoundColour =
-    if value.kind == ValueKind.Color then colour(value, icons) else text(value, icons)
+  def of(value: ToolbarValue[?], dress: Dress): BoundValue | BoundColour =
+    if value.kind == ValueKind.Color then colour(value, dress) else text(value, dress)
 
-  private def text[A](value: ToolbarValue[A], icons: String => Option[String]): BoundValue =
+  private def text[A](value: ToolbarValue[A], dress: Dress): BoundValue =
     new BoundValue(
       value.id,
-      value.label,
-      icons(value.id).orElse(value.icon),
+      dress.written(value.label),
+      dress.icon(value.id).orElse(value.icon),
       value.kind,
       () => value.suggestions().map(value.show),
       () =>
@@ -228,12 +238,12 @@ private[ribbon] object BoundValue:
     )
 
   // A colour item's values are of its own type; its texts are `#rrggbb`, and a word for none.
-  private def colour[A](value: ToolbarValue[A], icons: String => Option[String]): BoundColour =
+  private def colour[A](value: ToolbarValue[A], dress: Dress): BoundColour =
     val none = value.suggestions().map(value.show).find(shown => hex(shown).isEmpty)
     new BoundColour(
       value.id,
-      value.label,
-      icons(value.id).orElse(value.icon),
+      dress.written(value.label),
+      dress.icon(value.id).orElse(value.icon),
       none,
       () => value.suggestions().flatMap(colour => hex(value.show(colour))),
       () =>

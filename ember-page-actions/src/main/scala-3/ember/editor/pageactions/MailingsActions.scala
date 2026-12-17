@@ -1,9 +1,10 @@
 package ember.editor.pageactions
 
-import ember.editor.actions.{ActionText, EditorAddition}
+import ember.editor.actions.{ActionText, EditorAddition, EditorParts, RibbonAddition}
 import ember.editor.core.*
 import ember.editor.field.*
 import ember.editor.merge.{MailMerge, MergeError, MergeTable}
+import ember.editor.ribbon.RibbonFragment
 import ember.editor.richtext.RichText
 import ember.editor.toolbar.*
 
@@ -12,9 +13,15 @@ import ember.editor.toolbar.*
   * a document editor that shows pages (`DocumentEditorOptions.additions`), whose profile has the
   * page module's fields.
   */
-object MailingsActions extends EditorAddition:
+object MailingsActions extends EditorAddition with RibbonAddition:
 
   override def needsPages: Boolean = true
+
+  override def ribbonTexts(language: String): Map[String, String] =
+    PageRibbonText.forLanguage(language)
+
+  /** Where the items go in a ribbon (docs/RIBBON-PLAN.md, 5.4). */
+  def ribbon(parts: EditorParts): RibbonFragment = PageRibbon.mailings(parts)
 
   override def groups(
       session: EditorSession,
