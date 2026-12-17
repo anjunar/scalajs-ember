@@ -257,6 +257,7 @@ final class Transaction private[core] (
     else
       val interceptor = interceptors(index)
       val before      = fingerprint
+      val onward      = interceptor.handOn(scope, command, payload)
       var proceeded   = false
       val result      = interceptor.intercept(
         scope,
@@ -268,7 +269,7 @@ final class Transaction private[core] (
               s"The interceptor `${interceptor.name}` handed `${command.name}` on twice."
             )
           proceeded = true
-          around(scope, command, payload, index + 1)
+          around(scope, command, onward, index + 1)
       )
       if result == CommandResult.Pass && strictCommands && before != fingerprint then
         throw EditorContractViolation(

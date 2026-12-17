@@ -295,6 +295,11 @@ object RichText:
     * it is, with a run kept for the caret that stood in it then. Dropping that run under another
     * selection made undo an edit of its own, which History keeps as a new step, so that undoing
     * never ended (WL8, F-WL8-1).
+    *
+    * The runs on both sides of a dropped one grow together where they mean the same: the run
+    * normalization hangs on runs that changed, and neither did. The seam left would be closed only
+    * when an undo restored the state -- a document History never recorded, so that undo again never
+    * ended (WL8, F-WL8-2).
     */
   private[richtext] object DropRedundantEmptyText extends Transform[ParagraphNode]:
     val name           = "rich-text.drop-redundant-empty-text"
@@ -307,6 +312,17 @@ object RichText:
 
       if texts.exists(_.text.nonEmpty) && !scope.changes.documentReplaced then
         val selected = scope.selection.collect { case range: RangeSelection => range.focus.owner }
-        texts
-          .filter(text => text.text.isEmpty && !selected.contains(text.id))
-          .foreach(text => scope.remove(text.id): Unit)
+        val dropped  = texts.filter(text => text.text.isEmpty && !selected.contains(text.id))
+        dropped.foreach(text => scope.remove(text.id): Unit)
+        if dropped.nonEmpty && !scope.meta.tags.contains(TransactionMeta.CompositionTag) then
+          closeSeams(scope, node.id)
+
+    /** Merges the neighbouring runs of `block` that carry the same marks. */
+    private def closeSeams(scope: TransformScope, block: NodeId): Unit =
+      var index = 0
+      var going = true
+      while going && index + 1 < scope.document.childrenOf(block).length do
+        val children = scope.document.childrenOf(block)
+        if TextRunNormalization.mergeable(scope.document, children(index), children(index + 1))
+        then going = scope.mergeText(children(index), children(index + 1)).isRight
+        else index += 1

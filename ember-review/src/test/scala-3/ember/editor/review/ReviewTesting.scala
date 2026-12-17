@@ -249,6 +249,34 @@ private[review] object ReviewTesting:
       ReviewNavigation.changeOf(document, Piece.Chars(run, 0, run.text.length))
     )
 
+  /** The point at `offset` in the text of a block, counted over all its runs: at a seam, the end of
+    * the earlier run.
+    */
+  def textPoint(document: DocumentRead, block: String, offset: Int): Point =
+    var left = offset
+    document
+      .childrenOf(NodeId(block))
+      .flatMap(document.node)
+      .collect { case run: TextNode => run }
+      .find { run =>
+        if left <= run.text.length then true
+        else
+          left -= run.text.length
+          false
+      }
+      .map(run => Point.textBefore(run.id, left))
+      .getOrElse(fail(s"No offset $offset in `$block`."))
+
+  /** A range over a block's text, counted over all its runs. */
+  def inBlock(session: EditorSession, block: String, from: Int, to: Int): Unit =
+    select(
+      session,
+      RangeSelection(
+        textPoint(session.document, block, from),
+        textPoint(session.document, block, to)
+      )
+    )
+
   /** A caret at the end of a block's text. */
   def atEnd(session: EditorSession, block: String): Unit =
     select(session, RangeSelection.caret(ReviewFlow.endOfText(session.document, NodeId(block))))

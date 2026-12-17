@@ -549,7 +549,7 @@ lazy val emberField = projectMatrix
   )
 
 // WL8: the review (docs/WORD-LEVEL-PLAN.md, 5.9): comments as threads in the head with their ranges as a mark,
-// tracked changes as marks and properties written through a command interceptor (C-WL15), accept and reject, the
+// tracked changes as marks and properties written through a command interceptor (C-WL17), accept and reject, the
 // safety net, their JSON and HTML. An addition to the Word profile; the mail profile pays nothing for it (5.12).
 lazy val emberReview = projectMatrix
   .in(file("ember-review"))

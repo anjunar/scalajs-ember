@@ -1,5 +1,6 @@
 package ember.editor.review
 
+import ember.editor.clipboard.{ClipboardCommands, DocumentFragment}
 import ember.editor.core.*
 import ember.editor.richtext.*
 import org.scalatest.flatspec.AnyFlatSpec
@@ -24,6 +25,7 @@ final class ReviewPropertySpec extends AnyFlatSpec with Matchers:
     case Cut(from: Int, to: Int)
     case Replace(from: Int, to: Int, text: String)
     case Split(from: Int, to: Int)
+    case Paste(from: Int, to: Int, at: Int, over: Int)
 
   private val start = Vector("Ein erster Satz.", "", "Noch einer, länger.", "Ende")
 
@@ -34,14 +36,19 @@ final class ReviewPropertySpec extends AnyFlatSpec with Matchers:
       if other == at then (at, math.min(at + 1, size - 1))
       else (math.min(at, other), math.max(at, other))
     def word = random.shuffle(Vector("x", "yz", " ", "ab c")).head
-    random.nextInt(9) match
+    random.nextInt(11) match
       case 0 | 1 => Op.Type(at, word)
       case 2     => Op.Enter(at)
       case 3 | 4 => Op.Back(at)
       case 5     => Op.Forward(at)
       case 6     => span match { case (from, to) => Op.Cut(from, to) }
       case 7     => span match { case (from, to) => Op.Replace(from, to, word) }
-      case _     => span match { case (from, to) => Op.Split(from, to) }
+      case 8     => span match { case (from, to) => Op.Split(from, to) }
+      case _     =>
+        span match
+          case (from, to) =>
+            val target = random.nextInt(size)
+            Op.Paste(from, to, target, math.min(size - 1, target + random.nextInt(3)))
 
   /** Puts the selection where the op says, in units of the final view, and runs it. */
   private def run(session: EditorSession, op: Op): Unit =
@@ -71,10 +78,16 @@ final class ReviewPropertySpec extends AnyFlatSpec with Matchers:
       case Op.Split(from, to) =>
         rangeOf(from, to)
         exec(session, RichText.InsertParagraph)
+      case Op.Paste(from, to, at, over) =>
+        rangeOf(from, to)
+        val fragment = DocumentFragment
+          .extract(session.document, session.selection.get)
+          .fold(error => fail(error.message), identity)
+        if over == at then caretAt(at) else rangeOf(at, over)
+        exec(session, ClipboardCommands.Paste, fragment)
 
   "Random edits with tracking on" should "accept to the untracked result and reject to the original" in {
-    val seeds = 0 until 300
-    seeds.foreach { seed =>
+    (0 until 300).foreach { seed =>
       val random   = new Random(seed)
       val original = open(start, tracking = false)
       val plain    = open(start, tracking = false)

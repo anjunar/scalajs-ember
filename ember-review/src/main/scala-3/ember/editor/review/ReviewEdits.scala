@@ -100,3 +100,21 @@ private[review] object ReviewEdits:
       parent = scope.document.parentOf(id)
       result = scope.remove(id)
     result
+
+  /** Joins the runs that a removal left side by side with the same marks, in each of `parents`
+    * (F-WL8-2). The run normalization of the rich text profile hangs on runs that changed; a run
+    * taken from between two others changes neither, and the seam would stay until an undo restored
+    * the state, normalized it, and found a document it never recorded -- again with every undo.
+    */
+  def closeSeams(scope: TransformScope, parents: Iterable[NodeId]): Result =
+    all(parents.filter(scope.document.contains)) { parent =>
+      var result: Result = done
+      var index          = 0
+      while result.isRight && index + 1 < scope.document.childrenOf(parent).length do
+        val children = scope.document.childrenOf(parent)
+        (scope.document.node(children(index)), scope.document.node(children(index + 1))) match
+          case (Some(left: TextNode), Some(right: TextNode)) if left.marks == right.marks =>
+            result = scope.mergeText(left.id, right.id)
+          case _ => index += 1
+      result
+    }

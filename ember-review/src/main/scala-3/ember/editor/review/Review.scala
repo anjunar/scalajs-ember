@@ -1,6 +1,6 @@
 package ember.editor.review
 
-import ember.editor.clipboard.ClipboardCommands
+import ember.editor.clipboard.{ClipboardCommands, DocumentFragment}
 import ember.editor.code.CodeCommands
 import ember.editor.core.*
 import ember.editor.document.ProfileAddition
@@ -301,31 +301,60 @@ private[review] final class ReviewInterceptor(
 
   private val own: Set[EditorCommand[?]] = ReviewCommands.own.toSet
 
+  private val paster = new TrackedPaste(tracker, generator)
+
+  /** The last source a paste was handed on with, and what it was handed on as. */
+  private var handed = Option.empty[(DocumentFragment, DocumentFragment)]
+
+  private def tracking(scope: TransformScope): Boolean =
+    !scope.field(Resolving) && TrackChangesNode.isOn(scope.document) && !inComment(scope)
+
+  /** With tracking on, a paste brings what its source showed: its changes accepted (WL8). */
+  override def handOn[A](scope: TransformScope, command: EditorCommand[A], payload: A): A =
+    payload match
+      case source: DocumentFragment if (command eq ClipboardCommands.Paste) && tracking(scope) =>
+        cleaned(source).asInstanceOf[A]
+      case _ => payload
+
+  private def cleaned(source: DocumentFragment): DocumentFragment =
+    handed match
+      case Some((known, clean)) if known eq source => clean
+      case _                                       =>
+        val clean = paster.clean(source)
+        handed = Some((source, clean))
+        clean
+
   def intercept[A](
       scope: TransformScope,
       command: EditorCommand[A],
       payload: A,
       proceed: () => CommandResult
   ): CommandResult =
-    if scope.field(Resolving) || own(command) then proceed()
-    else
-      val tracking = TrackChangesNode.isOn(scope.document) && !inComment(scope)
-      val before   = scope.document
-      val result   =
-        if command eq RichText.InsertText then insertText(scope, tracking, proceed)
-        else if command eq RichText.InsertParagraph then insertParagraph(scope, tracking, proceed)
-        else if !tracking then proceed()
-        else if command eq RichText.DeleteBackward then delete(scope, backward = true)
-        else if command eq RichText.DeleteForward then delete(scope, backward = false)
-        else if command eq ClipboardCommands.DeleteSelection then delete(scope, backward = true)
-        else if command eq ClipboardCommands.Paste then replace(scope, proceed)
-        else if (command eq TableCommands.DeleteRow) || (command eq TableCommands.DeleteTable) then
-          deleteRows(scope, whole = command eq TableCommands.DeleteTable)
-        else if command eq TableCommands.InsertRow then insertRows(scope, proceed)
-        else if untrackable(command) then refuse(scope, command, proceed)
-        else generic(scope, command, proceed)
-      dropOrphans(scope, before)
-      result
+    val before = scope.document
+    val result =
+      if scope.field(Resolving) || own(command) then proceed()
+      else
+        val tracking = TrackChangesNode.isOn(scope.document) && !inComment(scope)
+        val outcome  =
+          if command eq RichText.InsertText then insertText(scope, tracking, proceed)
+          else if command eq RichText.InsertParagraph then insertParagraph(scope, tracking, proceed)
+          else if !tracking then proceed()
+          else if command eq RichText.DeleteBackward then delete(scope, backward = true)
+          else if command eq RichText.DeleteForward then delete(scope, backward = false)
+          else if command eq ClipboardCommands.DeleteSelection then delete(scope, backward = true)
+          else if command eq ClipboardCommands.Paste then
+            replace(scope, payload.asInstanceOf[DocumentFragment], proceed)
+          else if (command eq TableCommands.DeleteRow) || (command eq TableCommands.DeleteTable)
+          then deleteRows(scope, whole = command eq TableCommands.DeleteTable)
+          else if command eq TableCommands.InsertRow then insertRows(scope, proceed)
+          else if untrackable(command) then refuse(scope, command, proceed)
+          else generic(scope, command, proceed)
+        dropOrphans(scope, before)
+        outcome
+    if result == CommandResult.Handled && !(before eq scope.document) &&
+      !scope.changes.documentReplaced
+    then ReviewEdits.closeSeams(scope, scope.changes.childListChanged): Unit
+    result
 
   private def inComment(scope: TransformScope): Boolean =
     ReviewFlow
@@ -452,19 +481,28 @@ private[review] final class ReviewInterceptor(
   // Inserting
   // -----------------------------------------------------------------------------------------
 
-  /** Paste: what is selected is deleted with tracking first, then the insertion is recorded. */
-  private def replace(scope: TransformScope, proceed: () => CommandResult): CommandResult =
+  /** Paste: what is selected is deleted with tracking first, then what the source showed is
+    * inserted and recorded ([[TrackedPaste]]).
+    */
+  private def replace(
+      scope: TransformScope,
+      source: DocumentFragment,
+      proceed: () => CommandResult
+  ): CommandResult =
     val untouched = scope.document
-    val deletion  = scope.selection match
+    // A paste of nothing leaves the selection, as it does without tracking.
+    lazy val deletion = scope.selection match
       case Some(range: RangeSelection) if !range.isCollapsed =>
         val (start, end) = range.ordered(scope.document)
         tracker.deleteRange(scope, start, end, caretAtEnd = true)
       case _ => done
-    if deletion.isLeft then CommandResult.Handled
+    if cleaned(source).isEmpty then proceed()
+    else if deletion.isLeft then CommandResult.Handled
     else
-      generic(scope, ClipboardCommands.Paste, proceed) match
+      clearOfDeleted(scope, between = false): Unit
+      paster.paste(scope, cleaned(source), proceed) match
         case CommandResult.Pass if !(untouched eq scope.document) => CommandResult.Handled
-        case result                                               => result
+        case other                                                => other
 
   private def insertRows(scope: TransformScope, proceed: () => CommandResult): CommandResult =
     val before = scope.document
@@ -495,6 +533,7 @@ private[review] final class ReviewInterceptor(
       command: EditorCommand[A],
       proceed: () => CommandResult
   ): CommandResult =
+    clearOfDeleted(scope, between = true): Unit
     val before = scope.document
     val caret  = ReviewFlow.caretOf(scope.selection)
     val marks  = caret.map(point =>
@@ -519,6 +558,30 @@ private[review] final class ReviewInterceptor(
         OriginalView.differs(before, scope.document, scope.changes)
       then settings.untracked(command.name)
     result
+
+  /** A caret at the end of deleted text, where a tracked deletion leaves it, goes past it: to the
+    * start of the run that follows in its block, else, `between`, between the two nodes. A command
+    * that inserts there puts its content into a node of its own or the following run, never into
+    * the deleted one, and the points the insertion is read between move with it. A paste, read by
+    * its final view, stays at the run's end where no run follows: between two nodes it took an open
+    * fragment for blocks of its own (WL8).
+    */
+  private def clearOfDeleted(scope: TransformScope, between: Boolean): Result =
+    val document = scope.document
+    ReviewFlow.caretOf(scope.selection) match
+      case Some(caret @ Point.Text(run, offset, _)) =>
+        (document.node(run), document.parentOf(run), document.indexOfChild(run)) match
+          case (Some(text: TextNode), Some(parent), Some(index))
+              if offset == text.text.length && ReviewMarks.deleted(text.marks).isDefined =>
+            val next = document.childrenOf(parent).lift(index + 1).flatMap(document.node)
+            val to   = next match
+              case Some(following: TextNode) if ReviewMarks.deleted(following.marks).isEmpty =>
+                Point.textBefore(following.id, 0)
+              case _ if between => Point.childrenBefore(parent, index + 1)
+              case _            => caret
+            if to == caret then done else scope.select(RangeSelection.caret(to))
+          case _ => done
+      case _ => done
 
   /** A command the review cannot record: refused under the strict policy, done and reported under
     * the lenient one.

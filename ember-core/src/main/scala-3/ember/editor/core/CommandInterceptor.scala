@@ -37,3 +37,10 @@ trait CommandInterceptor:
       payload: A,
       proceed: () => CommandResult
   ): CommandResult
+
+  /** The payload `proceed` hands on for `command`: the one given, unless this interceptor has the
+    * rest of the chain do the command with another, as the review has a paste bring the text its
+    * source showed, its tracked changes accepted. Asked once, before [[intercept]], which still
+    * gets the payload as it was dispatched.
+    */
+  def handOn[A](scope: TransformScope, command: EditorCommand[A], payload: A): A = payload

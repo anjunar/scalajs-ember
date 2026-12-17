@@ -255,6 +255,59 @@ private[review] final class TrackedEditing(
       case Piece.Row(row, _, _) => ReviewEdits.reformat(scope, row.id, _ + RowInserted(change))
     }
 
+  /** Marks as inserted by `change` what an edit brought into the story of `caret`: the stretch of
+    * the final view between what it kept at its start and at its end, `before` and now. A command
+    * that builds its content from nodes of its own and merges them with the runs around it, as a
+    * paste does, cannot be followed by points; the final view can (WL8).
+    */
+  def markBrought(
+      scope: TransformScope,
+      before: DocumentRead,
+      caret: Point,
+      change: Change
+  ): Result =
+    val story = Flow.storyOfPoint(before, caret)
+    val after = scope.document
+    if !after.contains(story) then done
+    else
+      val was    = finalUnits(before, story)
+      val is     = finalUnits(after, story)
+      val limit  = math.min(was.length, is.length)
+      var prefix = 0
+      while prefix < limit && was(prefix)._2 == is(prefix)._2 do prefix += 1
+      var suffix = 0
+      while suffix < limit - prefix &&
+        was(was.length - 1 - suffix)._2 == is(is.length - 1 - suffix)._2
+      do suffix += 1
+      val stop = is.length - suffix
+      if stop <= prefix then done
+      else
+        val from = is(prefix)._1
+        val to   = is
+          .lift(stop)
+          .map(_._1)
+          .getOrElse(Point.childrenBefore(story, after.childrenOf(story).length))
+        markInserted(scope, from, to, change)
+
+  /** The units of a story as its final view shows them, each with the point before it and what it
+    * is: a character with its marks, an inline unit, a block's end, a block passed whole.
+    */
+  private def finalUnits(document: DocumentRead, story: NodeId): Vector[(Point, Any)] =
+    ReviewFlow.all(document, story).flatMap {
+      case Piece.Chars(run, from, to) if ReviewMarks.inFinal(run.marks) =>
+        val marks = ReviewMarks.withoutReview(run.marks)
+        (from until to).map(offset => (Point.textBefore(run.id, offset), (run.text(offset), marks)))
+      case piece @ Piece.Atom(node, _, _) if ReviewMarks.inFinal(node.marks) =>
+        Vector((ReviewFlow.startOf(document, piece), OriginalView.blank(document, node)))
+      case piece @ Piece.End(block)
+          if ReviewProperties.paragraphDeleted(ReviewFlow.formatOf(document, block)).isEmpty =>
+        Vector((ReviewFlow.startOf(document, piece), '\n'))
+      case piece @ Piece.Block(node, _, _)
+          if ReviewProperties.paragraphDeleted(ReviewFlow.formatOf(document, node.id)).isEmpty =>
+        Vector((ReviewFlow.startOf(document, piece), OriginalView.blank(document, node)))
+      case _ => Vector.empty
+    }
+
   // -----------------------------------------------------------------------------------------
   // Formatting
   // -----------------------------------------------------------------------------------------
