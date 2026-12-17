@@ -8,7 +8,8 @@ import ember.editor.layout.*
 import ember.editor.note.{NoteIndex, NoteKind, NoteNode, NoteValue}
 import ember.editor.richtext.{BreakKind, BreakNode, Flow, StructuralElementNode}
 import ember.editor.fxdocument.FxFormatting
-import ember.editor.section.{HeaderFooterNode, LineNumbering, Sections}
+import ember.editor.image.ImageNode
+import ember.editor.section.{Floating, HeaderFooterNode, LineNumbering, Sections}
 import javafx.application.Platform
 import javafx.collections.{FXCollections, ObservableList}
 import javafx.event.EventHandler
@@ -531,7 +532,10 @@ final class FxPageColumn(
     else unit.placed.foreach(walk)
     out.sortBy(_.top).toIndexedSeq
 
-  private val measurer: BlockMeasurer = new BlockMeasurer with StoryMeasurer:
+  private val measurer: BlockMeasurer = new BlockMeasurer with StoryMeasurer with FloatMeasurer:
+
+    def floatBands(block: NodeId, geometry: PageGeometry): Vector[FloatBand] =
+      floatAnchors.get(block).fold(Vector.empty)(Floats.bands(_, geometry))
 
     def storyHeight(story: NodeId, width: Double): Double =
       storyView(story).fold(0.0)(shown => layOut(shown.node, width))
@@ -578,6 +582,7 @@ final class FxPageColumn(
       texts.filterInPlace((id, _) => present(id))
       containers.filterInPlace((id, _) => present(id))
       val touched = pending ++ unsettled ++ input.order.filter(changed)
+      anchorFloats(document, input.order, touched, fresh)
       pending = Set.empty
       unsettled = Set.empty
       val composition =
@@ -682,6 +687,7 @@ final class FxPageColumn(
       pageBoxes(index).show(page, wanted)
     }
     placeChrome(composed)
+    placeFloats(composed)
     boxes.filterInPlace { (key, box) =>
       val keep = used(key)
       if !keep then box.release()
@@ -694,6 +700,53 @@ final class FxPageColumn(
     }
     cullUnknown = true
     pane.requestLayout()
+
+  // -----------------------------------------------------------------------------------------
+  // Floating pictures (WL9)
+  // -----------------------------------------------------------------------------------------
+
+  // The floating pictures of each block that has any: read from the document for every block at a
+  // fresh composition, else for the blocks a commit touched.
+  private val floatAnchors = mutable.HashMap.empty[NodeId, Vector[(ImageNode, Floating)]]
+
+  private def anchorFloats(
+      document: DocumentRead,
+      order: Vector[NodeId],
+      touched: Set[NodeId],
+      all: Boolean
+  ): Unit =
+    def anchor(block: NodeId): Unit =
+      val found = Floats.in(document, block)
+      if found.isEmpty then floatAnchors.remove(block): Unit
+      else floatAnchors.update(block, found)
+    if all then
+      floatAnchors.clear()
+      order.foreach(anchor)
+    else
+      touched.foreach(anchor)
+      if floatAnchors.nonEmpty then
+        floatAnchors.filterInPlace((block, _) => document.contains(block))
+
+  // Each page shows the pictures anchored on it where the composer placed them: the stand-ins in the
+  // anchors' lines hold them.
+  private def placeFloats(composed: PageLayout): Unit =
+    val pictures =
+      floatAnchors.keysIterator
+        .flatMap(unitsById.get)
+        .flatMap(unit => FxPageColumn.floatingIn(unit.node))
+        .map(picture => picture.image -> picture)
+        .toMap
+    val boxes =
+      if floatAnchors.isEmpty then composed.pages.map(_ => Vector.empty[FloatBox])
+      else Floats.boxes(composed, block => floatAnchors.getOrElse(block, Vector.empty))
+    boxes.zipWithIndex.foreach { (onPage, index) =>
+      val shown  = onPage.flatMap(box => pictures.get(box.image).map(box -> _.picture))
+      val behind = shown.collect { case (box, node) if box.behind => node }.toSet
+      pageBoxes(index).showPictures(
+        shown.map((box, node) => (node, box.x, box.y, box.width, box.height)),
+        behind
+      )
+    }
 
   // A note's number in front of the first part of its first block.
   private val markers = mutable.HashMap.empty[NodeId, Text]
@@ -1344,6 +1397,12 @@ object FxPageColumn:
     )
 
   /** The atom labels under a node, a mirror's copies among them. */
+  /** The stand-ins of floating pictures in a node (WL9). */
+  private[fxpage] def floatingIn(node: Node): Vector[FxFloatingPicture] = node match
+    case picture: FxFloatingPicture => Vector(picture)
+    case parent: Parent => parent.getChildrenUnmodifiable.asScala.toVector.flatMap(floatingIn)
+    case _              => Vector.empty
+
   private[fxpage] def atomLabelsIn(node: Node): Vector[FxAtomLabel] = node match
     case label: FxAtomLabel => Vector(label)
     case parent: Parent     => parent.getChildrenUnmodifiable.asScala.toVector.flatMap(atomLabelsIn)

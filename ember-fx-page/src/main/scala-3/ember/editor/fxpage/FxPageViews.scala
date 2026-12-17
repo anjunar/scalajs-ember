@@ -16,10 +16,11 @@ import javafx.scene.paint.Color
   * root for the page view, a section break's view in both views, and the views of notes, fields and
   * tables of contents ([[stories]], WL6), with the notes listed after the body in the flow view.
   *
-  * The page view is the flow view's support with two views ahead of it: [[root]], which lays the
-  * blocks out in pages, and a section break that shows nothing, since its pages show it. The flow
-  * view, which an application may show instead over the same session, gets [[sectionLine]]: a
-  * dashed line with the break's name, as Word's draft view draws it.
+  * The page view is the flow view's support with three views ahead of it: [[root]], which lays the
+  * blocks out in pages, a section break that shows nothing, since its pages show it, and a picture
+  * that floats as a stand-in of no size in its line, since its page shows it (WL9). The flow view,
+  * which an application may show instead over the same session, gets [[sectionLine]]: a dashed line
+  * with the break's name, as Word's draft view draws it.
   *
   * @param resolver
   *   the profile's resolver: the page root reads the blocks' rules with it
@@ -97,7 +98,8 @@ final class FxPageViews(
     * view's.
     */
   def paged(flow: FxViewSupport): FxViewSupport =
-    FxViewSupport(blocks = Seq(root, hiddenSection)) ++ stories.paged ++ flow
+    FxViewSupport(blocks = Seq(root, hiddenSection), inlines = Seq(new FxFloatingImages(flow))) ++
+      stories.paged ++ flow
 
   /** The flow view's support: a root that lists the notes after the body, the section breaks' line
     * and the stories.

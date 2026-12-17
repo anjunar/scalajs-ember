@@ -71,10 +71,17 @@ final class FxPageBox(options: FxPageOptions) extends Region:
   private var boxes: Vector[FxFragmentBox] = Vector.empty
 
   // The chrome, first among the children, so that the fragments stand over it: nodes the page view
-  // places itself, each at its box.
+  // places itself, each at its box. Then the floating pictures behind the text, and those in front
+  // of it or wrapped by it, drawn over the fragments (WL9); the fragments follow.
   private val chrome = new FxChromeLayer()
-  getChildren.add(chrome)
+  private val behind = new FxChromeLayer()
+  private val front  = new FxChromeLayer()
+  front.setViewOrder(-1)
+  behind.setMouseTransparent(true)
+  front.setMouseTransparent(true)
+  getChildren.addAll(chrome, behind, front)
   private var placements = Vector.empty[(Node, Double, Double, Double, Double)]
+  private var pictures   = Vector.empty[(Node, Double, Double, Double, Double)]
 
   /** The page as the composer made it. */
   def page: Page = composed
@@ -91,21 +98,21 @@ final class FxPageBox(options: FxPageOptions) extends Region:
 
   private[fxpage] def show(wanted: Vector[FxFragmentBox]): Unit =
     if wanted.length != boxes.length || wanted.indices.exists(i => wanted(i) ne boxes(i)) then
-      // The boxes follow the chrome: index 0 of the children.
+      // The boxes follow the chrome and the pictures' layers.
       val list    = getChildren
-      val size    = list.size - 1
+      val size    = list.size - FxPageBox.Lead
       val shorter = math.min(size, wanted.length)
       var prefix  = 0
-      while prefix < shorter && (list.get(1 + prefix) eq wanted(prefix)) do prefix += 1
+      while prefix < shorter && (list.get(FxPageBox.Lead + prefix) eq wanted(prefix)) do prefix += 1
       var suffix = 0
       while suffix < shorter - prefix &&
-        (list.get(size - suffix) eq wanted(wanted.length - 1 - suffix))
+        (list.get(FxPageBox.Lead + size - 1 - suffix) eq wanted(wanted.length - 1 - suffix))
       do suffix += 1
-      list.remove(1 + prefix, 1 + size - suffix)
+      list.remove(FxPageBox.Lead + prefix, FxPageBox.Lead + size - suffix)
       wanted
         .slice(prefix, wanted.length - suffix)
         .zipWithIndex
-        .foreach((box, i) => list.add(1 + prefix + i, box))
+        .foreach((box, i) => list.add(FxPageBox.Lead + prefix + i, box))
       boxes = wanted
     requestLayout()
 
@@ -123,6 +130,28 @@ final class FxPageBox(options: FxPageOptions) extends Region:
   /** The nodes of the chrome. */
   def chromeNodes: Vector[Node] = placements.map(_._1)
 
+  /** The floating pictures shown (WL9): each node at `(x, y)`, `width` wide and `height` high, in
+    * the page's coordinates, behind the text where `under` says so, else over it.
+    */
+  private[fxpage] def showPictures(
+      placed: Vector[(Node, Double, Double, Double, Double)],
+      under: Node => Boolean
+  ): Unit =
+    if placed != pictures then
+      val (low, high)                                          = placed.map(_._1).partition(under)
+      def put(layer: FxChromeLayer, nodes: Vector[Node]): Unit =
+        val list = layer.getChildren
+        if nodes.length != list.size || nodes.indices.exists(i => !(list.get(i) eq nodes(i))) then
+          list.setAll(nodes*)
+      put(behind, low)
+      put(front, high)
+      pictures = placed
+      requestLayout()
+
+  /** The floating pictures' nodes, behind the text and over it, as shown. */
+  def pictureNodes: (Vector[Node], Vector[Node]) =
+    (behind.getChildren.asScala.toVector, front.getChildren.asScala.toVector)
+
   override protected def computePrefWidth(height: Double): Double =
     if composed == null then 0 else composed.geometry.width
 
@@ -131,8 +160,16 @@ final class FxPageBox(options: FxPageOptions) extends Region:
 
   override protected def layoutChildren(): Unit =
     chrome.resizeRelocate(0, 0, getWidth, getHeight)
+    behind.resizeRelocate(0, 0, getWidth, getHeight)
+    front.resizeRelocate(0, 0, getWidth, getHeight)
     placements.foreach((node, x, y, w, h) => node.resizeRelocate(x, y, w, h))
+    pictures.foreach((node, x, y, w, h) => node.resizeRelocate(x, y, w, h))
     boxes.foreach(box => box.resizeRelocate(box.left, box.top, box.boxWidth, box.boxHeight))
+
+private[fxpage] object FxPageBox:
+
+  // The children ahead of the fragments' boxes: the chrome and the two layers of pictures.
+  val Lead = 3
 
 /** One block, or one part of a block, on a page: a window of the fragment's size onto the node that
   * shows it, the node shifted so that the fragment's part stands in the window. The window clips
