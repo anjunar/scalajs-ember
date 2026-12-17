@@ -1,8 +1,8 @@
 # scala-ee-ui-ember-section
 
 Sections and the page vocabulary of the Word profile: section breaks among the body's blocks, the page setup of
-each section (size, margins, columns, how it starts, page numbers, a title page, vertical alignment), the commands
-that change them, and their JSON and HTML.
+each section (size, margins, columns, how it starts, page numbers, a title page, vertical alignment), its headers and
+footers, the commands that change them, and their JSON and HTML.
 
 | | |
 | --- | --- |
@@ -12,7 +12,8 @@ that change them, and their JSON and HTML.
 | Scala package | `ember.editor.section` |
 | Production dependencies | `scala-ee-ui-ember-core`, `-rich-text`, `-format`, `-json`, `-html` (`-history` and `-document-formats` for tests) |
 
-This is part of phase WL5 of [the Word-level plan](../docs/WORD-LEVEL-PLAN.md) (sections 5.2.3 and 5.7).
+This is part of phases WL5 and WL6 of [the Word-level plan](../docs/WORD-LEVEL-PLAN.md) (sections 5.2.3 and 5.7;
+headers and footers D-WL161 to D-WL163, from 3.1.0).
 
 ## Overview
 
@@ -23,6 +24,9 @@ This is part of phase WL5 of [the Word-level plan](../docs/WORD-LEVEL-PLAN.md) (
 | `PageSize`, `PageMargins`, `SectionColumns`, `SectionBreak`, `PageNumbering`, `TitlePage`, `PageVerticalAlignment` | The page vocabulary, as `FormatSet` properties of a section node |
 | `PageSetup`, `Sections`, `Section` | The sections of a body with every property resolved |
 | `SectionCommands`, `PageSetupChange`, `SectionScope` | Insert a break, change the page setup of the selected sections or of all, set how a section starts, remove a break |
+| `HeaderFooterNode`, `HeaderFooterRole`, `HeaderFooterVariant` | A header or a footer: a story under a section node, for the default, the first or the even pages |
+| `HeaderFooters`, `HeaderFooterTarget`, `OddEvenPages` | Which story a page shows: its section's own or the nearest earlier section's; different odd and even pages for the whole document |
+| `EditHeaderFooter`, `LinkHeaderFooter`, `RemoveHeaderFooter`, `SetOddEvenPages` | Edit a header or footer (made where there is none), link it to the previous section or give the section its own, remove it, switch odd and even pages |
 | `SectionExtension` | The nodes, properties and commands as an extension |
 | `SectionJsonCodecs`, `SectionHtml`, `SectionLabels` | Their JSON and HTML, and the labels of breaks in German and English |
 
@@ -37,6 +41,18 @@ A change of the page setup applies to the sections the selection touches (`Secti
 the properties to set or take back, `PageSetupChange.each` gives properties from each section's own setup, as when only
 the top margin of sections with different margins changes. A section after a changed one that is not changed itself
 keeps what it showed: where it took a property from the section before, it now holds it.
+
+## Headers and footers
+
+A section's headers and footers are stories under its node: `HeaderFooterNode`s, at most one for each role (header,
+footer) and variant (default, first page, even pages). The first section's are under its setup in the head. A page
+shows the variant its number asks for, the first-page one on the first page of a section with a title page and the
+even one on even pages where `OddEvenPages` is on, and takes it from the nearest earlier section that has it: Word's
+"Link to Previous". `LinkHeaderFooter` with `linked = false` gives a section a copy of what it showed; with
+`linked = true` it removes the section's own. A new story has a paragraph in the style `Header` or `Footer` where the
+document has it. Backspace in a header does not reach the section break it hangs on; deleting a break with its
+stories and undoing it brings them back. In the views, a section break is an opaque element: its stories are drawn on
+the pages, not in the text.
 
 Page and column breaks inside a section are the rich text's: `RichText.InsertBreak` with `BreakKind.Page` or
 `BreakKind.Column`.
@@ -80,7 +96,9 @@ libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-section" % "3.0.0"
 On both platforms: `SectionEditingSpec` (21: the default setup, inserting each kind of break, one undo step, none
 in a table, Backspace and Delete next to a break, removing a break, inheritance, the first section in the head,
 taking a property back, the whole document, a selection over three sections, no break on the first section, how a
-section starts, where a break may stand, columns) and `SectionFormatsSpec` (5: every property has a codec, a JSON
+section starts, where a break may stand, columns), `HeaderFooterSpec` (13: making one with the caret in it, one undo
+step, linking and unlinking, removing, the variant of a page, odd and even pages, deleting a break with its stories,
+Backspace in a header, validation, a JSON round trip) and `SectionFormatsSpec` (5: every property has a codec, a JSON
 round trip with every property, the setups read back, the profile without the addition, the HTML's page breaks).
 
 ## Related modules
