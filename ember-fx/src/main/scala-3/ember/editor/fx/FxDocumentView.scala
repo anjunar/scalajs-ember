@@ -57,6 +57,14 @@ trait FxFragmentRoot:
     */
   def shownAt(node: Node, bounds: Bounds): Vector[Bounds] = Vector(bounds)
 
+  /** The atom the root shows apart from its line under the point `(x, y)` of the content, over the
+    * text: a page view's floating picture.
+    */
+  def floatingAt(x: Double, y: Double): Option[NodeId] = None
+
+  /** Where the root shows an atom apart from its line, in the content's coordinates, if it does. */
+  def floatingBoundsOf(id: NodeId): Option[Bounds] = None
+
 /** An editor session shown on JavaFX: the document projected onto JavaFX nodes, the caret and the
   * selection drawn over it, in a scroll pane.
   *
@@ -460,9 +468,12 @@ final class FxDocumentView private (
           caret = positions.caretShape(location, lineEnd)
         }
       case nodes: NodeSelection =>
-        nodes.nodes.foreach(id =>
-          positions.shownBoundsOf(id).foreach(highlight ++= FxPositionMap.rectangle(_))
-        )
+        nodes.nodes.foreach { id =>
+          // An atom, such as a picture, has no view of its own: its text block draws it.
+          val shown = if viewFor(id).isDefined then positions.shownBoundsOf(id)
+          else positions.atomBoundsOf(id)
+          shown.foreach(highlight ++= FxPositionMap.rectangle(_))
+        }
       case other =>
         context.support
           .covered(other, document)

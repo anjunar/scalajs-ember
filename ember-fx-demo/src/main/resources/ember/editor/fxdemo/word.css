@@ -1,0 +1,23 @@
+/* The window around the ribbon in the Word demo (docs/RIBBON-PLAN.md, 12.7): ribbon, ruler, desk and status bar lie
+   on one another without a gap, divided by hairlines, in Modena's own colours. */
+.ember-fx-document-editor { -fx-spacing: 0; }
+.ember-fx-document-ruler, .ember-fx-document-status {
+  -fx-background-color: derive(-fx-base, -17%), derive(-fx-base, 10%);
+  -fx-background-insets: 0, 0 0 1px 0;
+}
+.ember-fx-document-status {
+  -fx-background-insets: 0, 1px 0 0 0;
+  -fx-padding: 2px 12px 1px 12px;
+  -fx-spacing: 16px;
+}
+.ember-fx-document-status .label { -fx-font-size: 12px; -fx-text-fill: ladder(-fx-base, #b4b4b4 45%, #5c5c5c 46%); }
+.ember-fx-document-status .button, .ember-fx-document-status .toggle-button {
+  -fx-background-color: transparent;
+  -fx-background-radius: 3px;
+  -fx-padding: 2px 8px;
+}
+.ember-fx-document-status .button:hover, .ember-fx-document-status .toggle-button:hover { -fx-background-color: derive(-fx-base, -7%); }
+.ember-fx-document-status .toggle-button:selected { -fx-background-color: derive(-fx-base, -14%); }
+.ember-fx-document-status .button:focused, .ember-fx-document-status .toggle-button:focused { -fx-background-color: -fx-accent, derive(-fx-base, 10%); -fx-background-insets: 0, 2px; }
+.ember-fx-editor-status { -fx-padding: 3px 12px; }
+.scroll-pane { -fx-background-color: transparent; -fx-background-insets: 0; -fx-padding: 0; }

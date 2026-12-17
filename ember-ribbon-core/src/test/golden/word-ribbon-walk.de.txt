@@ -1,0 +1,143 @@
+// The controls of the Word profile's ribbon in German, tab by tab, as one meets them with the arrow keys: what each is
+// and its name (docs/RIBBON-PLAN.md, 11 and the gate of RB3). Both renderers are walked against this one list:
+// ember-fx-ribbon's FxEditorRibbonSpec, and ember-integration/browser/test/ribbon.spec.mjs in three engines.
+// The document is a sentence, a table of two by two and a picture; the caret is where the tab needs it.
+
+# home
+button Einfügen
+button Ausschneiden (unavailable)
+button Kopieren (unavailable)
+toggle Format übertragen
+field Schriftart
+field Schriftgrad
+button Schriftgrad vergrößern
+button Schriftgrad verkleinern
+button Formatierung löschen
+toggle Fett
+toggle Kursiv
+toggle Unterstrichen
+toggle Durchgestrichen
+toggle Tiefgestellt
+toggle Hochgestellt
+button Texthervorhebungsfarbe
+button Schriftfarbe
+button Schriftart: alle Einstellungen
+toggle Aufzählungszeichen
+toggle Nummerierung
+menu button Liste mit mehreren Ebenen
+button Einzug verkleinern (unavailable)
+button Einzug vergrößern
+option Linksbündig
+option Zentriert
+option Rechtsbündig
+option Blocksatz
+menu button Zeilenabstand
+button Absatz: alle Einstellungen
+gallery Formatvorlage
+button Suchen und Ersetzen
+button Alles markieren
+
+# insert
+button Seitenumbruch
+menu button Tabelle
+menu button Bild
+button Link
+button Querverweis
+button Neuer Kommentar
+button Kopfzeile
+button Fußzeile
+menu button Seitenzahl
+button Textfeld
+menu button Datum und Uhrzeit
+menu button Symbol
+button Horizontale Linie
+
+# layout
+menu button Seitenränder
+menu button Ausrichtung
+menu button Format
+menu button Spalten
+menu button Umbrüche
+menu button Zeilennummern
+menu button Silbentrennung
+button Seite einrichten: alle Einstellungen
+stepper Einzug links
+stepper Einzug rechts
+stepper Abstand vor
+stepper Abstand nach
+button Absatz: alle Einstellungen
+menu button Position (unavailable)
+menu button Textumbruch (unavailable)
+
+# references
+button Inhaltsverzeichnis
+button Fußnote einfügen
+button Endnote einfügen
+menu button Nächste Fußnote (unavailable)
+button In Endnote oder Fußnote umwandeln (unavailable)
+button Beschriftung einfügen
+button Querverweis
+
+# mailings
+button Empfänger auswählen
+button Seriendruckfeld einfügen (unavailable)
+toggle Vorschau Ergebnisse (unavailable)
+option Erster Datensatz (unavailable)
+option Vorheriger Datensatz (unavailable)
+option Nächster Datensatz (unavailable)
+option Letzter Datensatz (unavailable)
+button Fertig stellen und zusammenführen (unavailable)
+button Normales Dokument (unavailable)
+
+# review
+button Neuer Kommentar
+toggle Änderungen nachverfolgen
+list Zur Überprüfung anzeigen
+toggle Überarbeitungsbereich
+button Annehmen
+button Ablehnen
+button Vorherige Änderung
+button Nächste Änderung
+button Dokumente vergleichen
+
+# view
+option Drucklayout
+option Entwurf
+check Lineal
+check Überarbeitungsbereich
+button 100 %
+button Seitenbreite
+button Eine Seite
+stepper Zoom
+
+# table
+list Tabellenformatvorlage
+check Tabellenkopf
+button Oberhalb einfügen
+button Unterhalb einfügen
+button Links einfügen
+button Rechts einfügen
+menu button Löschen
+button Zellen verbinden (unavailable)
+button Zellen teilen (unavailable)
+option Linksbündig
+option Zentriert
+option Rechtsbündig
+button Tabelleneigenschaften
+
+# picture
+menu button Position
+menu button Textumbruch
+stepper Breite
+stepper Höhe
+button Alternativtext
+button Bild ändern
+
+# header-footer
+menu button Seitenzahl
+menu button Datum und Uhrzeit
+check Erste Seite anders
+check Untersch. gerade & ungerade Seiten
+check Mit vorheriger verknüpfen (unavailable)
+button Kopf- oder Fußzeile entfernen
+button Kopf- und Fußzeile schließen

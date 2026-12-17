@@ -790,6 +790,10 @@ final class FxTextBlock(
             )
           case None => Point.childrenBefore(nodeId, 0)
 
+  /** The inline atom -- a picture, a break, a field -- that stands at a model index. */
+  def atomAt(index: Int): Option[NodeId] =
+    segments.collectFirst { case atom if !atom.text && atom.start == index => atom.node }
+
   /** The fragment that shows a model index. Where two fragments meet, one index is the end of the
     * first's last line and the start of the next's first line: `atLineEnd` chooses the first, as it
     * does between two wrapped lines.

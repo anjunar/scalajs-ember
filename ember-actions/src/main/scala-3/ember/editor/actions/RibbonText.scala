@@ -40,6 +40,10 @@ object RibbonText:
     ("ribbon-more-colours", "More Colours…", "Weitere Farben…"),
     ("ribbon-colour", "Colour", "Farbe"),
     ("ribbon-no-colour", "No Colour", "Keine Farbe"),
+    ("ribbon-colour-value", "Colour value", "Farbwert"),
+    ("ribbon-hue", "Hue", "Farbton"),
+    ("ribbon-saturation", "Saturation", "Sättigung"),
+    ("ribbon-brightness", "Brightness", "Helligkeit"),
     ("ribbon-grid-size", "Table %s", "Tabelle %s"),
     (
       "ribbon-grid-help",

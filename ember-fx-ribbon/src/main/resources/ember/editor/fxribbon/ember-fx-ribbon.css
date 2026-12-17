@@ -1,0 +1,426 @@
+/* The ribbon of ember-fx-ribbon (docs/RIBBON-PLAN.md, 12.7). It is the ribbon's user agent stylesheet, so that an
+   application's own stylesheets win over it.
+
+   The colours come from Modena's looked-up colours, so that the ribbon follows an application that sets -fx-base or
+   -fx-accent, a dark one included; an application overrides any of the colours below on .ember-ribbon. Lengths are px at
+   a font of 12 px; with a larger font the ribbon reads this file with its lengths grown. */
+
+.ember-ribbon {
+  -ember-ribbon-strip: -fx-base;
+  -ember-ribbon-panel: ladder(-fx-base, derive(-fx-base, 10%) 45%, derive(-fx-base, 33%) 46%);
+  -ember-ribbon-ink: ladder(-fx-base, #ececec 45%, #2e2e2e 46%);
+  -ember-ribbon-muted: ladder(-fx-base, #b4b4b4 45%, #5c5c5c 46%);
+  -ember-ribbon-line: ladder(-fx-base, derive(-fx-base, 30%) 45%, derive(-fx-base, -17%) 46%);
+  -ember-ribbon-hover: ladder(-fx-base, derive(-fx-base, 22%) 45%, derive(-fx-base, -5%) 46%);
+  -ember-ribbon-armed: ladder(-fx-base, derive(-fx-base, 12%) 45%, derive(-fx-base, -12%) 46%);
+  -ember-ribbon-accent: -fx-accent;
+  -ember-ribbon-accent-soft: ladder(-fx-base, derive(-fx-accent, -62%) 45%, derive(derive(-fx-accent, 80%), 60%) 46%);
+  -ember-ribbon-accent-line: ladder(-fx-base, derive(-fx-accent, -20%) 45%, derive(derive(-fx-accent, 64%), -5%) 46%);
+  -ember-ribbon-field: -fx-control-inner-background;
+  -ember-ribbon-field-ink: -fx-text-inner-color;
+  -ember-ribbon-field-line: ladder(-fx-base, derive(-fx-base, 45%) 45%, derive(-fx-base, -24%) 46%);
+  -ember-ribbon-disabled: ladder(-fx-base, #7c7c7c 45%, #9b9b9b 46%);
+  -ember-ribbon-swatch: transparent;
+  -fx-font-size: 13px;
+  -fx-background-color: -ember-ribbon-strip;
+}
+
+/* Text and drawings. */
+.ember-ribbon-text { -fx-text-fill: -ember-ribbon-ink; -fx-padding: 0; -fx-label-padding: 0; }
+.ember-ribbon-drawing { -fx-fill: -ember-ribbon-ink; -fx-stroke: null; }
+.ember-ribbon-large-label { -fx-font-size: 12px; }
+.ember-ribbon-medium-label { -fx-font-size: 12.5px; }
+.ember-ribbon-heading { -fx-font-size: 11.5px; -fx-font-weight: bold; -fx-text-fill: -ember-ribbon-muted; }
+.ember-ribbon-caption { -fx-font-size: 12.5px; -fx-text-fill: -ember-ribbon-muted; }
+.ember-ribbon-group-label { -fx-font-size: 11px; -fx-text-fill: -ember-ribbon-muted; }
+
+/* Every control starts from nothing. */
+.ember-ribbon-button {
+  -fx-background-color: transparent;
+  -fx-background-radius: 3px;
+  -fx-background-insets: 0;
+  -fx-padding: 0;
+  -fx-label-padding: 0;
+  -fx-alignment: center;
+  -fx-text-fill: -ember-ribbon-ink;
+  -fx-cursor: default;
+}
+.ember-ribbon-button:hover { -fx-background-color: -ember-ribbon-hover; }
+.ember-ribbon-button:armed { -fx-background-color: -ember-ribbon-armed; }
+/* State wins over the pointer: a fill and a line for pressed, a bar for mixed. */
+.ember-ribbon-button:selected, .ember-ribbon-button:showing {
+  -fx-background-color: -ember-ribbon-accent-line, -ember-ribbon-accent-soft;
+  -fx-background-insets: 0, 1px;
+  -fx-background-radius: 3px, 2px;
+}
+.ember-ribbon-button:mixed {
+  -fx-background-color: -ember-ribbon-hover, -ember-ribbon-accent;
+  -fx-background-insets: 0, 21px 8px 3px 8px;
+  -fx-background-radius: 3px, 1px;
+}
+.ember-ribbon-large:mixed { -fx-background-insets: 0, 77px 8px 3px 8px; }
+.ember-ribbon-button:focused {
+  -fx-border-color: -ember-ribbon-accent;
+  -fx-border-width: 2px;
+  -fx-border-insets: -3px;
+  -fx-border-radius: 5px;
+}
+.ember-ribbon-button:unavailable { -fx-text-fill: -ember-ribbon-disabled; }
+.ember-ribbon-button:unavailable:hover { -fx-background-color: transparent; }
+.ember-ribbon-button:unavailable .ember-ribbon-text { -fx-text-fill: -ember-ribbon-disabled; }
+.ember-ribbon-button:unavailable .ember-ribbon-drawing { -fx-fill: -ember-ribbon-disabled; }
+
+/* The strip: the desk's colour, the selected tab a piece of the panel. */
+.ember-ribbon-quick, .ember-ribbon-collapse {
+  -fx-min-width: 28px; -fx-pref-width: 28px; -fx-max-width: 28px;
+  -fx-min-height: 28px; -fx-pref-height: 28px; -fx-max-height: 28px;
+}
+.ember-ribbon-collapse .ember-ribbon-drawing { -fx-fill: -ember-ribbon-muted; }
+.ember-ribbon-divider {
+  -fx-min-width: 1px; -fx-pref-width: 1px; -fx-max-width: 1px;
+  -fx-min-height: 18px; -fx-pref-height: 18px; -fx-max-height: 18px;
+  -fx-background-color: -ember-ribbon-line;
+}
+.ember-ribbon-tab {
+  -fx-min-height: 24px; -fx-pref-height: 24px; -fx-max-height: 24px;
+  -fx-padding: 0 12px;
+  -fx-background-radius: 6px;
+}
+.ember-ribbon-tab:focused {
+  -fx-border-color: -ember-ribbon-accent;
+  -fx-border-width: 2px;
+  -fx-border-insets: -2px;
+  -fx-border-radius: 6px;
+}
+.ember-ribbon-context {
+  -fx-padding: 0 11px;
+  -fx-font-weight: bold;
+  -fx-text-fill: -ember-ribbon-accent;
+  -fx-background-color: -ember-ribbon-accent-soft;
+}
+.ember-ribbon-context:hover {
+  -fx-background-color: -ember-ribbon-accent-line, -ember-ribbon-accent-soft;
+  -fx-background-insets: 0, 1px;
+  -fx-background-radius: 6px, 5px;
+}
+.ember-ribbon-tab:selected {
+  -fx-min-height: 31px; -fx-pref-height: 31px; -fx-max-height: 31px;
+  -fx-padding: 0 14px 1px 14px;
+  -fx-font-weight: bold;
+  -fx-background-color: -ember-ribbon-accent, -ember-ribbon-line, -ember-ribbon-panel;
+  -fx-background-insets: 0, 2px 0 0 0, 2px 1px 0 1px;
+  -fx-background-radius: 7px 7px 0 0, 6px 6px 0 0, 5px 5px 0 0;
+}
+.ember-ribbon-tab:selected:focused { -fx-border-insets: 3px 2px 2px 2px; -fx-border-radius: 3px; -fx-padding: 0 10px 1px 10px; }
+.ember-ribbon-context:selected { -fx-padding: 0 13px 1px 13px; }
+.ember-ribbon-context:selected:focused { -fx-padding: 0 9px 1px 9px; }
+/* With the panel away no tab is a piece of it. */
+.ember-ribbon:collapsed .ember-ribbon-tab:selected {
+  -fx-min-height: 24px; -fx-pref-height: 24px; -fx-max-height: 24px;
+  -fx-padding: 0 14px;
+  -fx-background-color: transparent;
+  -fx-background-insets: 0;
+  -fx-background-radius: 6px;
+}
+.ember-ribbon:collapsed .ember-ribbon-tab:selected:hover { -fx-background-color: -ember-ribbon-hover; }
+.ember-ribbon:collapsed .ember-ribbon-tab:selected:focused { -fx-padding: 0 14px; -fx-border-insets: -2px; -fx-border-radius: 6px; }
+
+/* The panel: one quiet surface, its groups divided by a hairline. */
+.ember-ribbon-panel {
+  -fx-background-color: -ember-ribbon-line, -ember-ribbon-panel;
+  -fx-background-insets: 0, 1px 0 1px 0;
+}
+.ember-ribbon-panel:overlaid { -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, .28), 14px, 0, 0, 5px); }
+.ember-ribbon-groups { -fx-padding: 6px 3px 4px 3px; }
+.ember-ribbon-group {
+  -fx-padding: 0 9px;
+  -fx-border-color: transparent -ember-ribbon-line transparent transparent;
+  -fx-border-width: 0 1px 0 0;
+}
+.ember-ribbon-unfolded .ember-ribbon-group { -fx-border-color: transparent; }
+.ember-ribbon-scroll {
+  -fx-min-width: 20px; -fx-pref-width: 20px; -fx-max-width: 20px;
+  -fx-background-color: -ember-ribbon-line, -ember-ribbon-panel;
+  -fx-background-insets: 0, 1px;
+  -fx-background-radius: 0;
+}
+.ember-ribbon-scroll:hover { -fx-background-color: -ember-ribbon-line, -ember-ribbon-hover; }
+.ember-ribbon-launcher {
+  -fx-min-width: 16px; -fx-pref-width: 16px; -fx-max-width: 16px;
+  -fx-min-height: 16px; -fx-pref-height: 16px; -fx-max-height: 16px;
+}
+.ember-ribbon-launcher .ember-ribbon-drawing { -fx-fill: -ember-ribbon-muted; }
+.ember-ribbon-separator {
+  -fx-min-width: 9px; -fx-pref-width: 9px; -fx-max-width: 9px;
+  -fx-min-height: 18px; -fx-pref-height: 18px; -fx-max-height: 18px;
+  -fx-background-color: -ember-ribbon-line;
+  -fx-background-insets: 0 4px 0 4px;
+}
+
+/* Controls. */
+.ember-ribbon-small {
+  -fx-min-width: 26px; -fx-pref-width: 26px; -fx-max-width: 26px;
+  -fx-min-height: 26px; -fx-pref-height: 26px; -fx-max-height: 26px;
+}
+.ember-ribbon-small-menu {
+  -fx-min-height: 26px; -fx-pref-height: 26px; -fx-max-height: 26px;
+  -fx-padding: 0 0 0 4px;
+}
+.ember-ribbon-medium {
+  -fx-min-height: 26px; -fx-pref-height: 26px; -fx-max-height: 26px;
+  -fx-padding: 0 8px 0 6px;
+}
+.ember-ribbon-large {
+  -fx-min-width: 48px;
+  -fx-min-height: 82px; -fx-pref-height: 82px; -fx-max-height: 82px;
+  -fx-padding: 7px 7px 0 7px;
+  -fx-alignment: top-center;
+}
+/* The way back out of a header is the one command the panel points to. */
+.ember-ribbon-leave .ember-ribbon-text { -fx-text-fill: -ember-ribbon-accent; }
+.ember-ribbon-leave .ember-ribbon-drawing { -fx-fill: -ember-ribbon-accent; }
+.ember-ribbon-split { -fx-background-color: transparent; -fx-background-insets: 0, 1px; -fx-background-radius: 3px, 2px; }
+.ember-ribbon-split:hover { -fx-background-color: -ember-ribbon-line, -ember-ribbon-panel; }
+/* Open, the two parts are one control. */
+.ember-ribbon-split:showing { -fx-background-color: -ember-ribbon-accent-line, -ember-ribbon-accent-soft; }
+.ember-ribbon-more {
+  -fx-min-width: 14px; -fx-pref-width: 14px; -fx-max-width: 14px;
+  -fx-min-height: 26px; -fx-pref-height: 26px; -fx-max-height: 26px;
+}
+.ember-ribbon-split .ember-ribbon-medium { -fx-padding: 0 4px 0 6px; }
+.ember-ribbon-large-main {
+  -fx-min-width: 48px;
+  -fx-min-height: 40px; -fx-pref-height: 40px; -fx-max-height: 40px;
+  -fx-padding: 7px 7px 3px 7px;
+  -fx-background-radius: 3px 3px 0 0;
+}
+.ember-ribbon-large-more {
+  -fx-min-width: 48px; -fx-pref-width: -1; -fx-max-width: 1000px;
+  -fx-min-height: 42px; -fx-pref-height: 42px; -fx-max-height: 42px;
+  -fx-padding: 0 7px;
+  -fx-alignment: top-center;
+  -fx-background-radius: 0 0 3px 3px;
+}
+.ember-ribbon-check {
+  -fx-min-height: 26px; -fx-pref-height: 26px; -fx-max-height: 26px;
+  -fx-padding: 0 8px 0 4px;
+}
+.ember-ribbon-check:selected { -fx-background-color: transparent; }
+.ember-ribbon-check:selected:hover { -fx-background-color: -ember-ribbon-hover; -fx-background-insets: 0; -fx-background-radius: 3px; }
+.ember-ribbon-box .ember-ribbon-drawing { -fx-fill: -ember-ribbon-muted; }
+.ember-ribbon-check:selected .ember-ribbon-box .ember-ribbon-drawing { -fx-fill: -ember-ribbon-accent; }
+.ember-ribbon-check:unavailable .ember-ribbon-box .ember-ribbon-drawing { -fx-fill: -ember-ribbon-disabled; }
+
+/* A field is a frame around its text and its button; the frame has the ring. */
+.ember-ribbon-field {
+  -fx-background-color: -ember-ribbon-field-line, -ember-ribbon-field;
+  -fx-background-insets: 0, 1px;
+  -fx-background-radius: 4px, 3px;
+  -fx-padding: 1px;
+}
+.ember-ribbon-field:hover { -fx-background-color: -ember-ribbon-muted, -ember-ribbon-field; }
+.ember-ribbon-field:focus-within {
+  -fx-border-color: -ember-ribbon-accent;
+  -fx-border-width: 2px;
+  -fx-border-insets: -3px;
+  -fx-border-radius: 6px;
+}
+.ember-ribbon-input {
+  -fx-min-width: 10px; -fx-pref-width: 10px;
+  -fx-min-height: 22px; -fx-pref-height: 22px; -fx-max-height: 22px;
+  -fx-padding: 0 0 0 6px;
+  -fx-font-size: 12.5px;
+  -fx-background-color: transparent;
+  -fx-text-fill: -ember-ribbon-field-ink;
+  -fx-highlight-fill: transparent;
+  -fx-highlight-text-fill: -ember-ribbon-field-ink;
+  -fx-display-caret: false;
+  -fx-cursor: default;
+}
+.ember-ribbon-input:editing {
+  -fx-highlight-fill: -ember-ribbon-accent;
+  -fx-highlight-text-fill: white;
+  -fx-display-caret: true;
+  -fx-cursor: text;
+}
+.ember-ribbon-input:unavailable { -fx-text-fill: -ember-ribbon-disabled; }
+.ember-ribbon-field-button {
+  -fx-min-width: 18px; -fx-pref-width: 18px; -fx-max-width: 18px;
+  -fx-min-height: 22px; -fx-pref-height: 22px; -fx-max-height: 22px;
+  -fx-background-radius: 0 3px 3px 0;
+}
+.ember-ribbon-step {
+  -fx-min-width: 16px; -fx-pref-width: 16px; -fx-max-width: 16px;
+  -fx-min-height: 11px; -fx-pref-height: 11px; -fx-max-height: 11px;
+  -fx-background-radius: 0;
+}
+.ember-ribbon-dropdown {
+  -fx-min-width: 150px;
+  -fx-min-height: 24px; -fx-pref-height: 24px; -fx-max-height: 24px;
+  -fx-padding: 0 2px 0 8px;
+  -fx-alignment: center-left;
+  -fx-background-color: -ember-ribbon-field-line, -ember-ribbon-field;
+  -fx-background-insets: 0, 1px;
+  -fx-background-radius: 4px, 3px;
+}
+.ember-ribbon-dropdown:hover { -fx-background-color: -ember-ribbon-muted, -ember-ribbon-field; }
+.ember-ribbon-dropdown:showing { -fx-background-color: -ember-ribbon-accent-line, -ember-ribbon-accent-soft; }
+.ember-ribbon-dropdown-label { -fx-font-size: 12.5px; -fx-text-fill: -ember-ribbon-field-ink; }
+.ember-ribbon-dropdown .ember-ribbon-drawing, .ember-ribbon-field .ember-ribbon-drawing { -fx-fill: -ember-ribbon-field-ink; }
+.ember-ribbon-dropdown:showing .ember-ribbon-text { -fx-text-fill: -ember-ribbon-ink; }
+.ember-ribbon-dropdown:showing .ember-ribbon-drawing { -fx-fill: -ember-ribbon-ink; }
+.ember-ribbon-dropdown:unavailable .ember-ribbon-text { -fx-text-fill: -ember-ribbon-disabled; }
+.ember-ribbon-dropdown:unavailable .ember-ribbon-drawing, .ember-ribbon-field .ember-ribbon-button:unavailable .ember-ribbon-drawing { -fx-fill: -ember-ribbon-disabled; }
+
+/* The gallery in the panel and whole. The previews lie on paper in every theme. */
+.ember-ribbon-gallery { -fx-padding: 2px 0; -fx-min-height: 82px; -fx-pref-height: 82px; -fx-max-height: 82px; }
+.ember-ribbon-previews:focused {
+  -fx-border-color: -ember-ribbon-accent;
+  -fx-border-width: 2px;
+  -fx-border-insets: -3px;
+  -fx-border-radius: 8px;
+}
+.ember-ribbon-preview {
+  -fx-min-width: 78px; -fx-pref-width: 78px; -fx-max-width: 78px;
+  -fx-min-height: 78px; -fx-pref-height: 78px; -fx-max-height: 78px;
+  -fx-padding: 8px 8px 7px 8px;
+  -fx-alignment: top-left;
+  -fx-background-color: -ember-ribbon-line, white;
+  -fx-background-insets: 0, 1px;
+  -fx-background-radius: 6px, 5px;
+}
+.ember-ribbon-preview:hover { -fx-background-color: -ember-ribbon-accent-line, white; }
+.ember-ribbon-preview:selected, .ember-ribbon-preview:selected:hover {
+  -fx-background-color: -ember-ribbon-accent, white;
+  -fx-background-insets: 0, 2px;
+  -fx-background-radius: 6px, 4px;
+}
+.ember-ribbon-preview-name { -fx-font-size: 10.5px; -fx-text-fill: #5d5d5d; }
+.ember-ribbon-catalogue { -fx-hgap: 6px; -fx-vgap: 6px; -fx-padding: 4px; }
+.ember-ribbon-catalogue .ember-ribbon-preview {
+  -fx-min-width: 98px; -fx-pref-width: 98px; -fx-max-width: 98px;
+  -fx-min-height: 64px; -fx-pref-height: 64px; -fx-max-height: 64px;
+}
+.ember-ribbon-turn {
+  -fx-min-width: 18px; -fx-pref-width: 18px; -fx-max-width: 18px;
+  -fx-min-height: 24px; -fx-pref-height: 24px; -fx-max-height: 24px;
+}
+
+/* Popups. */
+.ember-ribbon-popup {
+  -fx-padding: 7px;
+  -fx-background-color: -ember-ribbon-line, -ember-ribbon-panel;
+  -fx-background-insets: 0, 1px;
+  -fx-background-radius: 7px, 6px;
+  -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, .22), 18px, 0, 0, 5px);
+}
+.ember-ribbon-unfolded { -fx-padding: 8px 3px 5px 3px; }
+.ember-ribbon-scrolling, .ember-ribbon-scrolling > .viewport { -fx-background-color: transparent; -fx-padding: 0; }
+.ember-ribbon-scrolling { -fx-background: -ember-ribbon-panel; }
+.ember-ribbon-entry {
+  -fx-min-height: 30px; -fx-pref-height: 30px; -fx-max-height: 30px;
+  -fx-padding: 0 12px 0 8px;
+  -fx-alignment: center-left;
+}
+.ember-ribbon-entry:selected, .ember-ribbon-entry:showing { -fx-background-color: transparent; }
+.ember-ribbon-entry:selected:hover { -fx-background-color: -ember-ribbon-hover; -fx-background-insets: 0; -fx-background-radius: 3px; }
+.ember-ribbon-entry:focused, .ember-ribbon-entry:selected:focused {
+  -fx-border-color: null;
+  -fx-border-width: 0;
+  -fx-border-insets: 0;
+  -fx-background-color: -ember-ribbon-accent, -ember-ribbon-hover;
+  -fx-background-insets: 0, 2px;
+  -fx-background-radius: 3px, 1px;
+}
+.ember-ribbon-entry-keys { -fx-font-size: 12px; -fx-padding: 0 0 0 24px; -fx-text-fill: -ember-ribbon-muted; }
+.ember-ribbon-mark .ember-ribbon-drawing { -fx-fill: -ember-ribbon-accent; }
+.ember-ribbon-rule {
+  -fx-min-height: 11px; -fx-pref-height: 11px; -fx-max-height: 11px;
+  -fx-background-color: -ember-ribbon-line;
+  -fx-background-insets: 5px 4px 5px 4px;
+}
+.ember-ribbon-title { -fx-padding: 6px 8px 3px 8px; -fx-font-size: 11px; -fx-text-fill: -ember-ribbon-muted; }
+.ember-ribbon-swatches { -fx-hgap: 5px; -fx-vgap: 5px; -fx-padding: 3px 8px; }
+.ember-ribbon-swatch {
+  -fx-min-width: 22px; -fx-pref-width: 22px; -fx-max-width: 22px;
+  -fx-min-height: 22px; -fx-pref-height: 22px; -fx-max-height: 22px;
+  -fx-background-color: rgba(0, 0, 0, .22), -ember-ribbon-swatch;
+  -fx-background-insets: 0, 1px;
+  -fx-background-radius: 4px, 3px;
+}
+.ember-ribbon-swatch:hover { -fx-background-color: rgba(0, 0, 0, .22), -ember-ribbon-swatch; -fx-scale-x: 1.12; -fx-scale-y: 1.12; }
+.ember-ribbon-swatch:selected, .ember-ribbon-swatch:selected:hover {
+  -fx-background-color: -ember-ribbon-accent, -ember-ribbon-panel, -ember-ribbon-swatch;
+  -fx-background-insets: -4px, -2px, 0;
+  -fx-background-radius: 7px, 5px, 4px;
+}
+.ember-ribbon-dark-mark .ember-ribbon-drawing { -fx-fill: #1d1d1d; }
+.ember-ribbon-light-mark .ember-ribbon-drawing { -fx-fill: white; }
+.ember-ribbon-auto {
+  -fx-min-width: 18px; -fx-pref-width: 18px; -fx-max-width: 18px;
+  -fx-min-height: 18px; -fx-pref-height: 18px; -fx-max-height: 18px;
+  -fx-background-color: rgba(0, 0, 0, .22), #2c302d;
+  -fx-background-insets: 0, 1px;
+  -fx-background-radius: 4px, 3px;
+}
+.ember-ribbon-no-colour { -fx-background-color: rgba(0, 0, 0, .22), linear-gradient(to bottom right, white 46%, #c0392b 47%, #c0392b 53%, white 54%); }
+.ember-ribbon-picker { -fx-hgap: 3px; -fx-vgap: 3px; -fx-padding: 4px 8px 6px 8px; }
+.ember-ribbon-cell {
+  -fx-min-width: 18px; -fx-pref-width: 18px; -fx-max-width: 18px;
+  -fx-min-height: 18px; -fx-pref-height: 18px; -fx-max-height: 18px;
+  -fx-background-color: -ember-ribbon-field-line, -ember-ribbon-field;
+  -fx-background-insets: 0, 1px;
+  -fx-background-radius: 3px, 2px;
+}
+.ember-ribbon-cell:hover { -fx-background-color: -ember-ribbon-field-line, -ember-ribbon-field; }
+.ember-ribbon-cell:selected, .ember-ribbon-cell:selected:hover { -fx-background-color: -ember-ribbon-accent, -ember-ribbon-accent-soft; }
+.ember-ribbon-cell:focused { -fx-border-color: null; -fx-border-width: 0; -fx-border-insets: 0; }
+.ember-ribbon-grid-size { -fx-padding: 5px 8px 4px 8px; -fx-font-size: 12.5px; -fx-font-weight: bold; }
+.ember-ribbon-symbols { -fx-hgap: 4px; -fx-vgap: 4px; -fx-padding: 4px 8px 6px 8px; }
+.ember-ribbon-symbol {
+  -fx-min-width: 29px; -fx-pref-width: 29px; -fx-max-width: 29px;
+  -fx-min-height: 29px; -fx-pref-height: 29px; -fx-max-height: 29px;
+  -fx-font-family: "Georgia";
+  -fx-font-size: 16px;
+  -fx-background-color: -ember-ribbon-line, -ember-ribbon-panel;
+  -fx-background-insets: 0, 1px;
+  -fx-background-radius: 4px, 3px;
+}
+.ember-ribbon-symbol:hover { -fx-background-color: -ember-ribbon-accent-line, -ember-ribbon-accent-soft; }
+.ember-ribbon-mixer { -fx-padding: 6px 8px; -fx-min-width: 230px; }
+.ember-ribbon-mixed {
+  -fx-min-width: 24px; -fx-pref-width: 24px; -fx-min-height: 24px; -fx-pref-height: 24px; -fx-max-height: 24px;
+  -fx-background-color: rgba(0, 0, 0, .22), -ember-ribbon-swatch;
+  -fx-background-insets: 0, 1px;
+  -fx-background-radius: 4px, 3px;
+}
+.ember-ribbon-mixer .ember-ribbon-title { -fx-padding: 0; }
+.ember-ribbon-use {
+  -fx-min-height: 24px; -fx-pref-height: 24px;
+  -fx-padding: 0 12px;
+  -fx-background-color: -ember-ribbon-field-line, -ember-ribbon-field;
+  -fx-background-insets: 0, 1px;
+}
+
+/* Screen tips and key tips. */
+.ember-ribbon-hint { -fx-padding: 11px 13px; -fx-min-width: 250px; -fx-max-width: 250px; }
+.ember-ribbon-hint-name { -fx-font-size: 13px; -fx-font-weight: bold; }
+.ember-ribbon-hint-keys {
+  -fx-padding: 1px 6px;
+  -fx-font-size: 11.5px;
+  -fx-text-fill: -ember-ribbon-muted;
+  -fx-background-color: -ember-ribbon-line, -ember-ribbon-strip;
+  -fx-background-insets: 0, 1px;
+  -fx-background-radius: 4px, 3px;
+}
+.ember-ribbon-hint-text { -fx-font-size: 12.5px; -fx-text-fill: -ember-ribbon-muted; }
+.ember-ribbon-tip {
+  -fx-min-height: 14px; -fx-pref-height: 14px; -fx-max-height: 14px;
+  -fx-padding: 0 4px;
+  -fx-alignment: center;
+  -fx-font-size: 10px;
+  -fx-font-weight: bold;
+  -fx-text-fill: -ember-ribbon-panel;
+  -fx-background-color: -ember-ribbon-ink;
+  -fx-background-radius: 3px;
+}

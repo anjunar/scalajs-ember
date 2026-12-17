@@ -1,7 +1,7 @@
 package ember.editor.fx
 
 import ember.editor.core.*
-import javafx.geometry.{Bounds, Point2D}
+import javafx.geometry.{BoundingBox, Bounds, Point2D}
 import javafx.scene.shape.{ClosePath, LineTo, MoveTo, PathElement}
 
 import scala.annotation.tailrec
@@ -129,6 +129,45 @@ final class FxPositionMap private[fx] (view: FxDocumentView):
   def pointAt(x: Double, y: Double): Option[Point] =
     hit(x, y).flatMap((location, _) => pointAt(location))
 
+  /** The inline atom -- a picture, a field -- drawn under a point of the content. */
+  def atomAt(x: Double, y: Double): Option[NodeId] =
+    val floating = view.rootView match
+      case Some(root: FxFragmentRoot) => root.floatingAt(x, y)
+      case _                          => None
+    floating.orElse(
+      hit(x, y).flatMap((location, _) =>
+        view.textBlock(location.block).flatMap { block =>
+          // The index is the boundary nearest to the point: the atom stands before it or after it.
+          Vector(location.index - 1, location.index)
+            .flatMap(block.atomAt)
+            .find(id => atomBoundsOf(id).exists(_.contains(x, y)))
+        }
+      )
+    )
+
+  /** Where an inline atom is drawn, in the content's coordinates: where the root view shows it
+    * apart from its line, such as a page view's floating picture, else the part of the line it
+    * takes.
+    */
+  def atomBoundsOf(id: NodeId): Vector[Bounds] =
+    val floating = view.rootView match
+      case Some(root: FxFragmentRoot) => root.floatingBoundsOf(id)
+      case _                          => None
+    floating match
+      case Some(bounds) => Vector(bounds)
+      case None         =>
+        val document = view.session.document
+        for
+          parent   <- document.parentOf(id).toVector
+          location <- locate(
+            Point.childrenBefore(parent, document.childrenOf(parent).indexOf(id))
+          ).toVector
+          fragment <- fragmentOf(location).toVector
+          shape = fragment.rangeShape(location.index, location.index + 1)
+          at    = origin(fragment)
+          box <- FxPositionMap.boundsOf(FxPositionMap.translate(shape, at.getX, at.getY)).toVector
+        yield box
+
   // -----------------------------------------------------------------------------------------
 
   /** The nearest node with a view, from `id` up, in `id`'s story: the walk does not leave an opaque
@@ -212,6 +251,17 @@ object FxPositionMap:
       case line: LineTo => Some(new LineTo(line.getX + dx, line.getY + dy))
       case _: ClosePath => Some(new ClosePath())
       case _            => None
+    }
+
+  /** The box around a path, if it has points. */
+  private[fx] def boundsOf(elements: Vector[PathElement]): Option[Bounds] =
+    val points = elements.collect {
+      case move: MoveTo => (move.getX, move.getY)
+      case line: LineTo => (line.getX, line.getY)
+    }
+    Option.when(points.nonEmpty) {
+      val (left, top) = (points.map(_._1).min, points.map(_._2).min)
+      new BoundingBox(left, top, points.map(_._1).max - left, points.map(_._2).max - top)
     }
 
   /** A rectangle as path elements. */

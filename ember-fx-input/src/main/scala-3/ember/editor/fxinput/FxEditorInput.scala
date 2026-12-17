@@ -367,10 +367,27 @@ final class FxEditorInput private (val view: FxDocumentView, val options: FxInpu
   // Caret and selection
   // -----------------------------------------------------------------------------------------
 
-  /** The selection as a range: a range itself, or what a shape says another selection stands for.
+  /** The selection as a range: a range itself, what a shape says another selection stands for, or
+    * the range around a selected picture.
     */
   private def currentRange: Option[RangeSelection] =
-    session.selection.flatMap(SelectionShape.represent(options.shapes, session.document, _))
+    session.selection.flatMap(selection =>
+      SelectionShape
+        .represent(options.shapes, session.document, selection)
+        .orElse(aroundAtom(selection))
+    )
+
+  // An atom selected as a node, as the browser shows it: the arrow keys go on from its sides.
+  private def aroundAtom(selection: Selection): Option[RangeSelection] = selection match
+    case nodes: NodeSelection if nodes.nodes.size == 1 =>
+      val id = nodes.nodes.head
+      for
+        parent <- session.document.parentOf(id)
+        if view.viewFor(id).isEmpty && view.positions.textBlockOf(id).isDefined
+      yield
+        val at = session.document.childrenOf(parent).indexOf(id)
+        RangeSelection(Point.childrenBefore(parent, at), Point.childrenBefore(parent, at + 1))
+    case _ => None
 
   private def focusPlace: Option[CaretPlace] =
     currentRange

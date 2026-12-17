@@ -748,6 +748,23 @@ final class FxPageColumn(
   /** The floating text boxes shown, each with its page and where it stands there (WL9). */
   def textBoxes: Vector[(NodeId, Int, FloatBox)] = boxesShown
 
+  // The floating pictures on the pages, the same way.
+  private var picturesShown = Vector.empty[(NodeId, Int, FloatBox)]
+
+  override def floatingAt(x: Double, y: Double): Option[NodeId] =
+    if view == null || picturesShown.isEmpty then None
+    else
+      picturesShown.reverseIterator.collectFirst {
+        case (id, page, box) if !box.behind && onContent(page, box).contains(x, y) => id
+      }
+
+  override def floatingBoundsOf(id: NodeId): Option[Bounds] =
+    picturesShown.collectFirst { case (`id`, page, box) => onContent(page, box) }
+
+  private def onContent(page: Int, box: FloatBox): Bounds =
+    val at = pageBoxes(page)
+    new BoundingBox(at.getLayoutX + box.x, at.getLayoutY + box.y, box.width, box.height)
+
   // Each page shows the pictures anchored on it where the composer placed them: the stand-ins in the
   // anchors' lines hold them. A text box's story stands there, mounted as a header's is (WL9).
   private def placeFloats(composed: PageLayout): Unit =
@@ -764,6 +781,9 @@ final class FxPageColumn(
     def textBox(id: NodeId): Boolean = document.node(id).exists(_.isInstanceOf[TextBoxNode])
     boxesShown = boxes.zipWithIndex.flatMap((onPage, index) =>
       onPage.filter(box => textBox(box.node)).map(box => (box.node, index, box))
+    )
+    picturesShown = boxes.zipWithIndex.flatMap((onPage, index) =>
+      onPage.filter(box => pictures.contains(box.node)).map(box => (box.node, index, box))
     )
     boxes.zipWithIndex.foreach { (onPage, index) =>
       val shown = onPage.flatMap(box =>

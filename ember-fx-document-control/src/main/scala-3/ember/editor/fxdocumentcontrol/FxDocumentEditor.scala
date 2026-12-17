@@ -126,6 +126,12 @@ final class FxDocumentEditor private (
   private var sides                                  = Vector.empty[javafx.scene.Node]
   private var rulerWanted                            = true
   private var pointed                                = Vector.empty[() => Unit]
+  private var clicks                                 = Vector.empty[MouseEvent => Unit]
+
+  // Hears the clicks in the document, over a switch of the view: for a chrome.
+  private[fxdocumentcontrol] def onClick(listener: MouseEvent => Unit): Subscription =
+    clicks :+= listener
+    Subscription(() => clicks = clicks.filterNot(_ eq listener))
 
   // D-WL116. Writing a long document as JSON takes longer than a keystroke may: the listeners hear
   // of changes once typing pauses, as the word count does, and a change still waiting is told when
@@ -386,6 +392,9 @@ final class FxDocumentEditor private (
       val host = new FxEditorChromeHost(this, () => available, () => sides)
       chromeHost = Some(host)
       val chrome = addition.chrome(host)
+      // What the chrome shows beyond its own height, a collapsed ribbon's panel, lies over the
+      // document.
+      chromeHolder.node.setViewOrder(-1)
       chromeHolder.node.getChildren.add(chrome.node)
       mountedChrome = Some(chrome)
     }
@@ -468,6 +477,12 @@ final class FxDocumentEditor private (
     editorComponent.view.content.addEventHandler(
       MouseEvent.MOUSE_RELEASED,
       (event: MouseEvent) => if event.getButton == MouseButton.PRIMARY then pointed.foreach(_())
+    )
+    editorComponent.view.content.addEventHandler(
+      MouseEvent.MOUSE_CLICKED,
+      (event: MouseEvent) =>
+        if event.getButton == MouseButton.PRIMARY && event.isStillSincePress then
+          clicks.foreach(_(event))
     )
 
   // A node on the right of the editable view: the two in a row where the view stood.

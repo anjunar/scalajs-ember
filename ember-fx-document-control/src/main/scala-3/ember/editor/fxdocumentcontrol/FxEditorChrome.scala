@@ -3,12 +3,13 @@ package ember.editor.fxdocumentcontrol
 import ember.editor.actions.{EditorAddition, EditorParts}
 import ember.editor.core.*
 import ember.editor.fxtoolbar.{FxFormDialog, FxFormDialogs}
+import ember.editor.image.ImageNode
 import ember.editor.input.KeyChord
 import ember.editor.toolbar.{DialogForm, ToolbarGroup}
 import javafx.event.EventHandler
 import javafx.scene.control as jfxc
 import javafx.scene.{Node, Parent}
-import javafx.scene.input.{KeyCode, KeyEvent}
+import javafx.scene.input.{KeyCode, KeyEvent, MouseEvent}
 
 import scala.jdk.CollectionConverters.*
 
@@ -101,6 +102,37 @@ final class FxEditorChromeHost private[fxdocumentcontrol] (
     */
   def press(chord: KeyChord): Boolean =
     editor.editor != null && editor.editor.input.press(chord)
+
+  /** Calls `listener` with every key event in the editor, before the document or the chrome gets
+    * it: for the keys that reach a chrome from wherever the focus is (9.2).
+    */
+  def onKey(listener: KeyEvent => Unit): Subscription =
+    val keys: EventHandler[KeyEvent] = event => listener(event)
+    val root                         = editor.node
+    root.addEventFilter(KeyEvent.ANY, keys)
+    Subscription(() => root.removeEventFilter(KeyEvent.ANY, keys))
+
+  /** Calls `listener` with every press of a mouse button in the editor, before anything gets it. */
+  def onPress(listener: MouseEvent => Unit): Subscription =
+    val presses: EventHandler[MouseEvent] = event => listener(event)
+    val root                              = editor.node
+    root.addEventFilter(MouseEvent.MOUSE_PRESSED, presses)
+    Subscription(() => root.removeEventFilter(MouseEvent.MOUSE_PRESSED, presses))
+
+  /** Makes a click on a picture select it, as Word does, so that the commands for pictures can be
+    * reached with the pointer: by itself a press puts the caret beside it (F-RB4).
+    */
+  def selectPictures(): Subscription = editor.onClick { event =>
+    if !event.isShiftDown then
+      for
+        id <- editor.editor.view.positions.atomAt(event.getX, event.getY)
+        if editor.session.document.node(id).exists(_.isInstanceOf[ImageNode])
+      do editor.session.update(_.select(NodeSelection(Set(id))): Unit): Unit
+  }
+
+  /** Calls `listener` after a double click in the document: a picture's tab opens with it (6.2). */
+  def onActivate(listener: () => Unit): Subscription =
+    editor.onClick(event => if event.getClickCount == 2 then listener())
 
   /** Makes `F6` and `Shift+F6`, and the browser's `Ctrl+F6` and `Ctrl+Shift+F6`, walk the editor's
     * regions while the focus is in one of them (9.4): the document, the chrome, the open panes, the

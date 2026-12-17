@@ -2917,6 +2917,53 @@ lazy val emberFxReview =
       )
     )
 
+// RB3 of docs/RIBBON-PLAN.md: the ribbon on JavaFX, the twin of `ember-ribbon`: the classic ribbon over the headless
+// `ember-ribbon-core`, in the place of an `FxDocumentEditor`'s toolbar.
+lazy val emberFxRibbon =
+  Project(id = "ember-fx-ribbon", base = file("ember-fx-ribbon"))
+    .dependsOn(
+      emberRibbonCore.jvm(scalaV),
+      emberActions.jvm(scalaV),
+      emberFxDocumentControl,
+      emberFxInput,
+      emberFxPage                      % "test->compile",
+      emberFxReview                    % "test->compile",
+      emberPageActions.jvm(scalaV)     % "test->compile",
+      emberIcons.jvm(scalaV)           % "test->compile",
+      emberFxTestkit                   % "test->compile"
+    )
+    .settings(
+      name        := "scala-ee-ui-ember-fx-ribbon",
+      moduleName  := "scala-ee-ui-ember-fx-ribbon",
+      description := "The ribbon of Ember's editors on JavaFX: tabs, groups that follow the width, popups, key tips."
+    )
+    .settings(testSettings)
+    .settings(publishSettings)
+    .settings(fxSettings)
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "ember-ribbon-coreJVM",
+          "ember-actionsJVM",
+          "ember-fx-document-control",
+          "ember-fx-input",
+          "ember-toolbar-coreJVM",
+          "ember-coreJVM",
+          "ember-inputJVM",
+          "ember-fx",
+          "ember-fx-page",
+          "ember-fx-review",
+          "ember-page-actionsJVM",
+          "ember-iconsJVM",
+          "ember-fx-testkit"
+        ),
+        forbiddenImports = fxForbiddenImports.filterNot(name =>
+          Set("ember.editor.input", "ember.editor.toolbar")(name)
+        ),
+        forbiddenModules = fxForbiddenModules
+      )
+    )
+
 // WL5: the page view on JavaFX, the twin of `ember-page`: `ember-layout`'s pages drawn with JavaFX's own layout, a
 // paragraph across a page edge as mirrored flows, printing through `PrinterJob`. The controls do not depend on it
 // (D-WL77): an application that wants pages hands its views to the editor.
@@ -3145,6 +3192,11 @@ lazy val emberFxDemo =
       emberFxPage,
       emberPageActions.jvm(scalaV),
       emberFxReview,
+      // The ribbon over it, with its drawings, and the File tab's DOCX.
+      emberFxRibbon,
+      emberRibbonCore.jvm(scalaV),
+      emberIcons.jvm(scalaV),
+      emberDocx.jvm(scalaV),
       emberFxTestkit % "test->compile"
     )
     .settings(
@@ -3177,6 +3229,7 @@ lazy val fxModules =
     emberFxSpelling,
     emberFxPage,
     emberFxReview,
+    emberFxRibbon,
     emberFxDemo
   )
 
@@ -3228,7 +3281,8 @@ lazy val root = Project(id = "ember-root", base = file("."))
         emberFxDocumentControl.id,
         emberFxSpelling.id,
         emberFxPage.id,
-        emberFxReview.id
+        emberFxReview.id,
+        emberFxRibbon.id
       ))
         .map(_ + "/publishLocal")
         .mkString(";", ";", "")

@@ -55,7 +55,7 @@ final class FxDocumentStatusBar private[fxdocumentcontrol] (
     HBox.setHgrow(gap, Priority.ALWAYS)
     val box = new HBox(12, page, words, language, gap, viewBox, zoomBox)
     box.getStyleClass.add("ember-fx-document-status")
-    box.setAlignment(Pos.CENTER_LEFT)
+    Vector(box, viewBox, zoomBox).foreach(_.setAlignment(Pos.CENTER_LEFT))
     box.setAccessibleText(text("status"))
     language.setTooltip(new jfxc.Tooltip(text("status-language")))
     pagesButton.setAccessibleText(text("view-pages"))
