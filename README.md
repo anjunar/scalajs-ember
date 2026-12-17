@@ -9,6 +9,7 @@ hydrated editor in the browser; there is no `contenteditable` command layer unde
 | 2.1.0 | Scala.js; the headless modules also on the JVM; a JavaFX editor (JVM) | 3.9 | MIT |
 | 3.0.0 (in development) | as 2.1, now as `com.anjunar:scala-ee-ui-ember-*` ([migration guide](docs/MIGRATION-3.0.md)) | 3.9 | MIT |
 | 3.1.0 (in development) | as 3.0, with headers, footers, notes, fields and the table of contents on pages ([moving from 3.0](docs/MIGRATION-3.1.md)) | 3.9 | MIT |
+| 3.2.0 (in development) | as 3.1, with comments and tracked changes in both editors and in DOCX ([moving from 3.1](docs/MIGRATION-3.2.md)) | 3.9 | MIT |
 
 2.0 renders through [Scala EE UI](https://github.com/anjunar/scala-ee-ui) 1.1 instead of `scalajs-ui` 1.1, and takes
 in the editor as a form control (`scalajs-ember-control` in 2.x, `scala-ee-ui-ember-control` from 3.0, formerly
@@ -241,7 +242,7 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-integration`](ember-integration/README.md) | JS | `integration` | every module | Real-browser test harness, not published |
 
 `ember-core`, `ember-rich-text`, `ember-history`, `ember-json`, `ember-html`, `ember-markdown`,
-`ember-format`, `ember-standard-formats`, `ember-document-formats`, `ember-docx`, `ember-actions`, `ember-decoration`, `ember-search`, `ember-section`, `ember-note`, `ember-field`, `ember-layout`, `ember-page-actions`, `ember-input`, `ember-input-support`, `ember-clipboard-core`, `ember-forms-core`, `ember-toolbar-core` and `ember-view` are headless – no DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`, `ember-document`, `ember-page`,
+`ember-format`, `ember-standard-formats`, `ember-document-formats`, `ember-docx`, `ember-actions`, `ember-decoration`, `ember-search`, `ember-section`, `ember-note`, `ember-field`, `ember-review`, `ember-review-actions`, `ember-layout`, `ember-page-actions`, `ember-input`, `ember-input-support`, `ember-clipboard-core`, `ember-forms-core`, `ember-toolbar-core` and `ember-view` are headless – no DOM, no UI runtime. Of the rest, only `ember-ui`, `ember-standard`, `ember-document`, `ember-page`,
 `ember-code-highlighting`, `ember-browser-decoration`, `ember-browser`, `ember-browser-support`, `ember-toolbar`, `ember-control`,
 `ember-document-control`, `ember-integration` and `ember-demo` depend on Scala EE UI (1.1: `scala-ee-ui-browser` and `scala-ee-ui-ssr`), the
 last three also on its forms or viewport modules. The boundary lint blocks `scala-ee-ui` (and the old `scalajs-ui`)

@@ -46,3 +46,11 @@ DocumentEditor.mount(
   )
 )
 ```
+
+## Installation
+
+Available from 3.2.0:
+
+```scala
+libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-browser-review" % "3.2.0"
+```

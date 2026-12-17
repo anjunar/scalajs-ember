@@ -36,3 +36,11 @@ FxDocumentEditor.documentEditor(
   FxDocumentEditorOptions(profile = profileWithReview, additions = Vector(new FxReview()))
 )()
 ```
+
+## Installation
+
+Available from 3.2.0:
+
+```scala
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-fx-review" % "3.2.0"
+```

@@ -28,3 +28,11 @@ This is part of phase WL8 of [the Word-level plan](../docs/WORD-LEVEL-PLAN.md) (
 
 The display is a view option, no edit: it changes neither the document nor its history. The pane's times are
 written in UTC (`Timestamp.iso`); an application that wants local times draws its own pane over `ReviewPane`.
+
+## Installation
+
+Available from 3.2.0:
+
+```scala
+libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-review-actions" % "3.2.0"
+```
