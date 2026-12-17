@@ -5,6 +5,7 @@ import ember.editor.format.*
 import ember.editor.image.{ImageNode, MediaReference}
 import ember.editor.link.LinkUrlPolicy
 import ember.editor.list.{ListKind, ListNode}
+import ember.editor.section.{FirstSectionNode, HeaderFooterNode, OddEvenPages, PageSetup, SectionNode}
 
 import scala.concurrent.{ExecutionContext, Future}
 
@@ -199,6 +200,21 @@ object DocxImport:
               .map(reference => (part, contentType, DocxPartContent.Media(reference)))
       }
 
+    /** The parts in the media store by the id of the relationship of a part that names them, for
+      * the pictures of drawings and of foreign objects (D-WL153, D-WL158).
+      */
+    private def mediaOf(
+        relationships: Vector[Relationship],
+        stored: Map[PartName, (String, MediaReference)]
+    ): Map[String, (String, MediaReference)] =
+      relationships.flatMap { relationship =>
+        Option
+          .when(!relationship.external)(relationship.target.toOption)
+          .flatten
+          .flatMap(stored.get)
+          .map(relationship.id -> _)
+      }.toMap
+
     private def relationship(relationship: Relationship): DocxRelationship =
       DocxRelationship(relationship.id, kind(relationship), relationship.raw, relationship.external)
 
@@ -250,13 +266,11 @@ object DocxImport:
       val stored = others.collect { case (part, contentType, DocxPartContent.Media(reference)) =>
         part -> (contentType, reference)
       }.toMap
-      val media: Map[String, (String, MediaReference)] = mainRelationships.flatMap { relationship =>
-        Option
-          .when(!relationship.external)(relationship.target.toOption)
-          .flatten
-          .flatMap(stored.get)
-          .map(relationship.id -> _)
-      }.toMap
+      val media = mediaOf(mainRelationships, stored)
+      // Sections, headers and footers are mapped where the schema has them (DX3); a profile
+      // without the pages keeps them as DX1 did.
+      val sectioned = schema.knows(SectionNode.typeId) &&
+        schema.knows(FirstSectionNode.typeId) && schema.knows(HeaderFooterNode.typeId)
       val context = new ReadContext(
         props,
         documentTree.declared,
@@ -268,7 +282,8 @@ object DocxImport:
         losses,
         Some(uses),
         media,
-        pictures = schema.knows(ImageNode.typeId)
+        pictures = schema.knows(ImageNode.typeId),
+        sections = sectioned
       )
       val body            = documentTree.child(Wml.w("body"))
       val bodyChildren    = body.toVector.flatMap(_.elements)
@@ -276,28 +291,107 @@ object DocxImport:
         case Some(sectPr) if sectPr.name == Wml.w("sectPr") =>
           (bodyChildren.dropRight(1), Vector(sectPr))
         case _ => (bodyChildren, Vector.empty)
-      val blocks       = new BodyReader(context).blocks(content, Vector.empty)
-      val (top, nodes) = Blocks.build(blocks, ids, sheet)
-      // What Ember maps of the main part leaves its shell: the root, w:background, the last section.
+      val read = new BodyReader(context).blocks(content, Vector.empty, top = true)
+      // The parts whose stories the sections hold, with their shells: the root element of each.
+      val shells = scala.collection.mutable.LinkedHashMap.empty[PartName, XElem]
+      val xmlOf = others.collect { case (part, _, DocxPartContent.Xml(text)) => part -> text }.toMap
+      // A header or footer part as the blocks of a story, read with the part's own relationships.
+      def story(id: String): Option[Vector[Block]] =
+        for
+          relationship <- mainRelationships.find(found => found.id == id && !found.external)
+          part         <- relationship.target.toOption
+          text         <- xmlOf.get(part)
+          tree         <- XmlTree.parse(text, limits).toOption
+          if tree.name == Wml.w("hdr") || tree.name == Wml.w("ftr")
+        yield
+          shells(part) = tree.copy(children = Vector.empty)
+          val own          = rels.getOrElse(part, Vector.empty).filterNot(dropped)
+          val storyContext = new ReadContext(
+            props,
+            tree.declared,
+            own.map(found => found.id -> found.copy(kind = kind(found))).toMap,
+            links,
+            styles.fold(Map.empty[String, String])(_.renamed),
+            losses,
+            Some(uses),
+            mediaOf(own, stored),
+            pictures = schema.knows(ImageNode.typeId)
+          )
+          new BodyReader(storyContext).blocks(Wml.clean(tree).elements, Vector.empty)
+      // The headers and footers a `w:sectPr` names, each role and variant once (D-WL161).
+      def stories(sectPr: XElem): Vector[StoryBlocks] =
+        sectPr.elements
+          .filter(DocxSections.isReference)
+          .flatMap(reference =>
+            DocxSections.slotOf(reference).zip(reference.attr(Wml.r("id"))).map(_ -> reference)
+          )
+          .distinctBy(_._1._1)
+          .flatMap { case ((slot, id), _) =>
+            story(id).map(blocks => StoryBlocks(slot._1, slot._2, blocks))
+          }
+      // Word ends a section with its properties, Ember begins one with them: each break takes the
+      // properties of the section after it, the head's first section those of the first (5.2.3).
+      val ends = if sectioned then read.collect { case Block.SectionEnd(sectPr) => sectPr }
+      else Vector.empty
+      val sectPrs     = if sectioned then ends ++ last else Vector.empty
+      val firstSectPr = sectPrs.headOption
+      val firstSetup  =
+        firstSectPr.fold(Vector.empty)(DocxSections.read(_, first = true, context.fragment))
+      var next   = 1
+      var before = PageSetup.default.over(FormatSet.from(firstSetup))
+      val blocks = read.map {
+        case Block.SectionEnd(_) =>
+          val sectPr = sectPrs.lift(next)
+          next += 1
+          // The last section of a body without its properties has Word's page: an empty element
+          // stands for it, which the export writes (DX3).
+          val setup = DocxSections.filled(
+            DocxSections.read(
+              sectPr.getOrElse(Field.element("sectPr")),
+              first = false,
+              context.fragment
+            ),
+            before
+          )
+          before = before.over(FormatSet.from(setup))
+          Block.Section(setup, sectPr.fold(Vector.empty)(stories))
+        case other => other
+      }
+      val firstStories           = firstSectPr.fold(Vector.empty)(stories)
+      val (top, nodes, firstIds) = Blocks.build(blocks, ids, sheet, firstStories)
+      val firstSection           = firstSectPr.map { sectPr =>
+        val oddEven = DocxSections.oddEven(trees.get(Role.Settings).map(_._2))
+        FirstSectionNode(
+          FirstSectionNode.fixedId,
+          FormatSet.from(firstSetup ++ Option.when(oddEven)(OddEvenPages(true))),
+          firstIds
+        )
+      }
+      // What Ember maps of the main part leaves its shell: the root, w:background, and the last
+      // section where the sections are not mapped.
       val residue = documentTree.copy(children = documentTree.children.map {
-        case element: XElem if element.name == Wml.w("body") => element.copy(children = last)
-        case other                                           => other
+        case element: XElem if element.name == Wml.w("body") =>
+          element.copy(children = if sectioned then Vector.empty else last)
+        case other => other
       })
       def incoming(part: PartName): Vector[DocxIncoming] =
         packageRels
           .filter(_.target == Right(part))
           .map(found => DocxIncoming(None, found.id, kind(found)))
       def node(part: PartName, contentType: String, content: DocxPartContent, merged: Boolean) =
+        // A part whose story a section holds keeps its root element, into which the export writes
+        // the story (DX3).
+        val shell = shells.get(part)
         PreservedPartNode(
           PreservedPartNode.nodeIdOf(part.value),
           part.value,
           contentType,
-          content,
+          shell.fold(content)(root => DocxPartContent.Xml(XmlWriter.write(root))),
           (if part == main then mainRelationships
            else rels.getOrElse(part, Vector.empty).filterNot(dropped))
             .map(relationship),
           incoming(part),
-          merged
+          merged || shell.isDefined
         )
       val writtenType = mainType match
         case Wml.MacroMainType => Wml.MainType
@@ -352,14 +446,15 @@ object DocxImport:
       val numberingSheet = NumberingSheetNode.of(definitions)
       val head           = HeadNode(
         headId,
-        Vector(sheetNode.id, numberingSheet.id) ++ metadata.map(_.id) ++ parts.map(_.id)
+        Vector(sheetNode.id, numberingSheet.id) ++ metadata.map(_.id) ++ firstSection.map(_.id) ++
+          parts.map(_.id)
       )
       val all = Vector(
         RootNode(rootId, top),
         head,
         sheetNode,
         numberingSheet
-      ) ++ styleNodes ++ definitions ++ metadata ++ parts ++ nodes
+      ) ++ styleNodes ++ definitions ++ metadata ++ firstSection ++ parts ++ nodes
       // Numbered paragraphs that nest cleanly as lists (D-WL151), where the schema has lists.
       val listed =
         if schema.descriptorFor(ListNode.empty(rootId, ListKind.Ordered)).isEmpty then all

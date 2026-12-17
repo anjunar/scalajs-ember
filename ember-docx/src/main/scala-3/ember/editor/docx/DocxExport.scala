@@ -3,6 +3,7 @@ package ember.editor.docx
 import ember.editor.core.*
 import ember.editor.format.*
 import ember.editor.image.{ImageNode, MediaReference}
+import ember.editor.section.*
 
 import scala.concurrent.{ExecutionContext, Future}
 
@@ -86,8 +87,10 @@ object DocxExport:
       val sheet       = StyleSheet.of(document)
       val metadata    = MetadataNode.of(document).getOrElse(MetadataNode(MetadataNode.fixedId))
       val mainName    = main.fold(MainName)(_.name)
+      val mainPart    = PartName.unsafe(mainName)
       val existing    = main.fold(Vector.empty[DocxRelationship])(_.relationships)
       val links       = new LinkIds(existing)
+      val byName      = parts.map(part => part.name -> part).toMap
       val definitions = NumberingCatalog
         .nodeOf(document)
         .toVector
@@ -96,23 +99,10 @@ object DocxExport:
         .collect { case found: NumberingDefinitionNode => found }
       val numbering =
         new DocxNumbering.Writer(numbered.flatMap(tree), definitions, props, losses)
+      // The part names in use: every writer of a picture takes its new names from them.
+      val taken    = scala.collection.mutable.HashSet.from(parts.map(_.name))
       val pictures =
-        new PictureWriter(mainName, parts, existing, loaded, links, losses, limits)
-      val body = new BodyWriter(
-        document,
-        props,
-        sheet,
-        links,
-        losses,
-        limits,
-        numbering,
-        Some(pictures)
-      ).blocks(
-        document
-          .node(document.rootId)
-          .collect { case root: ElementNode => root.children }
-          .getOrElse(Vector.empty)
-      )
+        new PictureWriter(mainName, parts, existing, loaded, links, losses, limits, Some(taken))
       val shell = main
         .flatMap(tree)
         .getOrElse(
@@ -122,38 +112,203 @@ object DocxExport:
             declared = Vector("w" -> Wml.W, "r" -> Wml.R)
           )
         )
+      // The last section as the file kept it, where the import did not map the sections.
+      val keptSection =
+        shell.child(Wml.w("body")).toVector.flatMap(_.elements).filter(_.name == Wml.w("sectPr"))
+      val mapped = keptSection.isEmpty
+
+      // ---- Headers and footers (DX3): each story into the part it came from, the rest into new
+      // parts; two sections that name one part keep naming it while their stories are the same.
+      final class StoryPart(
+          val name: String,
+          val contentType: String,
+          val shell: XElem,
+          rels: Vector[DocxRelationship]
+      ):
+        val links    = new LinkIds(rels)
+        val pictures =
+          new PictureWriter(name, parts, rels, loaded, links, losses, limits, Some(taken))
+        val writer =
+          new BodyWriter(document, props, sheet, links, losses, limits, numbering, Some(pictures))
+        val existing = rels
+        var content  = Vector.empty[XElem]
+      val stories = scala.collection.mutable.LinkedHashMap.empty[String, StoryPart]
+      def storyContent(part: StoryPart, story: HeaderFooterNode): Vector[XElem] =
+        val written = part.writer.blocks(story.children)
+        if written.isEmpty then Vector(XElem(Wml.w("p"))) else written
+      def sameContent(a: Vector[XElem], b: Vector[XElem]): Boolean =
+        a.length == b.length && a.lazyZip(b).forall(_.same(_))
+      def resolvedPart(relationship: DocxRelationship): Option[PreservedPartNode] =
+        Option
+          .when(!relationship.external)(relationship)
+          .flatMap(found => PartName.resolve(Some(mainPart), found.target).toOption)
+          .flatMap(part => byName.get(part.value))
+      // The story shell a relationship of the main part names.
+      def storyShellOf(id: String): Option[PreservedPartNode] =
+        existing
+          .find(_.id == id)
+          .flatMap(resolvedPart)
+          .filter(part =>
+            part.merged && (part.contentType == Wml.HeaderType || part.contentType == Wml.FooterType)
+          )
+      def freshStory(story: HeaderFooterNode): String =
+        val (base, kind, contentType) = story.role match
+          case HeaderFooterRole.Header => ("header", Wml.HeaderRel, Wml.HeaderType)
+          case HeaderFooterRole.Footer => ("footer", Wml.FooterRel, Wml.FooterType)
+        val name = Iterator
+          .from(1)
+          .map(n => s"/word/$base$n.xml")
+          .find(candidate => !taken(candidate) && !stories.contains(candidate))
+          .get
+        taken += name
+        val root = XElem(
+          Wml.w(if story.role == HeaderFooterRole.Header then "hdr" else "ftr"),
+          declared = Vector("w" -> Wml.W, "r" -> Wml.R)
+        )
+        val part = new StoryPart(name, contentType, root, Vector.empty)
+        part.content = storyContent(part, story)
+        stories(name) = part
+        links.internal(kind, PartName.relative(Some(mainPart), PartName.unsafe(name)))
+      def place(story: HeaderFooterNode, linked: Option[(String, PreservedPartNode)]): String =
+        linked match
+          case Some((id, found)) if !stories.contains(found.name) =>
+            val part = new StoryPart(
+              found.name,
+              found.contentType,
+              tree(found).getOrElse(XElem(Wml.w("hdr"))),
+              found.relationships
+            )
+            part.content = storyContent(part, story)
+            stories(found.name) = part
+            id
+          case Some((id, found)) =>
+            val part = stories(found.name)
+            if sameContent(part.content, storyContent(part, story)) then id else freshStory(story)
+          case None => freshStory(story)
+
+      // ---- Sections (DX3): each section's `w:sectPr`, at its end. A section that came from the
+      // file writes its own setup into the element it had; one made in Ember writes its whole setup.
+      val sections = Sections.of(document)
+      val sectPrs  = sections.map { section =>
+        val node = section.node.flatMap(document.node).collect { case found: SectionSetupNode =>
+          found
+        }
+        val setup   = node.fold(FormatSet.empty)(_.setup)
+        val carrier = DocxSections.carrierOf(setup, limits)
+        val first   = section.index == 0
+        val own     = node.toVector.flatMap(found => HeaderFooters.own(document, found.id))
+        val carried = carrier.toVector.flatMap(_.elements).filter(DocxSections.isReference)
+        val bySlot  = own.map(story => (story.role, story.variant) -> story).toMap
+        val placed = scala.collection.mutable.HashSet.empty[(HeaderFooterRole, HeaderFooterVariant)]
+        // The file's references where they stand, as the file wrote them: a story goes back under
+        // its relationship; one to a part Ember keeps without reading, or of a kind Word does not
+        // name, stays; one whose story is gone goes with it.
+        val carriedReferences = carried.flatMap { reference =>
+          val id = reference.attr(Wml.r("id"))
+          DocxSections.slotOf(reference) match
+            case Some(slot) if mapped && bySlot.contains(slot) =>
+              Option.when(placed.add(slot)) {
+                val linked  = id.flatMap(found => storyShellOf(found).map(found -> _))
+                val written = place(bySlot(slot), linked)
+                if id.contains(written) then reference
+                else
+                  reference.copy(attributes =
+                    reference.attributes.map(attribute =>
+                      if attribute.name == Wml.r("id") then XAttr(attribute.name, written)
+                      else attribute
+                    )
+                  )
+              }
+            case Some(_) => Option.when(id.exists(storyShellOf(_).isEmpty))(reference)
+            case None    => Some(reference)
+        }
+        // A story made in Ember under a relationship of its own.
+        val added =
+          if !mapped then Vector.empty
+          else
+            own.filterNot(story => placed((story.role, story.variant))).map { story =>
+              DocxSections.reference(story.role, story.variant, place(story, None))
+            }
+        val references = carriedReferences ++ added
+        if !mapped && own.nonEmpty then
+          losses.add(DocxLossKind.DroppedContent, "a header or footer of a section the file keeps")
+        val values =
+          if carrier.isDefined then
+            setup.properties.filter(property => DocxSections.fields.exists(_.owns(property)))
+          else if node.isDefined || main.isEmpty || !first then
+            DocxSections.effective(section.setup, Option.when(!first)(section.start))
+          else Vector.empty
+        Option.when(
+          carrier.isDefined || node.isDefined || main.isEmpty || !first || references.nonEmpty
+        )(
+          DocxSections.write(values, carrier, references, first)
+        )
+      }
+      // A break ends the section before it: its `w:sectPr` goes into the paragraph before it.
+      val breaks = sections
+        .drop(1)
+        .flatMap { section =>
+          section.node.map(_ -> sectPrs(section.index - 1).getOrElse(Field.element("sectPr")))
+        }
+        .toMap
+      val finalSection = if mapped then sectPrs.lastOption.flatten.toVector else keptSection
+
+      val body = new BodyWriter(
+        document,
+        props,
+        sheet,
+        links,
+        losses,
+        limits,
+        numbering,
+        Some(pictures),
+        breaks
+      ).blocks(
+        document
+          .node(document.rootId)
+          .collect { case root: ElementNode => root.children }
+          .getOrElse(Vector.empty)
+      )
       // Every drawing under an id of its own: a copy made in Ember and a new picture get one (D-WL156).
       val withBody = Drawings.unique(shell.copy(children = shell.children.map {
         case element: XElem if element.name == Wml.w("body") =>
-          element.copy(children = body ++ element.elements.filter(_.name == Wml.w("sectPr")))
+          element.copy(children = body ++ finalSection)
         case other => other
       }))
-      val newParts = pictures.newParts.map(part => part.name -> part).toMap
+      val added    = pictures.newParts ++ stories.values.flatMap(_.pictures.newParts)
+      val newParts = added.map(part => part.name -> part).toMap
       // Every namespace beyond the standard is an extension, which a reader may pass by, as Word
       // declares its own (Wml.standard).
-      val extensions = withBody.descendants
-        .flatMap(element => element.name.namespace +: element.attributes.map(_.name.namespace))
-        .filter(namespace => namespace.nonEmpty && !Wml.standard(namespace))
-        .toVector
-        .distinct
-      val ignorable = withBody.attr(XName(Wml.Mc, "Ignorable")).toVector.flatMap(XmlTree.tokens)
-      val declaredIgnorable = ignorable.flatMap(token => XmlTree.namespacesOf(token)).toSet
-      val missing           = extensions.filterNot(declaredIgnorable)
-      val mainTree          =
-        if missing.isEmpty then withBody
+      def ignorable(root: XElem): XElem =
+        val extensions = root.descendants
+          .flatMap(element => element.name.namespace +: element.attributes.map(_.name.namespace))
+          .filter(namespace => namespace.nonEmpty && !Wml.standard(namespace))
+          .toVector
+          .distinct
+        val listed   = root.attr(XName(Wml.Mc, "Ignorable")).toVector.flatMap(XmlTree.tokens)
+        val declared = listed.flatMap(token => XmlTree.namespacesOf(token)).toSet
+        val missing  = extensions.filterNot(declared)
+        if missing.isEmpty then root
         else
-          withBody.withAttribute(
+          root.withAttribute(
             XName(Wml.Mc, "Ignorable"),
-            (ignorable ++ missing.map(ns => s"{$ns}")).mkString(" ")
+            (listed ++ missing.map(ns => s"{$ns}")).mkString(" ")
           )
-      // What the content still names: a relationship of content that nothing names is left out.
-      val named = mainTree.descendants
-        .flatMap(_.attributes)
-        .collect {
-          case XAttr(XName(Wml.R, _), value)       => value
-          case XAttr(XName(Wml.O, "relid"), value) => value
-        }
-        .toSet
+      val mainTree = ignorable(withBody)
+      // What the content of a part still names: a relationship of content that nothing names is
+      // left out.
+      def named(root: XElem): Set[String] =
+        root.descendants
+          .flatMap(_.attributes)
+          .collect {
+            case XAttr(XName(Wml.R, _), value)       => value
+            case XAttr(XName(Wml.O, "relid"), value) => value
+          }
+          .toSet
+      val mainNamed  = named(mainTree)
+      val storyTrees = stories.values.map { part =>
+        part.name -> ignorable(part.shell.copy(children = part.content))
+      }.toMap
       val wantStyles = styles.isEmpty && (sheet.styles.nonEmpty || !sheet.defaults.isEmpty)
       // The styles before the numbering part: both name the instances it holds.
       val writtenStyles =
@@ -169,7 +324,8 @@ object DocxExport:
       val wantApp = app.isEmpty && metadata.values.exists((name, _) =>
         DocxMetadata.elements.exists(e => e._1 == name && !e._2)
       )
-      val mainPart  = PartName.unsafe(mainName)
+      // Whether even pages have headers of their own: the document's, in its settings (D-WL162).
+      val oddEven   = HeaderFooters.oddEven(document)
       val stylesRel = Option.when(wantStyles)(
         DocxRelationship(
           links.fresh(),
@@ -191,11 +347,15 @@ object DocxExport:
           PartName.relative(Some(mainPart), PartName.unsafe(NumberingName))
         )
       )
-      val mainRelationships = existing.filter { relationship =>
-        if Wml.contentKinds(relationship.kind) then named(relationship.id) else true
-      } ++ links.result ++ stylesRel ++ numberingRel ++ settingsRel
+      def kept(rels: Vector[DocxRelationship], names: Set[String]) =
+        rels.filter(relationship => !Wml.contentKinds(relationship.kind) || names(relationship.id))
+      val mainRelationships =
+        kept(existing, mainNamed) ++ links.result ++ stylesRel ++ numberingRel ++
+          settingsRel
+      val storyRelationships = stories.values.map { part =>
+        part.name -> (kept(part.existing, named(storyTrees(part.name))) ++ part.links.result)
+      }.toMap
       // The parts the package reaches from its own relationships.
-      val byName      = parts.map(part => part.name -> part).toMap
       val packageRels =
         parts.flatMap(part =>
           part.incoming.filter(_.source.isEmpty).map(incoming => (incoming, part.name))
@@ -207,11 +367,13 @@ object DocxExport:
           Option.when(wantApp)((DocxIncoming(None, "rIdApp", Wml.ExtendedRel), AppName))
       def outgoing(name: String): Vector[DocxRelationship] =
         if name == mainName then mainRelationships
-        else byName.get(name).fold(Vector.empty)(_.relationships)
+        else
+          storyRelationships.getOrElse(name, byName.get(name).fold(Vector.empty)(_.relationships))
       def resolved(source: String, relationship: DocxRelationship): Option[PartName] =
         if relationship.external then None
         else PartName.resolve(Some(PartName.unsafe(source)), relationship.target).toOption
-      val generated = newParts.keySet ++ Set(mainName) ++ Option.when(wantStyles)(StylesName) ++
+      val generated = newParts.keySet ++ stories.keySet ++ Set(mainName) ++
+        Option.when(wantStyles)(StylesName) ++
         Option.when(wantNumbering)(NumberingName) ++ Option.when(
           wantSettings
         )(SettingsName) ++
@@ -235,7 +397,7 @@ object DocxExport:
         Option.when(wantNumbering)(NumberingName) ++ Option.when(
           wantSettings
         )(SettingsName) ++
-        parts.map(_.name) ++ pictures.newParts.map(_.name) ++ Option.when(wantCore)(
+        parts.map(_.name) ++ stories.keys ++ added.map(_.name) ++ Option.when(wantCore)(
           CoreName
         ) ++ Option.when(wantApp)(
           AppName
@@ -244,12 +406,16 @@ object DocxExport:
       def content(name: String): Step[(String, Array[Byte])] =
         if name == mainName then
           Step.pure(main.fold(Wml.MainType)(_.contentType) -> xml(name, mainTree))
+        else if storyTrees.contains(name) then
+          Step.pure(stories(name).contentType -> xml(name, storyTrees(name)))
         else if name == StylesName && wantStyles then
           Step.pure(Wml.StylesType -> xml(name, writtenStyles.get))
         else if name == NumberingName && wantNumbering then
           Step.pure(Wml.NumberingType -> xml(name, writtenNumbering.get))
         else if name == SettingsName && wantSettings then
-          Step.pure(Wml.SettingsType -> xml(name, DocxExport.settings))
+          Step.pure(
+            Wml.SettingsType -> xml(name, DocxSections.withOddEven(DocxExport.settings, oddEven))
+          )
         else if name == CoreName && wantCore then
           Step.pure(
             Wml.CoreType -> xml(name, DocxMetadata.write(DocxExport.core, metadata, core = true))
@@ -281,6 +447,12 @@ object DocxExport:
                 name,
                 tree(part).fold(DocxExport.app)(DocxMetadata.write(_, metadata, core = false))
               )
+            )
+          else if settings.contains(part) && mapped &&
+            tree(part).exists(found => DocxSections.oddEven(Some(found)) != oddEven)
+          then
+            Step.pure(
+              part.contentType -> xml(name, DocxSections.withOddEven(tree(part).get, oddEven))
             )
           else
             part.content match

@@ -4,6 +4,7 @@ import ember.editor.core.*
 import ember.editor.format.*
 import ember.editor.list.{ListItemNode, ListKind, ListNode, ListNumbering, NumberingIndex}
 import ember.editor.richtext.ParagraphNode
+import ember.editor.section.{FirstSectionNode, HeaderFooterNode, SectionNode}
 import ember.editor.table.{TableCellNode, TableNode, TableRowNode}
 
 import scala.collection.mutable
@@ -148,7 +149,15 @@ private[docx] object DocxLists:
             }
           case _ => ()
         }
-      case _ => ()
+      case section: SectionNode => stories(section.children)
+      case _                    => ()
+    // The headers and footers of a section hold lists as the body does (DX3).
+    def stories(ids: Vector[NodeId]): Unit =
+      ids.flatMap(document.node).foreach {
+        case story: HeaderFooterNode => container(story.id, story.children)
+        case _                       => ()
+      }
+    FirstSectionNode.of(document).foreach(first => stories(first.children))
     document.node(document.rootId).foreach {
       case root: ElementNode => container(root.id, root.children)
       case _                 => ()
@@ -250,6 +259,8 @@ private[docx] object DocxLists:
         case Some(root: RootNode) => out(root.id) = root.copy(children = children(root.children))
         case Some(cell: TableCellNode) =>
           out(cell.id) = cell.copy(children = children(cell.children))
+        case Some(story: HeaderFooterNode) =>
+          out(story.id) = story.copy(children = children(story.children))
         case _ => ()
     }
     (out.toMap, added.toVector.map(out))

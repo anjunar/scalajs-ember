@@ -332,6 +332,9 @@ object SchemaCheck:
       .fold(e => throw new IllegalStateException(e.kind), _.bytes)
     val listed = await(DocxExport.write(DocxNumberingSpec.lists, DocxMediaStore.inMemory()))
       .fold(e => throw new IllegalStateException(e.kind), _.bytes)
+    // Sections with headers and footers made in Ember (DX3).
+    val sectioned = await(DocxExport.write(DocxSectionSpec.made, DocxMediaStore.inMemory()))
+      .fold(e => throw new IllegalStateException(e.kind), _.bytes)
     val fixture = Fixtures.docx()
     val media   = DocxMediaStore.inMemory()
     val again   = await(
@@ -344,6 +347,7 @@ object SchemaCheck:
         "a new document with a picture" -> parts(schemas, None, pictured),
         "a new document with a table"   -> parts(schemas, None, tabled),
         "a new document with lists"     -> parts(schemas, None, listed),
+        "a new document with sections"  -> parts(schemas, None, sectioned),
         "the fixture"                   -> parts(schemas, Some(fixture), written)
       )
     do

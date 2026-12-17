@@ -6,6 +6,7 @@ import ember.editor.format.*
 import ember.editor.image.{ImageNode, MediaReference}
 import ember.editor.link.{LinkNode, LinkTarget, LinkUrlPolicy}
 import ember.editor.richtext.{BreakKind, BreakNode}
+import ember.editor.section.{HeaderFooterNode, SectionNode}
 import ember.editor.table.{ColumnAlignment, TableCellNode, TableNode, TableRowNode}
 
 /** Node ids for the nodes of an import, each issued once. */
@@ -44,6 +45,21 @@ private[docx] enum Block:
   /** A table: its rows fill the grid, `columns` wide (D-WL139). */
   case Table(format: Vector[FormatProperty], columns: Int, rows: Vector[RowBlock])
 
+  /** Where a section ends in the body: the `w:sectPr` of the paragraph before it, which the import
+    * turns into the start of the next section (DX3).
+    */
+  case SectionEnd(sectPr: XElem)
+
+  /** A section break: the next section's setup and its headers and footers (D-WL161). */
+  case Section(setup: Vector[FormatProperty], stories: Vector[StoryBlocks])
+
+/** A header or footer as the import reads it. */
+private[docx] final case class StoryBlocks(
+    role: ember.editor.section.HeaderFooterRole,
+    variant: ember.editor.section.HeaderFooterVariant,
+    blocks: Vector[Block]
+)
+
 /** A row of a table as the import reads it. */
 private[docx] final case class RowBlock(format: Vector[FormatProperty], cells: Vector[CellBlock])
 
@@ -60,7 +76,8 @@ private[docx] final class ReadContext(
     val losses: DocxLoss.Report,
     val numbering: Option[DocxNumbering.Uses] = None,
     val media: Map[String, (String, MediaReference)] = Map.empty,
-    val pictures: Boolean = false
+    val pictures: Boolean = false,
+    val sections: Boolean = false
 ):
   private var groups = 0
 
@@ -93,12 +110,14 @@ private[docx] final class BodyReader(context: ReadContext):
   // -------------------------------------------------------------------------------------------
 
   /** The blocks of a story: the body, a cell, a content control. `leading` are markers that stood
-    * before them, for the first paragraph.
+    * before them, for the first paragraph. `top` says that they stand at the body's level, where a
+    * paragraph may end a section.
     */
   def blocks(
       children: Vector[XElem],
       wraps: Vector[DocxWrapper],
-      leading: Vector[Inline] = Vector.empty
+      leading: Vector[Inline] = Vector.empty,
+      top: Boolean = false
   ): Vector[Block] =
     val out     = Vector.newBuilder[Block]
     var pending = leading // markers between blocks, for the next paragraph
@@ -106,18 +125,40 @@ private[docx] final class BodyReader(context: ReadContext):
       val local = if child.name.namespace == Wml.W then child.name.local else ""
       local match
         case "p" =>
-          out += paragraph(child, wraps, pending)
+          // A paragraph of the body that ends a section: its `w:sectPr` becomes a section break
+          // after it (DX3).
+          val sectPr =
+            if top && context.sections then
+              child.child(Wml.w("pPr")).flatMap(_.child(Wml.w("sectPr")))
+            else None
+          val bare = sectPr.fold(child)(_ =>
+            child.copy(children = child.children.map {
+              case pPr: XElem if pPr.name == Wml.w("pPr") =>
+                pPr.copy(children = pPr.children.filter {
+                  case found: XElem => found.name != Wml.w("sectPr")
+                  case _            => true
+                })
+              case other => other
+            })
+          )
+          out += paragraph(bare, wraps, pending)
           pending = Vector.empty
+          sectPr.foreach(found => out += Block.SectionEnd(found))
         case "sdt" =>
           val content = child.child(Wml.w("sdtContent")).toVector.flatMap(_.elements)
           val inner   =
-            blocks(content, wraps :+ wrapper(child, keep = name => name.local != "sdtContent"))
+            blocks(
+              content,
+              wraps :+ wrapper(child, keep = name => name.local != "sdtContent"),
+              top = top
+            )
           if inner.isEmpty then
             out += foreignBlock(child, ForeignDisplay.Box("Content control"), wraps)
           else out ++= inner
         case "customXml" =>
           val content = child.elements.filterNot(_.name == Wml.w("customXmlPr"))
-          val inner   = blocks(content, wraps :+ wrapper(child, keep = _ == Wml.w("customXmlPr")))
+          val inner   =
+            blocks(content, wraps :+ wrapper(child, keep = _ == Wml.w("customXmlPr")), top = top)
           if inner.isEmpty then out += foreignBlock(child, ForeignDisplay.Hidden, wraps)
           else out ++= inner
         case "proofErr" => ()
@@ -467,16 +508,18 @@ private[docx] object BodyReader:
 /** The node ids of the blocks an import read, and the nodes. */
 private[docx] object Blocks:
 
-  /** The nodes of `blocks` under fresh ids, merging adjacent text of the same marks. Returns the
-    * ids of the blocks in order and every node.
+  /** The nodes of `blocks` under fresh ids, merging adjacent text of the same marks, and of the
+    * headers and footers of the first section, `first`, after them. Returns the ids of the blocks
+    * in order, every node and the ids of the first section's stories.
     */
   def build(
       blocks: Vector[Block],
       ids: Ids,
-      sheet: StyleSheet
-  ): (Vector[NodeId], Vector[EditorNode]) =
+      sheet: StyleSheet,
+      first: Vector[StoryBlocks] = Vector.empty
+  ): (Vector[NodeId], Vector[EditorNode], Vector[NodeId]) =
     val nodes                                          = Vector.newBuilder[EditorNode]
-    val groups                                         = Groups(blocks)
+    val groups                                         = Groups(blocks ++ first.flatMap(_.blocks))
     def inlines(items: Vector[Inline]): Vector[NodeId] =
       merged(items).map {
         case Inline.Text(text, marks) =>
@@ -562,7 +605,26 @@ private[docx] object Blocks:
           FormatSet.from(groups.format(format))
         )
         id
-    (blocks.map(block), nodes.result())
+      case Block.Section(setup, stories) =>
+        val id = ids.next()
+        nodes += SectionNode(id, FormatSet.from(setup), stories.map(story))
+        id
+      case Block.SectionEnd(_) =>
+        // Replaced by a section before the build; one left over is a break without properties.
+        val id = ids.next()
+        nodes += SectionNode(id)
+        id
+    // A header or footer: its blocks, an empty paragraph where it has none (D-WL161).
+    def story(read: StoryBlocks): NodeId =
+      val id       = ids.next()
+      val children =
+        if read.blocks.nonEmpty then read.blocks.map(block)
+        else Vector(block(Block.Paragraph(Vector.empty, None, Vector.empty, MarkSet.empty)))
+      nodes += HeaderFooterNode(id, read.role, read.variant, children)
+      id
+    val top     = blocks.map(block)
+    val stories = first.map(story)
+    (top, nodes.result(), stories)
 
   /** The wrapper groups of an import numbered in the order they first stand in the document. The
     * reader takes a number for a wrapper before it knows whether the wrapper keeps any content, so
@@ -594,6 +656,8 @@ private[docx] object Blocks:
               cell.blocks.foreach(block)
             }
           }
+        case Block.Section(_, stories) => stories.foreach(_.blocks.foreach(block))
+        case Block.SectionEnd(_)       => ()
       blocks.foreach(block)
       order.iterator.zipWithIndex.map((group, index) => group -> s"g${index + 1}").toMap
 

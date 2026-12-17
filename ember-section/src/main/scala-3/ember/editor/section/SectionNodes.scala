@@ -124,7 +124,7 @@ private object SectionSetup:
 
   def validate(node: SectionSetupNode, document: DocumentRead): Vector[Violation] =
     val foreign = node.setup.properties.collect {
-      case property if !page(property.propertyId) =>
+      case property if !page(property.propertyId) && !property.isInstanceOf[SectionCarrier] =>
         Violation.reject(
           node,
           s"A section carries page properties, not `${property.propertyId.value}`.",

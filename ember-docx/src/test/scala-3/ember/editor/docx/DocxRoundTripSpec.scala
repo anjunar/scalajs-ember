@@ -6,6 +6,9 @@ import ember.editor.format.*
 import ember.editor.json.{DocumentJson, JsonText, JsonValue}
 import ember.editor.link.{LinkNode, LinkTarget, LinkUrlPolicy}
 import ember.editor.richtext.{BreakNode, HeadingNode, ParagraphNode, StandardMarks}
+import ember.editor.field.{FieldExtension, FieldHtml, FieldJsonCodecs}
+import ember.editor.note.{NoteExtension, NoteHtml, NoteJsonCodecs}
+import ember.editor.section.*
 import org.scalatest.flatspec.AsyncFlatSpec
 import org.scalatest.matchers.should.Matchers
 
@@ -27,7 +30,7 @@ final class DocxRoundTripSpec extends AsyncFlatSpec with Matchers:
     for imported <- read(Fixtures.docx())
     yield
       val document   = imported.document
-      val paragraphs = blocks(document)
+      val paragraphs = blocks(document).filterNot(_.isInstanceOf[SectionNode])
       paragraphs should have length 3
       val first = paragraphs(0).asInstanceOf[ParagraphNode]
       first.format.get(ParagraphStyle.propertyId) shouldBe Some(
@@ -53,15 +56,22 @@ final class DocxRoundTripSpec extends AsyncFlatSpec with Matchers:
         .get
         .head should
         include("fldSimple")
-      // The paragraph that ends a section keeps its section among its extras.
+      // The paragraph that ends a section gives its properties to the first section, in the head;
+      // the body's last section begins after it (DX3).
       paragraphs(1)
         .asInstanceOf[ParagraphNode]
         .format
         .get(DocxParagraphExtras.propertyId)
-        .collect { case extras: DocxParagraphExtras =>
-          extras.xml
-        }
-        .get should include("w:sectPr")
+        .collect { case extras: DocxParagraphExtras => extras.xml }
+        .getOrElse("") should not include "w:sectPr"
+      blocks(document)(2) shouldBe a[SectionNode]
+      val sections = Sections.of(document)
+      sections.map(_.setup.size.landscape) shouldBe Vector(false, true)
+      sections.map(_.setup.columns.count) shouldBe Vector(2, 1)
+      sections.map(_.setup.titlePage) shouldBe Vector(false, true)
+      sections(1).start shouldBe SectionStart.NextPage
+      FirstSectionNode.of(document).map(_.setup.get(DocxSectionExtras.propertyId).nonEmpty) shouldBe
+        Some(true)
       val third = children(document, paragraphs(2).id)
       third.collect { case foreign: ForeignInlineNode => foreign.display.name } shouldBe
         Vector("Picture", "Kundennummer")
@@ -505,7 +515,20 @@ final class DocxRoundTripSpec extends AsyncFlatSpec with Matchers:
 
 object DocxRoundTripSpec:
 
-  val profile: DocumentProfile = new DocumentProfile(additions = Vector(DocxFormat.addition()))
+  /** The pages as `ember-layout` adds them, without that module: sections, notes and fields (DX3).
+    */
+  val pages: ProfileAddition =
+    ProfileAddition(
+      "pages",
+      generator =>
+        Vector(SectionExtension(generator), NoteExtension(generator), FieldExtension(generator)),
+      SectionJsonCodecs.json ++ NoteJsonCodecs.json ++ FieldJsonCodecs.json,
+      SectionHtml.html ++ NoteHtml.html ++ FieldHtml.html
+    )
+
+  /** The Word level: DOCX on the pages. */
+  val profile: DocumentProfile =
+    new DocumentProfile(additions = Vector(DocxFormat.addition(), pages))
 
   val schema: Schema =
     ExtensionResolver.resolve(profile.extensions(NodeIdGenerator.sequential("n"))) match

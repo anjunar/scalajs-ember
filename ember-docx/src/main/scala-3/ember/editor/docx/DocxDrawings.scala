@@ -482,7 +482,8 @@ private[docx] final class PictureWriter(
     loaded: Map[MediaReference, Array[Byte]],
     links: LinkIds,
     losses: DocxLoss.Report,
-    limits: DocxLimits
+    limits: DocxLimits,
+    taken: Option[scala.collection.mutable.HashSet[String]] = None
 ):
 
   private val main = PartName.unsafe(mainName)
@@ -511,10 +512,11 @@ private[docx] final class PictureWriter(
 
   private val idOf = scala.collection.mutable.Map.from(targetOf.toVector.reverse.map(_.swap))
 
-  private val names = scala.collection.mutable.HashSet.from(parts.map(_.name))
+  // The part names in use, shared by the writers of every part of one export (DX3).
+  private val names = taken.getOrElse(scala.collection.mutable.HashSet.from(parts.map(_.name)))
   private val added = scala.collection.mutable.LinkedHashMap.empty[MediaReference, NewPicturePart]
 
-  /** The parts this export adds. */
+  /** The parts this writer added. */
   def newParts: Vector[NewPicturePart] = added.values.toVector
 
   private def relate(name: String): String =

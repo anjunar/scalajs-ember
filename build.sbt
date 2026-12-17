@@ -1234,15 +1234,19 @@ lazy val emberDocumentFormats = projectMatrix
     )
   )
 
-// WL7, stages DX1 and DX2 (docs/WORD-LEVEL-PLAN.md, 5.10 and appendix B): DOCX as an exchange format of the Word
+// WL7, stages DX1 to DX3 (docs/WORD-LEVEL-PLAN.md, 5.10 and appendix B): DOCX as an exchange format of the Word
 // profile. An own ZIP container and an own strict XML reader and writer, the Open Packaging Conventions, the mapping
 // of WordprocessingML to Ember and back, preservation of what the mapping does not understand and the loss report.
+// DX3 maps sections, headers and footers, notes and fields onto the nodes of `ember-section`, `-note` and `-field`.
 // Headless and cross-built; no view module and no third-party library (section 7).
 lazy val emberDocx = projectMatrix
   .in(file("ember-docx"))
   .withId("ember-docx")
   .dependsOn(
     emberDocumentFormats,
+    emberSection,
+    emberNote,
+    emberField,
     emberHistory % "test->compile"
   )
   .settings(
@@ -1269,7 +1273,10 @@ lazy val emberDocx = projectMatrix
         "ember-standard-formats",
         "ember-history",
         "ember-decoration",
-        "ember-document-formats"
+        "ember-document-formats",
+        "ember-section",
+        "ember-note",
+        "ember-field"
       ),
       forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports
     )

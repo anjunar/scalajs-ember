@@ -8,6 +8,7 @@ import ember.editor.format.*
 import ember.editor.link.LinkNode
 import ember.editor.list.{ListItemNode, ListKind, ListNode, ListNumbering, ListNumberings}
 import ember.editor.richtext.{BreakKind, BreakNode, ParagraphNode, ThematicBreakNode}
+import ember.editor.section.SectionNode
 import ember.editor.table.{ColumnAlignment, ColumnSpan, CoveredType, RowSpan, TableCellNode, TableGrid, TableNode, Tables}
 
 /** The ids of the main part's relationships to links: one per target, the ids the file had where a
@@ -84,7 +85,8 @@ private[docx] final class BodyWriter(
     losses: DocxLoss.Report,
     limits: DocxLimits,
     numbering: DocxNumbering.Writer,
-    pictures: Option[PictureWriter] = None
+    pictures: Option[PictureWriter] = None,
+    breaks: Map[NodeId, XElem] = Map.empty
 ):
 
   private def fragment(text: String): Option[XElem] = XmlTree.parse(text, limits).toOption
@@ -144,9 +146,25 @@ private[docx] final class BodyWriter(
   // Blocks
   // -------------------------------------------------------------------------------------------
 
-  /** The blocks of a story. */
+  /** The blocks of a story. A section break leaves the `w:sectPr` of the section it ends, `breaks`
+    * gives it, in the paragraph before it (DX3); it stands in the wrappers of the block before it,
+    * so that a content control around both stays one.
+    */
   def blocks(ids: Vector[NodeId]): Vector[XElem] =
-    nest(ids.flatMap(document.node).flatMap(block(_)))
+    val items = Vector.newBuilder[Wrapped]
+    var wraps = Vector.empty[DocxWrapper]
+    ids.flatMap(document.node).foreach {
+      case marker: SectionNode =>
+        items += Wrapped(
+          XElem(DocxSections.Break, children = breaks.get(marker.id).toVector),
+          wraps
+        )
+      case node =>
+        val written = block(node)
+        written.lastOption.foreach(last => wraps = last.wraps)
+        items ++= written
+    }
+    DocxSections.attach(nest(items.result()))
 
   private def blockWraps(format: FormatSet): Vector[DocxWrapper] =
     format

@@ -195,6 +195,13 @@ final case class PageVerticalAlignment(align: PageAlign) extends FormatProperty:
 object PageVerticalAlignment
     extends FormatPropertyType[PageVerticalAlignment]("ember.section.vertical-alignment/1")
 
+/** A property that a format keeps on a section beside the page vocabulary (DX3, D-WL179): what an
+  * imported file said of the section that Ember does not model, such as DOCX's document grid or
+  * line numbers, which that format's export writes back. The composer, the views and the commands
+  * pass it by; a section keeps it through copies and changes of its page setup.
+  */
+trait SectionCarrier extends FormatProperty
+
 /** The descriptors of the page vocabulary, for an extension to contribute. */
 object PageProperties:
 
