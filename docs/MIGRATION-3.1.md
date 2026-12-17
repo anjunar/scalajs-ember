@@ -63,7 +63,9 @@ columns have the style class `ember-fx-column-line`.
 
 ## 4. API
 
-New types, objects and concrete methods only; no field of an existing case class and no abstract member of a trait
-an application implements is new. A measurer of `ember-layout` of its own mixes in `StoryMeasurer` to give headers
-and footers their heights and a note's reference its line; one that does not gives pages no header or footer
-height and puts every reference on the last line of its block, as in 3.0. The measurers of both page views mix it in.
+TASTy-MiMa compared every 3.0.0 artifact with its 3.1.0-SNAPSHOT counterpart at `f52b483`, 41 Scala.js and 38 JVM
+artifacts, and found no problem in any (appendix S.7 of the plan). 3.1 has new types, objects and concrete methods
+only; no field of an existing case class and no abstract member of a trait an application implements is new. A
+measurer of `ember-layout` of its own mixes in `StoryMeasurer` to give headers and footers their heights and a
+note's reference its line; one that does not gives pages no header or footer height and puts every reference on
+the last line of its block, as in 3.0. The measurers of both page views mix it in.
