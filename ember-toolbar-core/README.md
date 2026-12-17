@@ -25,6 +25,8 @@ stays `ember.editor.toolbar`, and `ember-toolbar` depends on this module, so cod
 | `ToolbarChoice` | One of a fixed set of values (`ToolbarOption`s), such as a paragraph's alignment |
 | `ToolbarValue` | A value of an open range the user may type: a font, a size, a colour (`ValueKind`) |
 | `ToolbarGallery` | Entries that show what they do (`GalleryEntry` with a `Preview`), such as a document's styles |
+| `ToolbarNumber`, `ToolbarGrid` | A number with its unit and steps, and rows by columns picked in a grid: for a ribbon; the toolbars leave them out |
+| `IconSet`, `IconShape` | Drawings by name, as path data with a view box ([`ember-icons`](../ember-icons/README.md) has the ribbon's) |
 | `ToolbarDialog` | Opens a dialog whose form it builds when it opens (`DialogForm`) |
 | `DialogForm`, `FormSection`, `FormField`, `FormOption` | A dialog described without a platform: sections of text fields (with suggestions), text of several lines (`Lines`, 3.4), choices (with a colour swatch) and check boxes (`"true"`, `"false"`, or `""` for mixed), and what applying the values does |
 | `ValueState` | Enabled, and the current value of a choice, value or gallery (`None` where the selection holds several) |

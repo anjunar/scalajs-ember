@@ -19,10 +19,14 @@ sbt ember-fx-demo/run
 A window opens on the tab **Word-Dokument**: the Word editor in German over a short sample document on A4 pages, the
 same document as on the browser demo's Word page. It shows styles and character formatting, numbered headings and a
 multilevel list, a table with a table style and a merged row, Find and Replace (Ctrl+F, Ctrl+H, F3), spelling, the
-ruler, the status bar with the switch to the flow view and the zoom, and the Layout group with Page Setup; a header
+ruler, the status bar with the switch to the flow view and the zoom; a header
 and a footer with "Seite X von Y", a table of contents, a footnote and fields, a comment and tracked changes, and a
 section with line numbers, a floating picture and a text box (the hyphenation it asks for only the browser draws). JavaFX shows no SVG, so the picture is a PNG
-the demo draws into a temporary file at start (`WordView.picture`), its profile accepting `file:` sources. The demo
+the demo draws into a folder of its own at start (`WordPictures`), its profile accepting `file:` sources; the folder goes with the program.
+
+Its commands are in the ribbon ([`ember-fx-ribbon`](../ember-fx-ribbon/README.md)), and only there: with the mouse, or with `Alt` or
+`F10` and the key tips. **Datei** is a tab of the demo's own, as an application would add one: it opens and saves DOCX files and
+prints. A click on a picture, or the caret in a table or a header, brings their tabs. The demo
 ships no dictionary, so its spell check knows only the sample's two typos; an application hands the Hunspell checker
 of [`ember-fx-spelling`](../ember-fx-spelling/README.md) instead.
 
@@ -50,8 +54,10 @@ The list is in the plan, appendix J.4 ([docs/JAVAFX-PLAN.md](../docs/JAVAFX-PLAN
 | File | Content |
 | --- | --- |
 | `DemoWindow.scala` | The window's two tabs, each view built when its tab is first shown |
-| `WordView.scala` | The Word editor with pages over `WordSample`, in German, with the typo checker |
+| `WordView.scala` | The Word editor with pages over `WordSample`, in German, under the ribbon, with the typo checker; `open` and `save` of the File tab |
+| `WordPictures.scala` | The pictures of the document as files in a folder of the demo's own |
+| `word.css` | The ribbon, the ruler, the desk and the status bar without gaps between them |
 | `DemoView.scala` | `Article` (the `@reflect` model) and `DemoView`: the form, the editor with every plug-in, the buttons |
 | `FxDemo.scala` | `main`: the JavaFX toolkit, the window, the picture |
-| `../ember-demo/shared/scala-3/.../WordSample.scala` | The Word sample document, compiled into both demos |
-| `FxDemoSpec.scala` | The views in a window on the FX thread: the Word sample on pages, kept through the flow view; the form's sample shown, submitted, an empty body refused, the modes switch |
+| `../ember-demo/shared/scala-3/.../WordSample.scala`, `WordFile.scala` | The Word sample document and the File tab, compiled into both demos |
+| `FxDemoSpec.scala` | The views in a window on the FX thread: the Word sample on pages, kept through the flow view; the ribbon with every command the toolbar had, and no toolbar; a DOCX file saved and opened; the form's sample shown, submitted, an empty body refused, the modes switch |

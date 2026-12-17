@@ -48,6 +48,21 @@ again. JavaFX has no spell checker of its own: with a dictionary (`FxDocumentEdi
 Hunspell's through [`ember-fx-spelling`](../ember-fx-spelling/README.md)) misspelt words get a wavy line, and the context menu over one offers its
 suggestions and Ignore All.
 
+### Another command surface
+
+An addition may bring the editor's command surface: an `FxEditorChromeAddition`, such as the ribbon of
+[`ember-fx-ribbon`](../ember-fx-ribbon/README.md). Its `FxEditorChrome` then stands where the toolbar would be, and there is no
+toolbar (`toolbar` is `null`). `FxEditorChromeHost` hands it what it needs: the toolbar's groups, the items' parts, the
+dialogs, every key and press in the editor, a chord it does not use itself, the walk through the editor's regions (`F6`,
+`Ctrl+F6`) and a click on a picture that selects it.
+
+| Member of `FxDocumentEditor` | Role |
+| --- | --- |
+| `chrome` | What an addition brought in the toolbar's place, once mounted |
+| `shell` | The editor around the document: its clipboard for buttons, pages and zoom to fit, the ruler, printing, a picture file |
+| `showDialog(id)`, `openDialog`, `refreshCommands()` | Whichever surface has the commands |
+| `rulerShown`, `showRuler(on)` | The ruler above the pages, shown or not |
+
 ## Example
 
 ```scala

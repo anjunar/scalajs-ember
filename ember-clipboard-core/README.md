@@ -27,6 +27,10 @@ that uses `scala-ee-ui-ember-clipboard` compiles unchanged (TASTy-checked agains
 | Operations | `ClipboardService` (copy, cut, paste, move), `ClipboardCommands`, `ClipboardExtension`, `PendingCut` |
 | Ports | `ClipboardPort` (synchronous), `AsyncClipboardPort` |
 
+`ClipboardCodec.carrying` (`FragmentHtml`) writes the fragment into the HTML as well, in an attribute of the first element,
+for a clipboard that hands over HTML and text only, the one a browser's button reads. Read back, the fragment counts only
+where the text it came with is still the same; changed by another program, the HTML counts.
+
 What stays in `ember-clipboard`: the browser's event controller, the `DataTransfer` port and the drop controller.
 The exchange contract (formats, envelope, limits, what copy and paste keep) is described in
 [`ember-clipboard`'s README](../ember-clipboard/README.md#exchange-contract); it is this module's.

@@ -57,6 +57,9 @@ val clipboard = new BrowserClipboardController(
 clipboard.dispose()
 ```
 
+A button has no clipboard event. `copy(cut)` runs the browser's own command, which the controller answers with every format;
+`paste(data)` takes what `BrowserAsyncClipboard` read, after the user allowed it.
+
 Headless, without any browser events:
 
 ```scala

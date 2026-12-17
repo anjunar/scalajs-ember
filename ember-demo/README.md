@@ -40,25 +40,27 @@ Reload the page after a Scala build; CSS is served directly from the repository 
 - **Write an article** — headings, text formatting, quotes, a numbered list and a link.
 - **Notes & lists** — nested lists with indent/outdent.
 - **Code & media** — a Scala code block with syntax highlighting, an image from the repository,
-  and a divider. The "Code" ribbon entry opens language selection: create a block with a
+  and a divider. The "Code" entry of the toolbar opens language selection: create a block with a
   language, change the language, or lift a code block back to text.
 - **Empty document** — a genuinely editable blank page.
 - **Word-Dokument** — the Word editor (`ember-document-control`) with pages, over a short German sample document: styles
   and character formatting, numbered headings and a multilevel list, a table with a table style and a merged row, Find
   and Replace (Ctrl+F, Ctrl+H, F3), the browser's own spell check (two typos on purpose), the ruler, the status bar
-  with the switch to the flow view and the zoom, and the Layout group with Page Setup; a header and a footer with
+  with the switch to the flow view and the zoom; a header and a footer with
   "Seite X von Y", a table of contents, a footnote, a cross-reference and a date field, a comment and two tracked
   changes with the reviewing pane, and a section of its own with line numbers, a floating picture
   (`dev/landscape.svg`), a text box and automatic hyphenation. The JavaFX demo shows the same
-  document (`shared/scala-3`, `WordSample`). It is mounted in the browser after hydration, so the Pages build renders
+  document (`shared/scala-3`, `WordSample`). Its commands are in the ribbon ([`ember-ribbon`](../ember-ribbon/README.md)), and only
+  there: with the mouse, or with `Alt+F10` and the key tips. **Datei** is a tab of the demo's own, as an application would add one:
+  it opens and saves DOCX files, which stay on the computer, and prints (`WordFile`). The page is mounted in the browser after hydration, so the Pages build renders
   its heading and not the editor; leaving the page keeps its document and view, not its history.
 
 Navigation uses hash-route links, including browser back/forward. Each example keeps its
 document, selection and undo history across navigation. Reloading the page discards changes —
 there is no backend and no autosave. JSON and Markdown can be downloaded from the source view.
 
-The ribbon groups history, font, paragraph, lists and insert actions. Active formats are shown;
-unavailable actions are disabled. Keyboard: one tab stop for the ribbon, arrow keys/Home/End
+The toolbar of the Markdown examples groups history, font, paragraph, lists and insert actions. Active formats are shown;
+unavailable actions are disabled. Keyboard: one tab stop for the toolbar, arrow keys/Home/End
 between its actions; Ctrl+Z / Ctrl+Shift+Z drive undo/redo. Inside the editor, Tab indents lists
 and code; Escape then Tab leaves the editing surface.
 
@@ -68,7 +70,7 @@ edited by URL, alt text, title and width. File uploads need an application servi
 wired up in this local demo.
 
 Other features: light/dark, reading mode, reset with confirmation, and a toggleable live view for
-Markdown, JSON, HTML and the document tree. On narrow screens, navigation and ribbon stay
+Markdown, JSON, HTML and the document tree. On narrow screens, navigation and toolbar stay
 horizontally scrollable, and the source view moves below the editor.
 
 ## Format limits
@@ -97,5 +99,5 @@ whose sizes the build measures against a budget.
 ## Related modules
 
 - [`ember-standard`](../ember-standard/README.md), [`ember-toolbar`](../ember-toolbar/README.md), [`ember-code-highlighting`](../ember-code-highlighting/README.md) — the feature set this demo assembles.
-- [`ember-document-control`](../ember-document-control/README.md), [`ember-page`](../ember-page/README.md) — the Word editor and its pages.
+- [`ember-document-control`](../ember-document-control/README.md), [`ember-page`](../ember-page/README.md), [`ember-ribbon`](../ember-ribbon/README.md) — the Word editor, its pages and its ribbon.
 - [`ember-integration`](../ember-integration/README.md) — the separate, unpublished browser test harness (not a demo).

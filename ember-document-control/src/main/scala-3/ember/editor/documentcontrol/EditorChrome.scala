@@ -5,6 +5,7 @@ import com.anjunar.scalaee.ui.component.Runtime
 import ember.editor.actions.{EditorAddition, EditorParts}
 import ember.editor.browser.{SelectionPort, Shortcut}
 import ember.editor.core.*
+import ember.editor.decoration.*
 import ember.editor.image.ImageNode
 import ember.editor.input.{KeyChord, WriteIntent}
 import ember.editor.toolbar.{DialogForm, FormDialog, ToolbarGroup}
@@ -174,6 +175,39 @@ final class EditorChromeHost private[documentcontrol] (
     surface.addEventListener("dblclick", clicked)
     Subscription(() => surface.removeEventListener("dblclick", clicked))
 
+  /** Shows what is selected in the document in a quiet colour while a text field of the chrome or
+    * of its dialogs has the focus: a page has one selection only, the field's then, and one would
+    * not see what a command is about (9.1). JavaFX draws the document's selection whatever has the
+    * focus.
+    */
+  def keepSelectionShown(): Subscription =
+    val painted      = new ManualDecorations()
+    val layer        = editor.decorations.add(painted)
+    var away         = false
+    def draw(): Unit = painted.set(
+      if away then EditorChromeHost.selected(editor.session.state) else DecorationSet.empty
+    )
+    def went(target: dom.EventTarget): Unit =
+      val now = target match
+        case field: dom.Element =>
+          container.contains(field) && !surface.contains(field) &&
+          Set("INPUT", "TEXTAREA", "SELECT")(field.tagName)
+        case _ => false
+      if now != away then
+        away = now
+        draw()
+    val came: js.Function1[dom.FocusEvent, Unit] = event => went(event.target)
+    val left: js.Function1[dom.FocusEvent, Unit] = event => went(event.relatedTarget)
+    container.addEventListener("focusin", came)
+    container.addEventListener("focusout", left)
+    val commits = editor.session.onCommit(_ => if away then draw())
+    Subscription { () =>
+      container.removeEventListener("focusin", came)
+      container.removeEventListener("focusout", left)
+      commits.dispose()
+      layer.dispose()
+    }
+
   /** Whether the keyboard is a Mac's, for how shortcuts are written. */
   def mac: Boolean = editor.keyboardIsMac
 
@@ -190,6 +224,36 @@ final class EditorChromeHost private[documentcontrol] (
       status
     )
     Subscription(() => walk.dispose())
+
+private[documentcontrol] object EditorChromeHost:
+
+  private val Away =
+    DecorationStyle("ember-selection-away", background = Some(DecorationColor(128, 128, 128, 0.3)))
+
+  /** The selected text as one decoration, from its first run to its last; none for a caret. */
+  def selected(state: EditorState): DecorationSet =
+    val document = state.document
+    state.selection match
+      case Some(range: RangeSelection) if !range.isCollapsed =>
+        val (start, end) = range.ordered(document)
+        // A point between nodes stands for the text nearest to it inside the range.
+        lazy val texts = document.inDocumentOrder.collect {
+          case text: TextNode
+              if document.comparePoints(start, Point.textBefore(text.id, 0)) <= 0 &&
+                document.comparePoints(Point.textBefore(text.id, text.text.length), end) <= 0 =>
+            text
+        }.toVector
+        val from = start match
+          case point: Point.Text => Some(point.node -> point.utf16Offset)
+          case _                 => texts.headOption.map(_.id -> 0)
+        val to = end match
+          case point: Point.Text => Some(point.node -> point.utf16Offset)
+          case _                 => texts.lastOption.map(text => text.id -> text.text.length)
+        (from, to) match
+          case (Some((first, at)), Some((last, until))) if first != last || at < until =>
+            DecorationSet.of(first, Vector(Decoration.inline(first, at, last, until, Away)))
+          case _ => DecorationSet.empty
+      case _ => DecorationSet.empty
 
 /** The walk through an editor's regions. The panes are what additions put into the editor's
   * element, such as the reviewing pane.

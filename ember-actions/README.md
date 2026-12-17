@@ -74,6 +74,46 @@ page and with half a centimetre left for the text; `addTab`, `moveTab` and `remo
 paragraph's stops and give them to every selected paragraph. Each change is one step of the history. `step` is the
 grid the editors snap to (a quarter centimetre, or an eighth of an inch in English), `RulerState.snap` the snapping.
 
+## The ribbon
+
+What a ribbon needs of the Word profile is here too, for both platforms ([the ribbon's plan](../docs/RIBBON-PLAN.md),
+sections 5, 6 and 16); [`ember-ribbon`](../ember-ribbon/README.md) and
+[`ember-fx-ribbon`](../ember-fx-ribbon/README.md) draw it. An application that mounts no ribbon links none of it.
+
+| Type | Role |
+| --- | --- |
+| `DocumentRibbon.word`, `.mail` | The definition: Word's seven tabs and the contextual ones as far as the editor's own items go, and the one tab of a mail composer |
+| `RibbonAddition` | What an `EditorAddition` adds to a ribbon: items of its own, their words, a fragment that places items. The page module's and the review's additions are such |
+| `EditorParts` | What such items are made from: the session, the actions, the words, the shell, the profile's link and media policies |
+| `RibbonOptions` | What an application says of its ribbon: icons, fragments, a last word over the definition, the state to start with and to store, the theme |
+| `DocumentActions.ribbonItems` | The 22 items a ribbon has and the toolbar does not, such as Format Painter, Link and Symbol; an application may put one into a toolbar's group of its own |
+| `EditorShell`, `ShellActions` | The editor around the document as 13 more items see it: its clipboard, pages and zoom, the ruler, printing, choosing a picture file |
+| `RibbonText` | The ribbon's words in English and German: labels, one line of help for each control, fixed key tips |
+| `ShortcutHints` | Which keys do what an item does, as the platform writes them |
+| `RibbonSetup.model` | The `RibbonModel` of one editor from all of these |
+
+An application's own tab is a fragment with items of its own:
+
+```scala
+object FileTab extends EditorAddition with RibbonAddition:
+  override def ribbonItems(parts: EditorParts): Vector[ToolbarItem] =
+    Vector(ToolbarAction("save", "Save", () => CommandState(true), () => { save(); Right(()) }))
+  def ribbon(parts: EditorParts): RibbonFragment =
+    new RibbonFragment().withTabs(
+      new RibbonTab(
+        "file",
+        "File",
+        Vector(
+          new RibbonGroup(
+            "document",
+            "Document",
+            Vector(GroupLayout.of(Column.Tall(new Control.Button("save", ControlSize.Large))))
+          )
+        )
+      ) -> Place.First
+    )
+```
+
 ## Example
 
 ```scala

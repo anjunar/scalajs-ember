@@ -29,7 +29,7 @@ text blocks' order (`textBlockIndex`).
 | `FxNodeView`, `FxInlineView`, `FxMarkStyle`, `FxSelectionView` | What a node module provides |
 | `FxTextBlock` | A block whose content is text: one `TextFlow` for its whole inline subtree |
 | `FxBlocks`, `FxPaneView`, `FxLeafView` | Containers of blocks, a container with its own layout, a block without children |
-| `FxPositionMap`, `FxLocation`, `FxTextFragment` | Model points to flow indices and back, shapes for caret and ranges, hit tests |
+| `FxPositionMap`, `FxLocation`, `FxTextFragment` | Model points to flow indices and back, shapes for caret and ranges, hit tests; the picture or field under a point (`atomAt`) and where it is drawn (`atomBoundsOf`), a page view's floating pictures among them |
 | `FxViewportCull`, `FxBlockCull`, `FxBand` | Which blocks are visible: only those near the viewport |
 | `FxTheme`, `FxTextStyle`, `FxTextColor`, `FxBlockStyle` | Fonts, colours and spacing, without CSS |
 | `FxImages` | The image cache of inline images |

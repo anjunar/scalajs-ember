@@ -55,6 +55,22 @@ The pointer drags a marker or a stop onto the grid (Alt drops it anywhere), a cl
 stop dragged off the ruler goes away; each drop is one step of the history. The continuous surface has no ruler: it
 follows the window, not a page. Keyboard users set the same in the Paragraph dialog.
 
+### Another command surface
+
+An addition may bring the editor's command surface: an `EditorChromeAddition`, such as the ribbon of
+[`ember-ribbon`](../ember-ribbon/README.md). Its `EditorChrome` then stands where the toolbar would be, and no toolbar is made. The
+editor drives it as it drives the toolbar: the dialog of Ctrl+F, a refused command, a refresh after a switch of the view.
+`EditorChromeHost` hands it what it needs: the toolbar's groups, the items' parts, the dialogs, the keys from wherever the
+focus is, a chord it does not use itself, the walk through the editor's regions (`Ctrl+F6`), a click on a picture that
+selects it, and the selection painted while a text field has the focus.
+
+| Member of `DocumentEditor` | Role |
+| --- | --- |
+| `chrome` | What an addition brought in the toolbar's place, if one did. `toolbar` is then made on demand and stands nowhere |
+| `shell` | The editor around the document: its clipboard for buttons, pages and zoom to fit, the ruler, printing, a picture file |
+| `showDialog(id)`, `announce(message)`, `refreshCommands()` | Whichever surface has the commands |
+| `rulerShown`, `showRuler(on)` | The ruler above the pages, shown or not |
+
 This is the plan's `DocumentEditor` (section 5.12 of the [word-processor plan](../docs/WORD-LEVEL-PLAN.md)): the
 toolbar and the continuous surface since WL2, pages, the switch, the status bar, the Layout group and the ruler since WL5.
 

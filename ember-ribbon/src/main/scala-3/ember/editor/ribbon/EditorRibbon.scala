@@ -744,6 +744,7 @@ final class EditorRibbon private (
       host.parts.actions.paint().left.foreach(error => announce(error.message))
     )
   private val pictures = host.selectPictures()
+  private val selected = host.keepSelectionShown()
   // A double click on a picture opens its tab (6.2).
   private val activated = host.onActivate { () =>
     model.ribbon.tabs
@@ -796,6 +797,7 @@ final class EditorRibbon private (
     commits.dispose()
     painting.dispose()
     pictures.dispose()
+    selected.dispose()
     activated.dispose()
     popups.dispose()
     hints.dispose()

@@ -216,6 +216,29 @@ test('a click leaves the focus and the selection in the document', async ({ page
   await here('a step')
 })
 
+test('a toggle that is on keeps its look under the pointer, and the page\'s own buttons\' does not reach the ribbon', async ({ page }) => {
+  await open(page)
+  await call(page, 'focus')
+  await call(page, 'caret', 0, 3)
+  const look = id => command(page, id).evaluate(button => {
+    const { backgroundColor, boxShadow } = getComputedStyle(button)
+    return { backgroundColor, boxShadow }
+  })
+  const off = await look('italic')
+  await command(page, 'italic').hover()
+  const hover = await look('italic')
+  expect(hover).not.toEqual(off)
+  // The harness page gives its buttons a pink ground under the pointer.
+  expect(hover.backgroundColor).not.toBe('rgb(255, 221, 221)')
+  await command(page, 'bold').click()
+  const under = await look('bold')
+  await page.mouse.move(700, 600)
+  const on = await look('bold')
+  expect(under).toEqual(on)
+  expect(on).not.toEqual(off)
+  expect(on).not.toEqual(hover)
+})
+
 test('a press beside an open popup closes it and reaches what it is on', async ({ page }) => {
   await open(page)
   await call(page, 'focus')
@@ -240,10 +263,14 @@ test('a field takes the focus: a click selects its text, Enter sets it and goes 
   await size.click()
   await expect(size).toBeFocused()
   expect(await size.evaluate(input => input.value.length > 0 && input.selectionEnd - input.selectionStart === input.value.length)).toBe(true)
+  // The page has one selection, the field's now: what is selected in the document is painted.
+  const painted = () => page.evaluate(() => [...CSS.highlights.values()].flatMap(highlight => [...highlight].map(range => range.toString())))
+  expect(await painted()).toEqual(['Ein'])
   await page.keyboard.type('18')
   await page.keyboard.press('Enter')
   expect(await inDocument(page)).toBe(true)
   await expect(size).toHaveValue('18')
+  expect(await painted()).toEqual([])
   expect(await call(page, 'text')).toMatch(/^Ein Satz/)
   // A press on another control sets what was typed first, and gives the focus back.
   await size.click()
@@ -648,7 +675,11 @@ test('under forced colours a state is told by more than a fill @chromium', async
     const style = getComputedStyle(button)
     return { background: style.backgroundColor, color: style.color, border: style.borderTopColor }
   })
+  // The pointer is on the toggle that is on, and then it is not: the state wins.
+  const under = await look('bold')
+  await page.mouse.move(700, 600)
   const [on, off, unavailable] = [await look('bold'), await look('italic'), await look('indent-decrease')]
+  expect([under.background, under.color]).toEqual([on.background, on.color])
   expect(on.background).not.toBe(off.background)
   expect(on.color).not.toBe(off.color)
   expect(unavailable.color).not.toBe(off.color)

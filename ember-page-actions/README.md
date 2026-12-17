@@ -65,6 +65,10 @@ their columns. Preview Results shows the first record in the merge fields, the r
 at records is no step of the history, as in Word (D-WL227). Finish & Merge makes the editor's document every record
 on pages of its own, as one step undo takes back (D-WL230); Normal Document ends the mail merge.
 
+The four additions are `RibbonAddition`s too: in an editor with a ribbon ([`ember-ribbon`](../ember-ribbon/README.md),
+[`ember-fx-ribbon`](../ember-fx-ribbon/README.md)) their items stand on the Insert, Layout, References and Mailings tabs, with a
+contextual tab for the header and footer, and `PageText` and `StoryText` hold the words of those places.
+
 ## Example
 
 ```scala
