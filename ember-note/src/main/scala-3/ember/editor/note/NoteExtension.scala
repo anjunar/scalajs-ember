@@ -61,26 +61,52 @@ private[note] object NoteEditing:
             yield (text, math.min(offset, text.text.length), parent, index)
           case _ => None
       case _ => None
+    // A caret between two inline children of a block of the body, as one stands after a field or
+    // after a note's reference.
+    val among = scope.selection match
+      case Some(range: RangeSelection) if range.isCollapsed =>
+        range.focus match
+          case Point.Children(parent, index, _)
+              if document
+                .node(parent)
+                .exists(holder =>
+                  holder.isInstanceOf[ParagraphNode] || holder.isInstanceOf[HeadingNode] ||
+                    holder.isInstanceOf[InlineElementNode]
+                ) && Flow.storyOf(document, parent) == document.rootId =>
+            Some(parent -> math.min(math.max(index, 0), document.childrenOf(parent).length))
+          case _ => None
+      case _ => None
+    def note(at: NodeId, index: Int, marks: MarkSet) =
+      val ids = generator.nextBatch(3, scope.document.contains)
+      scope
+        .insert(
+          at,
+          index,
+          NoteNode(ids(0), kind, Vector(ids(1)), marks),
+          Vector(
+            ParagraphNode(ids(1), Vector(ids(2)), styleOf(scope.document, kind)),
+            TextNode(ids(2), "")
+          )
+        )
+        .flatMap(_ => scope.select(RangeSelection.caret(Point.textBefore(ids(2), 0))))
     place match
-      case None                               => CommandResult.Pass
+      case None =>
+        among match
+          case None                  => CommandResult.Pass
+          case Some((parent, index)) =>
+            val children = document.childrenOf(parent)
+            val marks    = (children.lift(index - 1).iterator ++ children.lift(index).iterator)
+              .flatMap(document.node)
+              .collectFirst { case text: TextNode => text.marks }
+              .getOrElse(MarkSet.empty)
+            handled(note(parent, index, marks))
       case Some((run, offset, parent, index)) =>
         val split =
           if offset > 0 && offset < run.text.length then
             scope.splitText(run.id, offset, generator.nextFor(scope.document))
           else Right(())
         handled(split.flatMap { _ =>
-          val ids = generator.nextBatch(3, scope.document.contains)
-          scope
-            .insert(
-              parent,
-              if offset == 0 && run.text.nonEmpty then index else index + 1,
-              NoteNode(ids(0), kind, Vector(ids(1)), run.marks),
-              Vector(
-                ParagraphNode(ids(1), Vector(ids(2)), styleOf(scope.document, kind)),
-                TextNode(ids(2), "")
-              )
-            )
-            .flatMap(_ => scope.select(RangeSelection.caret(Point.textBefore(ids(2), 0))))
+          note(parent, if offset == 0 && run.text.nonEmpty then index else index + 1, run.marks)
         })
 
   def convert(scope: TransformScope, note: NodeId): CommandResult =

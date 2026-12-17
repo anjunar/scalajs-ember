@@ -143,6 +143,20 @@ final class NoteSpec extends AnyFlatSpec with Matchers:
     exec(session, NoteCommands.InsertNote, NoteKind.Footnote) shouldBe CommandResult.Pass
   }
 
+  it should "go in right after a reference, where Go to Reference leaves the caret" in {
+    val (session, _) = open()
+    val first        = note(session, "p0-t", 6, NoteKind.Footnote)
+    exec(session, NoteCommands.GoToNote, first) shouldBe CommandResult.Handled
+    focus(session) match
+      case Point.Children(parent, _, _) => parent shouldBe NodeId("p0")
+      case other                        => fail(s"not between the children: $other")
+    exec(session, NoteCommands.InsertNote, NoteKind.Endnote) shouldBe CommandResult.Handled
+    val endnote = Flow.storyOfPoint(session.document, focus(session))
+    exec(session, NoteCommands.GoToNote, endnote) shouldBe CommandResult.Handled
+    exec(session, NoteCommands.InsertNote, NoteKind.Footnote) shouldBe CommandResult.Handled
+    shown(session, "p0") shouldBe "Erster[1][i][2] Satz."
+  }
+
   "The numbers of the notes" should "count each kind on its own in the order of the body" in {
     val (session, _) = open()
     note(session, "p1-t", 7, NoteKind.Footnote)

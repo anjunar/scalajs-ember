@@ -227,6 +227,52 @@ test.describe('The document editor with pages', () => {
     await expect(page.locator('select[data-command="breaks"]')).toHaveValue('')
   })
 
+  test('the Header & Footer and References groups put stories on the pages (WL6)', async ({ page }) => {
+    await open(page)
+    const count = await call(page, 'pageCount')
+    expect(count).toBeGreaterThan(1)
+    await expect(page.locator('[role="group"][aria-label="Kopf- und Fußzeile"]')).toHaveCount(1)
+    await expect(page.locator('[role="group"][aria-label="Kopf- und Fußzeilentools"]')).toHaveCount(1)
+    await expect(page.locator('[role="group"][aria-label="Referenzen"]')).toHaveCount(1)
+    await selectAndFocus(page, 3, 0, 3, 0)
+    await expect(page.locator('[data-command="close-header-footer"]')).toBeDisabled()
+
+    // Header puts the caret into a new header; what is typed there stands on every page.
+    await page.locator('[data-command="header"]').click()
+    await expect(page.locator('[data-command="close-header-footer"]')).toBeEnabled()
+    await page.keyboard.type('Titel')
+    await page.locator('select[data-command="page-number"]').selectOption({ label: 'Seite X von Y' })
+    const headers = page.locator(`${surface} .ember-page-story[data-ember-story="header"]`)
+    await expect(headers).toHaveCount(count)
+    const shown = () => headers.evaluateAll(all => all.map(header => header.textContent.replace(/\s+/g, ' ').trim()))
+    await expect.poll(shown).toEqual(Array.from({ length: count }, (_, at) => `TitelSeite ${at + 1} von ${count}`))
+    // Every page draws the header the caret is in in full.
+    await expect(page.locator(`${surface} [data-ember-story-active]`)).toHaveCount(count)
+
+    // Close puts the caret back where it was in the body.
+    await page.locator('[data-command="close-header-footer"]').click()
+    expect(await call(page, 'selection')).toEqual([3, 0, 3, 0])
+    await expect(page.locator(`${surface} [data-ember-story-active]`)).toHaveCount(0)
+    expect(await inSurface(page)).toBe(true)
+
+    // A footnote at the caret, with its text at the foot of the page; Next Footnote goes to it.
+    await page.locator('[data-command="insert-footnote"]').click()
+    await page.keyboard.type('Quelle')
+    expect(await call(page, 'noteTexts')).toEqual(['Quelle'])
+    await expect(page.locator(`${surface} .ember-page-column [data-ember-note-label="1"]`)).toHaveCount(1)
+    await selectAndFocus(page, 1, 0, 1, 0)
+    await page.locator('select[data-command="go-to-note"]').selectOption({ label: 'Nächste Fußnote' })
+    expect(await call(page, 'selection')).toEqual([3, 0, 3, 0])
+
+    // Undo takes back what was typed in the note, the note, then the page numbers, a step each.
+    await page.keyboard.press('ControlOrMeta+z')
+    expect(await call(page, 'noteTexts')).toEqual([''])
+    await page.keyboard.press('ControlOrMeta+z')
+    expect(await call(page, 'noteTexts')).toEqual([])
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(shown).toEqual(Array.from({ length: count }, () => 'Titel'))
+  })
+
   test('the ruler: above the page of the caret, its markers set the indents, a click adds a tab stop', async ({ page }) => {
     await open(page)
     await selectAndFocus(page, 3, 0, 3, 0)

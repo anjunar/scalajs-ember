@@ -248,9 +248,14 @@ final class EditorToolbar(
           event.preventDefault()
       }
       button.onClickHandler { _ =>
-        if selection.scope.focusWithin then selection.importNative(): Unit
+        val focused = selection.scope.focusWithin
+        if focused then selection.importNative(): Unit
         if action.state().enabled && !session.isDisposed then
           action.activate().fold(error => announce(error.message), _ => announce(""))
+          // A command may have moved the caret, into a new note or a header: the editor that kept
+          // the focus shows it where the session has it, as Word does (WL6).
+          if focused && selection.scope.focusWithin && !session.isDisposed then
+            selection.write(session.selection, WriteIntent.Explicit): Unit
         refresh()
       }
       button.onHandler("focus") { _ =>

@@ -11,7 +11,7 @@ import ember.editor.input.WriteIntent
 import ember.editor.json.DocumentJson
 import ember.editor.layout.Pages
 import ember.editor.page.{PageView, PageViews}
-import ember.editor.pageactions.PageActions
+import ember.editor.pageactions.{HeaderFooterActions, PageActions, ReferenceActions}
 import ember.editor.note.{NoteCommands, NoteKind, NoteNode}
 import ember.editor.section.SectionStart
 import ember.editor.richtext.Flow
@@ -56,7 +56,9 @@ object DocumentEditorFixtures:
       text = ActionText.forLanguage(language),
       view = start,
       pages = view.toOption.map(_ => PageViews.pages()),
-      additions = view.toOption.fold(Vector.empty)(_ => Vector(PageActions)),
+      additions = view.toOption.fold(Vector.empty)(_ =>
+        Vector(PageActions, HeaderFooterActions, ReferenceActions)
+      ),
       name = "Dokument",
       spelling = words.toOption.map { list =>
         val known = list.toSet
@@ -117,7 +119,7 @@ object DocumentEditorFixtures:
       text = ActionText.forLanguage(language),
       view = DocumentViewOption.Page,
       pages = Some(pages),
-      additions = Vector(PageActions),
+      additions = Vector(PageActions, HeaderFooterActions, ReferenceActions),
       name = "Dokument",
       profile = new DocumentProfile(additions = Vector(DocxFormat.addition()))
     )
@@ -318,6 +320,18 @@ object DocumentEditorFixtures:
           val before = runs.takeWhile(_.id != run)
           if before.length == runs.length then None
           else Some(at -> (before.map(_.text.length).sum + offset))
+        })
+      // Between a block's inline children, after a note's reference or a field: the text before.
+      case Point.Children(parent, index, _) =>
+        blocks.zipWithIndex.collectFirst(Function.unlift { (block, at) =>
+          Option.when(block == parent)(
+            at -> document
+              .childrenOf(parent)
+              .take(index)
+              .flatMap(document.node)
+              .collect { case run: TextNode => run.text.length }
+              .sum
+          )
         })
       case _ => None
     editor.session.selection match

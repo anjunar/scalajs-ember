@@ -1443,6 +1443,7 @@ lazy val emberActions = projectMatrix
 // breaks and the Page Setup dialog over `ember-section`, in `ember-actions`' model, for both platforms. An
 // application hands it to a document editor that shows pages (`ToolbarAddition`, D-WL112); the controls do not
 // depend on it, so that the mail profile pays nothing for sections.
+// WL6 adds the Header & Footer groups and the References group over `ember-note` and `ember-field`.
 lazy val emberPageActions = projectMatrix
   .in(file("ember-page-actions"))
   .withId("ember-page-actions")
@@ -1450,6 +1451,8 @@ lazy val emberPageActions = projectMatrix
     emberCore,
     emberRichText,
     emberSection,
+    emberNote,
+    emberField,
     emberActions,
     emberToolbarCore,
     emberHistory         % "test->compile",
@@ -1458,7 +1461,8 @@ lazy val emberPageActions = projectMatrix
   .settings(
     name        := "scala-ee-ui-ember-page-actions",
     moduleName  := "scala-ee-ui-ember-page-actions",
-    description := "The Layout group of Ember's Word profile: page setup and breaks, on any platform."
+    description :=
+      "The Layout, Header & Footer and References groups of Ember's Word profile, on any platform."
   )
   .settings(testSettings)
   .settings(publishSettings)
@@ -1469,6 +1473,8 @@ lazy val emberPageActions = projectMatrix
         "ember-rich-text",
         "ember-format",
         "ember-section",
+        "ember-note",
+        "ember-field",
         "ember-actions",
         "ember-toolbar-core",
         "ember-history",

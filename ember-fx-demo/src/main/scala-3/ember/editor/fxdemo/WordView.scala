@@ -7,7 +7,7 @@ import ember.editor.actions.{ActionText, DocumentViewOption}
 import ember.editor.demo.word.WordSample
 import ember.editor.fxdocumentcontrol.{FxDocumentEditor, FxDocumentEditorOptions}
 import ember.editor.fxpage.FxPageViews
-import ember.editor.pageactions.PageActions
+import ember.editor.pageactions.{HeaderFooterActions, PageActions, ReferenceActions}
 import javafx.geometry.Insets
 import javafx.scene.layout.Priority
 
@@ -42,7 +42,7 @@ object WordView {
     text = ActionText.German,
     view = DocumentViewOption.Page,
     pages = Some(FxPageViews.pages()),
-    additions = Vector(PageActions),
+    additions = Vector(PageActions, HeaderFooterActions, ReferenceActions),
     spelling = Some(WordSample.spelling)
   )
 }

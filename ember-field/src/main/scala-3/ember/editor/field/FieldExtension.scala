@@ -58,13 +58,51 @@ private[field] object FieldEditing:
           case _ => None
       case _ => None
 
+  private def holdsInline(node: EditorNode): Boolean =
+    node.isInstanceOf[ParagraphNode] || node.isInstanceOf[HeadingNode] ||
+      node.isInstanceOf[InlineElementNode]
+
+  /** A collapsed caret between two inline children of a block, as one stands after a field or a
+    * note: their parent and the index.
+    */
+  private[field] def caretAmong(scope: TransformScope): Option[(NodeId, Int)] =
+    val document = scope.document
+    scope.selection match
+      case Some(range: RangeSelection) if range.isCollapsed =>
+        range.focus match
+          case Point.Children(parent, index, _) if document.node(parent).exists(holdsInline) =>
+            Some(parent -> math.min(math.max(index, 0), document.childrenOf(parent).length))
+          case _ => None
+      case _ => None
+
+  /** The marks of the run next to a place among inline children: the one before, else the one
+    * after.
+    */
+  private[field] def marksAt(document: DocumentRead, parent: NodeId, index: Int): MarkSet =
+    val children = document.childrenOf(parent)
+    (children.lift(index - 1).iterator ++ children.lift(index).iterator)
+      .flatMap(document.node)
+      .collectFirst { case text: TextNode => text.marks }
+      .getOrElse(MarkSet.empty)
+
   def insertField(
       scope: TransformScope,
       generator: NodeIdGenerator,
       kind: FieldKind
   ): CommandResult =
     caretText(scope) match
-      case None                               => CommandResult.Pass
+      case None =>
+        caretAmong(scope) match
+          case None               => CommandResult.Pass
+          case Some((parent, at)) =>
+            val field = generator.nextFor(scope.document)
+            handled(
+              scope
+                .insert(parent, at, FieldNode(field, kind, marksAt(scope.document, parent, at)))
+                .flatMap(_ =>
+                  scope.select(RangeSelection.caret(Point.childrenBefore(parent, at + 1)))
+                )
+            )
       case Some((run, offset, parent, index)) =>
         val split =
           if offset > 0 && offset < run.text.length then
@@ -81,9 +119,21 @@ private[field] object FieldEditing:
   /** The block of the caret that stands among blocks, with its parent and its index there. */
   private def caretBlock(scope: TransformScope): Option[(NodeId, NodeId, Int, Boolean)] =
     val document = scope.document
-    caretText(scope).flatMap { (run, offset, _, _) =>
-      val block = document
-        .ancestorsOf(run.id)
+    // Where the caret is, and whether it stands before the first child of a block.
+    val start: Option[(NodeId, NodeId => Boolean)] =
+      caretText(scope)
+        .map((run, offset, _, _) =>
+          (
+            run.id,
+            (block: NodeId) => offset == 0 && document.childrenOf(block).headOption.contains(run.id)
+          )
+        )
+        .orElse(
+          caretAmong(scope)
+            .map((parent, index) => (parent, (block: NodeId) => index == 0 && parent == block))
+        )
+    start.flatMap { (from, first) =>
+      val block = (Iterator.single(from) ++ document.ancestorsOf(from).iterator)
         .find(id =>
           document
             .node(id)
@@ -94,8 +144,7 @@ private[field] object FieldEditing:
         parent <- document.parentOf(id)
         index  <- document.indexOfChild(id)
       yield
-        val atStart = FieldValues.textOf(document, id).isEmpty || (offset == 0 &&
-          document.childrenOf(id).headOption.contains(run.id))
+        val atStart = FieldValues.textOf(document, id).isEmpty || first(id)
         (id, parent, index, atStart)
     }
 

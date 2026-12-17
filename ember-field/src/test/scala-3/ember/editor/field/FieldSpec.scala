@@ -147,6 +147,25 @@ final class FieldSpec extends AnyFlatSpec with Matchers:
     shown(session, "p0") shouldBe "Erster[#] von [#] Satz."
   }
 
+  it should "go in after a field or a note, where the caret stands between two atoms" in {
+    val (session, _) = open()
+    field(session, "p0-t", 12, FieldKind.PageNumber)
+    exec(session, FieldCommands.InsertField, FieldKind.PageCount) shouldBe CommandResult.Handled
+    shown(session, "p0", FieldContext(page = Some("3"), pageCount = Some(12))) shouldBe
+      "Erster Satz.[3][12]"
+    exec(session, NoteCommands.InsertNote, NoteKind.Footnote) shouldBe CommandResult.Handled
+    val note = session.document.inDocumentOrder.collectFirst {
+      case found: ember.editor.note.NoteNode => found.id
+    }.get
+    exec(session, NoteCommands.GoToNote, note) shouldBe CommandResult.Handled
+    exec(session, FieldCommands.InsertField, FieldKind.PageNumber) shouldBe CommandResult.Handled
+    shown(session, "p0", FieldContext(page = Some("3"), pageCount = Some(12))) shouldBe
+      "Erster Satz.[3][12]?[3]"
+    // A table of contents and a caption go by the caret's block as well.
+    exec(session, FieldCommands.InsertTableOfContents, TocSpec()) shouldBe CommandResult.Handled
+    exec(session, FieldCommands.InsertCaption, CaptionSpec()) shouldBe CommandResult.Handled
+  }
+
   it should "be one undo step" in {
     val (session, _) = open()
     field(session, "p0-t", 6, FieldKind.PageNumber)
