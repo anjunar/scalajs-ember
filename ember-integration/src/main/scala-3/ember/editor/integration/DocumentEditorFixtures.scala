@@ -11,7 +11,7 @@ import ember.editor.input.WriteIntent
 import ember.editor.json.DocumentJson
 import ember.editor.layout.Pages
 import ember.editor.page.{PageView, PageViews}
-import ember.editor.pageactions.{HeaderFooterActions, PageActions, ReferenceActions}
+import ember.editor.pageactions.{HeaderFooterActions, MailingsActions, PageActions, ReferenceActions}
 import ember.editor.note.{NoteCommands, NoteKind, NoteNode}
 import ember.editor.section.SectionStart
 import ember.editor.richtext.Flow
@@ -57,7 +57,7 @@ object DocumentEditorFixtures:
       view = start,
       pages = view.toOption.map(_ => PageViews.pages()),
       additions = view.toOption.fold(Vector.empty)(_ =>
-        Vector(PageActions, HeaderFooterActions, ReferenceActions)
+        Vector(PageActions, HeaderFooterActions, ReferenceActions, MailingsActions)
       ),
       name = "Dokument",
       spelling = words.toOption.map { list =>
@@ -159,7 +159,7 @@ object DocumentEditorFixtures:
       text = ActionText.forLanguage(language),
       view = DocumentViewOption.Page,
       pages = Some(pages),
-      additions = Vector(PageActions, HeaderFooterActions, ReferenceActions),
+      additions = Vector(PageActions, HeaderFooterActions, ReferenceActions, MailingsActions),
       name = "Dokument",
       profile = new DocumentProfile(additions = Vector(DocxFormat.addition()))
     )

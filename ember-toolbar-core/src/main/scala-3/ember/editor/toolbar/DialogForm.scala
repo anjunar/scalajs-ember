@@ -78,6 +78,11 @@ enum FormField:
     */
   case Check(key: String, label: String, value: String)
 
+  /** Text of several lines, such as a list pasted from a spreadsheet (WL10): `rows` lines of
+    * `columns` characters are shown, and the value keeps its line breaks as `\n`.
+    */
+  case Lines(key: String, label: String, value: String, rows: Int = 6, columns: Int = 40)
+
   def key: String
   def label: String
   def value: String

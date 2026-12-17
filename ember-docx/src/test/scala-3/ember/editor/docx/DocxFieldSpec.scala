@@ -233,6 +233,35 @@ final class DocxFieldSpec extends AsyncFlatSpec with Matchers:
       texts(second.document, blocks(second.document)(1).id) shouldBe Vector("Anfang")
   }
 
+  it should "write a merge field of a mail merge and say that the recipients stay behind (WL10)" in {
+    val data   = MergeData(Vector("Vorname"), Vector(Vector("Ada")))
+    val merge  = MailMergeNode(MailMergeNode.fixedId, data, Some(0))
+    val base   = made
+    val head   = base.headId.get
+    val merged = Document
+      .build(
+        base.schema,
+        base.rootId,
+        base.nodes.toVector.map {
+          case found: HeadNode if found.id == head =>
+            found.copy(children = found.children :+ merge.id)
+          case other => other
+        } :+ merge,
+        base.headId
+      )
+      .fold(e => throw new AssertionError(e.toString), identity)
+    for
+      exported <- DocxExport
+        .write(merged, DocxMediaStore.inMemory())
+        .map(_.fold(error => throw new AssertionError(error.kind), identity))
+      second <- read(exported.bytes)
+    yield
+      exported.losses.map(loss => (loss.kind, loss.what)) should contain(
+        DocxLossKind.DroppedContent -> "the recipients of a mail merge"
+      )
+      MailMergeNode.of(second.document) shouldBe None
+  }
+
 object DocxFieldSpec:
 
   /** A document made in Ember: a table of contents, then two headings with text below each. */

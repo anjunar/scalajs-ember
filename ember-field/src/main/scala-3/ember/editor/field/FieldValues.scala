@@ -340,8 +340,12 @@ object FieldValues:
               document.node(target) match
                 case Some(_: NoteNode) => labelOf(document, target, context).getOrElse("")
                 case _                 => textOf(document, target)
-      case FieldKind.MergeField(name) => context.merge.getOrElse(name, s"«$name»")
-      case FieldKind.Raw(_)           => field.cached
+      case FieldKind.MergeField(name) =>
+        context.merge
+          .get(name)
+          .orElse(MailMergeNode.previewValue(document, name))
+          .getOrElse(s"«$name»")
+      case FieldKind.Raw(_) => field.cached
 
   /** A property of the metadata; `author` is the creator, as Word's `AUTHOR` field reads it. */
   def property(document: DocumentRead, name: String): String =

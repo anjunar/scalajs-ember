@@ -89,7 +89,8 @@ final class FxToolbarItemsSpec extends AnyFunSuite:
                     Vector(FormOption("a", "A"), FormOption("b", "B")),
                     "a"
                   ),
-                  FormField.Check("on", "On", "")
+                  FormField.Check("on", "On", ""),
+                  FormField.Lines("list", "List", "a;b\n1;2", rows = 4)
                 )
               )
             ),
@@ -170,8 +171,14 @@ final class FxToolbarItemsSpec extends AnyFunSuite:
       val dialog = f.fx(toolbar.openDialog.get)
       f.fx {
         assert(dialog.title == "Settings")
-        assert(dialog.values == Map("name" -> "first", "kind" -> "a", "on" -> ""))
+        assert(
+          dialog.values == Map("name" -> "first", "kind" -> "a", "on" -> "", "list" -> "a;b\n1;2")
+        )
         assert(dialog.control("on").get.asInstanceOf[jfxc.CheckBox].isIndeterminate)
+        // Text of several lines (WL10) is a text area that keeps its line breaks.
+        val list = dialog.control("list").get.asInstanceOf[jfxc.TextArea]
+        assert(list.getPrefRowCount == 4)
+        list.setText("a;b\r\n1;2\n3;4")
         dialog.control("name").get.asInstanceOf[jfxc.TextField].setText("")
         dialog.applyNow()
       }
@@ -185,6 +192,9 @@ final class FxToolbarItemsSpec extends AnyFunSuite:
         dialog.control("on").get.asInstanceOf[jfxc.CheckBox].setSelected(true)
         dialog.applyNow()
       }
-      assert(items.submitted == Map("name" -> "second", "kind" -> "b", "on" -> "true"))
+      assert(
+        items.submitted ==
+          Map("name" -> "second", "kind" -> "b", "on" -> "true", "list" -> "a;b\n1;2\n3;4")
+      )
       assert(f.fx(toolbar.openDialog).isEmpty)
     finally f.dispose()

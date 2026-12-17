@@ -327,6 +327,54 @@ test.describe('The document editor with pages', () => {
     await expect.poll(shown).toEqual(Array.from({ length: count }, () => 'Titel'))
   })
 
+  test('the Mailings group: recipients from a list, a merge field, the preview and Finish & Merge (WL10)', async ({ page }) => {
+    await open(page, { prose: 2 })
+    await expect(page.locator('[role="group"][aria-label="Sendungen"]')).toHaveCount(1)
+    await selectAndFocus(page, 1, 0, 1, 0)
+    const field = page.locator('[data-command="insert-merge-field"]')
+    await expect(field).toBeDisabled()
+    await expect(page.locator('[data-command="finish-merge"]')).toBeDisabled()
+
+    // Select Recipients takes a list typed or pasted into its box, the first line the columns.
+    await page.locator('[data-command="select-recipients"]').click()
+    const dialog = page.locator('dialog.ember-form-dialog')
+    await expect(dialog).toHaveAttribute('aria-label', 'Empfänger auswählen')
+    const list = dialog.locator('textarea[name="recipients"]')
+    await expect(list).toHaveValue('Vorname;Nachname;Ort')
+    await list.fill('Vorname;Name\nAda;Lovelace\nGrace;Hopper')
+    await dialog.locator('[data-dialog="apply"]').click()
+    await expect(dialog).toHaveCount(0)
+
+    // Insert Merge Field offers the columns; the field shows its name until the preview.
+    await selectAndFocus(page, 1, 0, 1, 0)
+    await expect(field).toBeEnabled()
+    await field.click()
+    await dialog.locator('select[name="merge-field"]').selectOption('Name')
+    await dialog.locator('[data-dialog="apply"]').click()
+    const body = page.locator(surface)
+    await expect(body).toContainText('«Name»')
+    const preview = page.locator('[data-command="preview-results"]')
+    await preview.click()
+    await expect(preview).toHaveAttribute('aria-pressed', 'true')
+    await expect(body).toContainText('Lovelace')
+    await expect(body).not.toContainText('«Name»')
+    await page.locator('select[data-command="go-to-record"]').selectOption({ label: 'Nächster Datensatz' })
+    await expect(body).toContainText('Hopper')
+    await expect(body).not.toContainText('Lovelace')
+
+    // Finish & Merge: each record on pages of its own, as one step undo takes back.
+    const before = await call(page, 'pageCount')
+    const blocks = (await texts(page)).length
+    await page.locator('[data-command="finish-merge"]').click()
+    await expect.poll(() => texts(page).then(all => all.length)).toBe(2 * blocks + 1)
+    await expect.poll(() => call(page, 'pageCount')).toBeGreaterThan(before)
+    await expect(body).toContainText('Lovelace')
+    await expect(body).toContainText('Hopper')
+    await page.keyboard.press('ControlOrMeta+z')
+    await expect.poll(() => texts(page).then(all => all.length)).toBe(blocks)
+    await expect(field).toBeEnabled()
+  })
+
   test('the ruler: above the page of the caret, its markers set the indents, a click adds a tab stop', async ({ page }) => {
     await open(page)
     await selectAndFocus(page, 3, 0, 3, 0)

@@ -90,7 +90,8 @@ final class FormDialog(form: DialogForm, closed: () => Unit) extends ElementComp
       else if form.modal && key.key == "Tab" && !key.altKey && !key.ctrlKey && !key.metaKey then
         val element = DomNodes.raw(host).asInstanceOf[dom.HTMLElement]
         val stops   = element.querySelectorAll(
-          "input:not([disabled]), select:not([disabled]), button:not([disabled])"
+          "input:not([disabled]), select:not([disabled]), textarea:not([disabled]), " +
+            "button:not([disabled])"
         )
         if stops.length > 0 then
           val first  = stops(0).asInstanceOf[dom.HTMLElement]
@@ -190,6 +191,15 @@ final class FormDialog(form: DialogForm, closed: () => Unit) extends ElementComp
                 setAttribute("type", "checkbox")
                 setAttribute("name", key)
                 if value == "true" then setAttribute("checked", "")
+          case FormField.Lines(key, label, value, rows, columns) =>
+            new ElementComponent:
+              val tagName                  = "textarea"
+              override def compose(): Unit =
+                setAttribute("name", key)
+                setAttribute("rows", rows.toString)
+                setAttribute("cols", columns.toString)
+                setAttribute("spellcheck", "false")
+                Runtime.mount(TextComponent(value), this)
         field match
           case _: FormField.Check =>
             Runtime.mount(control, this)
@@ -215,6 +225,11 @@ final class FormDialog(form: DialogForm, closed: () => Unit) extends ElementComp
           ToolbarField.element[dom.HTMLSelectElement](control).map(_.value).getOrElse(field.value)
         case _: FormField.Text =>
           ToolbarField.element[dom.HTMLInputElement](control).map(_.value).getOrElse(field.value)
+        case _: FormField.Lines =>
+          ToolbarField
+            .element[dom.HTMLTextAreaElement](control)
+            .map(_.value.replace("\r\n", "\n"))
+            .getOrElse(field.value)
       field.key -> value
     }.toMap
 

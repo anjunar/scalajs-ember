@@ -130,6 +130,10 @@ object DocxExport:
       // known before any block is written.
       val reviewing = DocxReview.mapped(document.schema)
       val tracking  = reviewing && TrackChangesNode.isOn(document)
+      // The recipients of a mail merge are the document's own; Word keeps a link to a data source
+      // instead, so they stay behind, and the merge fields with them (D-WL231).
+      if ember.editor.field.MailMergeNode.of(document).isDefined then
+        losses.add(DocxLossKind.DroppedContent, "the recipients of a mail merge")
       val review    = Option.when(reviewing)(new ReviewWriter(document, props, sheet, losses))
       val bookmarks = new DocxBookmarks(document, limits)
       bookmarks.prepare(

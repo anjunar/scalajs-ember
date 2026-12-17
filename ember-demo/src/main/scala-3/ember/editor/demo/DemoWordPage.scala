@@ -12,7 +12,7 @@ import ember.editor.demo.word.WordSample
 import ember.editor.browserreview.BrowserReview
 import ember.editor.documentcontrol.{DocumentEditor, DocumentEditorOptions}
 import ember.editor.page.{PageOptions, PageViews}
-import ember.editor.pageactions.{HeaderFooterActions, PageActions, ReferenceActions}
+import ember.editor.pageactions.{HeaderFooterActions, MailingsActions, PageActions, ReferenceActions}
 import org.scalajs.dom
 
 /** What the Word page keeps while another page is shown: the document and the view. */
@@ -101,5 +101,11 @@ object DemoWordPage:
     // The desk around the sheets is the demo's, light or dark; the sheets stay paper.
     pages = Some(PageViews.pages(PageOptions(desk = "var(--desk)"))),
     profile = WordSample.editorProfile,
-    additions = Vector(PageActions, HeaderFooterActions, ReferenceActions, new BrowserReview())
+    additions = Vector(
+      PageActions,
+      HeaderFooterActions,
+      ReferenceActions,
+      MailingsActions,
+      new BrowserReview()
+    )
   )

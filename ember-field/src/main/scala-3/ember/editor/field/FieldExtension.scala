@@ -35,7 +35,50 @@ object FieldCommands:
   val InsertCaption: EditorCommand[CaptionSpec] =
     EditorCommand.of[CaptionSpec]("field.insert-caption")
 
+  /** Makes the document the main document of a mail merge with these recipients, or gives its merge
+    * other ones (WL10, D-WL227). A previewed record that is no longer there is previewed no more.
+    */
+  val SetMergeData: EditorCommand[MergeData] = EditorCommand.of[MergeData]("field.set-merge-data")
+
+  /** Shows a record in the merge fields, from 0, or their names again with `None` (Word's Preview
+    * Results). Passes where the document has no mail merge or no such record.
+    */
+  val PreviewMerge: EditorCommand[Option[Int]] =
+    EditorCommand.of[Option[Int]]("field.preview-merge")
+
+  /** Ends the mail merge: the recipients go, the merge fields stay and show their names. */
+  val EndMailMerge: EditorCommand[Unit] = EditorCommand.of[Unit]("field.end-mail-merge")
+
 private[field] object FieldEditing:
+
+  def setMergeData(scope: TransformScope, data: MergeData): CommandResult =
+    val document = scope.document
+    MailMergeNode.of(document) match
+      case Some(merge) =>
+        val preview = merge.preview.filter(_ < data.size)
+        handled(scope.replace(merge.id, merge.copy(data = data, preview = preview)))
+      case None =>
+        document.headId match
+          case None       => CommandResult.Pass
+          case Some(head) =>
+            handled(
+              scope.insert(
+                head,
+                document.childrenOf(head).length,
+                MailMergeNode(MailMergeNode.fixedId, data)
+              )
+            )
+
+  def previewMerge(scope: TransformScope, record: Option[Int]): CommandResult =
+    MailMergeNode.of(scope.document) match
+      case Some(merge) if record.forall(index => index >= 0 && index < merge.data.size) =>
+        if merge.preview == record then CommandResult.Handled
+        else handled(scope.replace(merge.id, merge.copy(preview = record)))
+      case _ => CommandResult.Pass
+
+  def endMailMerge(scope: TransformScope): CommandResult =
+    if MailMergeNode.of(scope.document).isEmpty then CommandResult.Pass
+    else handled(scope.remove(MailMergeNode.fixedId))
 
   private def handled(result: Either[UpdateError, Unit]): CommandResult =
     result: Unit
@@ -201,9 +244,18 @@ final class FieldExtension private (generator: NodeIdGenerator) extends Extensio
 
   override def contribute: ExtensionContributions =
     ExtensionContributions(
-      nodeTypes = Vector(FieldNode, TocNode),
-      fields = Vector(SequenceIndex),
+      nodeTypes = Vector(FieldNode, TocNode, MailMergeNode),
+      fields = Vector(SequenceIndex, MergePreview),
       commands = Vector(
+        CommandRegistration(FieldCommands.SetMergeData)((scope, data) =>
+          FieldEditing.setMergeData(scope, data)
+        ),
+        CommandRegistration(FieldCommands.PreviewMerge)((scope, record) =>
+          FieldEditing.previewMerge(scope, record)
+        ),
+        CommandRegistration(FieldCommands.EndMailMerge)((scope, _) =>
+          FieldEditing.endMailMerge(scope)
+        ),
         CommandRegistration(FieldCommands.InsertField)((scope, kind) =>
           FieldEditing.insertField(scope, generator, kind)
         ),
@@ -343,8 +395,65 @@ object FieldJsonCodecs:
         links <- flag("links")
       yield TocNode(id, TocSpec(levels, pages, links))
 
-  /** The field and the table of contents, to add to a profile's JSON. */
-  val json: JsonSupport = JsonSupport.of(field, toc)
+  /** The mail merge (D-WL227): its columns, its records as arrays of strings, the previewed record.
+    */
+  val mailMerge: NodeJsonCodec[MailMergeNode] = new NodeJsonCodec[MailMergeNode]:
+    val nodeType: NodeType[MailMergeNode] = MailMergeNode
+
+    private def strings(values: Vector[String]): JsonValue =
+      JsonValue.Arr(values.map(JsonValue.Str(_)))
+
+    def encode(
+        node: MailMergeNode,
+        context: EncodeContext
+    ): Either[EncodeError, Vector[(String, JsonValue)]] =
+      Right(
+        Vector(
+          "columns" -> strings(node.data.columns),
+          "records" -> JsonValue.Arr(node.data.records.map(strings))
+        ) ++ node.preview.map(record => "preview" -> JsonValue.num(record))
+      )
+
+    def decode(
+        id: NodeId,
+        payload: JsonValue.Obj,
+        context: DecodeContext
+    ): Either[DecodeError, MailMergeNode] =
+      val at = context.path
+      def texts(value: JsonValue, path: DiagnosticPath): Either[DecodeError, Vector[String]] =
+        value match
+          case JsonValue.Arr(items) =>
+            items.zipWithIndex.foldLeft[Either[DecodeError, Vector[String]]](Right(Vector.empty)) {
+              case (done, (JsonValue.Str(text), _)) => done.map(_ :+ text)
+              case (done, (other, index))           =>
+                done.flatMap(_ =>
+                  Left(
+                    DecodeError.TypeMismatch("string", JsonValue.kindOf(other), path.index(index))
+                  )
+                )
+            }
+          case other => Left(DecodeError.TypeMismatch("array", JsonValue.kindOf(other), path))
+      def array(name: String): Either[DecodeError, JsonValue] =
+        payload.get(name).toRight(DecodeError.MissingField(name, at))
+      for
+        columns <- array("columns").flatMap(texts(_, at.field("columns")))
+        rows    <- array("records").flatMap {
+          case JsonValue.Arr(items) =>
+            items.zipWithIndex.foldLeft[Either[DecodeError, Vector[Vector[String]]]](
+              Right(Vector.empty)
+            ) { case (done, (item, index)) =>
+              done.flatMap(found => texts(item, at.field("records").index(index)).map(found :+ _))
+            }
+          case other =>
+            Left(DecodeError.TypeMismatch("array", JsonValue.kindOf(other), at.field("records")))
+        }
+        preview <- payload.get("preview") match
+          case None | Some(JsonValue.Null) => Right(None)
+          case Some(_)                     => payload.int("preview", at).map(Some(_))
+      yield MailMergeNode(id, MergeData(columns, rows), preview)
+
+  /** The field, the table of contents and the mail merge, to add to a profile's JSON. */
+  val json: JsonSupport = JsonSupport.of(field, toc, mailMerge)
 
 /** The HTML of fields: what a field shows, in a span; a table of contents as a `nav` without
   * entries, as the HTML export has no pages (the views draw the entries).

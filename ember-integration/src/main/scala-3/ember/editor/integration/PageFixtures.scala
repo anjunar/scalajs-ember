@@ -15,7 +15,9 @@ import ember.editor.page.PageView
 import ember.editor.richtext.{Flow, HeadingNode, ParagraphNode, RichText, StandardMarks}
 import ember.editor.search.{FindReplace, SearchQuery}
 import ember.editor.section.{HeaderFooterNode, HeaderFooterRole, HeaderFooterTarget, HeaderFooterVariant, Hyphenation, LineNumberRestart, LineNumbering, PageSetupChange, SectionCommands, SectionScope, SectionStart}
-import ember.editor.field.{FieldCommands, FieldKind, TocNode, TocSpec}
+import ember.editor.field.{FieldCommands, FieldKind, MergePreview, TocNode, TocSpec}
+import ember.editor.actions.ActionText
+import ember.editor.pageactions.MailingsActions
 import ember.editor.format.{PageBreakBefore, SuppressHyphenation}
 import ember.editor.image.{ImageCommands, ImageNode, MediaReference, MediaUrlPolicy, PositivePixels}
 import ember.editor.section.{FloatAlign, FloatAxis, FloatFrom, FloatWrap, Floating, TextBoxInsert, TextBoxNode}
@@ -536,6 +538,40 @@ object PageFixtures:
     val done = session.dispatch(RichText.InsertParagraph, ()).isRight
     port.sync(WriteIntent.Explicit): Unit
     done
+
+  // WL10: the mail merge, through the Mailings group as its buttons use it.
+  private def mailings = new MailingsActions(session, ActionText.German)
+
+  /** Gives the document the recipients of a list whose first line names the columns. */
+  @JSExport
+  def recipients(list: String): Boolean = mailings.selectRecipients(list).isRight
+
+  /** Puts a merge field of a column at an offset of the `paragraph`th text block. */
+  @JSExport
+  def mergeField(paragraph: Int, offset: Int, column: String): Boolean =
+    val done = select(paragraph, offset) && mailings.insertMergeField(column).isRight
+    port.sync(WriteIntent.Explicit): Unit
+    done
+
+  /** Shows a record in the merge fields, from 0, or their names with -1. */
+  @JSExport
+  def previewRecord(record: Int): Boolean =
+    session
+      .dispatch(FieldCommands.PreviewMerge, Option.when(record >= 0)(record))
+      .exists(_.wasHandled)
+
+  /** What the merge fields show on the pages, in the order of the document. */
+  @JSExport
+  def mergeFieldTexts(): js.Array[String] =
+    js.Array(
+      MergePreview
+        .fieldsOf(session.document)
+        .flatMap(field => view.elementsOf(field.id).map(_.textContent))*
+    )
+
+  /** Finish & Merge: every record on pages of its own. */
+  @JSExport
+  def finishMerge(): Boolean = mailings.finish().isRight
 
   /** Inserts a table of contents before the first block. */
   @JSExport

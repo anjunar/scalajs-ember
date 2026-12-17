@@ -1100,6 +1100,21 @@ as before. C-WL13 is therefore part of WL1: one overload in the core and a few l
 - **Accessibility.** The page view keeps real text in document order in the DOM; header and footer copies are
   hidden from assistive technology. JavaFX answers `queryAccessibleAttribute`, as planned for FX3 and FX4.
 
+### 5.13 The long tail (WL10)
+
+WL10 is what section 2 left for last: mail merge, compare documents, autocorrect, document protection, ODT and a
+template gallery. Each is a feature of its own, headless first and then in both editors, and each is an addition to
+3.3 as WL9 was (6.2): new nodes, commands, modules and groups, and no field added to a case class that 3.3 has. The
+mail profile has none of them but autocorrect, which is not about pages (5.12).
+
+| Feature | Model | Views | Actions | DOCX |
+| --- | --- | --- | --- | --- |
+| Mail merge | `MailMergeNode(id, data, preview)` in `ember-field`: a head part with the recipients (`MergeData`: named columns and records of strings) and the record the merge fields show, as Word keeps `w:viewMergedData` and `w:activeRecord` (D-WL227). A merge field shows the previewed record's value where a context gives none, else its name in chevrons. `MergePreview`, a derived index, names every merge field when the record changes, so the views draw them again. `FieldCommands.SetMergeData`, `PreviewMerge` and `EndMailMerge`. `ember-merge` merges: `MailMerge.merge` puts every record into one document, each after the first on new pages of a section of its own; `letters` makes one document a record (D-WL228); `MergeTable` reads recipients from CSV or tab-separated text (D-WL229) | nothing new: the fields' text follows the index on the pages and in the flow of both platforms | Word's Mailings group in `ember-page-actions` (`MailingsActions`): Select Recipients with a list typed or pasted into a text area (`FormField.Lines`, new), Insert Merge Field, Preview Results with the record buttons, Finish & Merge, which makes the editor's document the merged one as one step undo takes back, and Normal Document (D-WL230) | `MERGEFIELD` as since DX3; the recipients are the document's, Word links to a data source instead: they stay behind, reported as a loss, and `w:mailMerge` of the settings is kept as the file has it (D-WL231) |
+
+What the mail merge does not do, by decision: no data source but the document's own list, no filter or sort of the
+recipients, no rules (`IF`, `NEXT`, `SKIPIF`), no envelopes and labels, and no sending of e-mail; a merge field takes
+its record's value as it stands, without Word's switches for numbers and dates.
+
 ## 6. Changes to existing code
 
 ### 6.1 The changes (C-WL)
@@ -1266,7 +1281,8 @@ Names are proposals. "Cross" means built for JS and JVM, like the headless modul
 | `ember-layout` | cross | measurer SPI, page composer, `PageLayout`, `Pages` (the Word profile with sections, D-WL86, and with notes and fields since WL6); the stories on pages (`PageStories`, `StoryMeasurer`, `PageFields`) | new (WL5) |
 | `ember-docx` | cross | container, XML, mapping, preservation, loss report | new |
 | `ember-actions` | cross | the action model for toolbars and menus; the models of the status bar and the ruler (WL5) | new |
-| `ember-page-actions` | cross | the Layout group and the Page Setup dialog, as an `EditorAddition` (D-WL112); the Header & Footer and References groups (WL6, D-WL174) | new (WL5) |
+| `ember-page-actions` | cross | the Layout group and the Page Setup dialog, as an `EditorAddition` (D-WL112); the Header & Footer and References groups (WL6, D-WL174); the Mailings group (WL10, D-WL230) | new (WL5) |
+| `ember-merge` | cross | Finish & Merge (`MailMerge`) and recipients from CSV (`MergeTable`); the mail merge's model is `ember-field`'s (D-WL227 to D-WL229) | new (WL10) |
 | `ember-json`, `ember-html`, `ember-markdown`, `ember-clipboard`, `ember-history`, `ember-input` | cross | as in 6.1 | extended |
 | `ember-view` | cross | the platform-neutral projection that FX3 is building; + mount at a node, refresh for derived changes, fragments | extended |
 | `ember-document-formats` | cross | the Word profile, headless half: its extension set and format supports (the twin of `ember-standard-formats`) | new |
@@ -1285,7 +1301,8 @@ Names are proposals. "Cross" means built for JS and JVM, like the headless modul
 ```text
 core ◄─ rich-text ◄─ format ◄─ list, table, review ◄─ document-formats ◄─ docx
 format ◄─ section, note ◄─ field          section, note, field, document-formats ◄─ layout ◄─ page, fx-page
-section, note, field, actions ◄─ page-actions
+field, section ◄─ merge
+section, note, field, merge, actions ◄─ page-actions
 core ◄─ decoration ◄─ search, review
 ```
 
@@ -1732,6 +1749,11 @@ S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-W
 | D-WL224 | Word's Wrap Text and Position lists of its Arrange group stand at the end of the Layout group of `ember-page-actions`, over the selected picture: Wrap Text in Word's order (in line, square, tight, through, top and bottom, behind, in front), a picture that comes out of its line standing at the start of its column at the top of its paragraph and one that floats keeping its place; Position aligns it in the margins, square from its line as Word's list does. Each is one step, both are dark for a picture without a size, and the labels are Word's in English and German (WL9) | a dialog of its own, Word's Layout dialog, which can come later | 5.12, 5.7.10 |
 | D-WL225 | a row that does not break (`RowKeepTogether`, a repeated header row, an exact height) stays one break point, as before WL9: one taller than a page is clipped across pages (WL9) | splitting it anyway, against what the row says | 5.7.2 |
 | D-WL226 | a text box is `TextBoxNode`, an opaque atom of the paragraph that anchors it whose blocks are a story of their own, as a note's; it floats through `Floating` as a picture does, holds neither a note nor another text box and stands in the body or a header or footer; what does not fit is cut off. It is edited on the pages of both platforms where it stands, a read-only framed box of its text in the flow views; HTML writes the box without its text, as for a note (D-WL170); a box in a header or footer is not placed. DOCX maps `wps:wsp` with `wps:txbx` in a `w:drawing` or in the first `mc:Choice` that needs `wps`, in the body only; a box whose content has notes, comments, nested boxes, floating drawings or a section's end, one in a wrapper or a changed run's formatting, and where the review is mapped one with tracked changes in it or around it, stays a foreign object. The carrier is the whole run with the drawing's text left out; the fallback is kept only while size, place and text are the fallback's; a new box is written as Word's new text box, in an alternative content without a fallback (WL9) | a box as a foreign object with its fallback picture (DX2), which cannot be edited; a story in the head, which a paragraph's anchor would have to name | 5.6, 5.7.10, 5.10 |
+| D-WL227 | the recipients of a mail merge live in the document: `MailMergeNode` is a head part with a fixed id, its columns and records as strings and the previewed record; a merge field shows a value a `FieldContext` gives, else the previewed record's, else its name in chevrons; `MergePreview` names every merge field when the previewed record changes, and is no work while a document has no mail merge. Looking at records is no step of the history (`HistoryPolicy.Ignore`), as in Word; setting the recipients is (WL10) | a data source outside the document, which no export could carry; the preview as editor state, which the page views and an export would not see | 5.6, 5.13 |
+| D-WL228 | Finish & Merge makes one document of every record: the first record keeps the main document's node ids, every later one begins with a section break to a new page that carries the first section's setup in full, copies of its headers and footers and page numbers from 1, as Word's "Edit Individual Documents" puts each letter on pages of its own; a merge field becomes a run with the field's marks and the record's value, joined to the runs beside it, and an empty value leaves nothing; a cross-reference into the body points into its own record; the recipients leave the head. `MailMerge.letters` makes one document a record (WL10) | a document per record only; merge fields left as fields with values in a context | 5.13 |
+| D-WL229 | recipients from text: the first line names the columns, the separator is the first tab, semicolon or comma of that line outside quotes, values follow RFC 4180, blank lines are skipped, and a line with more values than columns is an error that names it (WL10) | a fixed separator, which reads a German spreadsheet's CSV as one column | 5.13 |
+| D-WL230 | the Mailings group is an `EditorAddition` of `ember-page-actions`, which shows it with pages only, as Finish & Merge makes sections; Finish & Merge replaces the editor's document with the merged one as one step of the history; a list goes into a dialog through `FormField.Lines`, a new case that both toolbars draw as a text area (WL10) | a new document from the application, which a toolbar addition has no way to open; a field of one line, in which a pasted list loses its line breaks | 5.12, 5.13 |
+| D-WL231 | DOCX writes merge fields as `MERGEFIELD` (DX3) and not the recipients, which Word keeps in a data source of its own: the export reports them as a loss, and `w:mailMerge` in the settings stays as the file has it; an import makes no `MailMergeNode` (WL10) | writing an ODSO data source, which needs a file beside the document | 5.10, 5.13 |
 
 ## 14. Questions and decisions
 

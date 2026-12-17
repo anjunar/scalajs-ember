@@ -548,6 +548,39 @@ lazy val emberField = projectMatrix
     )
   )
 
+// WL10: the mail merge's Finish & Merge (docs/WORD-LEVEL-PLAN.md, 5.13): a main document with the values of its
+// recipients, each record on new pages of a section of its own, and recipients from CSV or tab-separated text. Headless;
+// the Mailings group of `ember-page-actions` offers it.
+lazy val emberMerge = projectMatrix
+  .in(file("ember-merge"))
+  .withId("ember-merge")
+  .dependsOn(
+    emberCore,
+    emberField,
+    emberSection,
+    emberHistory         % "test->compile",
+    emberDocumentFormats % "test->compile"
+  )
+  .settings(
+    name        := "scala-ee-ui-ember-merge",
+    moduleName  := "scala-ee-ui-ember-merge",
+    description := "The mail merge of Ember's Word profile: merged documents and recipients from CSV."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "ember-core",
+        "ember-field",
+        "ember-section",
+        "ember-history",
+        "ember-document-formats"
+      ),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports :+ "ember.editor.markdown"
+    )
+  )
+
 // WL8: the review (docs/WORD-LEVEL-PLAN.md, 5.9): comments as threads in the head with their ranges as a mark,
 // tracked changes as marks and properties written through a command interceptor (C-WL17), accept and reject, the
 // safety net, their JSON and HTML. An addition to the Word profile; the mail profile pays nothing for it (5.12).
@@ -1552,6 +1585,7 @@ lazy val emberPageActions = projectMatrix
     emberSection,
     emberNote,
     emberField,
+    emberMerge,
     emberImage,
     emberActions,
     emberToolbarCore,
@@ -1562,7 +1596,7 @@ lazy val emberPageActions = projectMatrix
     name        := "scala-ee-ui-ember-page-actions",
     moduleName  := "scala-ee-ui-ember-page-actions",
     description :=
-      "The Layout, Header & Footer and References groups of Ember's Word profile, on any platform."
+      "The Layout, Header & Footer, References and Mailings groups of Ember's Word profile, on any platform."
   )
   .settings(testSettings)
   .settings(publishSettings)
@@ -1575,6 +1609,7 @@ lazy val emberPageActions = projectMatrix
         "ember-section",
         "ember-note",
         "ember-field",
+        "ember-merge",
         "ember-image",
         "ember-actions",
         "ember-toolbar-core",
@@ -1666,6 +1701,7 @@ lazy val emberSearchJS          = emberSearch.js(scalaV)
 lazy val emberSectionJS         = emberSection.js(scalaV)
 lazy val emberNoteJS            = emberNote.js(scalaV)
 lazy val emberFieldJS           = emberField.js(scalaV)
+lazy val emberMergeJS           = emberMerge.js(scalaV)
 lazy val emberReviewJS          = emberReview.js(scalaV)
 lazy val emberReviewActionsJS   = emberReviewActions.js(scalaV)
 lazy val emberLayoutJS          = emberLayout.js(scalaV)
@@ -1693,6 +1729,7 @@ lazy val crossModules = Seq(
   emberSection,
   emberNote,
   emberField,
+  emberMerge,
   emberReview,
   emberReviewActions,
   emberLayout,
@@ -2758,6 +2795,7 @@ lazy val emberFxPage =
       emberClipboardCore.jvm(scalaV) % "test->compile",
       emberList.jvm(scalaV)      % "test->compile",
       emberTable.jvm(scalaV)     % "test->compile",
+      emberMerge.jvm(scalaV)     % "test->compile",
       emberFxTestkit             % "test->compile"
     )
     .settings(
@@ -2787,6 +2825,7 @@ lazy val emberFxPage =
           "ember-clipboard-coreJVM",
           "ember-listJVM",
           "ember-tableJVM",
+          "ember-mergeJVM",
           "ember-fx-testkit"
         ),
         forbiddenImports = fxForbiddenImports,

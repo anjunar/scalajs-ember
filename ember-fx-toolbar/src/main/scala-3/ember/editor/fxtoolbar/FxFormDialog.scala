@@ -60,6 +60,7 @@ final class FxFormDialog private[fxtoolbar] (form: DialogForm, finished: () => U
           else
             Option(combo.getValue).collect { case option: FormOption => option.value }.getOrElse("")
         case text: jfxc.TextField => Option(text.getText).getOrElse("")
+        case area: jfxc.TextArea  => Option(area.getText).getOrElse("").replace("\r\n", "\n")
         case _                    => field.value)
     }.toMap
 
@@ -174,6 +175,12 @@ final class FxFormDialog private[fxtoolbar] (form: DialogForm, finished: () => U
         options.find(_.value == value).foreach(combo.setValue)
         combo.setAccessibleText(label)
         combo
+      case FormField.Lines(_, label, value, rows, columns) =>
+        val area = new jfxc.TextArea(value)
+        area.setPrefRowCount(rows)
+        area.setPrefColumnCount(columns)
+        area.setAccessibleText(label)
+        area
       case FormField.Check(_, label, value) =>
         val box = new jfxc.CheckBox(label)
         box.setAllowIndeterminate(value.isEmpty)
