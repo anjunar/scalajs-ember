@@ -92,27 +92,54 @@ final class FxFormDialog private[fxtoolbar] (form: DialogForm, finished: () => U
         ControlDsl.content {
           VBox.vbox {
             summon[VBox].node.setSpacing(10.0)
+            // One grid for every group, so that the fields of all of them stand in one line.
+            val grid = new GridPane()
+            grid.setHgap(8.0)
+            grid.setVgap(6.0)
+            var row = 0
             form.sections.foreach { section =>
-              val caption = Label.label(section.label)().node
-              caption.getStyleClass.add("ember-form-section")
-              caption.setStyle("-fx-font-weight: bold")
-              val grid = new GridPane()
-              grid.setHgap(8.0)
-              grid.setVgap(6.0)
-              grid.setPadding(new Insets(0, 0, 0, 12))
-              section.fields.zipWithIndex.foreach { (field, row) =>
+              // A form of one group may leave it without a name: the title says it all.
+              val named = section.label.nonEmpty
+              if named then
+                val caption = new jfxc.Label(section.label)
+                caption.getStyleClass.add("ember-form-section")
+                caption.setStyle("-fx-font-weight: bold")
+                GridPane.setMargin(caption, new Insets(if row == 0 then 0 else 6, 0, 0, 0))
+                grid.add(caption, 0, row, 2, 1)
+                row += 1
+              val inset = new Insets(0, 0, 0, if named then 12 else 0)
+              section.fields.foreach { field =>
                 val node = controlOf(field)
                 inputs :+= field -> node
-                field match
-                  case _: FormField.Check => grid.add(node, 0, row, 2, 1)
-                  case _                  =>
+                node match
+                  case _: jfxc.CheckBox =>
+                    GridPane.setMargin(node, inset)
+                    grid.add(node, 0, row, 2, 1)
+                    row += 1
+                  case _: jfxc.TextArea =>
+                    // A text of several lines has its label over it, as wide as the text: the label
+                    // may be a sentence.
                     val label = new jfxc.Label(field.label)
                     label.setLabelFor(node)
+                    label.setWrapText(true)
+                    label.setMinWidth(0)
+                    label.setPrefWidth(0)
+                    label.setMaxWidth(Double.MaxValue)
+                    GridPane.setMargin(label, inset)
+                    GridPane.setMargin(node, inset)
+                    grid.add(label, 0, row, 2, 1)
+                    grid.add(node, 0, row + 1, 2, 1)
+                    row += 2
+                  case _ =>
+                    val label = new jfxc.Label(field.label)
+                    label.setLabelFor(node)
+                    GridPane.setMargin(label, inset)
                     grid.add(label, 0, row)
                     grid.add(node, 1, row)
+                    row += 1
               }
-              summon[VBox].node.getChildren.add(grid)
             }
+            summon[VBox].node.getChildren.add(grid)
             message = Label.label("")().node
           }
         }

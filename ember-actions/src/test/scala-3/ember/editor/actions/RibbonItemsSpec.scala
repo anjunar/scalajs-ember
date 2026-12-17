@@ -222,6 +222,48 @@ final class RibbonItemsSpec extends AnyFunSuite:
     assert(fixture.submit("link", "link-address" -> "https://example.org") == done)
     assert(fixture.textOf("p0") == "Siehe https://example.org")
 
+  test("The link's dialog is called by what it does, and its one group of fields has no name"):
+    val fixture = RibbonFixture("Mehr auf der Seite")
+    fixture.select(("t0", 0), ("t0", 4))
+    val form = fixture.form("link").toOption.get
+    assert(form.title == "Link einfügen" && form.sections.map(_.label) == Vector(""))
+    assert(fixture.submit("link", "link-address" -> "https://example.org/a") == done)
+    fixture.caret("t0", 2)
+    assert(fixture.form("link").toOption.get.title == "Link bearbeiten")
+
+  test("An address is read as one types it: www and a mail address get their scheme"):
+    val fixture = RibbonFixture("Siehe ")
+    fixture.caret("t0", 6)
+    assert(fixture.submit("link", "link-address" -> "www.example.org") == done)
+    assert(fixture.nodes[LinkNode].map(_.target.url.value) == Vector("https://www.example.org"))
+    // What was typed is what is shown.
+    assert(fixture.textOf("p0") == "Siehe www.example.org")
+    fixture.undo()
+    assert(
+      fixture.submit("link", "link-address" -> " anna@example.org ", "link-text" -> "Anna") == done
+    )
+    assert(fixture.nodes[LinkNode].map(_.target.url.value) == Vector("mailto:anna@example.org"))
+    assert(fixture.textOf("p0") == "Siehe Anna")
+    // What names its scheme, a path and a place in the page stay as they are.
+    for same <- Vector(
+        "https://example.org/a",
+        "mailto:a@b.de",
+        "seite.html#teil",
+        "/docs/a@b.de",
+        "#teil"
+      )
+    do assert(RibbonForms.address(same) == same)
+    assert(RibbonForms.address("WWW.Example.org/Seite") == "https://WWW.Example.org/Seite")
+
+  test("Without an address the dialogs say so, and nothing changes"):
+    val fixture = RibbonFixture("Hallo")
+    fixture.select(("t0", 0), ("t0", 5))
+    val before = fixture.session.document
+    val said   = Left("Geben Sie eine Adresse ein.")
+    assert(fixture.submit("link", "link-address" -> "  ").left.map(_.message) == said)
+    assert(fixture.submit("picture-url").left.map(_.message) == said)
+    assert(fixture.session.document == before)
+
   test("An address the policy does not take is refused and changes nothing"):
     val fixture = RibbonFixture("Hallo")
     fixture.select(("t0", 0), ("t0", 5))
@@ -302,6 +344,12 @@ final class RibbonItemsSpec extends AnyFunSuite:
     val fixture = RibbonFixture("Hallo")
     fixture.caret("t0", 5)
     val before = fixture.session.document
+    val form   = fixture.form("insert-table-dialog").toOption.get
+    // Word's dialog: five columns and two rows to start with, under Word's heading.
+    assert(
+      form.title == "Tabelle einfügen" && form.sections.map(_.label) == Vector("Tabellengröße")
+    )
+    assert(form.initial == Map("table-columns" -> "5", "table-rows" -> "2"))
     for bad <- Vector("0", "64", "zwei", "") do
       assert(fixture.submit("insert-table-dialog", "table-columns" -> bad).isLeft, bad)
     assert(fixture.session.document == before)
@@ -428,6 +476,17 @@ final class RibbonItemsSpec extends AnyFunSuite:
     assert(fixture.submit("alt-text", "picture-alt" -> "Eine Eiche\nim Feld ") == done)
     assert(fixture.nodes[ImageNode].map(_.alt) == Vector("Eine Eiche im Feld"))
     assert(fixture.nodes[ImageNode].map(_.id) == Vector(image.id))
+    // The dialogs' names, without the ellipsis of the buttons; the text's field says what to write.
+    val alt = fixture.form("alt-text").toOption.get
+    assert(alt.title == "Alternativtext" && alt.sections.map(_.label) == Vector(""))
+    assert(alt.fields.collect { case lines: FormField.Lines =>
+      lines.value
+    } == Vector("Eine Eiche im Feld"))
+    assert(alt.fields.head.label.startsWith("Was das Bild zeigt"))
+    assert(fixture.form("picture-url").toOption.get.title == "Bild aus Adresse")
+    // Emptied, the picture only decorates.
+    assert(fixture.submit("alt-text", "picture-alt" -> " ") == done)
+    assert(fixture.nodes[ImageNode].map(_.alt) == Vector(""))
 
   test("A picture's sides follow each other"):
     val fixture = withPicture()

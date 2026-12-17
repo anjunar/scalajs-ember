@@ -112,8 +112,8 @@
   -fx-background-radius: 7px 7px 0 0, 6px 6px 0 0, 5px 5px 0 0;
 }
 .ember-ribbon-tab:selected:focused { -fx-border-insets: 3px 2px 2px 2px; -fx-border-radius: 3px; -fx-padding: 0 10px 1px 10px; }
-.ember-ribbon-context:selected { -fx-padding: 0 13px 1px 13px; }
-.ember-ribbon-context:selected:focused { -fx-padding: 0 9px 1px 9px; }
+/* Selected, a contextual tab is a piece of the panel like any other. */
+.ember-ribbon-context:selected { -fx-text-fill: -ember-ribbon-ink; }
 /* With the panel away no tab is a piece of it. */
 .ember-ribbon:collapsed .ember-ribbon-tab:selected {
   -fx-min-height: 24px; -fx-pref-height: 24px; -fx-max-height: 24px;
@@ -176,9 +176,11 @@
   -fx-padding: 7px 7px 0 7px;
   -fx-alignment: top-center;
 }
-/* The way back out of a header is the one command the panel points to. */
+/* The way out of a tab's context, as closing a header, is the one command the panel points to. */
 .ember-ribbon-leave .ember-ribbon-text { -fx-text-fill: -ember-ribbon-accent; }
 .ember-ribbon-leave .ember-ribbon-drawing { -fx-fill: -ember-ribbon-accent; }
+.ember-ribbon-leave:unavailable .ember-ribbon-text { -fx-text-fill: -ember-ribbon-disabled; }
+.ember-ribbon-leave:unavailable .ember-ribbon-drawing { -fx-fill: -ember-ribbon-disabled; }
 .ember-ribbon-split { -fx-background-color: transparent; -fx-background-insets: 0, 1px; -fx-background-radius: 3px, 2px; }
 .ember-ribbon-split:hover { -fx-background-color: -ember-ribbon-line, -ember-ribbon-panel; }
 /* Open, the two parts are one control. */

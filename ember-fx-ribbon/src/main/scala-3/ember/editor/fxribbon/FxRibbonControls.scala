@@ -65,6 +65,8 @@ private[fxribbon] object FxControlView:
   def of(control: BoundControl, parts: FxRibbonParts): FxControlView = control match
     case c: BoundControl.Button =>
       val made = new FxCommandButton(c.command, c.label, c.size, parts)
+      // The way out of the tab's context is the one command the panel points to (6.2).
+      if c.leaves then made.node.getStyleClass.add("ember-ribbon-leave")
       view(c, made.node, Vector(made.stop), () => made.refresh())
     case c: BoundControl.Split => new FxSplitView(c, parts)
     case c: BoundControl.Menu  =>

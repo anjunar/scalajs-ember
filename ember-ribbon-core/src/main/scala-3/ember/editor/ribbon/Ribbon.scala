@@ -91,8 +91,16 @@ final class RibbonTab(
   *
   * @param select
   *   when the tab is selected by itself
+  * @param leave
+  *   the id of the item that ends the context, as the one that closes a header: `Esc` in the
+  *   document runs it, and its button is the one the tab's panel points to (section 6.2)
   */
-final class RibbonContext(val id: String, val active: () => Boolean, val select: ContextSelect)
+final class RibbonContext(
+    val id: String,
+    val active: () => Boolean,
+    val select: ContextSelect,
+    val leave: Option[String] = None
+)
 
 /** When a contextual tab is selected without the user choosing it (D-RB14). */
 enum ContextSelect:

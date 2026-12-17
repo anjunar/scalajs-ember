@@ -27,8 +27,15 @@ sealed trait BoundControl:
 
 object BoundControl:
 
-  final class Button private[ribbon] (val command: BoundCommand, val size: ControlSize)
-      extends BoundControl:
+  /** @param leaves
+    *   whether it is the way out of its tab's context, as the button that closes a header: the one
+    *   command the panel points to
+    */
+  final class Button private[ribbon] (
+      val command: BoundCommand,
+      val size: ControlSize,
+      val leaves: Boolean = false
+  ) extends BoundControl:
     def id: String            = command.id
     val label: String         = RibbonLabels.panel(command.label)
     def items: Vector[String] = Vector(command.id)

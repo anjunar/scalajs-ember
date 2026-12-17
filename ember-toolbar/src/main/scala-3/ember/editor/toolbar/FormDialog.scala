@@ -33,10 +33,12 @@ final class FormDialog(form: DialogForm, closed: () => Unit) extends ElementComp
           val set = new ElementComponent:
             val tagName                  = "fieldset"
             override def compose(): Unit =
-              val legend = new ElementComponent:
-                val tagName                  = "legend"
-                override def compose(): Unit = Runtime.mount(TextComponent(section.label), this)
-              Runtime.mount(legend, this)
+              // A form of one group may leave it without a name: the title says it all.
+              if section.label.nonEmpty then
+                val legend = new ElementComponent:
+                  val tagName                  = "legend"
+                  override def compose(): Unit = Runtime.mount(TextComponent(section.label), this)
+                Runtime.mount(legend, this)
               section.fields.foreach(field => Runtime.mount(row(field), this))
           Runtime.mount(set, this)
         }

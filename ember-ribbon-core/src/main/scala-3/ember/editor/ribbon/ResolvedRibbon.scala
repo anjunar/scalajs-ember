@@ -40,13 +40,19 @@ final class ResolvedRibbon private[ribbon] (
       group.launcher.iterator ++ group.layouts.head.controls.iterator.flatMap(of)
     )).find(_.id == id)
 
+/** A tab bound to the editor's items.
+  *
+  * @param leave
+  *   of a contextual tab: the command that ends its context, where the editor has it
+  */
 final class ResolvedTab private[ribbon] (
     val id: String,
     val label: String,
     val context: Option[RibbonContext],
     val groups: Vector[ResolvedGroup],
     val order: Vector[Int],
-    val touch: Vector[String]
+    val touch: Vector[String],
+    val leave: Option[BoundCommand] = None
 ):
 
   /** The tab's name without soft hyphens. */

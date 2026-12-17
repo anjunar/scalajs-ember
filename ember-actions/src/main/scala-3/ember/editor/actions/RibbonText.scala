@@ -51,6 +51,7 @@ object RibbonText:
       "%s Spalten und Zeilen: mit den Pfeiltasten wählen"
     ),
     ("ribbon-context", "%s: tab available", "%s: Registerkarte verfügbar"),
+    ("ribbon-contexts", "%s: tabs available", "%s: Registerkarten verfügbar"),
     ("ribbon-mixed", "mixed", "gemischt"),
     ("key-ctrl", "Ctrl", "Strg"),
     ("key-shift", "Shift", "Umschalt"),
@@ -129,6 +130,8 @@ object RibbonText:
     ("not-printed", "Not printed: %s", "Nicht gedruckt: %s"),
     ("pictures", "Pictures", "Bilder"),
     // Their dialogs
+    ("link-insert", "Insert Link", "Link einfügen"),
+    ("link-edit", "Edit Link", "Link bearbeiten"),
     ("link-address", "Address", "Adresse"),
     ("link-text", "Text to display", "Anzuzeigender Text"),
     ("link-title", "Screen tip", "QuickInfo"),
@@ -139,6 +142,7 @@ object RibbonText:
       "What the picture shows, for readers who do not see it; empty for a picture that only decorates",
       "Was das Bild zeigt, für Leser, die es nicht sehen; leer bei einem Bild, das nur schmückt"
     ),
+    ("address-missing", "Type an address.", "Geben Sie eine Adresse ein."),
     (
       "not-an-address",
       "Not an address that may be used here: %s",
@@ -154,6 +158,7 @@ object RibbonText:
       "Paste with %s: the browser keeps its clipboard from buttons here.",
       "Mit %s einfügen: Der Browser gibt seine Zwischenablage hier nicht für Schaltflächen frei."
     ),
+    ("table-size", "Table size", "Tabellengröße"),
     ("table-columns", "Number of columns", "Spaltenanzahl"),
     ("table-rows", "Number of rows", "Zeilenanzahl"),
     (

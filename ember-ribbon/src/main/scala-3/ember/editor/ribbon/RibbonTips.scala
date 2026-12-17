@@ -153,7 +153,8 @@ private[ribbon] final class RibbonNotice(parts: RibbonParts, root: dom.html.Elem
   live.setAttribute("aria-live", "polite")
   root.appendChild(live)
 
-  private var timer = 0
+  private var timer  = 0
+  private var spoken = 0
 
   private def window: dom.Window =
     root.ownerDocument.asInstanceOf[dom.HTMLDocument].defaultView
@@ -161,7 +162,25 @@ private[ribbon] final class RibbonNotice(parts: RibbonParts, root: dom.html.Elem
   /** The message shown, empty for none. */
   def message: String = if timer == 0 then "" else shell.textContent
 
-  def speak(text: String): Unit = live.textContent = text
+  /** Says a line to a screen reader, once: it stands in the live region for a while and goes, so
+    * that nobody who reads the page later finds it. The same line again is said again, which a
+    * region whose text did not change would not do.
+    */
+  def speak(text: String): Unit =
+    if spoken != 0 then window.clearTimeout(spoken)
+    def say(): Unit =
+      live.textContent = text
+      spoken = window.setTimeout(
+        () =>
+          spoken = 0
+          live.textContent = ""
+        ,
+        RibbonNotice.Shown
+      )
+    if live.textContent == text then
+      live.textContent = ""
+      spoken = window.setTimeout(() => say(), RibbonNotice.Again)
+    else say()
 
   def show(text: String): Unit =
     if timer != 0 then window.clearTimeout(timer)
@@ -181,9 +200,16 @@ private[ribbon] final class RibbonNotice(parts: RibbonParts, root: dom.html.Elem
 
   def dispose(): Unit =
     if timer != 0 then window.clearTimeout(timer)
+    if spoken != 0 then window.clearTimeout(spoken)
     timer = 0
+    spoken = 0
     shell.remove()
     live.remove()
 
 private[ribbon] object RibbonNotice:
+
+  /** How long a message stays, in milliseconds. */
   val Shown = 6000.0
+
+  /** How long the live region stands empty before the same line is said again. */
+  val Again = 40.0

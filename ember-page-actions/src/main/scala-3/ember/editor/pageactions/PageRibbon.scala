@@ -193,7 +193,15 @@ private[pageactions] object PageRibbon:
               icon = Some("close")
             )
           ),
-          context = Some(new RibbonContext("header-footer", () => inStory, ContextSelect.OnEnter)),
+          // Close is the way out: Esc in the header runs it, and the panel points to its button.
+          context = Some(
+            new RibbonContext(
+              "header-footer",
+              () => inStory,
+              ContextSelect.OnEnter,
+              Some("close-header-footer")
+            )
+          ),
           touch = Vector("page-number", "date-time", "close-header-footer")
         ) -> Place.Last
       )

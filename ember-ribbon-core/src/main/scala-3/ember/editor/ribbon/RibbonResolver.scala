@@ -125,11 +125,17 @@ object RibbonResolver:
       reports = (reports :+ RibbonReport.WrongForm(item, reason)).distinct
       None
 
+    // The item that ends the context of the tab being bound: its button is the way out.
+    private var wayOut = Option.empty[String]
+
     def tab(tab: RibbonTab): Option[ResolvedTab] =
       val twice = tab.groups.map(_.id).diff(tab.groups.map(_.id).distinct).distinct
       reports ++= twice.map(id => RibbonReport.Duplicate(s"group ${tab.id}/$id"))
-      val groups = tab.groups.distinctBy(_.id).flatMap(group(tab.id, _))
-      val here   = groups.flatMap(_.layouts).flatMap(_.controls).map(_.id).toSet
+      wayOut = tab.context.flatMap(_.leave)
+      val groups =
+        try tab.groups.distinctBy(_.id).flatMap(group(tab.id, _))
+        finally wayOut = None
+      val here = groups.flatMap(_.layouts).flatMap(_.controls).map(_.id).toSet
       Option.when(groups.nonEmpty)(
         new ResolvedTab(
           tab.id,
@@ -138,7 +144,8 @@ object RibbonResolver:
           groups,
           tab.scaling.map(id => groups.indexWhere(_.id == id)).filter(_ >= 0),
           // A menu of the definition is no item, and stands in a tab all the same.
-          tab.touch.filter(id => here(id) || known.contains(id))
+          tab.touch.filter(id => here(id) || known.contains(id)),
+          tab.context.flatMap(_.leave).flatMap(known.get).flatMap(BoundCommand.of(_, dress))
         )
       )
 
@@ -252,7 +259,9 @@ object RibbonResolver:
 
     private def control(control: Control): Option[BoundControl] = control match
       case button: Control.Button =>
-        command(button.item)(command => Some(new BoundControl.Button(command, button.size)))
+        command(button.item)(command =>
+          Some(new BoundControl.Button(command, button.size, wayOut.contains(command.id)))
+        )
       case split: Control.Split =>
         val menu = entries(split.menu)
         command(split.item) { command =>

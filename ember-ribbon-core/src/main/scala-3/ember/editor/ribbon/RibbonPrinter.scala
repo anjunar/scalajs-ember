@@ -11,8 +11,10 @@ object RibbonPrinter:
     (quick +: ribbon.tabs.flatMap(tab)).mkString("\n") + "\n"
 
   private def tab(tab: ResolvedTab): Vector[String] =
-    val context =
-      tab.context.fold("")(context => s" [while ${context.id}, select ${context.select}]")
+    val context = tab.context.fold("") { context =>
+      val leave = tab.leave.fold("")(command => s", leave ${command.id}")
+      s" [while ${context.id}, select ${context.select}$leave]"
+    }
     val scaling = tab.order.map(index => tab.groups(index).id)
     Vector(s"""tab ${tab.id} "${shown(tab.label)}"$context""") ++
       Option.when(scaling.nonEmpty)(s"  shrinks: ${scaling.mkString(", ")}") ++

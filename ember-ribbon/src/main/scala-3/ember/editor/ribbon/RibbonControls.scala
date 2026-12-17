@@ -60,6 +60,8 @@ private[ribbon] object ControlView:
   def of(control: BoundControl, parts: RibbonParts): ControlView = control match
     case c: BoundControl.Button =>
       val made = new CommandButton(c.command, c.label, c.size, parts)
+      // The way out of the tab's context is the one command the panel points to (6.2).
+      if c.leaves then made.element.classList.add(RibbonDom.part("leave"))
       view(c, made.element, Vector(made.stop), made.refresh)
     case c: BoundControl.Split => new SplitView(c, parts)
     case c: BoundControl.Menu  =>

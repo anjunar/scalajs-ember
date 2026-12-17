@@ -22,25 +22,34 @@ private[actions] final class RibbonForms(
 
   private val measures = Measures(text)
 
+  // A form of one group of fields. The group has a name only where it says more than the title.
   private def form(
       title: String,
       fields: Vector[FormField],
-      submit: Map[String, String] => Either[EditorError, Unit]
+      submit: Map[String, String] => Either[EditorError, Unit],
+      section: String = ""
   ): DialogForm =
-    val name = ember.editor.ribbon.RibbonLabels.plain(ember.editor.ribbon.RibbonLabels.panel(title))
     DialogForm(
-      name,
-      Vector(FormSection(name, fields)),
+      title,
+      Vector(FormSection(section, fields)),
       submit,
       apply = text("ok"),
       cancel = text("cancel")
     )
+
+  // An item's label as a title: without its ellipsis and its soft hyphens.
+  private def titled(key: String): String =
+    ember.editor.ribbon.RibbonLabels.plain(ember.editor.ribbon.RibbonLabels.panel(text(key)))
+
+  private def missing: Left[EditorError, Nothing] = Left(ToolbarFailure(text("address-missing")))
 
   // ---------------------------------------------------------------------------------------------
   // Links and pictures
   // ---------------------------------------------------------------------------------------------
 
   /** Word's link dialog: the address, a screen tip, and at a caret outside a link the text to show.
+    * It is called Insert Link, or Edit Link in a link. An address is read as one types it
+    * ([[RibbonForms.address]]).
     */
   def link: DialogForm =
     val there = items.linkAt
@@ -49,7 +58,7 @@ private[actions] final class RibbonForms(
     }
     val typing = there.isEmpty && caret
     form(
-      text("link"),
+      text(if there.isDefined then "link-edit" else "link-insert"),
       Vector(
         FormField.Text(
           "link-address",
@@ -68,18 +77,20 @@ private[actions] final class RibbonForms(
       values =>
         val typed = values.getOrElse("link-address", "").trim
         val title = Some(values.getOrElse("link-title", "").trim).filter(_.nonEmpty)
-        links.parse(typed) match
-          case Left(_)    => Left(ToolbarFailure(text("not-an-address", typed)))
-          case Right(url) =>
-            val shown = values.getOrElse("link-text", "")
-            items.setLink(url, title, if shown.trim.isEmpty then typed else shown)
+        if typed.isEmpty then missing
+        else
+          links.parse(RibbonForms.address(typed)) match
+            case Left(_)    => Left(ToolbarFailure(text("not-an-address", typed)))
+            case Right(url) =>
+              val shown = values.getOrElse("link-text", "")
+              items.setLink(url, title, if shown.trim.isEmpty then typed else shown)
     )
 
   /** A picture from an address the media policy accepts, or the selected one's address. */
   def picture: DialogForm =
     val there = items.picture
     form(
-      text("picture-url"),
+      titled("picture-url"),
       Vector(
         FormField.Text(
           "picture-address",
@@ -91,16 +102,20 @@ private[actions] final class RibbonForms(
       ),
       values =>
         val typed = values.getOrElse("picture-address", "").trim
-        media.parse(typed) match
-          case Left(_)    => Left(ToolbarFailure(text("not-an-address", typed)))
-          case Right(url) => items.setPicture(url, values.getOrElse("picture-alt", "").trim)
+        if typed.isEmpty then missing
+        else
+          media.parse(typed) match
+            case Left(_)    => Left(ToolbarFailure(text("not-an-address", typed)))
+            case Right(url) => items.setPicture(url, values.getOrElse("picture-alt", "").trim)
     )
 
-  /** The alternative text of a picture; empty for one that only decorates. */
+  /** The alternative text of a picture; empty for one that only decorates. The field's label says
+    * what to write, and stands over it.
+    */
   def altText(image: ImageNode): DialogForm = form(
-    text("alt-text"),
+    titled("alt-text"),
     Vector(
-      FormField.Lines("picture-alt", text("alt-text-help"), image.alt, rows = 3, columns = 40)
+      FormField.Lines("picture-alt", text("alt-text-help"), image.alt, rows = 4, columns = 44)
     ),
     values => items.setAlt(values.getOrElse("picture-alt", "").replace('\n', ' ').trim)
   )
@@ -109,9 +124,9 @@ private[actions] final class RibbonForms(
   // Tables
   // ---------------------------------------------------------------------------------------------
 
-  /** Word's Insert Table: the numbers of columns and rows. */
+  /** Word's Insert Table: the numbers of columns and rows, under Word's heading for them. */
   def insertTable: DialogForm = form(
-    text("insert-table-dialog"),
+    titled("insert-table-dialog"),
     Vector(
       FormField.Text("table-columns", text("table-columns"), "5", columns = 5),
       FormField.Text("table-rows", text("table-rows"), "2", columns = 5)
@@ -129,6 +144,8 @@ private[actions] final class RibbonForms(
         rows    <- count("table-rows", 500)
         result  <- items.insertTable(rows, columns)
       yield result
+    ,
+    text("table-size")
   )
 
   private val alignments = Vector(
@@ -326,3 +343,19 @@ private[actions] final class RibbonForms(
           )
       yield result
     shownForm.copy(submit = submit)
+
+private[actions] object RibbonForms:
+
+  private val Scheme = "^[A-Za-z][A-Za-z0-9+.-]*:.*".r
+  private val Mail   = "^[^\\s/@:?#]+@[^\\s/@:?#]+\\.[^\\s/@:?#]+$".r
+
+  /** An address as one types it, as Word reads it: `www.example.org` is a page of the web, and
+    * `name@example.org` somebody to write to. What names its scheme stays as it is, and so does
+    * everything else: a path in the application's own site, a place in the page.
+    */
+  def address(typed: String): String =
+    val value = typed.trim
+    if Scheme.matches(value) then value
+    else if value.toLowerCase.startsWith("www.") then s"https://$value"
+    else if Mail.matches(value) then s"mailto:$value"
+    else value

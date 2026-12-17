@@ -226,7 +226,7 @@ private[reviewactions] object WordRibbonGolden:
       |  group picture-adjust "Bild", icon image
       |    0: replace-picture:L
       |    line: replace-picture
-      |tab header-footer "Kopf- und Fußzeile" [while header-footer, select OnEnter]
+      |tab header-footer "Kopf- und Fußzeile" [while header-footer, select OnEnter, leave close-header-footer]
       |  touch: page-number, date-time, close-header-footer
       |  group hf-insert "Einfügen", icon tag
       |    0: page-number:L choice[5] | date-time:L choice[3]

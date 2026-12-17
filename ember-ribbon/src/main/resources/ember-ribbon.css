@@ -182,7 +182,6 @@
   color: var(--ember-ribbon-ink);
   background: var(--ember-ribbon-panel);
 }
-.ember-ribbon .ember-ribbon__tab--context[aria-selected="true"] { color: var(--ember-ribbon-accent); padding: 0 .75rem 1px; }
 .ember-ribbon.ember-ribbon .ember-ribbon__tab[aria-selected="true"]:hover { background: var(--ember-ribbon-panel); }
 .ember-ribbon.ember-ribbon .ember-ribbon__tab--context:not([aria-selected="true"]):hover { background: var(--ember-ribbon-accent-soft); box-shadow: inset 0 0 0 1px var(--ember-ribbon-accent-line); }
 /* With the panel away no tab is a piece of it. */
@@ -282,8 +281,8 @@
   text-align: center;
 }
 .ember-ribbon__large .ember-ribbon__arrow { display: inline-block; vertical-align: -.1875rem; margin: 0 -.25rem 0 -2px; }
-/* The way back out of a header is the one command the panel points to. */
-.ember-ribbon .ember-ribbon__large[data-command="close-header-footer"] { color: var(--ember-ribbon-accent); }
+/* The way out of a tab's context, as closing a header, is the one command the panel points to. */
+.ember-ribbon .ember-ribbon__leave:not([aria-disabled="true"]) { color: var(--ember-ribbon-accent); }
 .ember-ribbon__split { display: flex; border-radius: var(--ember-ribbon-radius); }
 .ember-ribbon__split:hover { box-shadow: inset 0 0 0 1px var(--ember-ribbon-line); }
 /* Open, the two parts are one control. */

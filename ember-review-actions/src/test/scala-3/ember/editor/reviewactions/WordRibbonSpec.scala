@@ -293,15 +293,51 @@ final class WordRibbonSpec extends AnyFunSuite:
       Vector("home", "insert", "layout", "references", "mailings", "review", "view")
     model.followContexts(): Unit
     assert(model.strip.map(_.id) == fixed)
+    assert(model.leave.isEmpty)
     model.select("insert")
     editor.press("header")
-    assert(model.followContexts().map(_.id) == Vector("header-footer"))
+    val appeared = model.followContexts()
+    assert(appeared.map(_.id) == Vector("header-footer"))
+    assert(model.announcement(appeared).contains("Kopf- und Fußzeile: Registerkarte verfügbar"))
     assert(model.strip.map(_.id) == fixed :+ "header-footer")
     assert(model.selected.map(_.id).contains("header-footer"))
-    editor.press("close-header-footer")
+    // Close is the way out, which Esc runs and the panel points to (6.2).
+    assert(model.leave.map(_.id).contains("close-header-footer"))
+    assert(
+      controls(model.ribbon).collect {
+        case button: BoundControl.Button if button.leaves => button.id
+      } ==
+        Vector("close-header-footer")
+    )
+    assert(model.leave.get.run(form => fail(form.title)) == Right(()))
     model.followContexts(): Unit
     assert(model.strip.map(_.id) == fixed)
     assert(model.selected.map(_.id).contains("insert"))
+    assert(model.leave.isEmpty)
+
+  test("A table in a header: both tabs, the header's selected, and its way out stays"):
+    val editor = new Editor(ActionText.German)
+    val model  = editor.model()
+    model.followContexts(): Unit
+    editor.press("header")
+    model.followContexts(): Unit
+    editor.session
+      .dispatch(
+        ember.editor.table.TableCommands.InsertTable,
+        ember.editor.table.TableSize(2, 2, header = false)
+      )
+      .fold(error => fail(error.render), identity)
+    val appeared = model.followContexts()
+    assert(appeared.map(_.id) == Vector("table"))
+    // In the definition's order, and the table's tab waits.
+    assert(model.strip.filter(_.isContextual).map(_.id) == Vector("table", "header-footer"))
+    assert(model.selected.map(_.id).contains("header-footer"))
+    model.select("table")
+    assert(model.leave.map(_.id).contains("close-header-footer"))
+    editor.press("close-header-footer")
+    model.followContexts(): Unit
+    assert(!model.strip.exists(_.isContextual))
+    assert(model.selected.map(_.id).contains("home"))
 
   test("Closing the header goes back to the selection, though no item was asked for its state"):
     // F-RB3: the toolbar asked every item after each commit, and the group kept the selection then.

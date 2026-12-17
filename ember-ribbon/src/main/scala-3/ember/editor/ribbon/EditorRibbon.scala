@@ -130,8 +130,10 @@ final class EditorRibbon private (
     made.addEventListener("dblclick", (_: dom.MouseEvent) => collapsed = !model.collapsed)
     made
 
-  // The tabs in the strip: the fixed ones, and after a divider those of the contexts that hold.
-  private def drawTabs(): Unit =
+  // The tabs in the strip: the fixed ones, and after a divider those of the contexts that hold. In a
+  // strip too narrow for its tabs the selected one is in sight, and so is one that has just appeared
+  // (`shown`): a tab nobody sees has no commands.
+  private def drawTabs(shown: Vector[String] = Vector.empty): Unit =
     val wanted = model.strip
     if wanted.map(_.id) != tabButtons.map(_._1) then
       val focused = tabButtons.find(_._2 eq active).map(_._1)
@@ -152,16 +154,15 @@ final class EditorRibbon private (
     tabButtons.foreach((id, button) =>
       RibbonDom.set(button, "aria-selected", selected.contains(id).toString)
     )
-    // In a narrow strip the tabs scroll, and the selected one is in sight.
-    tabButtons
-      .find((id, _) => selected.contains(id))
-      .filter(_ => tabs.scrollWidth > tabs.clientWidth)
-      .foreach { (_, button) =>
-        val from = button.offsetLeft - tabs.offsetLeft
-        if from < tabs.scrollLeft then tabs.scrollLeft = from
-        else if from + button.offsetWidth > tabs.scrollLeft + tabs.clientWidth then
-          tabs.scrollLeft = from + button.offsetWidth - tabs.clientWidth
-      }
+    if tabs.scrollWidth > tabs.clientWidth then
+      (selected.toVector ++ shown)
+        .flatMap(id => tabButtons.find(_._1 == id))
+        .foreach { (_, button) =>
+          val from = button.offsetLeft - tabs.offsetLeft
+          if from < tabs.scrollLeft then tabs.scrollLeft = from
+          else if from + button.offsetWidth > tabs.scrollLeft + tabs.clientWidth then
+            tabs.scrollLeft = from + button.offsetWidth - tabs.clientWidth
+        }
     tabStops()
 
   private def active: dom.Element =
@@ -382,8 +383,9 @@ final class EditorRibbon private (
   def refresh(): Unit = if !disposed then
     val before   = model.selected.map(_.id)
     val appeared = model.followContexts()
-    drawTabs()
-    appeared.foreach(tab => notice.speak(parts.word("ribbon-context", tab.name)))
+    drawTabs(appeared.map(_.id))
+    // Heard once per appearance, whatever appeared, in one line (6.2).
+    model.announcement(appeared).foreach(notice.speak)
     quickButtons.foreach(_.refresh())
     if model.selected.map(_.id) != before then
       popups.closeAll()
@@ -640,6 +642,17 @@ final class EditorRibbon private (
         event.preventDefault()
         event.stopPropagation()
       if !Set("Alt", "Shift", "Control", "Meta").contains(event.key) then popups.closeAll()
+    else if event.key == "Escape" && plain && !event.ctrlKey && !event.altKey then
+      // One step back from a header is the body: the way out of the context that holds (6.2). A
+      // selection of cells is the document's own to step back from first, and a word being composed
+      // the input method's.
+      val caret = host.editor.session.selection.exists(_.isInstanceOf[RangeSelection])
+      if host.documentFocused && caret && !event.isComposing && typing == KeyTipState.Idle then
+        model.leave.foreach { command =>
+          event.preventDefault()
+          event.stopPropagation()
+          perform(byKeys = true)(command.run(parts.host))
+        }
 
   private val entrance = host.onKey(entering)
 

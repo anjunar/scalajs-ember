@@ -108,10 +108,13 @@ final class FxEditorRibbon private (
     )
     made
 
-  // The tabs in the strip: the fixed ones, and after a divider those of the contexts that hold.
-  private def drawTabs(): Unit =
+  // The tabs in the strip: the fixed ones, and after a divider those of the contexts that hold. In a
+  // strip too narrow for its tabs the selected one is in sight, and so is one that has just appeared
+  // (`shown`): a tab nobody sees has no commands.
+  private def drawTabs(shown: Vector[String] = Vector.empty): Unit =
     val wanted = model.strip
-    if wanted.map(_.id) != tabButtons.map(_._1) then
+    val redraw = wanted.map(_.id) != tabButtons.map(_._1)
+    if redraw then
       val focused = tabButtons.find((_, button) => FxRibbonNodes.hasFocus(button)).map(_._1)
       val known   = tabButtons.toMap
       tabButtons = wanted.map(tab => tab.id -> known.getOrElse(tab.id, tabButton(tab)))
@@ -133,8 +136,12 @@ final class FxEditorRibbon private (
       val margin = new Insets(0, 0, if on && panelShows then 0 else 5 * unit, 0)
       if HBox.getMargin(button) != margin then HBox.setMargin(button, margin)
     }
-    tabButtons
-      .find((id, _) => selected.contains(id))
+    // Where the tabs stand after what has just changed, and not in the next frame.
+    if redraw && tabSpace.getScene != null then
+      tabSpace.applyCss()
+      tabSpace.layout()
+    (selected.toVector ++ shown)
+      .flatMap(id => tabButtons.find(_._1 == id))
       .foreach((_, button) => tabSpace.reveal(button))
     tabStops()
 
@@ -306,8 +313,9 @@ final class FxEditorRibbon private (
 
   def refresh(): Unit = if !disposed then
     val before = model.selected.map(_.id)
-    model.followContexts(): Unit
-    drawTabs()
+    // A screen reader hears nothing of a tab that appears: JavaFX has no way to say it (F-RB7).
+    val appeared = model.followContexts()
+    drawTabs(appeared.map(_.id))
     quickButtons.foreach(_.refresh())
     if model.selected.map(_.id) != before then
       popups.closeAll()
@@ -578,6 +586,20 @@ final class FxEditorRibbon private (
         val inside = within(focusOwner)
         collapsed = !model.collapsed
         if inside then focus()
+      else if event.getCode == KeyCode.ESCAPE && plain && !event.isControlDown && !event.isAltDown
+      then
+        // One step back from a header is the body: the way out of the context that holds (6.2). A
+        // selection of cells is the document's own to step back from first, and a word being composed
+        // the input method's.
+        val caret = host.editor.session.selection.exists(_.isInstanceOf[RangeSelection])
+        if host.documentFocused && caret && !composing && !popups.isOpen &&
+          typing == KeyTipState.Idle
+        then
+          model.leave.foreach { command =>
+            event.consume()
+            swallow = true
+            perform(command.run(parts.host), () => true)
+          }
 
   private val entrance = host.onKey(entering)
 

@@ -84,6 +84,20 @@ final class RibbonModel(
   def activate(context: String): Unit =
     tabs = RibbonContexts.activate(ribbon.tabs, tabs, context)
 
+  /** The command that ends a context that holds, where it can be used: what `Esc` in the document
+    * runs, as the button that closes a header does (6.2). Of two contexts the one whose tab stands
+    * last.
+    */
+  def leave: Option[BoundCommand] =
+    strip.reverseIterator.flatMap(_.leave).find(_.state.enabled)
+
+  /** What a screen reader hears of the tabs [[followContexts]] told of, in one line (6.2). */
+  def announcement(appeared: Vector[ResolvedTab]): Option[String] =
+    appeared.map(_.name) match
+      case Vector()    => None
+      case Vector(one) => Some(words.word("ribbon-context").replace("%s", one))
+      case several     => Some(words.word("ribbon-contexts").replace("%s", several.mkString(", ")))
+
   // A contextual tab is not where a ribbon starts the next time.
   private def rememberTab(): Unit =
     selected.filterNot(_.isContextual).foreach(tab => remember(state.withTab(Some(tab.id))))
