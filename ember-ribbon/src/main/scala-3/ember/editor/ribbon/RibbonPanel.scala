@@ -70,6 +70,7 @@ private[ribbon] final class LayoutView(
     val button = make.button()
     ControlView.fill(button, group.icon, group.label, ControlSize.Large, menu = true, make)
     button.setAttribute("data-collapsed", group.id)
+    button.setAttribute("data-menu", LayoutView.collapsedId(group.id))
     button.setAttribute("aria-haspopup", "true")
     button.setAttribute("aria-expanded", "false")
     def unfold(byKeys: Boolean): Unit =

@@ -352,7 +352,8 @@ final class EditorRibbon private (
         refresh()
         val opens = host.openDialog.exists(shown => !dialog.contains(shown))
         if !opens then
-          if byKeys then host.focusDocument()
+          // Run by the keyboard, or by the pointer in what the keyboard had opened.
+          if byKeys || element.contains(active) then host.focusDocument()
           // A command may have moved the caret, into a new note or a header: the document that kept
           // the focus shows it where the session has it.
           else if focused && host.documentFocused then
@@ -638,13 +639,21 @@ final class EditorRibbon private (
   // The pointer and the focus
   // ---------------------------------------------------------------------------------------------
 
-  // The focus stays in the document: only a text to type in takes it (13.3).
+  // The focus stays in the document: only a text to type in takes it (13.3). A press on another
+  // control ends that: what was typed is set, and the command finds the focus in the document.
   element.addEventListener(
     "mousedown",
     (event: dom.MouseEvent) =>
       event.target match
         case _: dom.html.Input => ()
-        case _                 => event.preventDefault()
+        case target: dom.Node  =>
+          event.preventDefault()
+          current
+            .flatMap(_.stops.map(_._3).find(stop => stop.element eq active))
+            .filter(stop => stop.field.exists(_.editing) && !stop.box.contains(target))
+            .filterNot(_ => popups.contains(target))
+            .foreach(_ => host.focusDocument())
+        case _ => event.preventDefault()
   )
   element.addEventListener(
     "pointerdown",

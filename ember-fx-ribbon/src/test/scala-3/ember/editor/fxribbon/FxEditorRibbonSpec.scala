@@ -118,7 +118,20 @@ final class FxEditorRibbonSpec extends AnyFunSuite:
           assert(math.abs(wide - told) <= 1, s"$tab $width: $wide, measured $told")
           assert(fx(f.ribbon.node.getLayoutBounds.getHeight) == 146 * FxRibbonNodes.unit)
           if width == 1500 then
-            shown += s"$tab ${f.ribbon.widths.map(_.mkString("/")).mkString(" ")}"
+            // For the plan's tables: from which width on every group has its widest layout, and none
+            // is collapsed.
+            def from(holds: Vector[Int] => Boolean): Int =
+              (300 to 1600)
+                .find(wide =>
+                  holds(RibbonScaling.solve(f.ribbon.widths, resolved.order, 0, wide - 12.0))
+                )
+                .getOrElse(0)
+            val widest = from(_.forall(_ == 0))
+            val open   = from(
+              _.zip(resolved.groups).forall((at, group) => at < group.layouts.size)
+            )
+            val widths = f.ribbon.widths.map(_.map(_.round).mkString("/")).mkString(" ")
+            shown += s"$tab: widest from $widest, none collapsed from $open; $widths"
       info(shown.result().mkString("\n"))
     }
 
@@ -205,6 +218,17 @@ final class FxEditorRibbonSpec extends AnyFunSuite:
       assert(f.documentFocused)
       assert(fx(size.getText == "18" && !size.edited))
       assert(f.text.startsWith("Ein Satz"))
+      // A press on another control sets what was typed first, and gives the focus back.
+      f.click(size)
+      f.typeText("20")
+      f.click(f.command("bold"))
+      assert(fx(size.getText) == "20" && f.isOn("bold") && f.documentFocused)
+      // Its own list does not.
+      f.click(size)
+      f.click(f.menu("font-size"))
+      assert(f.focused eq size)
+      f.click(f.command("font-size:" + sizeAt(f, "18")))
+      assert(fx(size.getText) == "18" && f.documentFocused)
       // Escape restores, and leaves the field as a cell.
       f.click(size)
       f.typeText("7")
@@ -213,6 +237,16 @@ final class FxEditorRibbonSpec extends AnyFunSuite:
       f.key(KeyCode.ESCAPE)
       assert(f.documentFocused)
     }
+
+  private def sizeAt(f: FxRibbonFixture, label: String): Int =
+    f.ribbon.model.ribbon.tabs
+      .flatMap(_.groups)
+      .flatMap(_.layouts.head.controls)
+      .collectFirst { case field: BoundControl.Field if field.id == "font-size" => field }
+      .get
+      .value
+      .suggestions
+      .indexOf(label)
 
   // ---------------------------------------------------------------------------------------------
   // The keyboard (9.2 and 9.3)

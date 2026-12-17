@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test'
 
-// The Word editor's page (D-WL123): DocumentEditor with pages over the demos' sample document.
+// The Word editor's page (D-WL123): DocumentEditor with pages over the demos' sample document, under the ribbon
+// (docs/RIBBON-PLAN.md).
 const host = page => page.locator('.word-host')
 const status = page => page.locator('.word-host .ember-document-editor__status')
 const pageStatus = page => status(page).locator('[data-status="page"]')
@@ -8,9 +9,19 @@ const firstPage = page => page.locator('.word-host .ember-page').first()
 // The sheets the reader sees, not the copies the page view measures with.
 const sheets = page => page.locator('.word-host .ember-document-editor__surface:not(.ember-page-measure) .ember-page')
 
+// The ribbon's tabs, and a command in the panel of the selected one or in an open menu.
+const tab = (page, name) => page.locator('.word-host .ember-ribbon').getByRole('tab', { name, exact: true })
+const command = (page, id) => page.locator(`.word-host .ember-ribbon [data-command="${id}"]`).first()
+
 async function open(page) {
   await page.goto('./#word')
   await expect(host(page)).toHaveAttribute('data-word', 'ready')
+}
+
+// Chooses an option of a list in the ribbon by its name.
+async function choose(page, id, name) {
+  await page.locator(`.word-host .ember-ribbon [data-menu="${id}"]`).click()
+  await page.locator('.word-host .ember-ribbon').getByRole('option', { name, exact: true }).click()
 }
 
 test('the Word page shows the sample on pages, in German, and switches to the flow view and back', async ({ page }) => {
@@ -29,8 +40,11 @@ test('the Word page shows the sample on pages, in German, and switches to the fl
   await expect(host(page)).toContainText('Ziele sammeln')
   // The merged row may break across two pages (D-WL225): its first part starts the text.
   await expect(host(page).locator('td[colspan="3"]').first()).toContainText('Gemeinsam')
-  // The caret is in the document, so the toolbar works.
-  await expect(page.locator('.word-host [data-command="bold"]')).toBeEnabled()
+  // The ribbon is the only command surface; the caret is in the document, so it works.
+  await expect(page.locator('.word-host .ember-toolbar')).toHaveCount(0)
+  await expect(tab(page, 'Start')).toHaveAttribute('aria-selected', 'true')
+  await expect(command(page, 'bold')).toBeVisible()
+  await expect(command(page, 'bold')).not.toHaveAttribute('aria-disabled', 'true')
 
   await status(page).locator('[data-command="view-flow"]').click()
   await expect(pageStatus(page)).toBeHidden()
@@ -66,10 +80,10 @@ test('Ctrl+F finds a word over all pages', async ({ page }) => {
   await expect(dialog.locator('.ember-dialog-error')).toHaveText(/^Treffer 1 \/ \d+$/)
 })
 
-// The Word page wears the demo's theme, light and dark: the toolbar, the ruler and the status bar in
+// The Word page wears the demo's theme, light and dark: the ribbon, the ruler and the status bar in
 // its colours, the pages on its desk, the sheets white with black ink (Word's colours are made for
-// paper), and the flow view a sheet as well. The icons come from Material Symbols, which has the
-// table icons the classic icon font lacks.
+// paper), and the flow view a sheet as well. The ribbon draws its icons, of the size the design gives
+// them, the demo's own two on the File tab among them.
 for (const scheme of ['light', 'dark']) {
   test(`the Word page wears the demo's ${scheme} theme`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme })
@@ -98,9 +112,14 @@ for (const scheme of ['light', 'dark']) {
         surface: getComputedStyle(surface).backgroundColor,
         surfaceInk: getComputedStyle(surface).color,
         ruler: style('.ember-ruler__page').backgroundColor,
-        toolbar: style('.ember-toolbar').backgroundColor,
+        strip: style('.ember-ribbon').backgroundColor,
+        ribbon: style('.ember-ribbon__panel').backgroundColor,
+        ribbonInk: style('.ember-ribbon').color,
         status: style('.ember-document-editor__status').backgroundColor,
-        icons: [...new Set([...document.querySelectorAll('.word-host .ember-toolbar__icon')].map(icon => getComputedStyle(icon).fontFamily))],
+        icons: [...document.querySelectorAll('.word-host .ember-ribbon__groups svg')].map(icon => {
+          const [box, drawing] = [icon.getBoundingClientRect(), icon.querySelector('path').getBBox()]
+          return box.width > 11 && box.width === box.height && drawing.width > 0
+        }),
       }
     })
     const brightness = color => color.match(/\d+/g).slice(0, 3).map(Number).reduce((sum, part) => sum + part, 0) / 3
@@ -112,9 +131,15 @@ for (const scheme of ['light', 'dark']) {
     expect(pages.paper).toBe('rgb(255, 255, 255)')
     expect(pages.ink).toBe('rgb(0, 0, 0)')
     expect(pages.ruler).toBe(pages.panel)
-    expect(pages.toolbar).toBe(pages.canvas)
+    expect(pages.strip).toBe(pages.canvas)
+    expect(pages.ribbon).toBe(pages.panel)
+    expect(Math.abs(brightness(pages.ribbonInk) - brightness(pages.ribbon))).toBeGreaterThan(150)
     expect(pages.status).toBe(pages.canvas)
-    expect(pages.icons).toEqual(['"Material Symbols Outlined"'])
+    expect(pages.icons.length).toBeGreaterThan(20)
+    expect(pages.icons.every(drawn => drawn)).toBe(true)
+    await tab(page, 'Datei').click()
+    const file = await look()
+    expect(file.icons).toEqual([true, true, true])
 
     await status(page).locator('[data-command="view-flow"]').click()
     await expect(page.locator('.word-host .ember-page')).toHaveCount(0)
@@ -135,17 +160,18 @@ test('the Word page tracks changes and lists them in the reviewing pane', async 
   const bars = page.locator('.word-host .ember-review-bar')
   await expect(bars.first()).toBeAttached()
   const before = await bars.count()
-  await page.locator('.word-host [data-command="track-changes"]').click()
-  await expect(page.locator('.word-host [data-command="track-changes"]')).toHaveAttribute('aria-pressed', 'true')
+  await tab(page, 'Überprüfen').click()
+  await command(page, 'track-changes').click()
+  await expect(command(page, 'track-changes')).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.type('Neu: ')
   await expect(firstPage(page).locator('ins')).toHaveText('Neu: ')
   await expect.poll(() => bars.count()).toBe(before + 1)
-  const display = page.locator('.word-host select[data-command="review-display"]')
-  await display.selectOption({ label: 'Original' })
+  await choose(page, 'review-display', 'Original')
   await expect(firstPage(page)).not.toContainText('Neu:', { useInnerText: true })
-  await display.selectOption({ label: 'Alle Markups' })
+  await choose(page, 'review-display', 'Alle Markups')
   await expect(firstPage(page)).toContainText('Neu: Ember Word-Editor', { useInnerText: true })
-  await page.locator('.word-host [data-command="reviewing-pane"]').click()
+  await command(page, 'reviewing-pane').click()
+  await expect(command(page, 'reviewing-pane')).toHaveAttribute('aria-pressed', 'true')
   const pane = page.locator('.word-host aside.ember-review-pane')
   await expect(pane).toBeVisible()
   const changes = pane.locator('.ember-review-pane__change')
@@ -187,9 +213,38 @@ test('the Word page shows the sample\'s header, footer, contents, notes, review 
   expect(await sheets(page).locator('.ember-page-line-numbers').count()).toBeGreaterThanOrEqual(1)
   await expect(host(page).locator('.ember-pages[data-ember-hyphenate]').first()).toBeAttached()
   // The comment and the two changes in the reviewing pane: Word's balloons are not built (D-WL202).
-  await page.locator('.word-host [data-command="reviewing-pane"]').click()
+  await tab(page, 'Überprüfen').click()
+  await command(page, 'reviewing-pane').click()
   const pane = page.locator('.word-host aside.ember-review-pane')
   await expect(pane.locator('.ember-review-pane__thread')).toContainText('Ein Kommentar: der Überarbeitungsbereich zeigt ihn')
   await expect(pane.locator('.ember-review-pane__change')).toHaveCount(2)
+  expect(errors).toEqual([])
+})
+
+// The File tab is the demo's own (docs/RIBBON-PLAN.md, 6.5): it writes the document as a DOCX file, a download, and
+// opens one from the disk. Nothing leaves the browser.
+test('the File tab saves the document as DOCX and opens it again', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  const sent = []
+  await open(page)
+  page.on('request', request => { if (/^https?:/.test(request.url()) && request.method() !== 'GET') sent.push(request.url()) })
+  await page.keyboard.type('Gespeichert: ')
+  await expect(firstPage(page)).toContainText('Gespeichert: Ember Word-Editor')
+  await tab(page, 'Datei').click()
+  const [download] = await Promise.all([page.waitForEvent('download'), command(page, 'save-docx').click()])
+  expect(download.suggestedFilename()).toBe('Ember-Dokument.docx')
+  const file = test.info().outputPath('Ember-Dokument.docx')
+  await download.saveAs(file)
+  await page.locator('.word-host .ember-page').first().click({ position: { x: 300, y: 160 } })
+  await page.keyboard.type('Danach ')
+  await expect(host(page)).toContainText('Danach ')
+  const [chooser] = await Promise.all([page.waitForEvent('filechooser'), command(page, 'open-docx').click()])
+  await chooser.setFiles(file)
+  await expect(host(page)).not.toContainText('Danach ')
+  await expect(firstPage(page)).toContainText('Gespeichert: Ember Word-Editor')
+  await expect(sheets(page).locator('img[alt="Abstrakte Landschaft in warmen Abendfarben"]')).toBeVisible()
+  await expect(tab(page, 'Start')).toHaveAttribute('aria-selected', 'true')
+  expect(sent).toEqual([])
   expect(errors).toEqual([])
 })

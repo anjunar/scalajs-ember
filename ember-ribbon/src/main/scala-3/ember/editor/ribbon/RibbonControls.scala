@@ -46,6 +46,9 @@ private[ribbon] trait FieldState:
   /** A key pressed in the field; answers whether the field used it. */
   def key(event: dom.KeyboardEvent): Boolean
 
+  /** Whether the text has the keys. */
+  def editing: Boolean
+
 /** A control of the panel, drawn. */
 private[ribbon] abstract class ControlView(val control: BoundControl):
   def element: dom.html.Element
@@ -560,6 +563,7 @@ private[ribbon] final class GalleryView(bound: BoundControl.Gallery, parts: Ribb
       unfold(RibbonParts.byKeys(event))
     )
   all.setAttribute("aria-haspopup", "listbox")
+  all.setAttribute("data-command", s"${bound.id}:open")
   all.setAttribute("aria-expanded", "false")
 
   private var entries            = Vector.empty[BoundPreview]
@@ -615,6 +619,7 @@ private[ribbon] final class GalleryView(bound: BoundControl.Gallery, parts: Ribb
       ControlView.enable(all, enabled)
 
   private val keys = new FieldState:
+    def editing: Boolean                       = false
     def key(event: dom.KeyboardEvent): Boolean =
       val opens = event.key == "Enter" || event.key == " "
       if opens && enabled then unfold(byKeys = true)
@@ -678,6 +683,16 @@ private[ribbon] abstract class EditedField(parts: RibbonParts) extends FieldStat
           start()
     )
     input.addEventListener("focus", (_: dom.Event) => if !edited then input.setSelectionRange(0, 0))
+    // A cell's text stands until it is edited: no key deletes it, nothing is pasted into it. An input
+    // method begins the editing with what it composes.
+    input.addEventListener(
+      "compositionstart",
+      (_: dom.Event) => if !edited && !input.disabled then start()
+    )
+    input.addEventListener(
+      "beforeinput",
+      (event: dom.Event) => if !edited then event.preventDefault()
+    )
     // Leaving the field by the pointer or with Tab sets what was typed, as the toolbar's fields do.
     input.addEventListener(
       "blur",
@@ -717,7 +732,8 @@ private[ribbon] abstract class EditedField(parts: RibbonParts) extends FieldStat
         case "Enter" | "F2" =>
           start()
           true
-        case key if key.length == 1 && !event.ctrlKey && !event.metaKey && !event.altKey =>
+        case key if key.length == 1 && !event.metaKey && (event.ctrlKey == event.altKey) =>
+          // AltGr types characters too, and may arrive as Ctrl+Alt.
           // The character replaces the text, which is selected now.
           start()
           event.stopPropagation()
@@ -868,7 +884,9 @@ private[ribbon] final class StepperView(bound: BoundControl.Stepper, parts: Ribb
         number.set(number.next(from, up)): Unit
         box.value = value
         box.select()
-      else parts.perform(byKeys = false)(number.set(number.next(from, up)))
+      else
+        if edited.editing then edited.end()
+        parts.perform(byKeys = false)(number.set(number.next(from, up)))
 
   def refresh(): Unit =
     val state = number.state()

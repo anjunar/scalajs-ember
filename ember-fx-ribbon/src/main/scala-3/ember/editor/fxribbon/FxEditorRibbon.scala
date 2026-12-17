@@ -37,7 +37,10 @@ final class FxEditorRibbon private (
     def popups: FxRibbonPopups = FxEditorRibbon.this.popups
     val host: RibbonHost       = form => FxEditorRibbon.this.host.openForm(form)
     def perform(byKeys: Boolean)(run: => Either[EditorError, Unit]): Unit =
-      FxEditorRibbon.this.perform(byKeys)(run)
+      // Run by the keyboard, or by the pointer while the keyboard was in the ribbon.
+      FxEditorRibbon.this.perform(run, () => byKeys || within(focusOwner))
+    def settle(run: => Either[EditorError, Unit]): Unit =
+      FxEditorRibbon.this.perform(run, () => false)
 
   private val make = parts.make
 
@@ -276,7 +279,7 @@ final class FxEditorRibbon private (
 
   private var performing = false
 
-  private def perform(byKeys: Boolean)(run: => Either[EditorError, Unit]): Unit =
+  private def perform(run: => Either[EditorError, Unit], back: () => Boolean): Unit =
     if !performing && !disposed && !host.editor.session.isDisposed then
       performing = true
       try
@@ -287,7 +290,7 @@ final class FxEditorRibbon private (
         run.left.foreach(host.report)
         refresh()
         val opens = host.openDialog.exists(shown => !dialog.contains(shown))
-        if !opens && byKeys then host.focusDocument()
+        if !opens && back() then host.focusDocument()
         if model.collapsed then open = false
       finally performing = false
 
@@ -589,14 +592,25 @@ final class FxEditorRibbon private (
   // button that is a Tab stop, so while the pointer presses there is none.
   root.addEventFilter(
     MouseEvent.MOUSE_PRESSED,
-    (_: MouseEvent) =>
+    (event: MouseEvent) =>
       popups.pointerDown()
       endTips()
       hints.hide()
+      leaveField(event.getTarget)
       (inStrip ++ current.toVector.flatMap(_.stops.map(_._3.node)))
         .foreach(_.setFocusTraversable(false))
       Platform.runLater(() => if !disposed then tabStops())
   )
+
+  // A press on another control ends the editing of a field: what was typed is set, and the command
+  // finds the focus in the document.
+  private def leaveField(target: javafx.event.EventTarget): Unit =
+    for
+      stop <- stops.find(stop => FxRibbonNodes.hasFocus(stop.node))
+      if stop.field.exists(_.editing)
+      pressed <- Option(target).collect { case node: Node => node }
+      if !FxRibbonNodes.holds(stop.box, pressed)
+    do host.focusDocument()
 
   private def stopAt(target: Node): Option[FxStop] =
     val all = quickButtons.map(_.stop) ++ current.toVector.flatMap(_.stops.map(_._3)) :+

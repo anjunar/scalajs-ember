@@ -50,6 +50,16 @@ if (query.has('view')) documentEditorFixtures.mount(document.getElementById('roo
 window.ready = true
 </script></body></html>`
 
+// RB3 of docs/RIBBON-PLAN.md: the Word profile's editor under the ribbon, on a plain page. Its font is the system's, so
+// that the widths are the platform's; the ribbon brings its own stylesheet and its drawings.
+const ribbonHtml = `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Ember Menüband</title><style>body {font-family: system-ui, sans-serif; margin: 0} #root {min-width: 0} button:hover:not(:disabled) {background: #fdd}</style></head><body><div id="root"></div><script type="module">
+import { ribbonFixtures } from '/main.js'
+window.ribbon = ribbonFixtures
+const query = new URLSearchParams(location.search)
+window.mountError = ribbonFixtures.mount(document.getElementById('root'), query.get('lang') ?? 'de', query.get('theme') ?? 'light', query.get('tab') ?? 'home', query.has('collapsed'))
+window.ready = true
+</script></body></html>`
+
 // WL5.4: the page view, alone on its page. The CI's Linux has no Georgia and takes its `serif`:
 // EMBER_PAGES_FONT sets another family, to see on any machine whether a page test holds with other
 // metrics (F-WL5P-11). EMBER_PAGES_FONT_DIR serves the .ttf files of a folder as web fonts, a family
@@ -220,6 +230,11 @@ const server = createServer(async (request, response) => {
   if (path === '/document-editor') {
     response.setHeader('Content-Type', 'text/html; charset=utf-8')
     response.end(documentEditorHtml)
+    return
+  }
+  if (path === '/ribbon') {
+    response.setHeader('Content-Type', 'text/html; charset=utf-8')
+    response.end(ribbonHtml)
     return
   }
   if (pagesFontDir && path.startsWith('/pages-fonts/') && pagesFontFiles.includes(path.slice('/pages-fonts/'.length))) {

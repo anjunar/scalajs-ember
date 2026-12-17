@@ -58,7 +58,7 @@ private[fxribbon] abstract class FxEditedField(parts: FxRibbonParts) extends FxF
         if typed == shown then input.deselect()
         else
           Platform.runLater { () =>
-            parts.perform(byKeys = false)(commit(typed))
+            parts.settle(commit(typed))
             input.setText(shown)
           }
     }
@@ -230,7 +230,9 @@ private[fxribbon] final class FxStepperView(bound: BoundControl.Stepper, parts: 
         number.set(number.next(from, up)): Unit
         box.setText(value)
         box.selectAll()
-      else parts.perform(byKeys = false)(number.set(number.next(from, up)))
+      else
+        if edited.editing then edited.end()
+        parts.perform(byKeys = false)(number.set(number.next(from, up)))
 
   def refresh(): Unit =
     val state = number.state()

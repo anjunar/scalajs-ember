@@ -28,6 +28,9 @@ private[fxribbon] trait FxRibbonParts:
     */
   def perform(byKeys: Boolean)(run: => Either[EditorError, Unit]): Unit
 
+  /** Sets what was typed into a field that the focus has left: it stays where it went. */
+  def settle(run: => Either[EditorError, Unit]): Unit
+
 /** Entries one above the other that the arrow keys walk: a menu, a list. */
 private[fxribbon] abstract class FxEntryContent(parts: FxRibbonParts) extends FxPopupContent:
 
