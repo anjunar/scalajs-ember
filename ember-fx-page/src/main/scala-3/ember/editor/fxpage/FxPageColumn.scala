@@ -722,7 +722,7 @@ final class FxPageColumn(
 
   // The floating pictures of each block that has any: read from the document for every block at a
   // fresh composition, else for the blocks a commit touched.
-  private val floatAnchors = mutable.HashMap.empty[NodeId, Vector[(ImageNode, Floating)]]
+  private val floatAnchors = mutable.HashMap.empty[NodeId, Vector[FloatingObject]]
 
   private def anchorFloats(
       document: DocumentRead,
@@ -755,7 +755,7 @@ final class FxPageColumn(
       if floatAnchors.isEmpty then composed.pages.map(_ => Vector.empty[FloatBox])
       else Floats.boxes(composed, block => floatAnchors.getOrElse(block, Vector.empty))
     boxes.zipWithIndex.foreach { (onPage, index) =>
-      val shown  = onPage.flatMap(box => pictures.get(box.image).map(box -> _.picture))
+      val shown  = onPage.flatMap(box => pictures.get(box.node).map(box -> _.picture))
       val behind = shown.collect { case (box, node) if box.behind => node }.toSet
       pageBoxes(index).showPictures(
         shown.map((box, node) => (node, box.x, box.y, box.width, box.height)),
