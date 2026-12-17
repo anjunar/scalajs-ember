@@ -953,10 +953,12 @@ final class PageView private (
           .newInstance(js.Dynamic.global.CompositionEvent)("compositionend", init)
           .asInstanceOf[dom.Event]
       ): Unit
-    val vertical = key.key == "ArrowDown" || key.key == "ArrowUp"
-    if vertical && !wasComposing && !itsOwn && !disposedFlag && !event.defaultPrevented &&
-      !key.ctrlKey && !key.altKey && !key.metaKey &&
-      overEdge(key.key == "ArrowDown", key.shiftKey)
+    val vertical   = key.key == "ArrowDown" || key.key == "ArrowUp"
+    val horizontal = key.key == "ArrowRight" || key.key == "ArrowLeft"
+    if (vertical || horizontal) && !wasComposing && !itsOwn && !disposedFlag &&
+      !event.defaultPrevented && !key.ctrlKey && !key.altKey && !key.metaKey &&
+      (overCut(key.key, key.shiftKey) ||
+        vertical && overEdge(key.key == "ArrowDown", key.shiftKey))
     then event.preventDefault()
 
   /** ArrowDown on the lowest line of a column goes to the top line of the next column that holds
@@ -1006,6 +1008,98 @@ final class PageView private (
               }
           }
         case _ => false
+
+  /** F-WL10-1. A cell of a row that a page cuts (D-WL221) shows its text in parts, one on each
+    * page, each in its page's part of the table. The engine's caret keys follow the table: from the
+    * end of the cell's first part to the next cell on the same page, from its last line to the row
+    * below. Word goes on in the cell's text, and so does the view: ArrowRight at the end of a part
+    * (or before the spaces that end it) goes to the start of the next part, ArrowLeft at the start
+    * of a part to the end of the one before, ArrowDown on a part's lowest line to the top line of
+    * the next part and ArrowUp on its highest line to the lowest line of the one before, at the
+    * caret's x; with Shift the selection is extended there. Everywhere else the engine's step
+    * stays. Returns whether the view took the step.
+    */
+  private def overCut(key: String, extend: Boolean): Boolean =
+    val selection = dom.window.getSelection()
+    if selection == null || selection.rangeCount == 0 then false
+    else
+      val focus  = selection.focusNode
+      val offset = selection.focusOffset
+      if focus == null || !surface.contains(focus) then false
+      else
+        cutCellParts(focus).exists { (parts, at) =>
+          val part                                    = parts(at)
+          def go(node: dom.Node, place: Int): Boolean =
+            if extend then selection.extend(node, place) else selection.collapse(node, place)
+            reveal(node, place)
+            true
+          def shown(element: dom.Element): Vector[dom.Text] =
+            textNodes(element).filter(_.data.nonEmpty)
+          key match
+            case "ArrowRight" | "ArrowLeft" =>
+              val rtl    = dom.window.getComputedStyle(part).direction == "rtl"
+              val onward = (key == "ArrowRight") != rtl
+              if onward && at + 1 < parts.length && beside(part, focus, offset, after = true)
+                  .forall(_.isWhitespace)
+              then shown(parts(at + 1)).headOption.exists(go(_, 0))
+              else if !onward && at > 0 && beside(part, focus, offset, after = false).isEmpty then
+                shown(parts(at - 1)).lastOption.exists(text => go(text, text.data.length))
+              else false
+            case "ArrowDown" | "ArrowUp" =>
+              val down = key == "ArrowDown"
+              val next = if down then at + 1 else at - 1
+              next >= 0 && next < parts.length && (focus match
+                case text: dom.Text =>
+                  caretLine(text, offset).exists { (caret, x) =>
+                    val lines = shown(part).flatMap { node =>
+                      if down then lineOf(node, node.data.length) else lineOf(node, 0)
+                    }
+                    // The caret is on the part's lowest line, or on its highest.
+                    val atEdge =
+                      if down then lines.forall(line => line.top < caret.bottom - 1)
+                      else lines.forall(line => line.bottom > caret.top + 1)
+                    val target = shown(parts(next))
+                    atEdge && target.nonEmpty && {
+                      val from          = part.getBoundingClientRect().left
+                      val (node, place) = placeIn(parts(next), target, x - from, down)
+                      go(node, place)
+                    }
+                  }
+                case _ => false)
+            case _ => false
+        }
+
+  // The parts of the text block a node is in, with the number of the part that holds it, where the
+  // block stands in a cell of a body and in more than one part.
+  private def cutCellParts(node: dom.Node): Option[(Vector[dom.Element], Int)] =
+    val document = this.document
+    var at       = node.parentNode
+    var found    = Option.empty[(Vector[dom.Element], Int)]
+    var done     = false
+    while !done && at != null && !(at eq surface) do
+      at match
+        case element: dom.Element if element.hasAttribute("data-ember-node") =>
+          val id = NodeId(element.getAttribute("data-ember-node"))
+          if PageSpecs.isTextBlock(document, id) then
+            done = true
+            val parts = elementsOf(id)
+            val index = parts.indexWhere(_ eq element)
+            if index >= 0 && parts.length > 1 && cellOf(element).isDefined then
+              found = Some(parts -> index)
+        case _ => ()
+      at = at.parentNode
+    found
+
+  // The text of a part after a place, or before it.
+  private def beside(part: dom.Element, node: dom.Node, offset: Int, after: Boolean): String =
+    val range = surface.ownerDocument.createRange()
+    if after then
+      range.setStart(node, offset)
+      range.setEnd(part, part.childNodes.length)
+    else
+      range.setStart(part, 0)
+      range.setEnd(node, offset)
+    range.toString
 
   // The line a caret stands on and its x: that of the character after the place, or of the one
   // before it at the end of its text. None where a wrapped line breaks, where the place is the end of

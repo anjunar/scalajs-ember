@@ -173,6 +173,50 @@ final class FxPageContainerSpec extends AnyFunSuite:
     }
   }
 
+  test("in a cell a page cuts, the caret keys go on in the cell's text over the cut (F-WL10-1)") {
+    using(new FxPageFixture(0, content = Some(FxContainerDocument.table(60)))) { f =>
+      val table          = f.fx(container(f))
+      val (block, first) = f.fx {
+        val first  = f.column.layout.pagesOf(table).head
+        val blocks = FxPageColumn.textBlocksIn(
+          f.editor.view.viewFor(table).get.asInstanceOf[FxContainerView]
+        )
+        (blocks.filter(_.fragments.length == 1).last.nodeId, first)
+      }
+      f.caretAt(block, f.text(block).length)
+      f.dispatch(
+        ember.editor.richtext.RichText.InsertText,
+        " Ein Satz, der die Zeile wachsen lässt." * 12
+      )
+      f.settle()
+      val edge = f.range(block, 1)._1
+      assert(edge > 40 && edge < f.text(block).length - 40, edge)
+      // Right and Left: one character at a time, from the first page to the next and back.
+      f.caretAt(block, edge - 1)
+      assert(f.caretPage == first)
+      f.key(KeyCode.RIGHT)
+      f.key(KeyCode.RIGHT)
+      assert(f.caret.contains((block, edge + 1)))
+      assert(f.caretPage == first + 1)
+      f.key(KeyCode.LEFT)
+      f.key(KeyCode.LEFT)
+      assert(f.caret.contains((block, edge - 1)))
+      assert(f.caretPage == first)
+      // Down from the cell's lowest line on the first page: its top line on the next; Up back.
+      f.caretAt(block, edge - 8)
+      f.key(KeyCode.DOWN)
+      val down = f.caret.get
+      assert(down._1 == block && down._2 >= edge && down._2 < edge + 60, down)
+      assert(f.caretPage == first + 1)
+      f.key(KeyCode.UP)
+      assert(f.caret.exists((at, offset) => at == block && offset < edge && offset > edge - 60))
+      assert(f.caretPage == first)
+      f.typeText("Q")
+      assert(f.text(block).contains("Q"))
+      assert(f.sound().isEmpty, f.sound())
+    }
+  }
+
   test("a cell on the next page is typed in there; a click on the header copy goes to the header") {
     using(new FxPageFixture(0, content = Some(FxContainerDocument.table(60)))) { f =>
       val table         = f.fx(container(f))
