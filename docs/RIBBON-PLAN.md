@@ -2,13 +2,13 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.1 (2026-12-17). **Concept and design only: nothing is built, no code was changed.** The facts about the existing code were read in the repository (section 2, appendix A), the facts about platforms and about Word were checked on the web the same day (appendix D), and the widths in section 7 were measured on drawn mock-ups, not on an implementation. Everything else is a proposal. The visual design is on the design canvas "Ember Ribbon" (section 12). |
+| Status | Draft 0.2 (2026-12-17). **RB1, RB2 and RB3 are built** on the local branch `ribbon`, from `master` at `835e019`; nothing is pushed, merged or released. Appendix E is the build log: what was built, the gates' numbers, the answers to the questions of 19.1 and 19.2, decisions and findings. Where the build proved the text wrong it is corrected and points there; RB4 to RB6 are still a proposal. The visual design is on the design canvas "Ember Ribbon" (section 12). |
 | Subject | the repository `anjunar/scala-ee-ui-ember`, checked out in `scala-ee/scala-ee-ui-ember`, branch `master`, version 3.4.0-SNAPSHOT. Code read at `ed69322` (WL10, mail merge). `master` stood at `cd0ff59` when this draft was finished; a diff showed that the commits between change none of the modules read for it. |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1: browser, server-side rendering and JavaFX (OpenJFX 25) |
 | Toolchain | Scala 3.9.0, sbt 2.1.2, Scala.js 1.23 |
 | Requested by | Patrick, 2026-12-17: "Bitte einmal die Toolbar in JavaFX und in Javascript konzipieren. […] Wir brauchen ein richtig gutes Design für die Ribbon bar in Java FX und in JavaScript", and the same day: "Was machen wir mit dem Handy? Wie kann man dort eine Toolbar konzipieren?" |
-| Constraints | additive in 3.x (TASTy-MiMa stays clean); one definition for both platforms; headless first; the mail profile pays nothing; no file of the Word-level track is touched, this document is the only new file |
-| Names and IDs | every type, module, command and key name below is a proposal. Phases `RB…`, spikes `S-RB…`, decisions taken here `D-RB…`, questions for the owner `Q-RB…`, cross-repository items `XR-RB…`, requests to the Word-level track `XT-RB…` |
+| Constraints | additive in 3.x (TASTy-MiMa stays clean); one definition for both platforms; headless first; the mail profile pays nothing |
+| Names and IDs | the types, modules and commands of RB1 to RB3 are in the code; those of later phases are proposals. Phases `RB…`, spikes `S-RB…`, decisions taken here `D-RB…`, questions for the owner `Q-RB…`, cross-repository items `XR-RB…`, requests to the Word-level track `XT-RB…` |
 
 ## Contents
 
@@ -39,6 +39,7 @@
 - [Appendix B. Icons beyond the items'](#appendix-b-icons-beyond-the-items)
 - [Appendix C. Key tips](#appendix-c-key-tips)
 - [Appendix D. Sources](#appendix-d-sources)
+- [Appendix E. Build log](#appendix-e-build-log)
 - [Drafts](#drafts)
 
 ## 1. Result in one page
@@ -93,7 +94,8 @@ phases, RB0 to RB6, each on both platforms where both apply, and it lands as an 
 
 **What the owner decides** (section 23): whether a subset of Material Symbols ships as drawings in a module of
 its own (Q-RB1, recommended), what the phone covers (Q-RB2), that the ribbon is opt-in in 3.x (Q-RB3), and
-when the build starts (Q-RB4).
+when the build starts (Q-RB4). For the local build all four were taken as recommended, and the owner has decided
+one thing since: both Word demos show the ribbon only (D-RB23).
 
 **Where the phone stands.** Short answer to the owner's second question: a ribbon does not fit a phone, and
 Word does not try either. The phone gets a bar of the commands one needs while typing, docked directly above
@@ -284,7 +286,7 @@ definition's test catches (18, RB2).
 
 ### 5.2 Types
 
-A sketch; the names are proposals and the final shape is RB1's to settle.
+A sketch; the names are proposals and the final shape is RB1's to settle. *As built: E.1.*
 
 ```scala
 package ember.editor.ribbon
@@ -367,7 +369,8 @@ menu, never drop them (the definition's test checks it; the data of section 6 pa
 ### 5.4 Contributions
 
 The Word profile's ribbon is not written in one place, because the items are not. Each module that brings
-items brings their placement:
+items brings their placement. *As built (E.1, E.2):* `ribbon` takes the `EditorParts`, a module's words are its
+`ribbonTexts`, and a place names several neighbours, the first one that is there counting.
 
 ```scala
 /** What a module adds to a ribbon. Mixed into an `EditorAddition`, or given on its own. */
@@ -403,13 +406,14 @@ enum Place:
 | `HeaderFooterActions` | `ember-page-actions` | the group Header & Footer and the date in the group Text on Insert; the contextual tab Header & Footer |
 | `ReferenceActions` | `ember-page-actions` | the References tab; the cross-reference in Insert's group Links |
 | `MailingsActions` | `ember-page-actions` | the Mailings tab |
-| the review | `ember-review-actions` | the Review tab; the comment in Insert's group Comments |
+| the review, Compare | `ember-review-actions` | the Review tab with WL10's Compare group (*Vergleichen*); the comment in Insert's group Comments; the reviewing pane on View |
 | an application | its own code | a tab of its own (File, 6.5), items in the quick access area, anything else |
 
 The merge is a pure function. The base comes first: `DocumentRibbon.word`, or `DocumentRibbon.mail` for the
 mail ribbon of 6.4, or an application's own (`RibbonOptions.base`). Then the fragments are applied in the
-order of the additions. A place that names an id that is not there falls back to `Last` and is reported, and
-two groups with one id in one tab are an error of the definition that the test catches. After the merge an application may still pass a plain function
+order of the additions. A place that names an id that is not there falls back to `Last` and is reported. A tab or a
+group whose id is there already joins it instead of standing twice (D-RB21): its layouts follow those that are
+there, and stacks fill up to three rows. After that two groups with one id in one tab cannot be. After the merge an application may still pass a plain function
 `Ribbon => Ribbon` (`RibbonOptions.customize`), which is the whole customisation API: drop a tab, rename a
 group, reorder, replace a layout.
 
@@ -428,7 +432,7 @@ additions, the way the editor finds a `DocumentViewAddition` (D-WL202).
 | `FocusGrid` | the layouts chosen | each control's cell; `next(from, key)` | examples for every form; no control unreachable (9.3) |
 | `KeyTips.assign`, `KeyTipSession` | labels and fixed tips | a prefix-free tip per control; the state machine of typing them | properties (9.5) |
 | `RibbonContexts` | the contexts, the selected tab | which tabs are in the strip, which is selected | a table of transitions (6.2) |
-| `TouchSheet.of` | a resolved tab | the phone sheet's sections and rows | examples (15.4) |
+| `TouchSheet.of` (RB6, not built) | a resolved tab | the phone sheet's sections and rows | examples (15.4) |
 | `RibbonState` | | selected tab, collapsed, mode, the colour used last per item, recent symbols; `encode` and `decode` | round trip |
 
 The renderers supply two things the core cannot know, the measured widths and the events, and draw what comes
@@ -479,7 +483,7 @@ trait EditorShell:
   def rulerShown: Option[Boolean]            // None where there is no ruler
   def showRuler(on: Boolean): Unit
   def print: Option[() => Unit]
-  def choosePicture: Option[(PickedPicture => Unit) => Unit]
+  def choosePicture: Option[PictureChooser]  // and which kind of address it gives, `data` or `file`
   def onPointerSelection(listener: () => Unit): Subscription   // for the format painter
   def focusDocument(): Unit
 ```
@@ -536,7 +540,8 @@ control in the colour it will apply.
 Labels stay keys. `RibbonText` is a table of defaults, English and German, that joins the application's
 `ActionText` by `orElse`, the way an addition's labels do today. It holds: the tab and group labels (most
 group labels exist as the toolbar groups' keys), the labels of the 35 new items, a line of help per item for its screen tip
-(`tip.<id>`), fixed key tips where the generated one is poor (`keytip.<id>`), and the ribbon's own words
+(`tip.<id>`), fixed key tips where the generated one is poor (`keytip.<tab>.<id>`), the names of Word's own
+styles in the user's language, and the ribbon's own words
 (collapse, more, single line, key tips on). German labels follow the vocabulary the repository uses already
 (Start, Einfügen, Layout, Referenzen, Sendungen, Überprüfen, Ansicht). One finding: `orientation` and
 `alignment` share the German label "Ausrichtung"; they sit on different tabs, and the screen tips tell them
@@ -712,14 +717,16 @@ D-WL174: the group `header-footer-tools` that is always in the toolbar today bec
 ### 6.3 Places kept for the Word-level track
 
 WL10 is being built while this is written. Its commands should arrive as `ToolbarItem`s with stable ids; the
-ribbon keeps places for them and shows them the day they exist, by the rule of 5.1 (XT-RB1):
+ribbon keeps places for them and shows them the day they exist, by the rule of 5.1 (XT-RB1). The ids are those of
+`master` at `572048d`; Compare was there when RB2 was built and is placed, the others get their places when the
+branch is merged and show on "More" until then:
 
-| Coming | Proposed id | Place |
+| What | Id | Place |
 | --- | --- | --- |
-| compare documents | `compare` | Review, a new group *Vergleichen* after `changes` |
-| document protection | `protect-document` | Review, a new group *Schützen* |
+| compare documents | `compare-documents` | Review, the group *Vergleichen* after `changes` (built) |
+| document protection | `restrict-editing` | Review, a new group *Schützen* |
 | autocorrect options | `autocorrect-options` | an application's File tab, and the spelling context menu |
-| template gallery | `new-from-template` | an application's File tab |
+| template gallery, a template's styles | `new-from-template`, `template-styles` | an application's File tab |
 | ODT import and export | none | an application's File tab (6.5) |
 
 ### 6.4 The mail ribbon
@@ -878,6 +885,24 @@ collapsed to a button.
 With every group at the end of its ladder Home still needs 445 px, which is more than a phone has
 (section 15).
 
+**Measured again on the build (RB3).** The tests measure every layout of every group on both platforms, with the
+platform's own font (Segoe UI on Windows), and hold what the ribbon shows at eleven widths against the solver.
+The widths differ from engine to engine by a pixel or two, and from the mock-ups by up to a twentieth, since
+Inter is a little wider:
+
+| Tab | Widest from: mock-up | Chromium | Firefox | WebKit | JavaFX | None collapsed from: mock-up | Chromium | Firefox | WebKit | JavaFX |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Home | 1443 | 1422 | 1422 | 1428 | 1423 | 703 | 696 | 696 | 698 | 697 |
+| Insert | 1090 | 1041 | 1041 | 1049 | 1050 | 951 | 913 | 913 | 917 | 922 |
+| Layout | 950 | 925 | 924 | 927 | 928 | 879 | 864 | 864 | 866 | 867 |
+| References | 666 | 630 | 630 | 635 | 633 | 447 | 423 | 423 | 427 | 425 |
+| Mailings | 788 | 750 | 750 | 756 | 752 | 655 | 624 | 624 | 630 | 625 |
+| Review, with Compare since WL10 | 753 | 814 | 814 | 814 | 818 | 496 | 569 | 569 | 568 | 571 |
+| View | 551 | 531 | 530 | 531 | 532 | 528 | 509 | 508 | 509 | 510 |
+
+At 1280, 1152, 1024, 960, 800, 720 and 640 px Home has the layouts of the table above on JavaFX and in the three
+engines alike.
+
 Two things follow. **No tab collapses a group at 960 px or more**, which is where `Auto` hands over to the
 single line (8.1): in the default configuration a user never meets a collapsed group, and the popup of a
 collapsed group is the reserve for an application that fixes the classic mode in a narrow place. And the
@@ -954,13 +979,15 @@ The document has it, and keeps it (principle 4).
 - **A pointer never takes it.** A click on a button, a tab, a menu entry or a swatch runs the command and
   leaves the caret where it was. The browser's toolbar does this today by preventing `mousedown`; the JavaFX
   one by controls that are not focus traversable and `focusEditor` after a command. The ribbon keeps both.
-- **A text field must take it**: the font, the size, a stepper. Ember's model keeps the selection wherever
+- **A text field must take it**: the font, the size, a stepper. A press on another control ends the editing: what
+  was typed is set first, and the command finds the focus in the document (E.3). Ember's model keeps the selection wherever
   the focus is, and both platforms have the means to give it back: in the browser `FocusController` captures
   a `SelectionBookmark` and restores it, and the Markdown control's `mobileAction` wraps its commands that
   way today; on JavaFX the view can keep its caret without the focus (`caretWhenUnfocused`). What is new is
   the look: while the focus is in the ribbon, in a popup or in the phone's sheet, the view draws the
-  selection in an inactive colour, so that one sees what a command will apply to (S-RB1 and S-RB2 look at
-  what each surface shows by itself today).
+  selection in an inactive colour, so that one sees what a command will apply to. *As built:* a browser shows
+  nothing of the document's selection while an input has the focus, so the editor paints it then; JavaFX draws it
+  whatever has the focus (E.4).
 - **The keyboard enters on purpose** (9.2) and one key gives the focus back: `Esc`.
 - **A command gives it back.** After a command that was run from the keyboard the focus returns to the
   document, as in Word: one enters the ribbon to do one thing. Repeating is cheap all the same, because the
@@ -988,7 +1015,8 @@ works in both learns one set.
 "`Alt` alone" needs care on JavaFX and is S-RB1's first question: `AltGr` on a German keyboard arrives as
 `Ctrl+Alt`, `Alt+Shift` switches the keyboard layout on Windows, and an input method may use `Alt` itself.
 The rule is: key tips start when the left `Alt` goes down and up with no other key between and no other
-modifier held, and never while a composition is open.
+modifier held, and never while a composition is open. A press of the mouse or another window in between ends it
+too. *Built and tested* with the key sequences of all of these (E.4); `Alt` once more leaves the ribbon.
 
 ### 9.3 Moving inside
 
@@ -1009,7 +1037,8 @@ Two Tab stops (D-RB9), each with one roving focus: the **strip** and the **panel
 **The panel is a grid by geometry.** A group's layout mixes tall controls, stacks and strips, so "the control
 below" is not an index. `FocusGrid.next(cells, from, key)` is a pure function of the controls' rectangles,
 which the renderer has anyway: to the side, the nearest control that overlaps the line of travel; up and down,
-the nearest that overlaps the column of travel, the greater overlap winning a tie. The line of travel is
+the nearest that overlaps the column of travel, the greater overlap winning a tie. Sideways no column of a group is
+passed over: where it has nothing on the line, its nearest control is next (D-RB22). The line of travel is
 kept while one moves along it, the way a caret keeps its column, so going right across a tall button does
 not drop to another row. Its tests run over every layout of every group of section 6: every control can be
 reached from every other, and a step to the side and back ends where it began.
@@ -1135,8 +1164,9 @@ highlighter.
 
 The popup, top to bottom: **Automatic** (for the highlighter: **No colour**), which removes the mark; a grid
 of eight hues in five tints (the base colours, three lighter rows, one darker row); **Recently used**, up
-to eight; **More colours…**, which opens the platform's colour dialog (`input type="color"` in the browser,
-a small dialog around JavaFX's `ColorPicker`). The palette is the item's `suggestions` where it has any, so the highlighter
+to eight; **More colours…**, which opens the platform's colour dialog (`input type="color"` in the browser;
+JavaFX has a colour picker and no dialog one could open by itself, so there a popup of the ribbon takes the colour as
+`#rrggbb` or by hue, saturation and brightness). The palette is the item's `suggestions` where it has any, so the highlighter
 gets a short row of light colours and an application sets its brand colours once.
 
 Every swatch has a name ("Ton, heller 40 %") for its screen tip and for a screen reader. The current one has a
@@ -1197,8 +1227,9 @@ go through `EditorDialogService`, which the profile has for them already.
 | segmented choice | `role="radiogroup"` of `button`s with `role="radio"` and `aria-checked` |
 | field | `input` with `role="combobox"`, `aria-expanded`, `aria-controls` to a `listbox` |
 | stepper | `input` with `role="spinbutton"`, `aria-valuenow`, `aria-valuetext` with the unit; the two step buttons are not Tab stops |
-| check | `input type="checkbox"` with its `label` |
-| gallery | `role="listbox"` with `option`s; in the panel and in the popup |
+| check | `button` with `role="checkbox"` and `aria-checked`, drawn by the ribbon: one look on both platforms |
+| list (`Dropdown`) | `button` with `role="combobox"` that one only selects from; `aria-expanded`, a `listbox` |
+| gallery | `role="listbox"` with `option`s; in the panel one stop of the keyboard, which opens the gallery whole |
 | swatches, grid picker | `role="grid"` with `gridcell`s; the label above the grid is a live region |
 | key tips, screen tips | key tips are `aria-hidden`; a screen tip is `role="tooltip"`, referenced by `aria-describedby` |
 
@@ -1207,16 +1238,17 @@ control has `aria-disabled="true"` and not `disabled`, so that it stays in the o
 region per ribbon speaks the few things that happen without the user's doing: a contextual tab that appears
 (6.2).
 
-**JavaFX.** The ribbon is built from real controls (`ToggleButton`, `MenuButton`, `SplitMenuButton`,
-`ComboBox`, `Spinner`, `CheckBox`), which bring their `AccessibleRole`s and their behaviour with a screen
-reader. The strip's tabs are toggle buttons that report `AccessibleRole.TAB_ITEM` inside a parent that
-reports `TAB_PANE`; whether a real `TabPane` is the better strip is S-RB1's second question. Galleries and
-the grid picker report list and table roles through `queryAccessibleAttribute`.
+**JavaFX.** *As built (E.3):* the ribbon's controls are `Button`s, `ToggleButton`s and `TextField`s without
+Modena's style classes, each with the `AccessibleRole` of what it is: `MENU_BUTTON`, `RADIO_BUTTON`,
+`CHECK_BOX`, `COMBO_BOX`, `SPINNER`, `LIST_VIEW`, `TAB_ITEM` inside a row that reports `TAB_PANE`. JavaFX's own
+`MenuButton`, `ComboBox` and `Spinner` bring a look, popups and keys of their own, which are not the ribbon's. A
+control that cannot be used says so (`DISABLED`) and is no disabled node, which would take no focus. A
+contextual tab that appears is not spoken: JavaFX 25 has no live region (F-RB7).
 
 **Seeing.** Text has a contrast of 4.5 to 1 or more against its ground in the light and the dark tokens
 (the labels' muted ink on the strip: 4.9 to 1; on the panel: 5.2 to 1). The focus ring is 2 px of the accent
 with a gap of 1 px. Pressed is a fill and a line, mixed is a bar, current is a ring and a check: no state is
-told by hue alone. Under forced colours (Windows contrast themes) the tokens map to system colours, buttons
+told by hue alone, and state wins over the pointer. Under forced colours (Windows contrast themes) the tokens map to system colours, buttons
 get a border, and pressed uses `Highlight`. Sizes are in `rem` in the browser and in `em` on JavaFX, so text
 zoom scales the ribbon, and at 200 % zoom `Auto` goes to the single line by the rule of 8.1 instead of
 overflowing.
@@ -1394,7 +1426,7 @@ grouped toolbar.
 ### 13.2 Measuring and solving
 
 A measurer inside the ribbon's root, out of sight but styled like the panel, holds each layout of each group
-of a tab once and reads its width (`getBoundingClientRect`). The numbers are cached by tab, group, layout,
+of a tab once, when the tab is first shown, and reads its width (`getBoundingClientRect`). The numbers are cached by tab, group, layout,
 density and language and thrown away when `document.fonts` finishes loading a face, because a label set in a
 fallback font has another width.
 
@@ -1404,9 +1436,9 @@ ribbon's height does not depend on the result, so observing its width cannot loo
 
 ### 13.3 The pointer
 
-`pointerdown` on the ribbon is cancelled unless it lands in a text input, as the toolbar cancels `mousedown`
-today: the focus stays in the document, the selection stays in the DOM, and `click` runs the command. The
-same holds inside popups.
+`mousedown` on the ribbon is cancelled unless it lands in a text input, as the toolbar cancels it today: the
+focus stays in the document, the selection stays in the DOM, and `click` runs the command. The same holds inside
+popups. `pointerdown` is left alone: the light dismissal of 13.4 goes by it (E.4).
 
 ### 13.4 Popups
 
@@ -1425,7 +1457,8 @@ needs the function anyway, and one function keeps a popup in the same place on b
 Where an application renders on the server, the ribbon comes as its strip and an empty panel of the right
 height. The server cannot know the width, and a panel filled by a guess would rearrange itself in front of
 the user. This way nothing shifts: the panel fills when the script has measured, in the frame in which the
-editor becomes usable at all.
+editor becomes usable at all. *Not built:* `DocumentEditor` is mounted in the browser only, so there is no server
+render of it that a ribbon could join.
 
 ### 13.6 The clipboard buttons
 
@@ -1443,9 +1476,10 @@ use instead differs per command, and the differences are the platform's:
 One loss follows and should be decided, not discovered: the asynchronous clipboard does not hand a page the
 editor's own JSON, only the standard types. A paste by button between two Ember editors therefore goes
 through HTML, while `Ctrl+V` keeps the lossless path. The remedy is to carry the fragment inside the HTML the
-editor writes, as an attribute of the wrapping element, and to prefer it when reading; other editors do the
-same. That is a small, additive change in `ember-clipboard-core`, proposed for RB2 with one check first:
-whether the browsers' sanitising of pasted HTML leaves the attribute alone (S-RB2).
+editor writes, as an attribute, and to prefer it when reading; other editors do the same. *Built in RB2 (E.2):* the
+attribute is on the first element, with a mark of the text it came with, so that a fragment whose text another
+program changed does not count; an editor without a chrome writes its HTML as before. Chromium's sanitising leaves
+it alone (E.4).
 
 A page that is not a secure context has no asynchronous clipboard. `ShellClipboard` then offers copy and cut
 only, and paste and paste as text are left out by the rule of 5.1. `EditorShell.clipboard` is `None` only
@@ -1455,7 +1489,7 @@ where a platform has no clipboard at all.
 
 Nothing for an application that does not mount it. For one that does: the core module, the renderer, the
 stylesheet and the icons. The 134 drawings are 28 kB of path data, 11 kB compressed. RB1 and RB3 report the
-real bundle sizes against the bundles of the release before, in the way the Word-level gates do; this plan
+real bundle sizes against the bundles of the release before, in the way the Word-level gates do (E.5); this plan
 sets no budget before there is a number.
 
 At run time a change of selection asks the 30 or so items of the visible tab and three context predicates,
@@ -1472,33 +1506,35 @@ in Chromium and the refusal path in the other two.
 
 ## 14. The JavaFX renderer
 
-`FxEditorRibbon` in a new module `ember-fx-ribbon`, beside `ember-fx-toolbar`, from which it takes the
-fields and the dialog host (`FxValueBox`, `FxListBox`, `FxFormDialog`).
+`FxEditorRibbon` in a new module `ember-fx-ribbon`, beside `ember-fx-toolbar`. The dialogs are that module's
+(`FxFormDialog`, through the editor's host); fields, menus and lists are the ribbon's own.
 
 ### 14.1 Scene graph
 
 ```
-FxEditorRibbon                      Region, style class "ember-ribbon"
-├─ strip                            HBox
+FxRibbonPane                        Region, style class "ember-ribbon": asks the solver in layoutChildren
+├─ measurer                         out of sight: every layout of a tab, once
+├─ panel                            a Region of fixed height; its groups scroll where even the narrowest do not fit
+│   └─ group                        body (columns) over a label row with the launcher
+├─ strip                            HBox, over the panel's line
 │   ├─ quick access                 Buttons
-│   ├─ tabs                         ToggleButtons in one ToggleGroup; contextual ones after a divider
-│   └─ trail                        the ribbon's MenuButton, an application's node
-└─ panel                            a Pane of fixed height that asks the solver in layoutChildren
-    └─ group                        body (columns) over a label row with the launcher
+│   ├─ tabs                         ToggleButtons in a row that reports TAB_PANE; contextual ones after a divider
+│   └─ trail                        the button that leaves the tabs alone
+└─ key tips                         labels over everything, transparent for the mouse
 ```
 
 | Control (5.3) | JavaFX |
 | --- | --- |
 | button, toggle | `Button`, `ToggleButton` |
-| split, small and medium | `SplitMenuButton` |
-| split, large | a `Button` over an arrow `Button` that shows a `ContextMenu`: JavaFX's own split button has its arrow at the side only |
-| menu, choice as a menu | `MenuButton` with `MenuItem`, `RadioMenuItem`, `CheckMenuItem` |
-| segmented choice | Scala EE UI's `Segmented` |
-| field, list | `FxValueBox`, `FxListBox` (editable and plain `ComboBox`) |
-| stepper | `Spinner` with a converter that writes and reads the unit |
-| check | `CheckBox` |
+| split | two `Button`s in one frame, at every size: JavaFX's own split button has its arrow at the side only, and Modena's look |
+| menu, choice as a menu | a `Button` that opens a `Popup` with the menu's entries, `Button`s with the roles of menu items |
+| segmented choice | `ToggleButton`s with the role of radio buttons |
+| field | a `TextField` and a `Button` in one frame; the list in a `Popup` |
+| list | a `Button` with the role of a combo box; the list in a `Popup` |
+| stepper | a `TextField` and two `Button`s in one frame |
+| check | a `ToggleButton` with the role of a check box and the drawing of one |
 | colour | the split composite; a `Popup` with the swatches |
-| gallery, grid picker | cells in a `TilePane`, in the panel and in a `Popup` |
+| gallery, grid picker | cells in a `GridPane`, in the panel and in a `Popup` |
 
 Mnemonic parsing is off on every control: labels may hold an underscore, and `Alt` is the ribbon's (9.2).
 
@@ -1510,34 +1546,33 @@ with the text. The obvious shortcut, a `Region` with the path as `-fx-shape` and
 taken: it scales the path's own bounds to the box, so a minus sign would grow into a bar and nothing would
 sit where the designer put it.
 
-Whether weight 400 is crisp at 18 px on a display at 100 % is a question for the eye and for S-RB1, with
-weight 500 as the alternative for the small size.
+Weight 400 is crisp at 18 px at 100, 125 and 150 % (E.4); there is no second weight.
 
 With the icon set in place, `FxEditorToolbar` can show icons too, by an option. That closes item 6 of 2.4
-for applications that keep the toolbar.
+for applications that keep the toolbar. It is not built and in no phase yet.
 
 ### 14.3 Layout
 
 The panel builds every layout of the visible tab's groups once, measures them with `prefWidth` after
 `applyCss`, and in `layoutChildren` asks the solver for the current width and shows the chosen layout of each
 group. Its preferred height is a constant and its minimum width is zero, so the ribbon never pushes a window
-wider and never changes the height of what is under it. The cache is cleared when the scene's font or the
-output scale changes.
+wider and never changes the height of what is under it. The cache is cleared when the window gives the ribbon's
+texts another font; the output scale does not change a width.
 
 ### 14.4 Popups, keys, style
 
-Menus are `ContextMenu`s, which brings JavaFX's own menu keys and accessibility. The other popups are
-`Popup`s with `autoHide`, placed by `PopupPlacement` in screen coordinates against the visual bounds of the
-screen the ribbon is on. Their nodes are not focus traversable unless the popup was opened from the keyboard.
+Every popup, the menus among them, is a `Popup` with `autoHide` that does not swallow the press outside, placed by
+`PopupPlacement` in screen coordinates against the visual bounds of the screen the ribbon is on: one look and one
+placement, which a `ContextMenu` of Modena's would not have (D-RB31). Their nodes are not focus traversable.
 
 Keys are an event filter on the editor's root. Two interactions with the application are settled by rule:
 where the scene has a `MenuBar`, plain `Alt` and `F10` stay the menu bar's, as JavaFX and Windows have it,
 and the ribbon answers `Alt+F10` and `F6`; and the filter acts only while the focus is inside the editor.
 
 The stylesheet is the control's user agent stylesheet (`getUserAgentStylesheet`), so an application's own
-stylesheets win over it without `!important`. Style classes: `ember-ribbon`, `strip`, `tab`, `context`,
-`panel`, `group`, `group-label`, `launcher`, `large`, `medium`, `small`, `key-tip`; pseudo-classes
-`selected`, `mixed`, `touch`.
+stylesheets win over it without `!important`. Style classes: `ember-ribbon` and `ember-ribbon-…`
+(`-tab`, `-context`, `-panel`, `-group`, `-large`, `-medium`, `-small`, `-popup`, `-tip`, …); pseudo-classes
+`selected`, `mixed`, `showing`, `unavailable`, `editing`, `collapsed`.
 
 JavaFX 25's `HeaderBar` would let the strip share the window's title bar, as Office does. It is a preview
 feature behind a flag, so it is not used; it goes on the list for RB7.
@@ -1839,18 +1874,18 @@ Every change is additive. By kind:
 
 | Kind of change | What |
 | --- | --- |
-| new modules | five (section 17) |
+| new modules | five (section 17), four of them built: the phone's waits for RB6 |
 | new types in modules that exist | `ToolbarNumber`, `ToolbarGrid`, `IconSet`, `IconShape` in `ember-toolbar-core`; `RibbonAddition`, `EditorParts`, `RibbonOptions`, `DocumentRibbon`, `EditorShell`, `ShellActions`, `ShortcutHints` in `ember-actions`; `EditorChromeAddition`, `EditorChromeHost`, `EditorChrome` and their JavaFX twins in the document controls |
 | new members of classes that exist | `DocumentActions.ribbonItems`; `shell` and `chrome` on `DocumentEditor` and `FxDocumentEditor` |
 | a new parent of objects that exist | `RibbonAddition` on `PageActions`, `HeaderFooterActions`, `ReferenceActions`, `MailingsActions` and on the review's addition |
 | new entries in tables | label keys; the fragment inside the clipboard's HTML (XT-RB2) |
 | behaviour without a chrome addition | none changes. The toolbar's items, their order and the keys are the same, and a test holds the ids of `DocumentActions.groups` against the release before |
 
-Three of these need RB1's eye before anything is built on them, because TASTy-MiMa judges them and this plan
-could not run it: the new parent on the addition objects (expected to be clean; the fallback is a twin object
-per addition, `PageRibbon` and so on, that the options name), the new members on the editors, and whether the
-editors' `toolbar` may become lazy, so that a toolbar that is not mounted is not built either. If it may not,
-it is built and never refreshed, which costs memory and no time per keystroke.
+Three of these needed RB1's eye before anything was built on them, because TASTy-MiMa judges them: the new parent on
+the addition objects, the new members on the editors, and whether the editors' `toolbar` may become lazy, so that a
+toolbar that is not mounted is not built either. *Checked first, on stubs, and again on the build (E.1, E.5):* all
+three are clean. In the browser `toolbar` is lazy; on JavaFX it was a component made when the editor is mounted, and
+is `null` in an editor with a chrome.
 
 An application that keeps the toolbar and wants one of the new items, a link button say, takes it from
 `DocumentActions.ribbonItems` and puts it in a group of an addition of its own: the items are ordinary
@@ -1866,11 +1901,11 @@ Five new modules, seven artifacts (`com.anjunar:scala-ee-ui-ember-<module>`, as 
 
 | Module | Rows | Depends on | Holds |
 | --- | --- | --- | --- |
-| `ember-ribbon-core` | JS, JVM | `ember-toolbar-core`, `ember-core` | the definition's types, `RibbonMerge`, `RibbonResolver`, `RibbonScaling`, `SingleLine`, `FocusGrid`, `KeyTips`, `KeyTipSession`, `RibbonContexts`, `TouchSheet`, `PopupPlacement`, `RibbonState`, `RibbonText`, the symbol set |
+| `ember-ribbon-core` | JS, JVM | `ember-toolbar-core`, `ember-core` | the definition's types, `RibbonMerge`, `RibbonResolver`, `RibbonScaling`, `SingleLine`, `FocusGrid`, `KeyTips`, `KeyTipSession`, `RibbonContexts`, `PopupPlacement`, `RibbonState`, `RibbonModel`, the palette and the symbols; `TouchSheet` with RB6 |
 | `ember-icons` | JS, JVM | `ember-toolbar-core` | `EmberIcons`: the 134 drawings as generated source, the generator with its pin, the licence notice |
-| `ember-ribbon` | JS | `ember-ribbon-core`, `ember-document-control` | `EditorRibbon`, the popup host, `ember-ribbon.css` |
+| `ember-ribbon` | JS | `ember-ribbon-core`, `ember-actions`, `ember-document-control` | `EditorRibbon`, the popup host, `ember-ribbon.css` |
 | `ember-ribbon-touch` | JS | `ember-ribbon` | `TouchRibbon`: the quick bar and the command sheet, their stylesheet |
-| `ember-fx-ribbon` | JVM | `ember-ribbon-core`, `ember-fx-document-control` | `FxEditorRibbon`, `ember-fx-ribbon.css` |
+| `ember-fx-ribbon` | JVM | `ember-ribbon-core`, `ember-actions`, `ember-fx-document-control`, `ember-fx-input` | `FxEditorRibbon`, `ember-fx-ribbon.css` |
 
 ```
 ember-toolbar-core ─┬─ ember-ribbon-core ─┬─ ember-actions ─┬─ ember-page-actions
@@ -1885,14 +1920,14 @@ Modules that change, each additively:
 | Module | Change |
 | --- | --- |
 | `ember-toolbar-core` | `ToolbarNumber`, `ToolbarGrid`, `IconSet`, `IconShape` |
-| `ember-actions` | depends on `ember-ribbon-core`; `RibbonAddition`, `EditorParts`, `RibbonOptions`, `DocumentRibbon` (`word`, `mail`), `DocumentActions.ribbonItems` (22 items), `EditorShell`, `ShellActions` (13 items), `ShortcutHints`, label keys |
+| `ember-actions` | depends on `ember-ribbon-core`; `RibbonAddition`, `EditorParts`, `RibbonOptions`, `DocumentRibbon` (`word`, `mail`), `DocumentActions.ribbonItems` (22 items), `EditorShell`, `ShellActions` (13 items), `ShortcutHints`, `RibbonSetup`, `RibbonText` |
 | `ember-page-actions`, `ember-review-actions` | their additions gain `RibbonAddition` and a fragment each |
 | `ember-clipboard-core`, `ember-clipboard` | the fragment inside the HTML (XT-RB2); a port over the asynchronous clipboard for the buttons (13.6) |
 | `ember-document-control`, `ember-fx-document-control` | the chrome types, `shell`, `chrome`, the regions of `F6`, the mounting |
-| the views and their decoration layers | the inactive look of the selection (XT-RB3) |
+| `ember-fx`, `ember-fx-page`, `ember-fx-input` | the picture under a point, a selected picture drawn and left by the arrow keys (F-RB4, F-RB5) |
 | `ember-input` | settling a composition on request, for the phone (XT-RB4) |
 | `ember-fx-toolbar` | icons for `FxEditorToolbar`, by an option (14.2) |
-| `ember-demo`, `ember-fx-demo`, `ember-integration` | the ribbon on the Word page and in the Word tab with a switch back to the toolbar; the harness pages of the tests |
+| `ember-demo`, `ember-fx-demo`, `ember-integration` | the ribbon alone on the Word page and in the Word tab, with a File tab (D-RB23); the harness pages of the tests |
 
 Two things are gates, not hopes. An application that mounts no ribbon must link none of it: the Scala.js
 linker drops what nothing reaches, nothing that exists reaches the new code, and RB1 and RB2 hold the existing
@@ -1915,6 +1950,8 @@ adds its evidence to this plan as an appendix. Sizes are relative to each other,
 | **RB5** Contextual tabs | Table, Picture, Header & Footer; the five new dialogs | the transitions of 6.2 on both platforms; the announcement spoken once; D-WL56 and D-WL174 marked as closed in the Word-level plan by that track | M |
 | **RB6** The phone | `ember-ribbon-touch` | `TouchSheet.of` by examples; layout in emulated phone viewports. By hand on real phones, because no emulation has a keyboard: the bar follows the keyboard, the sheet takes its place, commands while a word is being composed, the caret in sight, landscape | M |
 
+**Built so far:** RB0's checks of 16.5, RB1, RB2 and RB3 (appendix E). The hand tests of RB3 wait for the owner (E.6).
+
 RB4 and RB5 do not depend on each other and may change places; a mail composer wants RB4 first, a document
 editor RB5.
 
@@ -1927,14 +1964,15 @@ JavaFX's `HeaderBar`, once that is no preview; a ribbon for the Markdown control
 WL10's, RB6 in the one after, or with them if S-RB3 leaves no open end (D-RB20). Nothing of it needs a major
 version.
 
-**Where it is built.** On `master`, after WL10 has landed, never beside the Word-level track in one working
-tree. The spikes may run earlier in a worktree and a branch of their own, as the Word-level spikes did
-(Q-RB4).
+**Where it is built.** On a branch of its own, `ribbon`, in a worktree beside the Word-level track's working tree, from
+`master` in the middle of WL10. The merge into `master` is agreed with that track: what WL10 adds meanwhile gets its place
+then (6.3), and until it has one it shows on the tab "More".
 
 ## 19. Spikes
 
 Three spikes, each a throwaway on a branch of its own, each ending in findings that go into this plan. A spike
-answers questions; it builds nothing that is kept.
+answers questions; it builds nothing that is kept. *S-RB1 and S-RB2 were not run as spikes: the questions were
+answered where they came up in RB3, on the code that stays. The answers are in E.4.*
 
 ### 19.1 S-RB1: JavaFX
 
@@ -2068,11 +2106,16 @@ his to decide is in section 23.
 | D-RB17 | Not in the first release: a live preview in the document, a dialog to arrange the ribbon, a File view of the editor's own, the strip in the title bar | each is a feature of its own size, and none is needed for a good ribbon | 3, 18 |
 | D-RB18 | Items that no control places show on a last tab "More"; a ribbon with one tab takes them as groups | an addition written for the toolbar must work under the ribbon unchanged; a forgotten placement must be seen | 16.3 |
 | D-RB19 | `EditorShell` names the commands of the editor around the document once for both platforms | clipboard, view, zoom, ruler and print are methods and status bar controls today, each platform its own | 5.6 |
+| D-RB21 | In the merge a tab or a group whose id is there joins it: its layouts follow column by column, and stacks fill up to three rows | the review's button on the View tab and an application's on Home stand with their neighbours, whatever the order of the additions | 5.4, E.1 |
+| D-RB22 | Sideways the arrow keys pass over no column of a group | the one control beside a large button was not reached | 9.3, E.2 |
+| D-RB23 | The Word demos show the ribbon only, with no switch back, and where a chrome is in use no toolbar is mounted, hidden or not. The toolbar stays in the library unchanged. **The owner's decision of 2026-12-17: "bitte die alte toolbar rausnehmen"** | his | Q-RB3, E.3 |
+| D-RB24 to D-RB37 | taken while building | | E.3 |
 | D-RB20 | RB1 to RB5 ship together in the minor after WL10's, RB6 in the next or with them | the phone has a spike with open ends and must not hold the desktop back | 18 |
 
 ## 23. Questions for the owner
 
-Four questions. Each has a recommendation, and the plan is written as if all four were answered that way.
+Four questions. Each has a recommendation, and the plan is written as if all four were answered that way. RB1 to RB3 were
+built on that assumption; before a release the owner may still answer otherwise, but for what D-RB23 settles.
 
 **Q-RB1. Do the icons ship with Ember?**
 A subset of Material Symbols (Outlined, weight 400): 134 drawings as path data in a module of its own,
@@ -2094,7 +2137,8 @@ leaves the phone with the single line.
 
 **Q-RB3. Is the ribbon opt-in?**
 *Recommended: yes, for all of 3.x.* The toolbar stays the default and does not change by one item. An
-application names the ribbon in its additions. Both demos show the ribbon, with a switch back to the toolbar.
+application names the ribbon in its additions. **Decided by the owner on 2026-12-17 for the demos:** both Word demos show
+the ribbon only, without a switch back to the toolbar (D-RB23).
 The alternative, the ribbon as the default of the Word profile, changes what every application sees and
 belongs in 4.0.
 
@@ -2341,8 +2385,185 @@ The facts about Ember are from the repository itself: the modules and their depe
 the items from the action classes, the toolbars, the editors and the clipboard from their sources, the
 decisions from `docs/WORD-LEVEL-PLAN.md`.
 
+## Appendix E. Build log
+
+RB1, RB2 and RB3 were built on 2026-12-17 in the worktree `scala-ee-ui-ember-rb` on the local branch `ribbon`, from
+`master` at `835e019` (WL10, Compare). Before anything was built `ember-toolbar-core` (14 tests on each row) and
+`ember-actions` (22) were green there.
+
+| Commit | What |
+| --- | --- |
+| `b82f6fc` | this plan, draft 0.1 |
+| `ef4a89d` | RB1: `ember-ribbon-core`, `ember-icons`, `ToolbarNumber`, `ToolbarGrid`, `IconSet` |
+| `23fbf49` | RB2: the Word profile's ribbon and the mail composer's, the 35 items, their words |
+| `b9c0c4b` | RB2: the chrome and the shell in both editors, the clipboard's buttons |
+| `2a46e8b` | RB3: `ember-ribbon`, and the browser demo under it |
+| `42d574b` | RB3: `ember-fx-ribbon`, and the JavaFX demo under it |
+| `6dbb5dd` | RB3: the browser's tests in three engines, the demos' tests in the ribbon |
+| `d18dc56` | RB3: the selection painted while a field has the focus, states over the pointer, READMEs |
+| `4cd4a64` | RB3: `Enter` on a tab goes on into its panel in the browser too; the tests measure |
+
+### E.1 RB1: model and icons
+
+**Built** as section 5 says, with these differences from its sketches: `Place` names several neighbours (D-RB24);
+`ToolbarNumber` has `show` and `parse` in place of a unit and digits, since a length is written as the language
+writes it (D-RB26); `RibbonModel` is the ribbon of one editor as both renderers hold it, with the strip, the
+selection, the colours and symbols used last and the key tips behind one door; `MenuLines`, `Palette`, `Symbols` and
+`RibbonLabels` (where a large button's label breaks) are shared too. `TouchSheet` waits for RB6.
+
+**Gate.** 61 tests in `ember-ribbon-core` on each row: the properties of 7.2 and 8.2 over generated widths and orders,
+Home's table of 7.5 from the mock-ups' widths, `FocusGrid` over generated panels, the prefix property over generated
+labels, the transitions of 6.2, the state's round trip. `ember-icons`: the generator reproduces the checked-in source
+from `icons.json` (a tool test), every drawing compared with the data, every name of the definition resolves.
+
+**The three places of 16.5** were compiled as stubs and judged by TASTy-MiMa before anything used them: `RibbonAddition`
+as a new parent of the additions, `shell` and `chrome` on both editors, the browser editor's `toolbar` as a lazy value. No
+problem against `835e019` nor against the 3.3.0 state.
+
+### E.2 RB2: definition and items
+
+**Built:** ten tabs with 43 groups. The definition's data file (`ribbon-definition.json`) and the resolved ribbon agree but
+for one group: WL10 had added Compare to the toolbar, and it stands on Review as 6.3 had reserved it, with the drawing
+of two pages. All 83 items of the toolbar are placed; the one that inserts a table of 3 by 3 at once gives way to the
+grid, as planned. The mail composer's definition is there and tested without a screen; its ribbon of one tab is drawn
+by RB4.
+
+**The clipboard in the HTML** (XT-RB2) is built: an attribute on the first element of what is copied, with a mark of the
+text it came with. Only an editor with a chrome writes it.
+
+**Gate.** The resolved Word ribbon and the mail ribbon as golden texts; nothing on "More"; every layout of a group holds
+the same items; the toolbar's ids unchanged; words, help and key tips complete in English and German; every shortcut
+hint held against the item it stands for in a twin session; each new command. In numbers: E.5.
+
+### E.3 RB3: the classic ribbon
+
+**Built:** both renderers over the same `RibbonModel`, from the design's measures; the browser's in the canvas's light and
+dark tokens, JavaFX's in colours derived from Modena's. The pictures of both were laid beside `Main`, `Klassisch-1024`,
+`Klassisch-800`, `Popups`, `Tastentipps`, `Dunkel`, `Registerkarten` and `JavaFX` of the canvas and corrected until only the fonts
+differed. Both Word demos show the ribbon alone (D-RB23) with a File tab that opens and saves DOCX and prints: a
+fragment in code both demos share (6.5). The contextual tabs come by their predicates; their finish is RB5.
+
+**Decisions** (D-RB21 to D-RB23 are in section 22):
+
+| Id | Decision | Why |
+| --- | --- | --- |
+| D-RB24 | A place names several neighbours; the first that is there counts | a fragment must not depend on which other modules an application has |
+| D-RB25 | A `RibbonAddition` gets the `EditorParts` and brings the words of its ribbon itself (`ribbonTexts`) | contextual tabs ask the session; a module's labels are its own |
+| D-RB26 | `ToolbarNumber` shows and reads its text itself | "2,5 cm" and "0.98\"" are one value |
+| D-RB27 | An icon the definition names wins over the item's | the toolbar's ligatures are of another family; an application names its own with the fragment |
+| D-RB28 | `RibbonText` lives in `ember-actions`; a label may hold soft hyphens, and Home has key tips made by hand in both languages | the core has no words; a large button breaks "Seitenränder" where German does |
+| D-RB29 | A picture from a file is offered only where the profile's media policy takes the address the platform has for it, or the application stores the file | a command that would be refused is no command |
+| D-RB30 | The fragment in the copied HTML counts only with its text unchanged, and only an editor with a chrome writes it | another program may change the text and keep the attribute; without a ribbon nothing changes |
+| D-RB31 | On JavaFX the ribbon draws its menus, fields and lists itself, from buttons and text fields | one look, one placement and one set of keys for every popup, the browser's; Modena's would stand out among them |
+| D-RB32 | The chrome belongs to the editor, not to its view: made once, it stays over a switch between pages and the continuous view | it keeps its tab, its focus and its state |
+| D-RB33 | In an editor with a chrome a click on a picture selects it; a double click opens its tab | F-RB4; the commands for pictures could not be reached with the pointer |
+| D-RB34 | The gallery in the panel is one stop of the keyboard, which opens the whole gallery; a split button's and a colour's key tip opens the menu | six previews would be six steps on the way to the next group; the menu repeats the main item (10.2) |
+| D-RB35 | Word's own styles are called by their names in the user's language | "Heading 1" under a German label |
+| D-RB36 | A press on another control sets what was typed into a field first and gives the focus back to the document | one typed 18 and pressed Bold: both are meant |
+| D-RB37 | The browser's ribbon can change its theme while it stands | an application may have a switch of its own for light and dark, as the demo has |
+
+**Findings:**
+
+| Id | Finding | What became of it |
+| --- | --- | --- |
+| F-RB2 | `TableNode.alignments`, Markdown's column alignment, is shown by no Word view | `column-alignment` aligns the paragraphs of the column's cells, which every view shows |
+| F-RB3 | The header's "back to where the caret was" lived from the toolbar asking every item for its state | `HeaderFooterActions` listens to the session itself |
+| F-RB4 | A click on a picture selects it in no engine, nor on JavaFX | D-RB33 |
+| F-RB5 | On JavaFX a picture selected as a node was not shown as selected, and an arrow key from it went to the start of the document | the view draws the box around it, also for a floating picture; the keys go on from its sides |
+| F-RB6 | Chromium and Firefox show nothing of the document's selection while an input of the page has the focus | the chrome's host paints it on the editor's decoration layer until the focus is back (XT-RB3, for the ribbon's own fields and the dialogs it opens) |
+| F-RB7 | JavaFX 25 has nothing that makes a screen reader speak by itself | a contextual tab appears silently there |
+| F-RB8 | JavaFX sends what a key types as an event of its own, to whatever has the focus by then: the last letter of a key tip landed in the document | the ribbon lets nothing through that belongs to a key it used |
+| F-RB9 | JavaFX forgets a popup's styles when it closes | each popup is made anew |
+| F-RB10 | A small group's button can be wider than the group ("Tabellen": 79 px, its button 86) | the solver leaves such a group as it is (7.2 had it) |
+| F-RB11 | Playwright's own Firefox does not start on the owner's PC ("spawn UNKNOWN", known from WL2) | the runs used the installed Firefox through the channel `moz-firefox` |
+| F-RB12 | `data-command` on a select or an input, which the toolbar's tests used, has no counterpart where a list is a button | `data-menu` names what opens, `data-command` what runs, on both platforms (as properties of the nodes on JavaFX) |
+| F-RB13 | A document editor without a ribbon grew by a third of a percent (E.5) | reported; the seam is small, and what a paste reads must be there for a copy from an editor with a ribbon |
+| F-RB14 | `HANDOVER.md`, which the build's brief names for the owner's rules, does not exist | the brief's own list of them was followed |
+
+### E.4 The questions of 19.1 and 19.2
+
+**JavaFX (S-RB1).**
+
+| Question | Answer |
+| --- | --- |
+| `Alt` alone, told from its other uses | Yes, by the rule of 9.2, with a filter on presses and releases. The test feeds the sequences of `AltGr` (as `Ctrl` and the right `Alt`, and as `Ctrl` with `Alt`), `Alt+Shift` in both orders, `Alt+Tab`, `Alt+0128` on the number pad and `Alt` held for a click: none starts the key tips. With a `MenuBar` in the window plain `Alt` and `F10` stay the menu bar's. What a keyboard, a dead key and an input method really send is a hand test (E.6) |
+| The strip: toggle buttons or a `TabPane` | Toggle buttons with `TAB_ITEM` in a row with `TAB_PANE`, which answers which is selected. What a screen reader says is a hand test |
+| Are the drawings crisp at 18 px | Yes, at 100, 125 and 150 %, at weight 400 |
+| What does measuring a tab cost, can a layout change without a second pass | 4 to 13 ms for every layout of a tab, once, when the tab is first shown; reading the states of Home again, as every change of the selection does, 0.03 ms. `layoutChildren` changes the groups' layouts in the same pulse: the new nodes get their styles at once (`applyCss`) and are laid out by the pass that runs |
+| Does a `Popup` with `autoHide` leave the focus alone, and where does its closing click go | Yes; the click reaches what is under it once the popup does not consume it. It stays on the screen at its edges (tested at the corners and near the lower edge). A second screen with another scale was not at hand |
+| The large split button as two buttons | It looks and behaves as one: one frame under the pointer and while open, one stop for the arrow keys |
+| What the view shows of the selection while a field has the focus | The selection as before, without the caret. Nothing more is needed |
+| Modena's looked-up colours | A good ribbon by default and under a dark `-fx-base`; the panel needs its own step from the base in the dark, and a field's text Modena's colour for text on an inner background |
+
+**The browser (S-RB2).**
+
+| Question | Answer |
+| --- | --- |
+| Do the four keys reach the page | Yes, and it can keep them, in Chromium, Firefox and WebKit, as the tests press them. Whether a browser's own window takes one first is a hand test: the engines ran without their windows |
+| Do popovers nest when the pointer rule cancels `mousedown`; does light dismissal still work | Yes to both, in the three engines: dismissal goes by `pointerdown`, which is not cancelled |
+| What does measuring cost, how late do fonts change a width | 3 to 12 ms for every layout of a tab in Chromium and Firefox, 7 to 19 in WebKit, once, when the tab is first shown; `loadingdone` of `document.fonts` measures again. Reading the states of Home again, as every change of the selection does: 0.1 to 0.2 ms |
+| Does a button's `execCommand("copy")` fire the controller's event; what does `clipboard.read()` hand over; does the attribute survive | It does in the three engines, with every format written. Chromium, with the permission, hands over `text/plain` and `text/html`, the attribute in it. Firefox and WebKit ask the user on the page, which no test can answer: a hand test. The refusal is tested in all three |
+| What is shown of the selection while an input has the focus | Nothing (F-RB6) |
+| NVDA over the roles | a hand test |
+| Forced colours | Every state is told apart: pressed and selected take the system's highlight, buttons have a border, unavailable ones the system's grey |
+
+### E.5 The gate
+
+Run at `4cd4a64` in a clean clone of the branch, with an empty build cache of its own, so that every task ran.
+
+| Step | Result |
+| --- | --- |
+| `compile`, `Test/compile`, `scalafmtCheckAll` | no error |
+| `test`, every module on both rows | 418 suites, 5,208 tests (2,597 on Scala.js, 2,611 on the JVM), none failed. One is cancelled as before: the page timing run of `ember-fx-document-control`, which wants its switch |
+| of these, the ribbon's | `ember-ribbon-core` 63 on each row; `ember-icons` 2 and 3; `ember-actions` 78 on each row (22 before RB2); `ember-page-actions` 30 and `ember-review-actions` 18 on each row, the whole Word ribbon among them (`WordRibbonSpec`, 11); the fragment in the clipboard's HTML 4 on each row; `FxEditorChromeSpec` 7; `FxEditorRibbonSpec` 24; `FxDemoSpec` 4 |
+| the tools' tests, the boundaries of the resolved modules, the corpora | pass |
+| the browser suite in Chromium, Firefox (the installed one, F-RB11) and WebKit | 1,361 tests, none failed; `ribbon.spec.mjs` is 59 of them, 21 in Chromium and 19 in each of the others |
+| the demo's tests; the Pages build and its tests | 16 pass; 19 pass |
+| TASTy-MiMa 1.4.1 | 46 Scala.js and 43 JVM artifacts, each against its counterpart at `835e019` and at 3.3.0: no problem. The four new modules have no counterpart |
+
+**The three places of 16.5** are clean in that run too: the additions with their new parent (`ember-page-actions`,
+`ember-review-actions`), `shell`, `chrome` and the other new members on both editors, the browser editor's lazy `toolbar`.
+
+**Bundles**, `fullLinkJS`, bytes with gzip in brackets:
+
+| Bundle | `835e019` | `4cd4a64` |
+| --- | --- | --- |
+| content profile text | 2,328,432 (327,199) | 2,328,432 (327,203) |
+| content profile markdown | 2,950,200 (412,665) | 2,950,200 (412,670) |
+| content profile standard | 3,348,985 (463,488) | 3,348,985 (463,494) |
+| a mail composer: `DocumentEditor`, `FlowOnly`, no page module, the toolbar | 5,997,978 (816,804) | 6,012,870 (819,623) |
+| a Word editor with pages and every addition of the demos, the toolbar | 8,414,618 (1,156,512) | 8,430,634 (1,159,497) |
+| the same with the ribbon's model and no renderer | | 8,996,227 (1,242,809) |
+| the same under the ribbon, without drawings | | 9,530,239 (1,326,448) |
+| the same under the ribbon with `EmberIcons` | | 9,570,666 (1,340,247) |
+
+The content profiles have the bytes they had. An application that mounts a document editor and no ribbon pays for the
+seam: 14.9 to 16.0 kB, 2.8 to 3.0 kB compressed, a third of a percent (the chrome's host, the fragment a paste reads from
+HTML, the dialogs' second door). That is not nothing, which section 17 asked for the mail profile (F-RB13); the ribbon's
+own modules are not in it. The ribbon costs a Word editor 1.14 MB, 181 kB compressed, 15.6 %: half of it the definition
+with the 35 commands, their dialogs and the words in two languages, nearly half the renderer, the drawings 40 kB
+(14 kB compressed, against the plan's 11). No budget is set; where to save is in the words, which one language at a
+time would halve, and is not looked for yet.
+
+Not run: the CI's benchmark steps, which the ribbon's modules are not part of.
+
+### E.6 Left for a person
+
+Nothing here was ticked off by a machine:
+
+1. **The look**, side by side with the canvas, at three widths, on both platforms, and JavaFX at the screen's own scale.
+2. **A screen reader**: NVDA with Firefox and Chrome, NVDA or Narrator with JavaFX. The strip, a tab, the panel, a split button,
+   a field and its list, the gallery, an unavailable button; the appearing Table tab is spoken in the browser and not on
+   JavaFX (F-RB7).
+3. **Key tips with a real keyboard**: `AltGr+Q` and `AltGr+E` in the document must type `@` and `€` and show no key tips; a dead key
+   (`´`, then `e`) and an input method likewise; `Alt` alone must show them on JavaFX, and nothing in the browser.
+4. **The browser's own keys** in a real window: `Alt+F10`, `Ctrl+F6`, `Ctrl+F1` in Chrome, Edge and Firefox.
+5. **Paste by the button** in Chrome (asks once), Firefox and Safari (a small "Paste" at the pointer).
+6. **Two screens with different scales**: a popup of the JavaFX ribbon on each.
+
 ## Drafts
 
 | Draft | Date | What |
 | --- | --- | --- |
+| 0.2 | 2026-12-17 | RB1 to RB3 built: appendix E with the gates, the answers to 19.1 and 19.2, D-RB21 to D-RB37 and F-RB2 to F-RB14; the widths of 7.5 measured on the build; the text corrected in 5, 9 to 11, 13, 14, 16 to 19, 22 and 23 |
 | 0.1 | 2026-12-17 | the first version: concept, design canvas, measured mock-ups; nothing built |

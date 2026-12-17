@@ -93,7 +93,7 @@ The published showcase lives at
 and then publishes the Pages artifact. Pull requests build and check the same artifact without
 publishing it — a pre-rendered HTML page in Node, hydrated in the browser.
 
-With the Word page the optimized bundle is about 7.9 MB, 1.1 MB compressed. The demo is not one of the profiles
+With the Word page, its ribbon and DOCX the optimized bundle is about 12.6 MB, 1.8 MB compressed. The demo is not one of the profiles
 whose sizes the build measures against a budget.
 
 ## Related modules
