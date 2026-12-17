@@ -276,17 +276,26 @@ private[docx] object DocxSections:
   /** `read`, the setup of a section after the first, with what its `w:sectPr` leaves out where that
     * is not what the section before has: Word takes a missing element as its default, Ember a
     * missing property as the section before's (D-WL79), so a section that leaves out its title page
-    * after one that has it says that it has none.
+    * after one that has it says that it has none. An element `sectPr` has whose value Ember cannot
+    * read is no gap: it stays in the carrier, and the section keeps what it inherits.
     */
-  def filled(read: Vector[FormatProperty], before: PageSetup): Vector[FormatProperty] =
-    val ids  = read.map(_.propertyId).toSet
-    val gaps = Vector(
-      Option.when(before.columns.count != 1 || !before.columns.equal || before.columns.separator)(
-        SectionColumns(1, defaultSpace)
+  def filled(
+      read: Vector[FormatProperty],
+      before: PageSetup,
+      sectPr: XElem
+  ): Vector[FormatProperty] =
+    val ids                 = read.map(_.propertyId).toSet
+    def left(local: String) = sectPr.child(Wml.w(local)).isEmpty
+    val gaps                = Vector(
+      Option.when(
+        left("cols") &&
+          (before.columns.count != 1 || !before.columns.equal || before.columns.separator)
+      )(SectionColumns(1, defaultSpace)),
+      Option.when(left("pgNumType") && before.numbering != PageNumbering())(PageNumbering()),
+      Option.when(left("vAlign") && before.verticalAlign != PageAlign.Top)(
+        PageVerticalAlignment(PageAlign.Top)
       ),
-      Option.when(before.numbering != PageNumbering())(PageNumbering()),
-      Option.when(before.verticalAlign != PageAlign.Top)(PageVerticalAlignment(PageAlign.Top)),
-      Option.when(before.titlePage)(TitlePage(false))
+      Option.when(left("titlePg") && before.titlePage)(TitlePage(false))
     ).flatten.filterNot(property => ids(property.propertyId))
     read ++ gaps
 

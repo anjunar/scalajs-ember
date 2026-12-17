@@ -100,6 +100,28 @@ final class DocxNoteSpec extends AsyncFlatSpec with Matchers:
         Vector(Some(VerticalPosition(Script.Superscript)))
   }
 
+  it should "keep a reference the file left plain, and the mark of other formatting in its note" in {
+    // The reference in the body without its style: the note keeps its own mark, which is styled.
+    val plain = noted((name, text) =>
+      if name == "word/document.xml" then
+        text.replaceFirst("""<w:rPr><w:rStyle w:val="Funotenzeichen"/></w:rPr>""", "")
+      else text
+    )
+    for
+      first  <- read(plain)
+      bytes  <- write(first.document)
+      main   <- part(bytes, "/word/document.xml")
+      second <- read(bytes)
+    yield
+      val note = notesOf(first.document).head
+      note.marks.contains(CharacterStyle.markId) shouldBe false
+      note.marks.contains(DocxRunExtras.markId) shouldBe true
+      storyText(first.document, note) shouldBe " Eine Quelle"
+      // The export does not take it for a note made in Ember, which would get the style.
+      main should include("""<w:r><w:footnoteReference w:id="3"/></w:r>""")
+      withoutParts(second.document) shouldBe withoutParts(first.document)
+  }
+
   it should "keep the notes as Word wrote them in a profile without notes" in {
     val plain = new ember.editor.document.DocumentProfile(additions = Vector(DocxFormat.addition()))
     val small = ExtensionResolver
@@ -149,9 +171,10 @@ object DocxNoteSpec:
       s"""<w:$element w:type="continuationSeparator" w:id="${first + 1}"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:$element>"""
 
   /** A paragraph with a footnote and an endnote: the footnote with a link of its part's own, beside
-    * a note nothing refers to; the endnotes with the separators of older Word, 0 and 1.
+    * a note nothing refers to; the endnotes with the separators of older Word, 0 and 1. `change` is
+    * applied to the text of each part.
     */
-  def noted(): Array[Byte] =
+  def noted(change: (String, String) => String = (_, text) => text): Array[Byte] =
     val body =
       """<w:p><w:r><w:t>Satz</w:t></w:r><w:r><w:rPr><w:rStyle w:val="Funotenzeichen"/></w:rPr><w:footnoteReference w:id="1"/></w:r>""" +
         """<w:r><w:t xml:space="preserve"> und </w:t></w:r><w:r><w:rPr><w:rStyle w:val="Endnotenzeichen"/></w:rPr><w:endnoteReference w:id="2"/></w:r></w:p>"""
@@ -196,7 +219,7 @@ object DocxNoteSpec:
              |$overrides</Types>""".stripMargin
         ),
         Fixtures.deflated("_rels/.rels", Fixtures.packageRelationships),
-        Fixtures.deflated("word/document.xml", main),
+        Fixtures.deflated("word/document.xml", change("word/document.xml", main)),
         Fixtures.deflated(
           "word/_rels/document.xml.rels",
           s"""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">$rels</Relationships>"""
@@ -205,7 +228,7 @@ object DocxNoteSpec:
           "word/_rels/footnotes.xml.rels",
           s"""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdL1" Type="$relNs/hyperlink" Target="https://example.org/quelle" TargetMode="External"/></Relationships>"""
         )
-      ) ++ parts.map((name, content, _, _, _) => Fixtures.deflated(name, content))
+      ) ++ parts.map((name, content, _, _, _) => Fixtures.deflated(name, change(name, content)))
     )
 
   /** A document made in Ember: a paragraph with a footnote of one paragraph. */

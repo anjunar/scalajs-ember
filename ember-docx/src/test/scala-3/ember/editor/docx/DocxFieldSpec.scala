@@ -178,6 +178,30 @@ final class DocxFieldSpec extends AsyncFlatSpec with Matchers:
       withoutParts(second.document) shouldBe withoutParts(first.document)
   }
 
+  it should "read a field again that held a bookmark of the table, and number new ones after it" in {
+    // The end of the second heading's bookmark stands in a field; a paragraph has an end alone.
+    val field =
+      """<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r>""" +
+        """<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:bookmarkEnd w:id="2"/><w:r><w:t>2</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>"""
+    val body = toc.replace(
+      """<w:t>Mitte</w:t></w:r><w:bookmarkEnd w:id="2"/></w:p>""",
+      s"""<w:t>Mitte</w:t></w:r>$field</w:p>"""
+    ) + """
+          |<w:p><w:bookmarkEnd w:id="7"/><w:r><w:t>Ende</w:t></w:r></w:p>""".stripMargin
+    for
+      first  <- read(docx(body, styles = Some(headingStyles)))
+      bytes  <- write(first.document)
+      main   <- part(bytes, "/word/document.xml")
+      second <- read(bytes)
+    yield
+      // Without the bookmark the field is one Ember computes, as it is when the file comes back.
+      fieldsOf(first.document).map(_.field) should contain(FieldKind.PageNumber)
+      // A new bookmark's id comes after every id of the file, an end's too.
+      main should include("""<w:bookmarkStart w:id="8" w:name="_Toc000000001"/>""")
+      main should include("""<w:bookmarkEnd w:id="7"/>""")
+      withoutParts(second.document) shouldBe withoutParts(first.document)
+  }
+
   it should "stay in the content control around it, which it loses as its own" in {
     val wrapped =
       """<w:sdt><w:sdtPr><w:docPartObj><w:docPartGallery w:val="Table of Contents"/></w:docPartObj></w:sdtPr><w:sdtContent>""" +

@@ -308,3 +308,101 @@ final class DocxFuzzSpec extends AsyncFlatSpec with Matchers:
       outcomes.filterNot(o => o.startsWith("refused") || o == "taken") shouldBe empty
       outcomes.count(_ == "taken") should be > 2
   }
+
+  /** Markup of sections, headers and footers, fields, bookmarks and notes, for the cases of DX3. */
+  private val storyPieces = Vector(
+    "<w:sectPr/>",
+    "<w:sectPr><w:pgSz w:w=\"0\" w:h=\"-5\"/></w:sectPr>",
+    "<w:pPr><w:sectPr><w:type w:val=\"continuous\"/></w:sectPr></w:pPr>",
+    "<w:headerReference w:type=\"default\" r:id=\"rIdH2\"/>",
+    "<w:headerReference w:type=\"even\" r:id=\"rIdNone\"/>",
+    "<w:footerReference w:type=\"first\" r:id=\"rIdF1\"/>",
+    "<w:footerReference w:type=\"nonsense\" r:id=\"rIdH1\"/>",
+    "<w:titlePg/>",
+    "<w:titlePg w:val=\"0\"/>",
+    "<w:cols w:num=\"0\"/>",
+    "<w:cols w:num=\"99\" w:space=\"x\"/>",
+    "<w:pgNumType w:fmt=\"nonsense\" w:start=\"-1\"/>",
+    "<w:pgMar w:top=\"-1\"/>",
+    "<w:vAlign w:val=\"both\"/>",
+    "<w:evenAndOddHeaders/>",
+    "<w:fldSimple w:instr=\" PAGE \"><w:r><w:t>1</w:t></w:r></w:fldSimple>",
+    "<w:fldSimple w:instr=\"\"/>",
+    "<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r>",
+    "<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>",
+    "<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>",
+    "<w:r><w:instrText> REF _Ref100 \\h </w:instrText></w:r>",
+    "<w:r><w:instrText> SEQ </w:instrText></w:r>",
+    "<w:r><w:instrText> TOC \\o \"3-1\" </w:instrText></w:r>",
+    "<w:r><w:instrText> PAGEREF _Toc2 </w:instrText></w:r>",
+    "<w:bookmarkStart w:id=\"7\" w:name=\"_Toc1\"/>",
+    "<w:bookmarkStart w:id=\"1\" w:name=\"_Ref101\"/>",
+    "<w:bookmarkEnd w:id=\"7\"/>",
+    "<w:bookmarkEnd w:id=\"1\"/>",
+    "<w:hyperlink w:anchor=\"_Toc2\"><w:r><w:t>y</w:t></w:r></w:hyperlink>",
+    "<w:r><w:footnoteReference w:id=\"1\"/></w:r>",
+    "<w:r><w:footnoteReference w:id=\"99\"/></w:r>",
+    "<w:r><w:endnoteReference w:id=\"2\"/></w:r>",
+    "<w:r><w:footnoteRef/></w:r>",
+    "<w:footnote w:id=\"1\"><w:p/></w:footnote>",
+    "<w:footnote w:type=\"separator\" w:id=\"5\"/>",
+    "<w:sdt><w:sdtContent><w:p/></w:sdtContent></w:sdt>",
+    "<w:p/>",
+    "<w:r><w:t>x</w:t></w:r>"
+  )
+
+  behavior of "the DOCX import of DX3, given changed files"
+
+  it should "write back what it takes of fields, bookmarks and a table of contents changed at random" in {
+    val random = new Random(1747L)
+    val body   = DocxFieldSpec.fields + DocxFieldSpec.toc
+    val cases  = Vector.fill(200)(
+      DocxRoundTripSpec.docx(
+        changedElements(body, random, storyPieces),
+        styles = Some(DocxFieldSpec.headingStyles)
+      )
+    )
+    for outcomes <- all(cases)
+    yield
+      // The changes keep the XML of the main part well formed: every case is taken (3,000 cases
+      // of two other seeds were, once).
+      outcomes.distinct shouldBe Vector("taken")
+  }
+
+  it should "write back what it takes of sections, headers and footers changed at random" in {
+    val random = new Random(1748L)
+    val parts  = Vector(
+      "word/document.xml",
+      "word/header1.xml",
+      "word/header3.xml",
+      "word/footer1.xml",
+      "word/settings.xml"
+    )
+    val cases = Vector.fill(200) {
+      val part = parts(random.nextInt(parts.length))
+      DocxSectionSpec.sectioned((name, text) =>
+        if name == part then changedElements(text, random, storyPieces) else text
+      )
+    }
+    for outcomes <- all(cases)
+    yield
+      // A case that deletes a part's root, repeats it or moves an element out of it leaves a part
+      // that is no XML document, which the import refuses as such.
+      outcomes.filterNot(o => o.startsWith("refused: xml:") || o == "taken") shouldBe empty
+      outcomes.count(_ == "taken") should be > 150
+  }
+
+  it should "write back what it takes of notes and their parts changed at random" in {
+    val random = new Random(1749L)
+    val parts  = Vector("word/document.xml", "word/footnotes.xml", "word/endnotes.xml")
+    val cases  = Vector.fill(200) {
+      val part = parts(random.nextInt(parts.length))
+      DocxNoteSpec.noted((name, text) =>
+        if name == part then changedElements(text, random, storyPieces) else text
+      )
+    }
+    for outcomes <- all(cases)
+    yield
+      outcomes.filterNot(o => o.startsWith("refused: xml:") || o == "taken") shouldBe empty
+      outcomes.count(_ == "taken") should be > 150
+  }

@@ -302,18 +302,22 @@ private[docx] final class DocxBookmarks(document: DocumentRead, limits: DocxLimi
     )).distinct
       .flatMap(document.node)
 
-  // The file's bookmarks: their names and the largest id.
+  // The file's bookmarks: their names and the largest id, of an end too, whose start may be gone.
   ordered.foreach {
     case foreign: ForeignInlineNode
-        if foreign.payload.format == "docx" && foreign.payload.content.contains("bookmarkStart") =>
+        if foreign.payload.format == "docx" && foreign.payload.content.contains("bookmark") =>
       XmlTree.parse(foreign.payload.content, limits).toOption.foreach { tree =>
-        tree.descendants.filter(_.name == Wml.w("bookmarkStart")).foreach { start =>
-          start.attr(Wml.w("name")).foreach(name => names += name.toLowerCase)
-          start
-            .attr(Wml.w("id"))
-            .flatMap(_.toIntOption)
-            .foreach(id => lastId = math.max(lastId, id))
-        }
+        tree.descendants
+          .filter(found =>
+            found.name == Wml.w("bookmarkStart") || found.name == Wml.w("bookmarkEnd")
+          )
+          .foreach { start =>
+            start.attr(Wml.w("name")).foreach(name => names += name.toLowerCase)
+            start
+              .attr(Wml.w("id"))
+              .flatMap(_.toIntOption)
+              .foreach(id => lastId = math.max(lastId, id))
+          }
       }
     case _ => ()
   }

@@ -30,6 +30,15 @@ private[docx] object DocxNotes:
   /** The name of the character style a kind's reference has in Word. */
   def styleName(kind: NoteKind): String = note(kind) + " reference"
 
+  /** Whether a reference's marks say how it looks: a style, a raise, or the properties the file
+    * gave its run. The import gives a reference of a file that has none of them an empty run of its
+    * own, so that the export tells it from a note made in Ember, which gets Word's style.
+    */
+  def formatted(marks: MarkSet): Boolean =
+    marks.contains(ember.editor.format.CharacterStyle.markId) ||
+      marks.contains(ember.editor.format.VerticalPosition.markId) ||
+      marks.contains(DocxRunExtras.markId)
+
   def contentType(kind: NoteKind): String = kind match
     case NoteKind.Footnote => Wml.FootnotesType
     case NoteKind.Endnote  => Wml.EndnotesType

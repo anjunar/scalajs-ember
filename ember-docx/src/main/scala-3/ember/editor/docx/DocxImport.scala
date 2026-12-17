@@ -344,7 +344,8 @@ object DocxImport:
       // The bookmarks only the tables of contents name are theirs, which the export makes anew.
       val read = Fields.withoutBookmarks(
         new BodyReader(context).blocks(content, Vector.empty, top = true),
-        context.tocNames.fold(Set.empty)(Fields.ownedByTocs(_, Vector(documentTree), xmlOf.values))
+        context.tocNames.fold(Set.empty)(Fields.ownedByTocs(_, Vector(documentTree), xmlOf.values)),
+        context
       )
       // The parts whose stories the sections hold, with their shells: the root element of each.
       val shells = scala.collection.mutable.LinkedHashMap.empty[PartName, XElem]
@@ -364,45 +365,63 @@ object DocxImport:
           shells(part) = tree.copy(children = Vector.empty)
           new BodyReader(partContext(part, tree, noteStory = false))
             .blocks(Wml.clean(tree).elements, Vector.empty)
-      // The headers and footers a `w:sectPr` names, each role and variant once (D-WL161).
-      def stories(sectPr: XElem): Vector[StoryBlocks] =
-        sectPr.elements
+      // The headers and footers a `w:sectPr` names, each role and variant once (D-WL161), and the
+      // `w:sectPr` without a later reference to a role and variant that has its story: the export
+      // writes one reference for each story.
+      def stories(sectPr: XElem): (XElem, Vector[StoryBlocks]) =
+        val read = sectPr.elements
           .filter(DocxSections.isReference)
           .flatMap(reference =>
             DocxSections.slotOf(reference).zip(reference.attr(Wml.r("id"))).map(_ -> reference)
           )
           .distinctBy(_._1._1)
-          .flatMap { case ((slot, id), _) =>
-            story(id).map(blocks => StoryBlocks(slot._1, slot._2, blocks))
+          .flatMap { case ((slot, id), reference) =>
+            story(id).map(blocks => (reference, StoryBlocks(slot._1, slot._2, blocks)))
           }
+        val first    = read.map(_._1)
+        val storied  = read.map(found => (found._2.role, found._2.variant)).toSet
+        val repeated = sectPr.elements.filter(reference =>
+          DocxSections.isReference(reference) && !first.exists(_ eq reference) &&
+            DocxSections.slotOf(reference).exists(storied)
+        )
+        repeated.foreach(reference =>
+          context.losses.add(DocxLossKind.DroppedContent, reference.name.toString + " repeated")
+        )
+        val kept =
+          if repeated.isEmpty then sectPr
+          else
+            sectPr.copy(children = sectPr.children.filterNot {
+              case element: XElem => repeated.exists(_ eq element)
+              case _              => false
+            })
+        (kept, read.map(_._2))
       // Word ends a section with its properties, Ember begins one with them: each break takes the
       // properties of the section after it, the head's first section those of the first (5.2.3).
       val ends = if sectioned then read.collect { case Block.SectionEnd(sectPr) => sectPr }
       else Vector.empty
-      val sectPrs     = if sectioned then ends ++ last else Vector.empty
-      val firstSectPr = sectPrs.headOption
-      val firstSetup  =
-        firstSectPr.fold(Vector.empty)(DocxSections.read(_, first = true, context.fragment))
+      val sectPrs = if sectioned then ends ++ last else Vector.empty
       // The stories after the body, section by section, as the export writes them.
-      val firstStories = firstSectPr.fold(Vector.empty)(stories)
-      var next         = 1
-      var before       = PageSetup.default.over(FormatSet.from(firstSetup))
-      val blocks       = read.map {
+      val (firstSectPr, firstStories) = sectPrs.headOption.map(stories).unzip match
+        case (sectPr, found) => (sectPr, found.getOrElse(Vector.empty))
+      val firstSetup =
+        firstSectPr.fold(Vector.empty)(DocxSections.read(_, first = true, context.fragment))
+      var next   = 1
+      var before = PageSetup.default.over(FormatSet.from(firstSetup))
+      val blocks = read.map {
         case Block.SectionEnd(_) =>
-          val sectPr = sectPrs.lift(next)
+          val (sectPr, own) = sectPrs.lift(next).map(stories).unzip match
+            case (found, read) => (found, read.getOrElse(Vector.empty))
           next += 1
           // The last section of a body without its properties has Word's page: an empty element
           // stands for it, which the export writes (DX3).
-          val setup = DocxSections.filled(
-            DocxSections.read(
-              sectPr.getOrElse(Field.element("sectPr")),
-              first = false,
-              context.fragment
-            ),
-            before
+          val element = sectPr.getOrElse(Field.element("sectPr"))
+          val setup   = DocxSections.filled(
+            DocxSections.read(element, first = false, context.fragment),
+            before,
+            element
           )
           before = before.over(FormatSet.from(setup))
-          Block.Section(setup, sectPr.fold(Vector.empty)(stories))
+          Block.Section(setup, own)
         case other => other
       }
       val (top, nodes, firstIds) = Blocks.build(blocks, ids, sheet, firstStories)

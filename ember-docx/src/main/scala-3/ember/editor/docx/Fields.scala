@@ -211,17 +211,28 @@ private[docx] object Fields:
           name
       }.toSet
 
-  /** `blocks` without the bookmarks of these names, start and end; a note's blocks are left. */
-  def withoutBookmarks(blocks: Vector[Block], names: Set[String]): Vector[Block] =
+  /** `blocks` without the bookmarks of these names, start and end; a note's blocks are left. An end
+    * goes where no other start has its id, as a file may give two bookmarks one. A line that loses
+    * one has its fields read again: one a bookmark stood in maps as it will when the file comes
+    * back without it.
+    */
+  def withoutBookmarks(
+      blocks: Vector[Block],
+      names: Set[String],
+      context: ReadContext
+  ): Vector[Block] =
     if names.isEmpty then blocks
     else
-      val ids                                 = scala.collection.mutable.HashSet.empty[String]
+      val ids                         = scala.collection.mutable.HashSet.empty[String]
+      val others                      = scala.collection.mutable.HashSet.empty[String]
+      def owned(tag: String): Boolean =
+        val rest = tag.stripPrefix("bookmarkStart:")
+        names(rest.drop(rest.takeWhile(_ != ':').length + 1).toLowerCase)
       def starts(items: Vector[Inline]): Unit = items.foreach {
         case link: Inline.Link => starts(link.children)
         case foreign: Inline.Foreign if foreign.tag.startsWith("bookmarkStart:") =>
-          val rest = foreign.tag.stripPrefix("bookmarkStart:")
-          val id   = rest.takeWhile(_ != ':')
-          if names(rest.drop(id.length + 1).toLowerCase) then ids += id
+          val id = foreign.tag.stripPrefix("bookmarkStart:").takeWhile(_ != ':')
+          if owned(foreign.tag) then ids += id else others += id
         case _ => ()
       }
       def visit(blocks: Vector[Block]): Unit = blocks.foreach {
@@ -232,17 +243,35 @@ private[docx] object Fields:
       visit(blocks)
       def gone(item: Inline): Boolean = item match
         case foreign: Inline.Foreign if foreign.tag.startsWith("bookmarkStart:") =>
-          ids(foreign.tag.stripPrefix("bookmarkStart:").takeWhile(_ != ':'))
+          owned(foreign.tag)
         case foreign: Inline.Foreign if foreign.tag.startsWith("bookmarkEnd:") =>
-          ids(foreign.tag.stripPrefix("bookmarkEnd:"))
+          val id = foreign.tag.stripPrefix("bookmarkEnd:")
+          ids(id) && !others(id)
         case _ => false
-      def inlines(items: Vector[Inline]): Vector[Inline] = items.filterNot(gone).map {
-        case link: Inline.Link => link.copy(children = inlines(link.children))
-        case other             => other
+      var lost                                           = false
+      def inlines(items: Vector[Inline]): Vector[Inline] = items.flatMap {
+        case link: Inline.Link => Vector(link.copy(children = inlines(link.children)))
+        case other             =>
+          if gone(other) then
+            lost = true
+            Vector.empty
+          else Vector(other)
       }
+      def again(items: Vector[Inline]): Vector[Inline] = lines(
+        items.map {
+          case link: Inline.Link =>
+            link.copy(children = lines(link.children, context, inLink = true))
+          case other => other
+        },
+        context,
+        inLink = false
+      )
       def rewrite(blocks: Vector[Block]): Vector[Block] = blocks.map {
-        case paragraph: Block.Paragraph => paragraph.copy(inlines = inlines(paragraph.inlines))
-        case table: Block.Table         =>
+        case paragraph: Block.Paragraph =>
+          lost = false
+          val kept = inlines(paragraph.inlines)
+          paragraph.copy(inlines = if lost then again(kept) else kept)
+        case table: Block.Table =>
           table.copy(rows =
             table.rows.map(row =>
               row.copy(cells = row.cells.map(cell => cell.copy(blocks = rewrite(cell.blocks))))

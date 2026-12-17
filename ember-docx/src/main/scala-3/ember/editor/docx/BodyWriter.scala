@@ -768,13 +768,12 @@ private[docx] final class BodyWriter(
         Vector.empty
     }
 
-  /** The formatting of a note's reference: its own, and where it is neither styled nor raised, as a
-    * note made in Ember is, Word's "footnote reference" or "endnote reference" of the sheet, else
-    * raised (D-WL188).
+  /** The formatting of a note's reference: its own, and where it is neither styled nor raised nor
+    * from a file, as a note made in Ember is, Word's "footnote reference" or "endnote reference" of
+    * the sheet, else raised (D-WL188).
     */
   private def referenceMarks(note: NoteNode): MarkSet =
-    if note.marks.contains(CharacterStyle.markId) || note.marks.contains(VerticalPosition.markId)
-    then note.marks
+    if DocxNotes.formatted(note.marks) then note.marks
     else
       sheet
         .ofKind(StyleKind.Character)

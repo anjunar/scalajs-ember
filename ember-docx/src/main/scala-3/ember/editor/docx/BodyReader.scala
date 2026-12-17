@@ -517,7 +517,12 @@ private[docx] final class BodyReader(context: ReadContext):
                 if local == DocxNotes.reference(kind) && !custom
                 id     <- child.attr(Wml.w("id"))
                 blocks <- reader.read(kind, id, marks)
-              yield Inline.Note(kind, blocks, marks)
+              yield Inline.Note(
+                kind,
+                blocks,
+                if DocxNotes.formatted(marks) then marks
+                else marks + DocxRunExtras(context.fragment(XElem(Wml.w("r"))))
+              )
             note.orElse {
               context.losses.add(DocxLossKind.PreservedOnly, child.name.toString)
               Some(foreign(child, ForeignDisplay.Box("Note")))

@@ -190,6 +190,35 @@ final class DocxSectionSpec extends AsyncFlatSpec with Matchers:
       "<w:sdt>".r.findAllMatchIn(main).length shouldBe 1
   }
 
+  it should "write one reference to a story, and keep what it cannot read of a page" in {
+    // The second section names its even header twice, the second time a part that is not there,
+    // and gives its page numbers a format Word does not have.
+    val doubled = sectioned((name, text) =>
+      if name == "word/document.xml" then
+        text
+          .replace(
+            """<w:headerReference w:type="even" r:id="rIdH3"/>""",
+            """<w:headerReference w:type="even" r:id="rIdH3"/><w:headerReference w:type="even" r:id="rIdNone"/>"""
+          )
+          .replace("""<w:cols w:num="2"""", """<w:pgNumType w:fmt="nonsense"/><w:cols w:num="2"""")
+      else text
+    )
+    for
+      first  <- read(doubled)
+      bytes  <- write(first.document)
+      second <- read(bytes)
+    yield
+      val marker = blocks(first.document).collectFirst { case s: SectionNode => s }.get
+      sectionExtras(marker.setup) should not include "rIdNone"
+      sectionExtras(marker.setup) should include("""<w:pgNumType w:fmt="nonsense"/>""")
+      first.losses.map(_.what) should contain(s"{$wordNs}headerReference repeated")
+      storiesOf(first.document, marker.id).map(_._2) shouldBe Vector("Default", "Even", "Default")
+      // What the section cannot read is not Word's default: it keeps the format it inherits.
+      Sections.of(first.document).map(_.setup.numbering.format) shouldBe
+        Vector(NumberFormat.LowerRoman, NumberFormat.LowerRoman)
+      withoutParts(second.document) shouldBe withoutParts(first.document)
+  }
+
   it should "keep the sections as DX1 did in a profile without the pages" in {
     val plain = new ember.editor.document.DocumentProfile(additions = Vector(DocxFormat.addition()))
     val small = ExtensionResolver
@@ -251,12 +280,12 @@ object DocxSectionSpec:
   private def story(root: String, text: String): String =
     s"""<w:$root xmlns:w="$wordNs" xmlns:r="$relNs"><w:p><w:r><w:t>$text</w:t></w:r></w:p></w:$root>"""
 
-  /** Two sections: the first ends with a paragraph, A4 with a title page and Roman numbers, a
-    * header for its first page; the second landscape, on an odd page, in two columns, with a header
-    * of its own for even pages and the first's default header and footer; even pages have their own
-    * headers.
+  /** Two sections, `change` applied to the text of each part: the first ends with a paragraph, A4
+    * with a title page and Roman numbers, a header for its first page; the second landscape, on an
+    * odd page, in two columns, with a header of its own for even pages and the first's default
+    * header and footer; even pages have their own headers.
     */
-  def sectioned(): Array[Byte] =
+  def sectioned(change: (String, String) => String = (_, text) => text): Array[Byte] =
     val margins =
       """<w:pgMar w:top="1417" w:right="1417" w:bottom="1134" w:left="1417" w:header="708" w:footer="708" w:gutter="0"/>"""
     val body =
@@ -313,12 +342,12 @@ object DocxSectionSpec:
              |$overrides</Types>""".stripMargin
         ),
         Fixtures.deflated("_rels/.rels", Fixtures.packageRelationships),
-        Fixtures.deflated("word/document.xml", main),
+        Fixtures.deflated("word/document.xml", change("word/document.xml", main)),
         Fixtures.deflated(
           "word/_rels/document.xml.rels",
           s"""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">$rels</Relationships>"""
         )
-      ) ++ parts.map((name, content, _, _, _) => Fixtures.deflated(name, content))
+      ) ++ parts.map((name, content, _, _, _) => Fixtures.deflated(name, change(name, content)))
     )
 
   /** A document made in Ember: a first section in Roman numbers with a default header and one for
