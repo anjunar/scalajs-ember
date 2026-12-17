@@ -7,7 +7,12 @@ import ember.editor.core.*
   * Wie [[Schema]] heterogen und ohne oeffentliches `Any`: der Typzeuge ist der Deskriptor des
   * jeweiligen Eintrags.
   */
-final class HtmlSupport private (val entries: Vector[HtmlSemantics[?]]):
+final class HtmlSupport private (
+    val entries: Vector[HtmlSemantics[?]],
+    private val refinements: Vector[HtmlRefinement]
+):
+
+  private def this(entries: Vector[HtmlSemantics[?]]) = this(entries, Vector.empty)
 
   /** Die Gestalt eines Knotens, oder `None`, wenn keine Beschreibung registriert ist. */
   def shapeOf(node: EditorNode, profile: RenderProfile): Option[HtmlShape] =
@@ -21,13 +26,23 @@ final class HtmlSupport private (val entries: Vector[HtmlSemantics[?]]):
       document: DocumentRead,
       profile: RenderProfile
   ): Option[HtmlShape] =
-    entries.iterator.map(describeIn(_, node, document, profile)).collectFirst { case Some(shape) =>
-      shape
-    }
+    entries.iterator
+      .map(describeIn(_, node, document, profile))
+      .collectFirst { case Some(shape) => shape }
+      .map(shape =>
+        refinements.foldLeft(shape)((shaped, refinement) =>
+          refinement.refine(node, document, profile, shaped)
+        )
+      )
 
   def knows(node: EditorNode): Boolean = shapeOf(node, RenderProfile.Content).isDefined
 
-  def ++(other: HtmlSupport): HtmlSupport = new HtmlSupport(entries ++ other.entries)
+  def ++(other: HtmlSupport): HtmlSupport =
+    new HtmlSupport(entries ++ other.entries, refinements ++ other.refinements)
+
+  /** This support with a refinement after its own (docs/WORD-LEVEL-PLAN.md, C-WL16). */
+  def refinedBy(refinement: HtmlRefinement): HtmlSupport =
+    new HtmlSupport(entries, refinements :+ refinement)
 
   private def describe[N <: EditorNode](
       semantics: HtmlSemantics[N],

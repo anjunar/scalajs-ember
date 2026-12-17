@@ -548,6 +548,53 @@ lazy val emberField = projectMatrix
     )
   )
 
+// WL8: the review (docs/WORD-LEVEL-PLAN.md, 5.9): comments as threads in the head with their ranges as a mark,
+// tracked changes as marks and properties written through a command interceptor (C-WL15), accept and reject, the
+// safety net, their JSON and HTML. An addition to the Word profile; the mail profile pays nothing for it (5.12).
+lazy val emberReview = projectMatrix
+  .in(file("ember-review"))
+  .withId("ember-review")
+  .dependsOn(
+    emberCore,
+    emberRichText,
+    emberFormat,
+    emberJson,
+    emberHtml,
+    emberClipboardCore,
+    emberDocumentFormats,
+    emberHistory % "test->compile"
+  )
+  .settings(
+    name        := "scala-ee-ui-ember-review",
+    moduleName  := "scala-ee-ui-ember-review",
+    description := "Comments and tracked changes for Ember's Word profile."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "ember-core",
+        "ember-rich-text",
+        "ember-format",
+        "ember-list",
+        "ember-link",
+        "ember-code",
+        "ember-image",
+        "ember-table",
+        "ember-markdown",
+        "ember-json",
+        "ember-html",
+        "ember-standard-formats",
+        "ember-history",
+        "ember-decoration",
+        "ember-clipboard-core",
+        "ember-document-formats"
+      ),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports :+ "ember.editor.markdown"
+    )
+  )
+
 // WL5: the page composer (docs/WORD-LEVEL-PLAN.md, 5.7.2 and 5.7.3): the measurer SPI and the pure, incremental
 // composer from blocks and sections to pages, columns and parts of blocks. On no view module and no third-party library.
 lazy val emberLayout = projectMatrix
@@ -1572,6 +1619,7 @@ lazy val emberSearchJS          = emberSearch.js(scalaV)
 lazy val emberSectionJS         = emberSection.js(scalaV)
 lazy val emberNoteJS            = emberNote.js(scalaV)
 lazy val emberFieldJS           = emberField.js(scalaV)
+lazy val emberReviewJS          = emberReview.js(scalaV)
 lazy val emberLayoutJS          = emberLayout.js(scalaV)
 lazy val emberViewJS            = emberView.js(scalaV)
 lazy val emberHtmlJS            = emberHtml.js(scalaV)
@@ -1597,6 +1645,7 @@ lazy val crossModules = Seq(
   emberSection,
   emberNote,
   emberField,
+  emberReview,
   emberLayout,
   emberRichText,
   emberList,
