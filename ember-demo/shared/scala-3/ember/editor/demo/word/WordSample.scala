@@ -3,18 +3,24 @@ package ember.editor.demo.word
 import ember.editor.core.*
 import ember.editor.decoration.SpellChecker
 import ember.editor.document.{DocumentProfile, ProfileAddition}
+import ember.editor.field.{FieldKind, FieldNode, ReferenceShow, TocNode, TocSpec}
 import ember.editor.format.*
+import ember.editor.image.{ImageNode, MediaReference, MediaUrl, MediaUrlPolicy, PositivePixels}
 import ember.editor.json.DocumentJson
 import ember.editor.layout.Pages
-import ember.editor.review.{Author, AuthorProvider, Review, ReviewSettings}
+import ember.editor.note.{NoteKind, NoteNode}
+import ember.editor.review.{Author, AuthorProvider, Change, CommentNode, CommentRefs, CommentThreadNode, CommentsNode, Deleted, Inserted, Review, ReviewSettings, Timestamp}
 import ember.editor.list.{ListItemNode, ListKind, ListNode, ListNumbering}
 import ember.editor.richtext.{HeadingLevel, HeadingNode, ParagraphNode, StandardMarks}
+import ember.editor.section.{FirstSectionNode, FloatAlign, FloatAxis, FloatDistances, FloatFrom, FloatWrap, Floating, HeaderFooterNode, HeaderFooterRole, Hyphenation, LineNumbering, SectionBreak, SectionNode, SectionStart, TextBoxNode}
 import ember.editor.table.{ColumnSpan, Covered, TableCellNode, TableNode, TableRowNode}
 
 /** The document of the Word editor's page in both demos (D-WL123): a short German tour of what WL2
-  * to WL5 built, styles and character formatting, numbering, a table with a style and merged cells,
-  * find and replace, spelling and pages. The browser demo (`ember-demo`) and the JavaFX demo
-  * (`ember-fx-demo`) compile this one file, so both show the same document.
+  * to WL9 built, styles and character formatting, numbering, a table with a style and merged cells,
+  * find and replace, spelling and pages; a header and a footer with page numbers, a table of
+  * contents, a footnote and fields (WL6); a comment and tracked changes (WL8); a floating picture,
+  * a text box, line numbers and hyphenation (WL9). The browser demo (`ember-demo`) and the JavaFX
+  * demo (`ember-fx-demo`) compile this one file, so both show the same document.
   */
 object WordSample:
 
@@ -22,23 +28,39 @@ object WordSample:
   val review: ProfileAddition =
     Review.addition(ReviewSettings(authors = AuthorProvider.fixed(Author("demo", "Demo", "DE"))))
 
-  /** The demos' Word profile, with the review; the editors add the pages. */
-  def editorProfile: DocumentProfile = new DocumentProfile(additions = Vector(review))
+  /** The demos' Word profile, with the review; the editors add the pages. `media` is the sources of
+    * pictures it accepts: the JavaFX demo shows its picture from a file.
+    */
+  def editorProfileWith(media: MediaUrlPolicy): DocumentProfile =
+    new DocumentProfile(media = media, additions = Vector(review))
+
+  /** The browser demo's profile: pictures from its own site. */
+  def editorProfile: DocumentProfile = editorProfileWith(MediaUrlPolicy.default)
 
   /** The profile of the demos' Word editor: the Word profile with pages and the review. */
   def profile: DocumentProfile = Pages.profile(editorProfile)
 
-  /** The sample as Ember JSON for [[profile]]. */
-  def json: Either[String, String] =
-    val chosen    = profile
+  /** The floating picture of the browser demo: the landscape its site serves. */
+  val picture: String = "./landscape.svg"
+
+  /** The sample as Ember JSON for [[profile]], with its floating picture from `picture`. */
+  def json: Either[String, String] = json(picture, MediaUrlPolicy.default)
+
+  /** The sample as Ember JSON, its floating picture from `picture`, which `media` accepts. */
+  def json(picture: String, media: MediaUrlPolicy): Either[String, String] =
+    val chosen    = Pages.profile(editorProfileWith(media))
     val generator = NodeIdGenerator.sequential("w")
     for
       resolved <- ExtensionResolver
         .resolve(chosen.extensions(generator))
         .left
         .map(_.map(_.render).mkString("; "))
-      document <- this.document(resolved.schema, generator).left.map(_.map(_.render).mkString("; "))
-      text     <- DocumentJson
+      source   <- media.parse(picture).left.map(_.render)
+      document <- this
+        .document(resolved.schema, generator, source)
+        .left
+        .map(_.map(_.render).mkString("; "))
+      text <- DocumentJson
         .encodeToString(document, chosen.json)
         .left
         .map(_.map(_.message).mkString("; "))
@@ -66,8 +88,12 @@ object WordSample:
   // A tab stop at the end of the line with a leader of dots.
   private val leaders = FormatSet.of(TabStops.of(TabStop(pt(425), TabAlign.End, TabLeader.Dots)))
 
-  /** The sample under `schema`, its ids from `generator`. */
-  def document(schema: Schema, generator: NodeIdGenerator): Either[Vector[Violation], Document] =
+  /** The sample under `schema`, its ids from `generator`, its floating picture from `picture`. */
+  def document(
+      schema: Schema,
+      generator: NodeIdGenerator,
+      picture: MediaUrl = MediaUrlPolicy.default.unsafe(WordSample.picture)
+  ): Either[Vector[Violation], Document] =
     val nodes          = Vector.newBuilder[EditorNode]
     def next(): NodeId = generator.next(_ => false)
     val root           = next()
@@ -83,8 +109,101 @@ object WordSample:
       nodes += ParagraphNode(id, runs.toVector, format)
       id
 
+    def add(node: EditorNode): NodeId =
+      nodes += node
+      node.id
+
     def text(value: String, format: FormatSet = FormatSet.empty): NodeId =
       paragraph(format, run(value))
+
+    def field(kind: FieldKind): NodeId = add(FieldNode(next(), kind))
+
+    // A story of one paragraph: a header's, a footer's, a note's, a comment's.
+    def header(role: HeaderFooterRole, inlines: NodeId*): NodeId =
+      add(HeaderFooterNode(next(), role, children = Vector(paragraph(FormatSet.empty, inlines*))))
+
+    def note(value: String): NodeId =
+      add(NoteNode(next(), NoteKind.Footnote, Vector(text(value))))
+
+    // The review's demo author, and a moment for its changes and its comment.
+    val author   = Author("demo", "Demo", "DE")
+    val at       = Timestamp.parse("2026-12-17T09:00:00Z")
+    val thread   = next()
+    val comments = add(
+      CommentsNode(
+        CommentsNode.fixedId,
+        Vector(
+          add(
+            CommentThreadNode(
+              thread,
+              Vector(
+                add(
+                  CommentNode(
+                    next(),
+                    author,
+                    at,
+                    Vector(
+                      text(
+                        "Ein Kommentar: der Überarbeitungsbereich zeigt ihn mit seinen Antworten."
+                      )
+                    )
+                  )
+                )
+              )
+            )
+          )
+        )
+      )
+    )
+
+    // Header and footer of every page, and automatic hyphenation for the whole document (WL6, WL9).
+    val first = FirstSectionNode(
+      FirstSectionNode.fixedId,
+      FormatSet.of(Hyphenation(auto = true)),
+      Vector(
+        header(HeaderFooterRole.Header, run("Ember Word-Editor · Beispieldokument")),
+        header(
+          HeaderFooterRole.Footer,
+          run("Seite "),
+          field(FieldKind.PageNumber),
+          run(" von "),
+          field(FieldKind.PageCount)
+        )
+      )
+    )
+    nodes += first
+
+    // A picture and a text box at the right margin, the text around them (WL9).
+    val right = Floating(
+      FloatAxis(FloatFrom.Margin, align = Some(FloatAlign.End)),
+      FloatAxis(FloatFrom.Paragraph),
+      FloatWrap.Square,
+      FloatDistances(start = Length.millimetres(3), end = Length.millimetres(3))
+    )
+    def floatingPicture(): NodeId =
+      add(
+        ImageNode(
+          next(),
+          MediaReference(picture),
+          alt = "Abstrakte Landschaft in warmen Abendfarben",
+          width = Some(PositivePixels(240)),
+          height = Some(PositivePixels(103)),
+          format = FormatSet.of(right)
+        )
+      )
+    def textBox(): NodeId =
+      add(
+        TextBoxNode(
+          next(),
+          Length.millimetres(55),
+          Length.millimetres(24),
+          Vector(
+            text("Ein Textfeld", FormatSet.of(Alignment(Align.Center))),
+            text("Es steht am rechten Rand; klicke hinein und schreibe.")
+          ),
+          FormatSet.of(right)
+        )
+      )
 
     def styled(style: StyleId, value: String): NodeId =
       text(value, FormatSet.of(ParagraphStyle(style)))
@@ -160,12 +279,18 @@ object WordSample:
       )
       id
 
+    val pagesHeading = heading("Seiten", numbered => FormatSet.of(numbered, PageBreakBefore(true)))
+    val change       = (id: String) => Change(id, author, at)
+
     val blocks = Vector(
       styled(StyleId("Title"), "Ember Word-Editor"),
       styled(
         StyleId("Subtitle"),
-        "Formatvorlagen, Nummerierung, Tabellen, Suche, Rechtschreibung und Seiten"
+        "Formatvorlagen, Nummerierung, Tabellen, Suche, Rechtschreibung, Seiten, Kopf- und " +
+          "Fußzeilen, Kommentare und Änderungen, Objekte"
       ),
+      paragraph(FormatSet.empty, run("Inhalt", StandardMarks.Strong)),
+      add(TocNode(next(), TocSpec(1))),
       heading("Formatvorlagen und Zeichen"),
       paragraph(
         FormatSet.empty,
@@ -239,7 +364,42 @@ object WordSample:
           "enthält zwei Tippfehler mit Absicht: ein Rechtsklick auf ein unterstrichenes Wort " +
           "zeigt die Vorschläge."
       ),
-      heading("Seiten", numbered => FormatSet.of(numbered, PageBreakBefore(true))),
+      heading("Kopf- und Fußzeilen, Felder und Fußnoten"),
+      paragraph(
+        FormatSet.empty,
+        run(
+          "Oben auf jeder Seite steht die Kopfzeile, unten die Fußzeile mit „Seite X von Y“: ein " +
+            "Doppelklick dorthin bearbeitet sie, die Gruppe Kopf- und Fußzeile fügt sie ein. Dieser " +
+            "Satz hat eine Fußnote."
+        ),
+        note("Die Fußnote steht unten auf der Seite ihres Verweises und wandert mit ihm."),
+        run(" Das Kapitel „Seiten“ beginnt auf Seite "),
+        field(FieldKind.CrossReference(pagesHeading, ReferenceShow.Page)),
+        run(", ein Querverweis; heute ist der "),
+        field(FieldKind.DateTime("dd.MM.yyyy")),
+        run(
+          ". Das Inhaltsverzeichnis oben folgt den Überschriften, die Gruppe Verweise fügt " +
+            "Fußnoten, Beschriftungen und Querverweise ein."
+        )
+      ),
+      heading("Kommentare und Änderungen"),
+      paragraph(
+        FormatSet.empty,
+        run(
+          "Die Gruppe Überprüfen zeigt Kommentare und Änderungen, der Überarbeitungsbereich " +
+            "listet sie neben den Seiten. "
+        ),
+        run("Dieser Satz", CommentRefs(Set(thread))),
+        run(" hat einen Kommentar; "),
+        run("dieser Text ist als eingefügt markiert", Inserted(change("demo-1"))),
+        run(", "),
+        run("dieser als gelöscht", Deleted(change("demo-2"))),
+        run(
+          ". Mit „Änderungen nachverfolgen“ wird jede Bearbeitung so markiert; Annehmen und " +
+            "Ablehnen übernehmen oder verwerfen sie."
+        )
+      ),
+      pagesHeading,
       text(
         "In der Seitenansicht verteilt Ember den Text auf Seiten im Format A4. Diese Überschrift " +
           "beginnt eine neue Seite, weil ihr Absatz einen Seitenumbruch davor verlangt."
@@ -258,11 +418,48 @@ object WordSample:
       text(
         "Tippe am Ende einer Seite weiter, und der Text fließt auf die nächste. Der Druck gibt die " +
           "Seiten so aus, wie sie hier stehen."
+      ),
+      // A section of its own on a new page, with line numbers (WL9).
+      add(
+        SectionNode(
+          next(),
+          FormatSet.of(SectionBreak(SectionStart.NextPage), LineNumbering())
+        )
+      ),
+      heading("Objekte, Zeilennummern und Silbentrennung"),
+      paragraph(
+        FormatSet.empty,
+        floatingPicture(),
+        run(
+          "Das Bild steht frei am rechten Rand, der Text weicht ihm aus: er steht darüber und " +
+            "darunter, noch nicht daneben. Die Gruppe Layout stellt Position und Textumbruch " +
+            "ein, „Hinter den Text“ legt das Bild unter die Zeilen. Lange Wörter wie Donaudampfschifffahrts" +
+            "gesellschaftskapitän oder Rechtsschutzversicherungsgesellschaften werden am " +
+            "Zeilenende getrennt, denn die automatische Silbentrennung des Dokuments ist " +
+            "eingeschaltet."
+        )
+      ),
+      paragraph(
+        FormatSet.empty,
+        textBox(),
+        run(
+          "Darüber steht ein Textfeld, auch am rechten Rand; die Gruppe Layout fügt weitere ein. " +
+            "Dieser Abschnitt beginnt auf einer neuen Seite und hat Zeilennummern am linken Rand, " +
+            "die auf jeder Seite wieder bei 1 beginnen: Überschriften zählen mit, Tabellen und " +
+            "Textfelder nicht, wie in Word. Kraftfahrzeughaftpflichtversicherung und " +
+            "Grundstücksverkehrsgenehmigungszuständigkeitsübertragungsverordnung sind weitere " +
+            "Wörter, die am Zeilenende getrennt werden."
+        )
+      ),
+      text(
+        "Kopf- und Fußzeile hat dieser Abschnitt vom ersten übernommen, wie in Word mit " +
+          "„Mit vorheriger verknüpfen“."
       )
     )
 
     nodes += RootNode(root, blocks)
-    nodes += DefaultTemplate.headOf(head)
+    val bare = DefaultTemplate.headOf(head)
+    nodes += bare.copy(children = bare.children ++ Vector(first.id, comments))
     // The template under German: the document's language is the default of its style sheet.
     val defaults = DefaultTemplate.defaults
     nodes += StyleSheetNode.of(

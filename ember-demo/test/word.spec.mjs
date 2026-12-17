@@ -5,6 +5,8 @@ const host = page => page.locator('.word-host')
 const status = page => page.locator('.word-host .ember-document-editor__status')
 const pageStatus = page => status(page).locator('[data-status="page"]')
 const firstPage = page => page.locator('.word-host .ember-page').first()
+// The sheets the reader sees, not the copies the page view measures with.
+const sheets = page => page.locator('.word-host .ember-document-editor__surface:not(.ember-page-measure) .ember-page')
 
 async function open(page) {
   await page.goto('./#word')
@@ -25,7 +27,8 @@ test('the Word page shows the sample on pages, in German, and switches to the fl
   // The headings, the outline list, the table with its merged row.
   await expect(host(page)).toContainText('Formatvorlagen und Zeichen')
   await expect(host(page)).toContainText('Ziele sammeln')
-  await expect(host(page).locator('td[colspan="3"]')).toContainText('Gemeinsam')
+  // The merged row may break across two pages (D-WL225): its first part starts the text.
+  await expect(host(page).locator('td[colspan="3"]').first()).toContainText('Gemeinsam')
   // The caret is in the document, so the toolbar works.
   await expect(page.locator('.word-host [data-command="bold"]')).toBeEnabled()
 
@@ -128,11 +131,15 @@ test('the Word page tracks changes and lists them in the reviewing pane', async 
   page.on('pageerror', error => errors.push(error.message))
   await open(page)
   const count = Number((await pageStatus(page).textContent()).match(/von (\d+)/)[1])
+  // The sample brings two changes of its own (WL8): each has its bar already.
+  const bars = page.locator('.word-host .ember-review-bar')
+  await expect(bars.first()).toBeAttached()
+  const before = await bars.count()
   await page.locator('.word-host [data-command="track-changes"]').click()
   await expect(page.locator('.word-host [data-command="track-changes"]')).toHaveAttribute('aria-pressed', 'true')
   await page.keyboard.type('Neu: ')
   await expect(firstPage(page).locator('ins')).toHaveText('Neu: ')
-  await expect(page.locator('.word-host .ember-review-bar')).toHaveCount(1)
+  await expect.poll(() => bars.count()).toBe(before + 1)
   const display = page.locator('.word-host select[data-command="review-display"]')
   await display.selectOption({ label: 'Original' })
   await expect(firstPage(page)).not.toContainText('Neu:', { useInnerText: true })
@@ -141,10 +148,48 @@ test('the Word page tracks changes and lists them in the reviewing pane', async 
   await page.locator('.word-host [data-command="reviewing-pane"]').click()
   const pane = page.locator('.word-host aside.ember-review-pane')
   await expect(pane).toBeVisible()
-  await expect(pane.locator('.ember-review-pane__change .ember-review-pane__byline')).toHaveText(/^Demo, /)
-  await pane.getByRole('button', { name: 'Ablehnen' }).click()
-  await expect(pane.locator('.ember-review-pane__empty')).toBeVisible()
+  const changes = pane.locator('.ember-review-pane__change')
+  await expect(changes).toHaveCount(3)
+  const typed = changes.filter({ hasText: 'Neu:' })
+  await expect(typed.locator('.ember-review-pane__byline')).toHaveText(/^Demo, /)
+  await typed.getByRole('button', { name: 'Ablehnen' }).click()
+  await expect(changes).toHaveCount(2)
+  await expect(changes.filter({ hasText: 'Neu:' })).toHaveCount(0)
   await expect(firstPage(page)).toContainText('Ember Word-Editor')
   await expect(pageStatus(page)).toHaveText(`Seite 1 von ${count}`)
+  expect(errors).toEqual([])
+})
+
+// WL6 to WL9 in the sample: header and footer with "Seite X von Y", the table of contents, a
+// footnote, fields, a comment, two tracked changes, a floating picture, a text box, line numbers
+// and automatic hyphenation.
+test('the Word page shows the sample\'s header, footer, contents, notes, review and objects', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await open(page)
+  const count = Number((await pageStatus(page).textContent()).match(/von (\d+)/)[1])
+  await expect(firstPage(page).locator('[data-ember-story="header"]')).toContainText('Ember Word-Editor · Beispieldokument')
+  await expect(firstPage(page).locator('[data-ember-story="footer"]')).toHaveText(`Seite 1 von ${count}`)
+  await expect(sheets(page).nth(count - 1).locator('[data-ember-story="footer"]')).toHaveText(`Seite ${count} von ${count}`)
+  const contents = firstPage(page).locator('.ember-toc-entry')
+  expect(await contents.count()).toBeGreaterThanOrEqual(7)
+  await expect(contents.filter({ hasText: 'Objekte, Zeilennummern und Silbentrennung' })).toHaveCount(1)
+  await expect(host(page)).toContainText('Die Fußnote steht unten auf der Seite ihres Verweises')
+  // A date field in the text shows today's date, as the one in a header would.
+  await expect(sheets(page).filter({ hasText: 'Querverweis' })).toContainText(/heute ist der \d\d\.\d\d\.\d{4}\./)
+  await expect(sheets(page).locator('ins').filter({ hasText: 'dieser Text ist als eingefügt markiert' })).toHaveCount(1)
+  await expect(sheets(page).locator('del').filter({ hasText: 'dieser als gelöscht' })).toHaveCount(1)
+  const picture = sheets(page).locator('img[alt="Abstrakte Landschaft in warmen Abendfarben"]')
+  await expect(picture).toBeVisible()
+  await expect.poll(() => picture.evaluate(image => image.complete && image.naturalWidth > 0)).toBe(true)
+  await expect(sheets(page).locator('img[data-ember-float]')).toHaveCount(1)
+  await expect(sheets(page).locator('.ember-text-box')).toContainText('Ein Textfeld')
+  expect(await sheets(page).locator('.ember-page-line-numbers').count()).toBeGreaterThanOrEqual(1)
+  await expect(host(page).locator('.ember-pages[data-ember-hyphenate]').first()).toBeAttached()
+  // The comment and the two changes in the reviewing pane: Word's balloons are not built (D-WL202).
+  await page.locator('.word-host [data-command="reviewing-pane"]').click()
+  const pane = page.locator('.word-host aside.ember-review-pane')
+  await expect(pane.locator('.ember-review-pane__thread')).toContainText('Ein Kommentar: der Überarbeitungsbereich zeigt ihn')
+  await expect(pane.locator('.ember-review-pane__change')).toHaveCount(2)
   expect(errors).toEqual([])
 })

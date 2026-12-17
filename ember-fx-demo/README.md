@@ -19,7 +19,10 @@ sbt ember-fx-demo/run
 A window opens on the tab **Word-Dokument**: the Word editor in German over a short sample document on A4 pages, the
 same document as on the browser demo's Word page. It shows styles and character formatting, numbered headings and a
 multilevel list, a table with a table style and a merged row, Find and Replace (Ctrl+F, Ctrl+H, F3), spelling, the
-ruler, the status bar with the switch to the flow view and the zoom, and the Layout group with Page Setup. The demo
+ruler, the status bar with the switch to the flow view and the zoom, and the Layout group with Page Setup; a header
+and a footer with "Seite X von Y", a table of contents, a footnote and fields, a comment and tracked changes, and a
+section with line numbers, a floating picture and a text box (the hyphenation it asks for only the browser draws). JavaFX shows no SVG, so the picture is a PNG
+the demo draws into a temporary file at start (`WordView.picture`), its profile accepting `file:` sources. The demo
 ships no dictionary, so its spell check knows only the sample's two typos; an application hands the Hunspell checker
 of [`ember-fx-spelling`](../ember-fx-spelling/README.md) instead.
 

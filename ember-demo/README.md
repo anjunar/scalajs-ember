@@ -46,7 +46,10 @@ Reload the page after a Scala build; CSS is served directly from the repository 
 - **Word-Dokument** — the Word editor (`ember-document-control`) with pages, over a short German sample document: styles
   and character formatting, numbered headings and a multilevel list, a table with a table style and a merged row, Find
   and Replace (Ctrl+F, Ctrl+H, F3), the browser's own spell check (two typos on purpose), the ruler, the status bar
-  with the switch to the flow view and the zoom, and the Layout group with Page Setup. The JavaFX demo shows the same
+  with the switch to the flow view and the zoom, and the Layout group with Page Setup; a header and a footer with
+  "Seite X von Y", a table of contents, a footnote, a cross-reference and a date field, a comment and two tracked
+  changes with the reviewing pane, and a section of its own with line numbers, a floating picture
+  (`dev/landscape.svg`), a text box and automatic hyphenation. The JavaFX demo shows the same
   document (`shared/scala-3`, `WordSample`). It is mounted in the browser after hydration, so the Pages build renders
   its heading and not the editor; leaving the page keeps its document and view, not its history.
 

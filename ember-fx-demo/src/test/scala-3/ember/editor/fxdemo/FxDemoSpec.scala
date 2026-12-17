@@ -4,9 +4,17 @@ import com.anjunar.scalaee.ui.component.Runtime
 import com.anjunar.scalaee.ui.javafx.component.FxRuntime
 import ember.editor.core.TextNode
 import ember.editor.demo.word.WordSample
+import ember.editor.field.{FieldNode, TocNode}
+import ember.editor.image.ImageNode
+import ember.editor.note.NoteNode
+import ember.editor.review.CommentNode
+import ember.editor.section.{HeaderFooterNode, SectionNode, TextBoxNode}
 import ember.editor.fxtestkit.FxTestRuntime
 import javafx.stage.Stage
 import org.scalatest.funsuite.AnyFunSuite
+
+import java.net.URI
+import java.nio.file.{Files, Paths}
 
 /** The demo in a window: the Word editor's tab with the sample on pages (D-WL123), and the Markdown
   * form, which shows its sample, submits it, refuses an empty body and switches modes.
@@ -63,6 +71,21 @@ final class FxDemoSpec extends AnyFunSuite:
         t.text
       }.mkString)
       assert(text.startsWith("Ember Word-Editor"))
+      // WL6 to WL9 in the sample, each at least once; the picture is the demo's own PNG file.
+      val nodes = fx {
+        val document = editor.session.document
+        (document.inDocumentOrder ++ document.inHeadOrder).toVector
+      }
+      assert(nodes.exists(_.isInstanceOf[HeaderFooterNode]))
+      assert(nodes.exists(_.isInstanceOf[TocNode]))
+      assert(nodes.exists(_.isInstanceOf[NoteNode]))
+      assert(nodes.exists(_.isInstanceOf[FieldNode]))
+      assert(nodes.exists(_.isInstanceOf[CommentNode]))
+      assert(nodes.exists(_.isInstanceOf[TextBoxNode]))
+      assert(nodes.exists(_.isInstanceOf[SectionNode]))
+      val picture = nodes.collectFirst { case image: ImageNode => image.source.src.value }
+      assert(picture.exists(_.startsWith("file:")), s"picture: $picture")
+      assert(Files.size(Paths.get(URI.create(picture.get))) > 0)
       val pages = fx(editor.pages.map(_.pageCount))
       assert(pages.exists(_ >= 3), s"pages: $pages")
       val json = fx(editor.json)
