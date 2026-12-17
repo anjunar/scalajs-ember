@@ -3,6 +3,7 @@ package ember.editor.docx
 import ember.editor.code.CodeBlockNode
 import ember.editor.core.*
 import ember.editor.document.{ForeignBlockNode, ForeignInlineNode}
+import ember.editor.field.{FieldContext, FieldKind, FieldNode, FieldValues, TocEntries, TocNode}
 import ember.editor.image.ImageNode
 import ember.editor.format.*
 import ember.editor.link.LinkNode
@@ -86,7 +87,9 @@ private[docx] final class BodyWriter(
     limits: DocxLimits,
     numbering: DocxNumbering.Writer,
     pictures: Option[PictureWriter] = None,
-    breaks: Map[NodeId, XElem] = Map.empty
+    breaks: Map[NodeId, XElem] = Map.empty,
+    bookmarks: Option[DocxBookmarks] = None,
+    fieldContext: FieldContext = FieldContext.flow
 ):
 
   private def fragment(text: String): Option[XElem] = XmlTree.parse(text, limits).toOption
@@ -151,18 +154,39 @@ private[docx] final class BodyWriter(
     * so that a content control around both stays one.
     */
   def blocks(ids: Vector[NodeId]): Vector[XElem] =
+    val nodes   = ids.flatMap(document.node)
+    val written = nodes.map {
+      case _: SectionNode => Vector.empty[Wrapped]
+      case node           => block(node)
+    }
+    // A table of contents stands in the wrappers the blocks on both sides of it share: the import
+    // keeps none of its own (D-WL186), and the wrapper it stood in stays one.
+    def after(from: Int): Vector[DocxWrapper] =
+      (from until nodes.length).iterator
+        .map(written)
+        .find(_.nonEmpty)
+        .fold(Vector.empty)(_.head.wraps)
+    def before(at: Int): Vector[DocxWrapper] =
+      (at - 1 to 0 by -1).iterator.map(written).find(_.nonEmpty).fold(Vector.empty)(_.last.wraps)
+    val placed = nodes.indices.map { at =>
+      nodes(at) match
+        case _: TocNode =>
+          val shared = before(at).zip(after(at + 1)).takeWhile(_ == _).map(_._1)
+          written(at).map(item => if item.wraps.isEmpty then item.copy(wraps = shared) else item)
+        case _ => written(at)
+    }
     val items = Vector.newBuilder[Wrapped]
     var wraps = Vector.empty[DocxWrapper]
-    ids.flatMap(document.node).foreach {
-      case marker: SectionNode =>
-        items += Wrapped(
-          XElem(DocxSections.Break, children = breaks.get(marker.id).toVector),
-          wraps
-        )
-      case node =>
-        val written = block(node)
-        written.lastOption.foreach(last => wraps = last.wraps)
-        items ++= written
+    nodes.indices.foreach { at =>
+      nodes(at) match
+        case marker: SectionNode =>
+          items += Wrapped(
+            XElem(DocxSections.Break, children = breaks.get(marker.id).toVector),
+            wraps
+          )
+        case _ =>
+          placed(at).lastOption.foreach(last => wraps = last.wraps)
+          items ++= placed(at)
     }
     DocxSections.attach(nest(items.result()))
 
@@ -203,6 +227,8 @@ private[docx] final class BodyWriter(
       Vector(Wrapped(paragraphElement(None, Vector.empty, inlines(code.children)), Vector.empty))
     case table: TableNode =>
       Vector(Wrapped(tableElement(table), blockWraps(table.format)))
+    case toc: TocNode =>
+      tocParagraphs(toc).map(Wrapped(_, Vector.empty))
     case formatted: (ElementNode & FormattedNode) if isTextBlock(formatted) =>
       Vector(Wrapped(paragraph(formatted, align), blockWraps(formatted.format)))
     case other: ElementNode =>
@@ -294,10 +320,162 @@ private[docx] final class BodyWriter(
     paragraphElement(
       extras,
       values,
-      inlines(node.children),
+      withBookmarks(node.id, node.children),
       listed,
       named.flatMap(ParagraphNumbering.ofStyle(_, sheet))
     )
+
+  /** The content of a block with the bookmarks the export adds to it around its text (D-WL184). */
+  private def withBookmarks(block: NodeId, children: Vector[NodeId]): Vector[XElem] =
+    val added = bookmarks.toVector.flatMap(_.of(block))
+    if added.isEmpty then inlines(children)
+    else
+      val sequence = children.indexWhere(id =>
+        document.node(id).exists {
+          case FieldNode(_, FieldKind.Sequence(_), _, _) => true
+          case _                                         => false
+        }
+      )
+      def start(name: String, id: Int) =
+        Field.element("bookmarkStart", "id" -> id.toString, "name" -> name)
+      def end(id: Int) = Field.element("bookmarkEnd", "id" -> id.toString)
+      val whole        = added.filter(_._3 == DocxBookmarks.Extent.Whole)
+      val upTo         = added.filter(_._3 == DocxBookmarks.Extent.UntilSequence)
+      val split        = if upTo.nonEmpty && sequence >= 0 then sequence + 1 else children.length
+      added.map((name, id, _) => start(name, id)) ++ inlines(children.take(split)) ++
+        upTo.map((_, id, _) => end(id)) ++ inlines(children.drop(split)) ++
+        whole.map((_, id, _) => end(id))
+
+  // -------------------------------------------------------------------------------------------
+  // Fields (DX3, D-WL183 to D-WL186)
+  // -------------------------------------------------------------------------------------------
+
+  private def fieldChar(kind: String, attributes: (String, String)*): XElem =
+    Field.element("fldChar", (("fldCharType" -> kind) +: attributes.toVector)*)
+
+  private def instructionText(instruction: String): XElem =
+    XElem(
+      Wml.w("instrText"),
+      Vector(XAttr(XName(Wml.Xml, "space"), "preserve")),
+      Vector(XText(instruction))
+    )
+
+  /** A field's parts as runs of `marks`: begin, the instruction, separate, the result, end. */
+  private def complex(
+      marks: MarkSet,
+      begin: XElem,
+      instruction: String,
+      result: Vector[XElem]
+  ): Vector[XElem] =
+    Vector(
+      run(marks, Vector(begin)),
+      run(marks, Vector(instructionText(instruction))),
+      run(marks, Vector(fieldChar("separate")))
+    ) ++ result :+ run(marks, Vector(fieldChar("end")))
+
+  /** A field as the file wrote it while it is still the kind it was, else in a code of the export's
+    * own; its result is the file's, or what Ember computes of a field made in Ember.
+    */
+  private def fieldElements(field: FieldNode): Vector[XElem] =
+    val marks   = field.marks - DocxFieldCode.markId
+    val carried = field.marks
+      .get(DocxFieldCode.markId)
+      .collect { case code: DocxFieldCode => code }
+      .filter(_.kind == DocxFieldCode.fingerprint(field.field))
+      .flatMap(code => fragment(code.xml))
+    val text =
+      if carried.isDefined || field.cached.nonEmpty then field.cached
+      else
+        val value = FieldValues.valueOf(document, field, fieldContext)
+        if value == FieldValues.unknown then "" else value
+    val result = if text.isEmpty then Vector.empty else Vector(run(marks, textContent(text)))
+    carried match
+      case Some(simple) if simple.name == Wml.w("fldSimple") =>
+        Vector(simple.copy(children = simple.children ++ result))
+      case Some(begin) =>
+        val instruction = begin.child(Wml.w("instrText")).fold("")(_.text)
+        val bare        = begin.copy(children = begin.children.filter {
+          case child: XElem => child.name != Wml.w("instrText")
+          case _            => true
+        })
+        complex(marks, bare, instruction, result)
+      case None =>
+        DocxFieldCodes.instruction(
+          field.field,
+          sheet,
+          (target, show) => bookmarks.flatMap(_.reference(target, show))
+        ) match
+          case Some(instruction) =>
+            val begin =
+              if text.isEmpty then fieldChar("begin", "dirty" -> "true") else fieldChar("begin")
+            complex(marks, begin, instruction, result)
+          case None =>
+            losses.add(DocxLossKind.DroppedContent, "a cross-reference to a node Word cannot mark")
+            result
+
+  /** The style of a table of contents' level: the sheet's `toc n`, else Word's key for it. */
+  private def tocStyle(level: Int): String =
+    sheet
+      .ofKind(StyleKind.Paragraph)
+      .find(_.name.equalsIgnoreCase(s"toc $level"))
+      .fold(s"TOC$level")(_.styleId.value)
+
+  /** A table of contents as Word writes it (D-WL186): the `TOC` field around a paragraph for each
+    * entry in the style of its level, its text linked to its heading's bookmark, with the page
+    * where the context knows it; a field whose pages are not known is marked for Word to update.
+    */
+  private def tocParagraphs(toc: TocNode): Vector[XElem] =
+    val entries = TocEntries.of(document, toc.spec, fieldContext)
+    val unknown = toc.spec.pageNumbers && entries.exists(_.page.isEmpty)
+    val begin   = Vector(
+      run(
+        MarkSet.empty,
+        Vector(if unknown then fieldChar("begin", "dirty" -> "true") else fieldChar("begin"))
+      ),
+      run(MarkSet.empty, Vector(instructionText(DocxFieldCodes.tocInstruction(toc.spec)))),
+      run(MarkSet.empty, Vector(fieldChar("separate")))
+    )
+    val end = run(MarkSet.empty, Vector(fieldChar("end")))
+    def paragraph(style: Option[String], content: Vector[XElem]): XElem =
+      XElem(
+        Wml.w("p"),
+        children = style.toVector.map(found =>
+          XElem(Wml.w("pPr"), children = Vector(Field.element("pStyle", "val" -> found)))
+        ) ++ content
+      )
+    if entries.isEmpty then Vector(paragraph(None, begin :+ end))
+    else
+      entries.zipWithIndex.map { (entry, index) =>
+        val bookmark = Option.when(toc.spec.links)(bookmarks.map(_.toc(entry.target))).flatten
+        val text     = entry.label.fold("")(_ + "\t") + entry.text
+        val page     =
+          if !toc.spec.pageNumbers then Vector.empty
+          else
+            val reference = bookmark.fold(Vector.empty[XElem]) { name =>
+              complex(
+                MarkSet.empty,
+                fieldChar("begin"),
+                s" PAGEREF $name \\h ",
+                entry.page.toVector.map(found => run(MarkSet.empty, textContent(found)))
+              )
+            }
+            run(MarkSet.empty, Vector(Field.element("tab"))) +: reference
+        val content = run(MarkSet.empty, textContent(text)) +: page
+        val linked  = bookmark.fold(content)(name =>
+          Vector(
+            XElem(
+              Wml.w("hyperlink"),
+              Vector(XAttr(Wml.w("anchor"), name), XAttr(Wml.w("history"), "1")),
+              content
+            )
+          )
+        )
+        paragraph(
+          Some(tocStyle(entry.level)),
+          (if index == 0 then begin else Vector.empty) ++ linked ++
+            (if index == entries.length - 1 then Vector(end) else Vector.empty)
+        )
+      }
 
   /** A paragraph's numbering: its own or its list's, and where its counter starts again; written as
     * a `w:numPr` through the numbering part (DocxNumbering).
@@ -551,6 +729,8 @@ private[docx] final class BodyWriter(
           losses.add(DocxLossKind.DroppedContent, s"a foreign object of ${foreign.payload.format}")
           Vector.empty
         else fragment(foreign.payload.content).map(Wrapped(_, wrapsOf(foreign.marks))).toVector
+      case field: FieldNode =>
+        fieldElements(field).map(Wrapped(_, wrapsOf(field.marks)))
       case image: ImageNode =>
         pictures.flatMap(_.drawing(image)) match
           case Some(drawing) =>
@@ -642,7 +822,7 @@ private[docx] final class BodyWriter(
     flush()
     out.result()
 
-  private val runCarriers = Set(DocxRunExtras.markId, DocxWrap.markId)
+  private val runCarriers = Set(DocxRunExtras.markId, DocxWrap.markId, DocxFieldCode.markId)
 
   /** A run of `content` with these marks, into the run shell the file had. */
   def run(marks: MarkSet, content: Vector[XElem]): XElem =

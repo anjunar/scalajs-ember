@@ -2,6 +2,7 @@ package ember.editor.docx
 
 import ember.editor.core.*
 import ember.editor.format.*
+import ember.editor.field.{FieldContext, TocEntries}
 import ember.editor.image.{ImageNode, MediaReference}
 import ember.editor.section.*
 
@@ -30,7 +31,19 @@ object DocxExport:
       media: DocxMediaStore,
       limits: DocxLimits = DocxLimits.default
   )(using ExecutionContext): Future[Either[DocxError, DocxExported]] =
-    new Writer(document, media, limits).write.run
+    new Writer(document, media, limits, FieldContext.flow).write.run
+
+  /** Writes `document` with what a layout knows of its fields (DX3): the pages a table of contents
+    * lists and a page reference shows, and the values of the page fields of a field made in Ember.
+    * Without them the export writes the fields whose pages it does not know for Word to update.
+    */
+  def write(
+      document: DocumentRead,
+      media: DocxMediaStore,
+      fields: FieldContext,
+      limits: DocxLimits
+  )(using ExecutionContext): Future[Either[DocxError, DocxExported]] =
+    new Writer(document, media, limits, fields).write.run
 
   private val MainName      = "/word/document.xml"
   private val StylesName    = "/word/styles.xml"
@@ -39,9 +52,12 @@ object DocxExport:
   private val CoreName      = "/docProps/core.xml"
   private val AppName       = "/docProps/app.xml"
 
-  private final class Writer(document: DocumentRead, media: DocxMediaStore, limits: DocxLimits)(
-      using ExecutionContext
-  ):
+  private final class Writer(
+      document: DocumentRead,
+      media: DocxMediaStore,
+      limits: DocxLimits,
+      fields: FieldContext
+  )(using ExecutionContext):
 
     private val losses = new DocxLoss.Report
     private val parts  = PreservedPartNode.all(document)
@@ -99,6 +115,17 @@ object DocxExport:
         .collect { case found: NumberingDefinitionNode => found }
       val numbering =
         new DocxNumbering.Writer(numbered.flatMap(tree), definitions, props, losses)
+      // The bookmarks the fields and tables of contents made in Ember point at, known before any
+      // block is written (D-WL184).
+      val bookmarks = new DocxBookmarks(document, limits)
+      bookmarks.prepare(
+        field =>
+          field.marks.get(DocxFieldCode.markId).exists {
+            case code: DocxFieldCode => code.kind == DocxFieldCode.fingerprint(field.field)
+            case _                   => false
+          },
+        toc => TocEntries.of(document, toc.spec, fields).map(_.target)
+      )
       // The part names in use: every writer of a picture takes its new names from them.
       val taken    = scala.collection.mutable.HashSet.from(parts.map(_.name))
       val pictures =
@@ -128,8 +155,18 @@ object DocxExport:
         val links    = new LinkIds(rels)
         val pictures =
           new PictureWriter(name, parts, rels, loaded, links, losses, limits, Some(taken))
-        val writer =
-          new BodyWriter(document, props, sheet, links, losses, limits, numbering, Some(pictures))
+        val writer = new BodyWriter(
+          document,
+          props,
+          sheet,
+          links,
+          losses,
+          limits,
+          numbering,
+          Some(pictures),
+          bookmarks = Some(bookmarks),
+          fieldContext = fields
+        )
         val existing = rels
         var content  = Vector.empty[XElem]
       val stories = scala.collection.mutable.LinkedHashMap.empty[String, StoryPart]
@@ -262,7 +299,9 @@ object DocxExport:
         limits,
         numbering,
         Some(pictures),
-        breaks
+        breaks,
+        Some(bookmarks),
+        fields
       ).blocks(
         document
           .node(document.rootId)

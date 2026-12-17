@@ -5,6 +5,7 @@ import ember.editor.format.*
 import ember.editor.image.{ImageNode, MediaReference}
 import ember.editor.link.LinkUrlPolicy
 import ember.editor.list.{ListKind, ListNode}
+import ember.editor.field.{FieldNode, TocNode}
 import ember.editor.section.{FirstSectionNode, HeaderFooterNode, OddEvenPages, PageSetup, SectionNode}
 
 import scala.concurrent.{ExecutionContext, Future}
@@ -271,6 +272,11 @@ object DocxImport:
       // without the pages keeps them as DX1 did.
       val sectioned = schema.knows(SectionNode.typeId) &&
         schema.knows(FirstSectionNode.typeId) && schema.knows(HeaderFooterNode.typeId)
+      // Fields where the schema has them (DX3): a style a field names by its name or its key.
+      val fielded    = schema.knows(FieldNode.typeId) && schema.knows(TocNode.typeId)
+      val styleNames = styles.fold(Map.empty[String, String])(read =>
+        read.styles.map(style => style.name.toLowerCase -> style.styleId.value).toMap
+      )
       val context = new ReadContext(
         props,
         documentTree.declared,
@@ -283,7 +289,9 @@ object DocxImport:
         Some(uses),
         media,
         pictures = schema.knows(ImageNode.typeId),
-        sections = sectioned
+        sections = sectioned,
+        fields = fielded,
+        styleNames = styleNames
       )
       val body            = documentTree.child(Wml.w("body"))
       val bodyChildren    = body.toVector.flatMap(_.elements)
@@ -315,7 +323,9 @@ object DocxImport:
             losses,
             Some(uses),
             mediaOf(own, stored),
-            pictures = schema.knows(ImageNode.typeId)
+            pictures = schema.knows(ImageNode.typeId),
+            fields = fielded,
+            styleNames = styleNames
           )
           new BodyReader(storyContext).blocks(Wml.clean(tree).elements, Vector.empty)
       // The headers and footers a `w:sectPr` names, each role and variant once (D-WL161).

@@ -54,13 +54,13 @@ final class DocxSectionSpec extends AsyncFlatSpec with Matchers:
       storiesOf(document, first.id) shouldBe Vector(
         ("Header", "Default", "Kopf"),
         ("Header", "First", "Erste Seite"),
-        ("Footer", "Default", "Seite 1")
+        ("Footer", "Default", "Seite {1}")
       )
       val marker = blocks(document).collectFirst { case s: SectionNode => s }.get
       storiesOf(document, marker.id) shouldBe Vector(
         ("Header", "Default", "Kopf"),
         ("Header", "Even", "Gerade"),
-        ("Footer", "Default", "Seite 1")
+        ("Footer", "Default", "Seite {1}")
       )
       // One part named by both sections is a story of each.
       val ids = (first.children ++ marker.children).toSet
@@ -235,7 +235,15 @@ object DocxSectionSpec:
     DocxRoundTripSpec.children(document, section).collect { case story: HeaderFooterNode =>
       val text = story.children
         .flatMap(document.node)
-        .map(paragraph => DocxRoundTripSpec.texts(document, paragraph.id).mkString)
+        .map(paragraph =>
+          DocxRoundTripSpec
+            .children(document, paragraph.id)
+            .collect {
+              case text: TextNode                      => text.text
+              case field: ember.editor.field.FieldNode => s"{${field.cached}}"
+            }
+            .mkString
+        )
         .mkString("|")
       (story.role.toString, story.variant.toString, text)
     }

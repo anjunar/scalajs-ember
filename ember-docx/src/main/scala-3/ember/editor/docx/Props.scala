@@ -807,16 +807,21 @@ private[docx] final class Props(theme: Theme):
   private val outlineField: Field[FormatProperty] = new Field[FormatProperty]:
     val local                       = "outlineLvl"
     def owns(value: FormatProperty) = value.propertyId == OutlineLevel.propertyId
-    def read(e: XElem)              = value(e)
+    // Word's 9 is body text, which stands against a style's level (D-WL187).
+    def read(e: XElem) = value(e)
       .flatMap(Values.int)
-      .filter(level => level >= 0 && level <= 8)
-      .map(level => OutlineLevel(level + 1))
+      .collect {
+        case level if level >= 0 && level <= 8 => OutlineLevel(level + 1)
+        case 9                                 => OutlineLevel.BodyText
+      }
       .toVector
     def write(values: Vector[FormatProperty], original: Option[XElem]) =
       values
-        .flatMap(OutlineLevel.project)
-        .headOption
-        .map(level => element(local, "val" -> (level.level - 1).toString))
+        .find(owns)
+        .map {
+          case level: OutlineLevel => element(local, "val" -> (level.level - 1).toString)
+          case _                   => element(local, "val" -> "9")
+        }
 
   /** The paragraph properties Ember maps, in the order of CT_PPrBase. */
   val paragraphFields: Vector[Field[FormatProperty]] = Vector(

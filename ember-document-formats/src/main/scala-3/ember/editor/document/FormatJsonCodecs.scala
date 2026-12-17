@@ -277,11 +277,28 @@ object FormatJsonCodecs:
         payload.string("style", at).flatMap(styleId(_, at.field("style"))).map(ParagraphStyle(_))
     )
 
-  /** `"level":7`. */
+  /** `"level":7`; the levels alone, without body text. [[outlineLevels]] is the one the documents
+    * use.
+    */
   val outlineLevel: PropertyJsonCodec[OutlineLevel] =
     property(OutlineLevel)(value => Vector("level" -> JsonValue.num(value.level)))((payload, at) =>
       payload.int("level", at).flatMap(level => guarded(at)(OutlineLevel(level)))
     )
+
+  /** `"level":7`, and `"level":0` for body text against a style's level (D-WL187). */
+  val outlineLevels: PropertyJsonCodec[FormatProperty] = new PropertyJsonCodec[FormatProperty]:
+    val propertyId: PropertyId                                     = OutlineLevel.propertyId
+    def project(candidate: FormatProperty): Option[FormatProperty] = candidate match
+      case level: OutlineLevel   => Some(level)
+      case OutlineLevel.BodyText => Some(OutlineLevel.BodyText)
+      case _                     => None
+    def encode(value: FormatProperty): Vector[(String, JsonValue)] = value match
+      case level: OutlineLevel => Vector("level" -> JsonValue.num(level.level))
+      case _                   => Vector("level" -> JsonValue.num(0))
+    def decode(payload: JsonValue.Obj, at: DiagnosticPath): Either[DecodeError, FormatProperty] =
+      payload.int("level", at).flatMap { level =>
+        if level == 0 then Right(OutlineLevel.BodyText) else guarded(at)(OutlineLevel(level))
+      }
 
   /** `"definition":"bullets","level":0` for a numbered paragraph; no field for "not numbered". */
   val numbering: PropertyJsonCodec[Numbering] = property(Numbering) {
@@ -550,7 +567,7 @@ object FormatJsonCodecs:
     borderBetween,
     shading,
     paragraphStyle,
-    outlineLevel,
+    outlineLevels,
     numbering,
     numberingRestart,
     suppressHyphenation,

@@ -6,7 +6,7 @@ import ember.editor.format.*
 import ember.editor.json.{DocumentJson, JsonText, JsonValue}
 import ember.editor.link.{LinkNode, LinkTarget, LinkUrlPolicy}
 import ember.editor.richtext.{BreakNode, HeadingNode, ParagraphNode, StandardMarks}
-import ember.editor.field.{FieldExtension, FieldHtml, FieldJsonCodecs}
+import ember.editor.field.{FieldExtension, FieldHtml, FieldJsonCodecs, FieldKind, FieldNode}
 import ember.editor.note.{NoteExtension, NoteHtml, NoteJsonCodecs}
 import ember.editor.section.*
 import org.scalatest.flatspec.AsyncFlatSpec
@@ -43,10 +43,13 @@ final class DocxRoundTripSpec extends AsyncFlatSpec with Matchers:
       )
       val bold = children(document, first.id).collect { case text: TextNode => text }.last
       bold.marks.contains(StandardMarks.Strong.markId) shouldBe true
-      // The field codes are hidden atoms, the HYPERLINK field a link, the simple field a wrapper.
+      // PAGE is a field, the field Ember does not know a raw one, the HYPERLINK field a link, the
+      // table of contents in one simple field a wrapper (DX3).
       val second = children(document, paragraphs(1).id)
-      second.collect { case foreign: ForeignInlineNode => foreign.display }.distinct shouldBe
-        Vector(ForeignDisplay.Hidden)
+      second.collect { case field: FieldNode => field.field } shouldBe
+        Vector(FieldKind.PageNumber, FieldKind.Raw("Geheimwort mit Text"))
+      second.collect { case field: FieldNode => field.cached } shouldBe Vector("1", "")
+      second.collect { case foreign: ForeignInlineNode => foreign } shouldBe empty
       second.collect { case link: LinkNode => link.target.url.value } shouldBe
         Vector("https://beispiel.invalid/geheimer-pfad?kunde=4711")
       val toc = second.collect { case text: TextNode if text.text == "Inhalt" => text }.head

@@ -109,7 +109,11 @@ final class DocumentJsonSpec extends AnyFlatSpec with Matchers:
           ParagraphNode(
             id("b"),
             Vector(id("b.t")),
-            FormatSet.of(Numbering.Unnumbered, LineSpacing(LineRule.Multiple(276)))
+            FormatSet.of(
+              Numbering.Unnumbered,
+              LineSpacing(LineRule.Multiple(276)),
+              OutlineLevel.BodyText
+            )
           ),
           text("b.t", "not numbered")
         )

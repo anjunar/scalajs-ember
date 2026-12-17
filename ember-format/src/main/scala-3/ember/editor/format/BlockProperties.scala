@@ -294,7 +294,7 @@ object ParagraphStyle extends FormatPropertyType[ParagraphStyle]("ember.format.p
 
 /** The outline level of a paragraph that is no heading, 1 to 9: Word's levels 7 to 9 and every
   * paragraph that the navigation and the table of contents should list (D-WL8). Body text is the
-  * absence of the property.
+  * absence of the property, or [[OutlineLevel.BodyText]] where it stands against a style's level.
   */
 final case class OutlineLevel(level: Int) extends FormatProperty:
   if level < 1 || level > 9 then
@@ -302,7 +302,15 @@ final case class OutlineLevel(level: Int) extends FormatProperty:
 
   def propertyId: PropertyId = OutlineLevel.propertyId
 
-object OutlineLevel extends FormatPropertyType[OutlineLevel]("ember.format.outline-level/1")
+object OutlineLevel extends FormatPropertyType[OutlineLevel]("ember.format.outline-level/1"):
+
+  /** Body text, against a style that gives a level (D-WL187): Word's outline level "body text",
+    * which its "TOC Heading" says against the "Heading 1" it is based on. It has the outline
+    * level's property id, so that it replaces the level the style brings, and
+    * `format.get(OutlineLevel)` is empty for it.
+    */
+  case object BodyText extends FormatProperty:
+    def propertyId: PropertyId = OutlineLevel.propertyId
 
 /** Whether a paragraph is numbered, as a block or a paragraph style says it
   * (docs/WORD-LEVEL-PLAN.md, 5.4). Both forms have one property id, so that "not numbered" on a

@@ -2,6 +2,7 @@ package ember.editor.docx
 
 import ember.editor.core.*
 import ember.editor.document.{ForeignBlockNode, ForeignDisplay, ForeignInlineNode, ForeignPayload}
+import ember.editor.field.{FieldKind, FieldNode, ReferenceShow, TocNode}
 import ember.editor.format.*
 import ember.editor.image.{ImageNode, MediaReference}
 import ember.editor.link.{LinkNode, LinkTarget, LinkUrlPolicy}
@@ -25,9 +26,20 @@ private[docx] enum Inline:
   case Text(text: String, marks: MarkSet)
   case Break(kind: BreakKind, marks: MarkSet)
 
-  /** A foreign object; `tag` says what it is, for the passes over a paragraph (a field's parts). */
-  case Foreign(payload: String, display: ForeignDisplay, marks: MarkSet, tag: String = "")
+  /** A foreign object; `tag` says what it is, for the passes over a paragraph (a field's parts, a
+    * bookmark), and `element` is the `w:fldChar` that begins a field.
+    */
+  case Foreign(
+      payload: String,
+      display: ForeignDisplay,
+      marks: MarkSet,
+      tag: String = "",
+      element: Option[XElem] = None
+  )
   case Link(target: LinkTarget, children: Vector[Inline])
+
+  /** A field Ember maps (DX3): what it computes or a raw code, its result and its code. */
+  case Field(read: FieldRead, marks: MarkSet)
 
   /** A picture Ember maps (D-WL153): what it reads of it, and the drawing as the file wrote it. */
   case Picture(picture: PictureRead, drawing: String, marks: MarkSet)
@@ -53,6 +65,9 @@ private[docx] enum Block:
   /** A section break: the next section's setup and its headers and footers (D-WL161). */
   case Section(setup: Vector[FormatProperty], stories: Vector[StoryBlocks])
 
+  /** A table of contents: the paragraphs of a `TOC` field (D-WL186). */
+  case Toc(spec: ember.editor.field.TocSpec)
+
 /** A header or footer as the import reads it. */
 private[docx] final case class StoryBlocks(
     role: ember.editor.section.HeaderFooterRole,
@@ -77,8 +92,17 @@ private[docx] final class ReadContext(
     val numbering: Option[DocxNumbering.Uses] = None,
     val media: Map[String, (String, MediaReference)] = Map.empty,
     val pictures: Boolean = false,
-    val sections: Boolean = false
+    val sections: Boolean = false,
+    val fields: Boolean = false,
+    val styleNames: Map[String, String] = Map.empty
 ):
+
+  /** The key of a style a field names, by its name or its key (DX3). */
+  def styleOf(name: String): Option[StyleId] =
+    styleNames
+      .get(name.toLowerCase)
+      .orElse(styleNames.valuesIterator.find(_ == name))
+      .map(found => StyleId(renamed.getOrElse(found, found)))
   private var groups = 0
 
   /** A new wrapper group. */
@@ -167,7 +191,12 @@ private[docx] final class BodyReader(context: ReadContext):
         // A marker between blocks goes into the next paragraph of the same story, which stands in
         // the same wrappers: it takes none of its own, or the export would wrap it a second time.
         case marker if markers(marker) =>
-          pending :+= Inline.Foreign(context.fragment(child), ForeignDisplay.Hidden, MarkSet.empty)
+          pending :+= Inline.Foreign(
+            context.fragment(child),
+            ForeignDisplay.Hidden,
+            MarkSet.empty,
+            BodyReader.markerTag(child)
+          )
         case "tbl" =>
           DocxTables.read(child, wraps, pending, this, context, tableProps) match
             case Right(table) =>
@@ -180,7 +209,7 @@ private[docx] final class BodyReader(context: ReadContext):
           context.losses.add(DocxLossKind.PreservedOnly, child.name.toString)
           out += foreignBlock(child, Drawings.display(child, context.media), wraps)
     }
-    trailing(out.result(), pending, wraps)
+    Fields.tocs(trailing(out.result(), pending, wraps), context)
 
   /** `built` with markers that stood after its last block: in its last paragraph, or in one of
     * their own.
@@ -255,7 +284,7 @@ private[docx] final class BodyReader(context: ReadContext):
     Block.Paragraph(
       format ++ extras ++ blockWrap(wraps),
       style,
-      Fields.hyperlinks(leading ++ content, context),
+      Fields.lines(leading ++ content, context, inLink = false),
       markOfParagraph
     )
 
@@ -304,6 +333,12 @@ private[docx] final class BodyReader(context: ReadContext):
             keep = _ == Wml.w("customXmlPr"),
             empty = ForeignDisplay.Hidden
           )
+        case "fldSimple" if Fields.simple(child, context).isDefined =>
+          val read    = Fields.simple(child, context).get
+          val content = inlines(child.elements.filterNot(_.name == Wml.w("fldData")), wraps, inLink)
+          val texts   = content.collect { case text: Inline.Text => text }
+          val marks   = texts.headOption.fold(wrapMarks(wraps))(_.marks)
+          Vector(Inline.Field(read.copy(cached = texts.map(_.text).mkString), marks))
         case "fldSimple" =>
           wrapped(
             child,
@@ -326,7 +361,14 @@ private[docx] final class BodyReader(context: ReadContext):
           Vector(Inline.Foreign(context.fragment(child), ForeignDisplay.Hidden, wrapMarks(wraps)))
         case "proofErr"                => Vector.empty
         case marker if markers(marker) =>
-          Vector(Inline.Foreign(context.fragment(child), ForeignDisplay.Hidden, wrapMarks(wraps)))
+          Vector(
+            Inline.Foreign(
+              context.fragment(child),
+              ForeignDisplay.Hidden,
+              wrapMarks(wraps),
+              BodyReader.markerTag(child)
+            )
+          )
         case _ =>
           context.losses.add(DocxLossKind.PreservedOnly, child.name.toString)
           Vector(
@@ -364,7 +406,8 @@ private[docx] final class BodyReader(context: ReadContext):
     val target = raw.filterNot(_ => inLink).flatMap(text => context.links.parse(text).toOption)
     target match
       case Some(url) =>
-        val children = inlines(h.elements, wraps, inLink = true)
+        val children =
+          Fields.lines(inlines(h.elements, wraps, inLink = true), context, inLink = true)
         if children.isEmpty then Vector.empty
         else
           Vector(
@@ -435,12 +478,11 @@ private[docx] final class BodyReader(context: ReadContext):
               Some(Inline.Text(String(Character.toChars(code)), withFont))
             case None => Some(foreign(child, ForeignDisplay.Hidden))
         case "fldChar" =>
+          val kind = child.attr(Wml.w("fldCharType")).getOrElse("")
           Some(
-            foreign(
-              child,
-              ForeignDisplay.Hidden,
-              "fldChar:" + child.attr(Wml.w("fldCharType")).getOrElse("")
-            )
+            foreign(child, ForeignDisplay.Hidden, "fldChar:" + kind) match
+              case read: Inline.Foreign if kind == "begin" => read.copy(element = Some(child))
+              case other                                   => other
           )
         case "instrText" => Some(foreign(child, ForeignDisplay.Hidden, "instrText:" + child.text))
         case "commentReference" | "annotationRef" | "delText" | "delInstrText" =>
@@ -468,6 +510,17 @@ private[docx] final class BodyReader(context: ReadContext):
     if preserved then raw else raw.dropWhile(_ == ' ').reverse.dropWhile(_ == ' ').reverse
 
 private[docx] object BodyReader:
+
+  /** What a marker is, for the passes over a paragraph: a bookmark's start with its id and name,
+    * its end with its id.
+    */
+  def markerTag(marker: XElem): String =
+    if marker.name == Wml.w("bookmarkStart") then
+      "bookmarkStart:" + marker.attr(Wml.w("id")).getOrElse("") + ":" +
+        marker.attr(Wml.w("name")).getOrElse("")
+    else if marker.name == Wml.w("bookmarkEnd") then
+      "bookmarkEnd:" + marker.attr(Wml.w("id")).getOrElse("")
+    else ""
 
   /** The markers that stand between runs and have no content: one position wide, not shown. */
   val markers: Set[String] = Set(
@@ -518,8 +571,12 @@ private[docx] object Blocks:
       sheet: StyleSheet,
       first: Vector[StoryBlocks] = Vector.empty
   ): (Vector[NodeId], Vector[EditorNode], Vector[NodeId]) =
-    val nodes                                          = Vector.newBuilder[EditorNode]
-    val groups                                         = Groups(blocks ++ first.flatMap(_.blocks))
+    val nodes  = Vector.newBuilder[EditorNode]
+    val groups = Groups(blocks ++ first.flatMap(_.blocks))
+    // The bookmarks by their name, the first of a name: the block that holds its start, and how
+    // much of it it encloses; the references waiting for them (DX3).
+    val marked  = scala.collection.mutable.HashMap.empty[String, (NodeId, Bookmarks.Extent)]
+    val waiting = Vector.newBuilder[(NodeId, FieldRead, MarkSet)]
     def inlines(items: Vector[Inline]): Vector[NodeId] =
       merged(items).map {
         case Inline.Text(text, marks) =>
@@ -530,9 +587,17 @@ private[docx] object Blocks:
           val id = ids.next()
           nodes += BreakNode(id, kind, marks)
           id
-        case Inline.Foreign(payload, display, marks, _) =>
+        case Inline.Foreign(payload, display, marks, _, _) =>
           val id = ids.next()
           nodes += ForeignInlineNode(id, ForeignPayload("docx", payload), display, marks)
+          id
+        case Inline.Field(read, marks) =>
+          val id = ids.next()
+          read.found match
+            case FieldClass.Mapped(kind) => nodes += Bookmarks.field(id, kind, read, marks)
+            case _: FieldClass.Reference => waiting += ((id, read, marks))
+            case _                       =>
+              nodes += Bookmarks.field(id, FieldKind.Raw(read.instruction), read, marks)
           id
         case Inline.Link(target, children) =>
           val id    = ids.next()
@@ -555,7 +620,10 @@ private[docx] object Blocks:
       }
     def block(item: Block): NodeId = item match
       case Block.Paragraph(format, style, items, mark) =>
-        val id       = ids.next()
+        val id = ids.next()
+        Bookmarks
+          .extents(items)
+          .foreach((name, extent) => if !marked.contains(name) then marked(name) = (id, extent))
         val children =
           if items.nonEmpty then inlines(items.map(groups.inline)) else Vector.empty
         val withText =
@@ -614,6 +682,10 @@ private[docx] object Blocks:
         val id = ids.next()
         nodes += SectionNode(id)
         id
+      case Block.Toc(spec) =>
+        val id = ids.next()
+        nodes += TocNode(id, spec)
+        id
     // A header or footer: its blocks, an empty paragraph where it has none (D-WL161).
     def story(read: StoryBlocks): NodeId =
       val id       = ids.next()
@@ -624,7 +696,19 @@ private[docx] object Blocks:
       id
     val top     = blocks.map(block)
     val stories = first.map(story)
-    (top, nodes.result(), stories)
+    // A reference whose bookmark is known points at its block; another stays a raw field.
+    val resolved = waiting.result().map { (id, read, marks) =>
+      val kind = read.found match
+        case FieldClass.Reference(name, show) =>
+          marked
+            .get(name.toLowerCase)
+            .flatMap((block, extent) =>
+              Bookmarks.shows(show, extent).map(FieldKind.CrossReference(block, _))
+            )
+        case _ => None
+      Bookmarks.field(id, kind.getOrElse(FieldKind.Raw(read.instruction)), read, marks)
+    }
+    (top, nodes.result() ++ resolved, stories)
 
   /** The wrapper groups of an import numbered in the order they first stand in the document. The
     * reader takes a number for a wrapper before it knows whether the wrapper keeps any content, so
@@ -637,11 +721,12 @@ private[docx] object Blocks:
       val order = scala.collection.mutable.LinkedHashSet.empty[String]
       def add(wrappers: Vector[DocxWrapper]): Unit = wrappers.foreach(order += _.group)
       def inline(item: Inline): Unit               = item match
-        case Inline.Text(_, marks)          => add(wrapsOf(marks))
-        case Inline.Break(_, marks)         => add(wrapsOf(marks))
-        case Inline.Foreign(_, _, marks, _) => add(wrapsOf(marks))
-        case Inline.Picture(_, _, marks)    => add(wrapsOf(marks))
-        case Inline.Link(_, children)       => children.foreach(inline)
+        case Inline.Text(_, marks)             => add(wrapsOf(marks))
+        case Inline.Break(_, marks)            => add(wrapsOf(marks))
+        case Inline.Foreign(_, _, marks, _, _) => add(wrapsOf(marks))
+        case Inline.Picture(_, _, marks)       => add(wrapsOf(marks))
+        case Inline.Field(_, marks)            => add(wrapsOf(marks))
+        case Inline.Link(_, children)          => children.foreach(inline)
       def block(item: Block): Unit = item match
         case Block.Paragraph(format, _, items, _) =>
           add(blockWrapsOf(format))
@@ -658,6 +743,7 @@ private[docx] object Blocks:
           }
         case Block.Section(_, stories) => stories.foreach(_.blocks.foreach(block))
         case Block.SectionEnd(_)       => ()
+        case Block.Toc(_)              => ()
       blocks.foreach(block)
       order.iterator.zipWithIndex.map((group, index) => group -> s"g${index + 1}").toMap
 
@@ -692,7 +778,76 @@ private[docx] object Blocks:
       case break: Inline.Break     => break.copy(marks = marks(break.marks))
       case foreign: Inline.Foreign => foreign.copy(marks = marks(foreign.marks))
       case picture: Inline.Picture => picture.copy(marks = marks(picture.marks))
+      case field: Inline.Field     => field.copy(marks = marks(field.marks))
       case link: Inline.Link       => link.copy(children = link.children.map(inline))
+
+  /** Bookmarks as the targets of references (DX3, D-WL184). */
+  object Bookmarks:
+
+    /** How much of its block a bookmark encloses: all its text, a caption's label and number (its
+      * text up to and with its first sequence), some other part, or more than the block.
+      */
+    enum Extent:
+      case Whole, Caption, Part, Open
+
+    private def visible(item: Inline): Boolean = item match
+      case Inline.Text(text, _)    => text.nonEmpty
+      case foreign: Inline.Foreign => foreign.display != ForeignDisplay.Hidden
+      case _: Inline.Link          => true
+      case _                       => true
+
+    private def flat(items: Vector[Inline]): Vector[Inline] = items.flatMap {
+      case link: Inline.Link => flat(link.children)
+      case other             => Vector(other)
+    }
+
+    private def tag(item: Inline): String = item match
+      case foreign: Inline.Foreign => foreign.tag
+      case _                       => ""
+
+    /** The bookmarks that start in a line, by their name in lower case, with their extent. */
+    def extents(items: Vector[Inline]): Vector[(String, Extent)] =
+      val line = flat(items)
+      line.indices.toVector.flatMap { at =>
+        val found = tag(line(at))
+        if !found.startsWith("bookmarkStart:") then None
+        else
+          val rest   = found.stripPrefix("bookmarkStart:")
+          val id     = rest.takeWhile(_ != ':')
+          val name   = rest.drop(id.length + 1)
+          val end    = line.indexWhere(item => tag(item) == s"bookmarkEnd:$id", at)
+          val before = line.take(at).exists(visible)
+          val extent =
+            if end < 0 then Extent.Open
+            else if before then Extent.Part
+            else if !line.drop(end + 1).exists(visible) then Extent.Whole
+            else
+              line.slice(at, end).filter(visible).lastOption match
+                case Some(
+                      Inline.Field(FieldRead(FieldClass.Mapped(FieldKind.Sequence(_)), _, _, _), _)
+                    ) =>
+                  Extent.Caption
+                case _ => Extent.Part
+          Option.when(name.nonEmpty)(name.toLowerCase -> extent)
+      }
+
+    /** What a reference shows of a bookmark of this extent: as it asks, else its text where the
+      * bookmark encloses the block, or a caption's label and number.
+      */
+    def shows(asked: Option[ReferenceShow], extent: Extent): Option[ReferenceShow] =
+      asked.orElse(extent match
+        case Extent.Whole   => Some(ReferenceShow.Text)
+        case Extent.Caption => Some(ReferenceShow.Number)
+        case _              => None)
+
+    /** A field with its code, its result and the formatting of its result. */
+    def field(id: NodeId, kind: FieldKind, read: FieldRead, marks: MarkSet): FieldNode =
+      FieldNode(
+        id,
+        kind,
+        marks + DocxFieldCode(read.code, DocxFieldCode.fingerprint(kind)),
+        read.cached
+      )
 
   /** Adjacent text of the same marks as one text. Empty text is none: a run with nothing in it
     * between two of the same marks parts them no more than its absence in the export does

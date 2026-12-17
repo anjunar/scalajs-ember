@@ -186,7 +186,7 @@ object DocxBlockWrap extends PropertyType[DocxBlockWrap]:
 // ---------------------------------------------------------------------------------------------
 
 /** The DOCX carriers as an extension: the preserved part, the extras of runs, paragraphs, tables
-  * and sections, the two wrappers and a picture's drawing.
+  * and sections, the two wrappers, a field's code and a picture's drawing.
   */
 final class DocxExtension extends Extension:
 
@@ -198,7 +198,7 @@ final class DocxExtension extends Extension:
   override def contribute: ExtensionContributions =
     ExtensionContributions(
       nodeTypes = Vector(PreservedPartNode),
-      marks = Vector(DocxRunExtras, DocxWrap),
+      marks = Vector(DocxRunExtras, DocxWrap, DocxFieldCode),
       properties =
         Vector(DocxParagraphExtras, DocxTableExtras, DocxBlockWrap, DocxDrawing, DocxSectionExtras)
     )
@@ -245,6 +245,17 @@ object DocxJson:
     def encode(mark: DocxRunExtras)                    = Vector("xml" -> JsonValue.Str(mark.xml))
     def decode(payload: JsonValue.Obj, at: DiagnosticPath) =
       payload.string("xml", at).map(DocxRunExtras(_))
+
+  val fieldCode: MarkJsonCodec[DocxFieldCode] = new MarkJsonCodec[DocxFieldCode]:
+    def markId: MarkId                                 = DocxFieldCode.markId
+    def project(mark: TextMark): Option[DocxFieldCode] = DocxFieldCode.project(mark)
+    def encode(mark: DocxFieldCode)                    =
+      Vector("xml" -> JsonValue.Str(mark.xml), "kind" -> JsonValue.Str(mark.kind))
+    def decode(payload: JsonValue.Obj, at: DiagnosticPath) =
+      for
+        xml  <- payload.string("xml", at)
+        kind <- payload.string("kind", at)
+      yield DocxFieldCode(xml, kind)
 
   val wrap: MarkJsonCodec[DocxWrap] = new MarkJsonCodec[DocxWrap]:
     def markId: MarkId                            = DocxWrap.markId
@@ -423,7 +434,7 @@ object DocxJson:
   def support(policy: MediaUrlPolicy): JsonSupport =
     JsonSupport
       .of(part(policy))
-      .withMarks(MarkSupport.of(runExtras, wrap))
+      .withMarks(MarkSupport.of(runExtras, wrap, fieldCode))
       .withProperties(
         PropertySupport.of(paragraphExtras, tableExtras, blockWrap, drawing, sectionExtras)
       )

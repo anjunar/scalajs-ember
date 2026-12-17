@@ -37,6 +37,13 @@ final class FormatSetSpec extends AnyFlatSpec with Matchers:
     numbered.get(Numbering) shouldBe Some(Numbering.Numbered(NumberingId("list"), 0))
   }
 
+  it should "keep body text and an outline level under one id, body text no level" in {
+    val level = FormatSet.of(OutlineLevel(1))
+    (level + OutlineLevel.BodyText).properties shouldBe Vector(OutlineLevel.BodyText)
+    (level + OutlineLevel.BodyText).get(OutlineLevel) shouldBe None
+    level.get(OutlineLevel) shouldBe Some(OutlineLevel(1))
+  }
+
   "The vocabulary" should "have one id per property and per mark, each a versioned wire name" in {
     val properties = BlockProperties.descriptors.map(_.propertyId.value)
     properties.distinct shouldBe properties
