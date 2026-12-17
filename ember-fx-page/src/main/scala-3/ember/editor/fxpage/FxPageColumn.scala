@@ -3,17 +3,23 @@ package ember.editor.fxpage
 import ember.editor.core.*
 import ember.editor.format.{FormatMarkResolver, RepeatHeaderRow}
 import ember.editor.fx.*
+import ember.editor.field.{DateParts, FieldContext, FieldNode, FieldValues, TocNode}
 import ember.editor.layout.*
-import ember.editor.richtext.{BreakKind, BreakNode, StructuralElementNode}
+import ember.editor.note.{NoteIndex, NoteKind, NoteNode, NoteValue}
+import ember.editor.richtext.{BreakKind, BreakNode, Flow, StructuralElementNode}
+import ember.editor.section.HeaderFooterNode
 import javafx.application.Platform
 import javafx.collections.{FXCollections, ObservableList}
-import javafx.geometry.{BoundingBox, Bounds, Insets, Point2D}
+import javafx.event.EventHandler
+import javafx.geometry.{BoundingBox, Bounds, Insets, Point2D, VPos}
 import javafx.scene.{Node, Parent}
-import javafx.scene.layout.VBox
+import javafx.scene.input.{MouseButton, MouseEvent}
+import javafx.scene.layout.{Background, BackgroundFill, Region, VBox}
 import javafx.scene.paint.Color
-import javafx.scene.text.TextFlow
+import javafx.scene.text.{Text, TextFlow}
 
 import scala.collection.mutable
+import scala.jdk.CollectionConverters.*
 
 /** How a page view looks.
   *
@@ -56,6 +62,17 @@ final case class FxPageOptions(
   * It is its document view's cull ([[FxCullingRoot]]: pages, not blocks) and finds the fragment
   * under a point for the position map ([[FxFragmentRoot]]). Follow a document view with [[attach]];
   * [[FxPageViews.attach]] does it for a view that shows pages.
+  *
+  * ==Stories on pages (docs/WORD-LEVEL-PLAN.md, 5.7.6; WL6)==
+  *
+  * Each note is its own story, mounted with the view's projection ([[FxDocumentView.mountStory]]);
+  * its blocks are placed in the note areas the composer made, like the body's, and the first part
+  * of a note shows its number in front of it. A header or footer is mounted once and shown live on
+  * one page, the active one; the other pages that show it show a mirror of it, whose page fields
+  * carry their own page's numbers. A double click on a header or footer makes that page's the live
+  * one and puts the caret there; while the selection is not in it, a header is drawn faint and a
+  * click passes through to the body. Fields and tables of contents get their pages after each
+  * composition, and draw again where those changed.
   *
   * @param resolver
   *   the profile's resolver, which the rules of the blocks are read with
@@ -115,6 +132,8 @@ final class FxPageColumn(
   /** The blocks of the body a commit touched, by the nodes it names in them. */
   private def stale(commit: Commit): Unit =
     val changes = commit.changes
+    fieldPasses = 0
+    if commit.previous.selection != commit.current.selection then dimChrome()
     if changes.documentReplaced then restyled()
     else
       val ids =
@@ -149,8 +168,146 @@ final class FxPageColumn(
     pane.requestLayout()
 
   override def childrenPlaced(views: Vector[FxView]): Unit =
-    unitsById = views.iterator.map(v => v.nodeId -> v).toMap
+    bodyUnits = views.iterator.map(v => v.nodeId -> v).toMap
+    rebuildUnits()
     invalidateLayout()
+
+  // -----------------------------------------------------------------------------------------
+  // Stories: notes, headers and footers, fields (WL6)
+  // -----------------------------------------------------------------------------------------
+
+  /** The views of notes, fields and tables of contents, which [[FxPageViews]] gives its root. */
+  private[fxpage] var stories: FxStoryViews = null
+
+  private var bodyUnits: Map[NodeId, FxView] = Map.empty
+  private var noteValue: NoteValue           = null
+  private val noteViews                      = mutable.LinkedHashMap.empty[NodeId, FxNoteStory]
+  // The views of the headers and footers, each mounted once, and the page each is live on.
+  private val storyViews = mutable.HashMap.empty[NodeId, FxView]
+  private val livePage   = mutable.HashMap.empty[NodeId, Int]
+  private val mirrorsOf  = mutable.HashMap.empty[(NodeId, Int), FxContainerMirror]
+  // Field passes since the last commit: values that keep changing stop after a few.
+  private var fieldPasses               = 0
+  private var fields: PageFields | Null = null
+
+  private def rebuildUnits(): Unit =
+    unitsById = bodyUnits ++ noteViews.valuesIterator.flatMap(_.placed).map(v => v.nodeId -> v)
+
+  /** The notes of the document, mounted, in the order of their references. */
+  def notes: Vector[NodeId] = noteViews.keys.toVector
+
+  private def syncNotes(): Unit =
+    val value = view.session.state.fields.get(NoteIndex).getOrElse(NoteValue.empty)
+    if !(value eq noteValue) then
+      noteValue = value
+      // In the order of the references: the map is made again.
+      val before = noteViews.toMap
+      noteViews.clear()
+      (value.footnotes ++ value.endnotes).foreach { id =>
+        before
+          .get(id)
+          .orElse(view.mountStory(id).collect { case story: FxNoteStory =>
+            story.onPlaced = () =>
+              rebuildUnits()
+              invalidateLayout()
+            story
+          })
+          .foreach(noteViews.update(id, _))
+      }
+      rebuildUnits()
+
+  /** The view of a header's or footer's story, mounted when first asked for. */
+  def storyView(story: NodeId): Option[FxView] =
+    storyViews.get(story).orElse {
+      if view == null then None
+      else
+        val mounted = view.mountStory(story)
+        mounted.foreach(storyViews.update(story, _))
+        mounted
+    }
+
+  /** The page a header's or footer's story is live on, once shown. */
+  def livePageOf(story: NodeId): Option[Int] = livePage.get(story)
+
+  // The story the selection is in, when it is a header or a footer.
+  private def activeStory: Option[NodeId] =
+    Option(view).flatMap { shown =>
+      val document = shown.session.document
+      shown.session.selection
+        .collect { case range: RangeSelection => range }
+        .map(range => Flow.storyOfPoint(document, range.focus))
+        .filter(id => document.node(id).exists(_.isInstanceOf[HeaderFooterNode]))
+    }
+
+  // The headers and footers of a page: the stories the input names for it.
+  private def storiesOf(input: LayoutInput, page: Page): (Option[NodeId], Option[NodeId]) =
+    input.sections
+      .lift(page.section)
+      .fold((None, None))(section =>
+        input.stories
+          .storiesOf(page.section, section.titlePage, page.number, page.first, page.blank)
+      )
+
+  /** The line of a layout block a note's reference stands on, at a width: the break point of the
+    * text block's line that holds it, counted in the block's break points.
+    */
+  private def noteLine(block: NodeId, note: NodeId, width: Double): Option[Int] =
+    val document = view.session.document
+    for
+      parent <- document.parentOf(note)
+      text   <- textBlockOf(document, parent)
+      unit   <- unitsById.get(block)
+      index  <- {
+        unit match
+          case t: FxTextBlock => points(t, width): Unit
+          case other          => otherPoints(other, width): Unit
+        text.indexOf(Point.childrenBefore(parent, document.childrenOf(parent).indexOf(note)))
+      }
+      lines = text.fragments.head.allLines
+      line  = lines.indexWhere(l => index >= l.start && index < l.end) match
+        case -1 => lines.length - 1
+        case at => at
+      if line >= 0
+      found <- unit match
+        case direct: FxTextBlock if direct eq text => Some(line)
+        case other                                 =>
+          val all = otherPoints(other, width)
+          val y = marginOf(other.node).getTop + FxPageColumn.offsetIn(text.flow, other.node).getY +
+            lines(line).top
+          Option.when(all.nonEmpty)(all.indices.minBy(i => math.abs(all(i).top - y)))
+    yield found
+
+  // The text block a node of inline content is drawn by.
+  private def textBlockOf(document: DocumentRead, id: NodeId): Option[FxTextBlock] =
+    var current = Option(id)
+    var found   = Option.empty[FxTextBlock]
+    while found.isEmpty && current.nonEmpty do
+      found = view.textBlock(current.get)
+      current = if found.isEmpty then document.parentOf(current.get) else None
+    found
+
+  // The fields' pages from the layout, and the blocks whose page fields now show other values drawn
+  // again; the tables of contents too. A value that keeps changing stops after a few passes.
+  private def fieldPass(document: DocumentRead, input: LayoutInput): Unit =
+    if stories != null then
+      val pages = new PageFields(current, document)
+      fields = pages
+      val now = Some(FxPageColumn.now())
+      stories.fields.follow { (id, read) =>
+        if pages.inHeaderOrFooter(id) then
+          val story = Flow.storyOf(read, id)
+          pages.contextOn(livePage.get(story), stories.language, now)
+        else pages.contextOf(id, stories.language, now)
+      }
+      if fieldPasses < 3 then
+        val stale =
+          stories.staleFields(document).flatMap(id => textBlockOf(document, id)).map(_.nodeId)
+        val tocs = FxFlowRoot.tocsOf(document).filter(id => stories.tocChanged(id, document))
+        if stale.nonEmpty || tocs.nonEmpty then
+          fieldPasses += 1
+          view.refresh(stale ++ tocs)
+          (stale ++ tocs).flatMap(FxPageColumn.topOf(document, _)).foreach(touch)
+          invalidateLayout()
 
   /** The pages as last composed. */
   def layout: PageLayout = current
@@ -373,7 +530,13 @@ final class FxPageColumn(
     else unit.placed.foreach(walk)
     out.sortBy(_.top).toIndexedSeq
 
-  private val measurer: BlockMeasurer = new BlockMeasurer:
+  private val measurer: BlockMeasurer = new BlockMeasurer with StoryMeasurer:
+
+    def storyHeight(story: NodeId, width: Double): Double =
+      storyView(story).fold(0.0)(shown => layOut(shown.node, width))
+
+    def noteLine(block: NodeId, note: NodeId, width: Double): Option[Int] =
+      FxPageColumn.this.noteLine(block, note, width)
 
     def extent(block: NodeId, width: Double): BlockExtent = unitsById.get(block) match
       case Some(text: FxTextBlock) => measureText(text, width).extent
@@ -408,8 +571,9 @@ final class FxPageColumn(
       val started = System.nanoTime()
       measuring = 0
       val document = view.session.document
-      val input    = inputs.of(document, resolver.contextOf(document), pending)
-      val present  = unitsById.keySet
+      syncNotes()
+      val input   = inputs.of(document, resolver.contextOf(document), pending)
+      val present = unitsById.keySet
       texts.filterInPlace((id, _) => present(id))
       containers.filterInPlace((id, _) => present(id))
       val touched = pending ++ unsettled ++ input.order.filter(changed)
@@ -420,6 +584,8 @@ final class FxPageColumn(
       composition.advance(Int.MaxValue)
       fresh = false
       current = composition.layout
+      lastInput = input
+      fieldPass(document, input)
       place(current)
       compositions += 1
       lastMeasuredBlocks = measuring
@@ -432,6 +598,9 @@ final class FxPageColumn(
       if unsettled.nonEmpty then
         dirty = true
         Platform.runLater(() => pane.requestLayout())
+
+  // The input of the last composition: which stories each page shows.
+  private var lastInput: LayoutInput = LayoutInput(Vector.empty)
 
   private def place(composed: PageLayout): Unit =
     // The parts of each block, in order: a text block splits at its later parts' first lines; a
@@ -489,6 +658,7 @@ final class FxPageColumn(
                   (part.node, Some(part), part.nodeOffset.getY)
                 case other => (mirror.fold(other.node)(_.body), None, 0.0)
               box.show(node, text, fragment)
+              box.showMarker(markerOf(fragment))
               box.showHeader(
                 mirror.flatMap(_.head),
                 fragment.header,
@@ -510,6 +680,7 @@ final class FxPageColumn(
       )
       pageBoxes(index).show(page, wanted)
     }
+    placeChrome(composed)
     boxes.filterInPlace { (key, box) =>
       val keep = used(key)
       if !keep then box.release()
@@ -522,6 +693,224 @@ final class FxPageColumn(
     }
     cullUnknown = true
     pane.requestLayout()
+
+  // A note's number in front of the first part of its first block.
+  private val markers = mutable.HashMap.empty[NodeId, Text]
+
+  private def markerOf(fragment: Fragment): Option[Node] =
+    if fragment.part != 0 || view == null then None
+    else
+      val document = view.session.document
+      document
+        .parentOf(fragment.block)
+        .flatMap(document.node)
+        .collect {
+          case note: NoteNode if document.childrenOf(note.id).headOption.contains(fragment.block) =>
+            note
+        }
+        .map { note =>
+          val label  = ember.editor.note.NoteLabels.shared.labelOf(document, note.id)
+          val marker = markers.getOrElseUpdate(note.id, new Text())
+          if marker.getText != label then marker.setText(label)
+          FxTextStyle(scale = 0.65, color = FxTextColor.Text).applyTo(marker, view.theme)
+          marker.setTextOrigin(VPos.TOP)
+          marker
+        }
+
+  // The chrome of each page: its header and footer, live on one page and mirrored on the others,
+  // and a short line above the notes of each column and above the endnotes.
+  private def placeChrome(composed: PageLayout): Unit =
+    val document = view.session.document
+    val input    = lastInput
+    val shownBy  = mutable.HashMap.empty[NodeId, Vector[Int]]
+    val wanted   = composed.pages.map(page => storiesOf(input, page))
+    wanted.zipWithIndex.foreach { case ((header, footer), index) =>
+      (header.toSeq ++ footer.toSeq).foreach(id =>
+        shownBy(id) = shownBy.getOrElse(id, Vector.empty) :+ index
+      )
+    }
+    // A story stays live where it was, if that page still shows it; else on the first that does.
+    livePage.filterInPlace((story, _) => shownBy.contains(story))
+    shownBy.foreach((story, pages) =>
+      if !livePage.get(story).exists(pages.contains) then livePage(story) = pages.head
+    )
+    val usedMirrors  = mutable.HashSet.empty[(NodeId, Int)]
+    val firstEndnote = noteValue match
+      case null  => None
+      case value =>
+        value.endnotes.headOption.flatMap(id => document.childrenOf(id).headOption)
+    composed.pages.zipWithIndex.foreach { (page, index) =>
+      val geometry         = page.geometry
+      val (header, footer) = wanted(index)
+      def area(story: NodeId, top: Boolean): Option[(Node, Double, Double, Double, Double)] =
+        storyView(story).map { live =>
+          val width  = geometry.bodyWidth
+          val height = layOut(live.node, width)
+          val y      = if top then geometry.header else geometry.height - geometry.footer - height
+          val node: Node =
+            if livePage.get(story).contains(index) then live.node
+            else
+              usedMirrors += ((story, index))
+              val mirror = mirrorsOf.getOrElseUpdate(
+                (story, index), {
+                  val made = storyMirror(live)
+                  made.onSynced = () => pageNumbersIn(made, index)
+                  made
+                }
+              )
+              mirror.window(Double.NegativeInfinity, Double.PositiveInfinity)
+              mirror
+          (node, geometry.start, y, width, height)
+        }
+      val lines = page.regions.flatMap { region =>
+        region.columns.flatMap { column =>
+          val notes = column.fragments.filter(f => lastInput.stories.isNoteBlock(f.block))
+          val above = notes.headOption.map(_.top - NoteArea.Gap / 2) ++
+            column.fragments
+              .find(f => f.part == 0 && firstEndnote.contains(f.block))
+              .map(_.top - NoteArea.Gap / 2)
+          above.map(y =>
+            (
+              separator(index, region.top + y, column.box.x),
+              geometry.start + column.box.x,
+              geometry.top + y,
+              math.min(144.0, column.box.width / 3),
+              1.0
+            )
+          )
+        }
+      }
+      pageBoxes(index).showChrome(
+        header.flatMap(area(_, top = true)).toVector ++ footer
+          .flatMap(area(_, top = false))
+          .toVector ++ lines
+      )
+    }
+    mirrorsOf.filterInPlace { (key, mirror) =>
+      val keep =
+        usedMirrors(key) && storyViews.get(key._1).exists(live => mirror.source eq live.node)
+      if !keep then mirror.dispose()
+      keep
+    }
+    pageNumbersInMirrors()
+    dimChrome()
+
+  private val separators = mutable.HashMap.empty[(Int, Double, Double), Region]
+
+  private def separator(page: Int, y: Double, x: Double): Region =
+    separators.getOrElseUpdate(
+      (page, y, x), {
+        val line = new Region()
+        line.setBackground(new Background(new BackgroundFill(Color.web("#6b7280"), null, null)))
+        line.getStyleClass.add("ember-fx-note-separator")
+        line
+      }
+    )
+
+  // A mirror of a live header or footer: its text blocks as copies of their flows, the rest copied.
+  private def storyMirror(live: FxView): FxContainerMirror =
+    val blocks = live match
+      case container: FxContainerView => FxPageColumn.textBlocksIn(container)
+      case block: FxTextBlock         => Vector(block)
+      case _                          => Vector.empty
+    val copies = mutable.HashMap.empty[Node, Node]
+    new FxContainerMirror(
+      live.node.asInstanceOf[Parent],
+      node =>
+        blocks.find(_.node eq node) match
+          case Some(block) =>
+            val copy = copies.getOrElseUpdate(node, block.copy())
+            FxStandIn.Mirror(
+              copy,
+              block.copyOffset,
+              if copy.isInstanceOf[TextFlow] then block.flow else block.node
+            )
+          case None => FxStandIn.Copy
+    )
+
+  // Each mirror's page fields show the numbers of its own page: after each composition, and after
+  // each layout of the mirror, which may have copied the live labels again.
+  private def pageNumbersInMirrors(): Unit =
+    mirrorsOf.foreach { case ((_, index), mirror) => pageNumbersIn(mirror, index) }
+
+  private def pageNumbersIn(mirror: FxContainerMirror, index: Int): Unit =
+    val pages = fields
+    if pages != null && stories != null && view != null then
+      val document = view.session.document
+      val context  = pages.contextOn(Some(index), stories.language, Some(FxPageColumn.now()))
+      FxPageColumn.atomLabelsIn(mirror).filter(_.perPage).foreach { label =>
+        document.node(label.atom).collect { case field: FieldNode => field }.foreach { field =>
+          label.showValue(FieldValues.valueOf(document, field, context))
+        }
+      }
+
+  // Headers and footers are faint while the selection is not in them.
+  private def dimChrome(): Unit =
+    if view != null then
+      val active = activeStory
+      storyViews.foreach((story, live) =>
+        live.node.setOpacity(if active.contains(story) then 1.0 else 0.5)
+      )
+      mirrorsOf.foreach { case ((story, _), mirror) =>
+        mirror.setOpacity(if active.contains(story) then 1.0 else 0.5)
+      }
+
+  /** The header or footer whose area holds a point of the column, with its page. */
+  def storyAt(x: Double, y: Double): Option[(NodeId, Int)] =
+    if pageBoxes.isEmpty then None
+    else
+      val index            = pageIndexAt(y)
+      val page             = pageBoxes(index)
+      val px               = x - page.getLayoutX
+      val py               = y - page.getLayoutY
+      val (header, footer) = storiesOf(lastInput, current.pages(index))
+      (header.toSeq ++ footer.toSeq)
+        .find { story =>
+          page.chromeNodes.exists { node =>
+            (livePage.get(story).contains(index) && storyViews.get(story).exists(_.node eq node)) ||
+            mirrorsOf.get((story, index)).exists(_ eq node)
+          } && {
+            val node = page.chromeNodes.find(node =>
+              storyViews
+                .get(story)
+                .exists(_.node eq node) || mirrorsOf.get((story, index)).exists(_ eq node)
+            )
+            node.exists(n => n.getBoundsInParent.contains(px, py))
+          }
+        }
+        .map(_ -> index)
+
+  /** Makes a page's header or footer the live one and lays the pages out at once, so that a point
+    * on it finds its text.
+    */
+  def activate(story: NodeId, page: Int): Unit =
+    if !livePage.get(story).contains(page) then
+      livePage(story) = page
+      place(current)
+      pane.layout()
+
+  // A press on a header or footer: a double click makes it live and puts the caret at the point; a
+  // press on a page's copy of the story the selection is in moves the live one there first.
+  private val pressed: EventHandler[MouseEvent] = event =>
+    if view != null && event.getButton == MouseButton.PRIMARY then
+      val content = view.content.sceneToLocal(event.getSceneX, event.getSceneY)
+      val inPane  = pane.sceneToLocal(event.getSceneX, event.getSceneY)
+      storyAt(inPane.getX, inPane.getY).foreach { (story, index) =>
+        val active = activeStory.contains(story)
+        if active || event.getClickCount >= 2 then
+          activate(story, index)
+          if !active then
+            storyFragment(story, content.getX, content.getY).foreach { fragment =>
+              val origin     = view.positions.origin(fragment)
+              val (point, _) = fragment.hit(content.getX - origin.getX, content.getY - origin.getY)
+              view.positions.pointAt(FxLocation(fragment.block.nodeId, point)).foreach { at =>
+                view.session.update(_.select(RangeSelection(at, at)): Unit)
+              }
+            }
+            view.content.requestFocus()
+            event.consume()
+      }
+  pane.addEventFilter(MouseEvent.MOUSE_PRESSED, pressed)
 
   // -----------------------------------------------------------------------------------------
   // Lists and tables across pages (5.7.5, F-WL3-5)
@@ -715,6 +1104,25 @@ final class FxPageColumn(
 
   def fragmentNear(x: Double, y: Double): Option[FxTextFragment] =
     if view == null || pageBoxes.isEmpty then None
+    else inActiveStory(x, y).orElse(inBody(x, y))
+
+  // The live header or footer the selection is in, where it stands on the page under the point.
+  private def inActiveStory(x: Double, y: Double): Option[FxTextFragment] =
+    activeStory
+      .filter(story => livePage.get(story).contains(pageIndexAt(y)))
+      .flatMap(storyFragment(_, x, y))
+
+  // The fragment of a live header or footer nearest to a point of the content.
+  private def storyFragment(story: NodeId, x: Double, y: Double): Option[FxTextFragment] =
+    storyViews.get(story).flatMap {
+      case container: FxContainerView =>
+        view.positions.blockNear(container, x, y).map(view.positions.nearestFragment(_, y))
+      case block: FxTextBlock => Some(view.positions.nearestFragment(block, y))
+      case _                  => None
+    }
+
+  private def inBody(x: Double, y: Double): Option[FxTextFragment] =
+    if pageBoxes.isEmpty then None
     else
       val index = pageIndexAt(y)
       // A page with no text: the nearest page that has some.
@@ -841,6 +1249,25 @@ final class FxPageColumn(
     }
 
 object FxPageColumn:
+
+  /** The date and time now, for the date fields. */
+  private[fxpage] def now(): DateParts =
+    val at = java.time.LocalDateTime.now()
+    DateParts(
+      at.getYear,
+      at.getMonthValue,
+      at.getDayOfMonth,
+      at.getHour,
+      at.getMinute,
+      at.getSecond,
+      at.getDayOfWeek.getValue % 7
+    )
+
+  /** The atom labels under a node, a mirror's copies among them. */
+  private[fxpage] def atomLabelsIn(node: Node): Vector[FxAtomLabel] = node match
+    case label: FxAtomLabel => Vector(label)
+    case parent: Parent     => parent.getChildrenUnmodifiable.asScala.toVector.flatMap(atomLabelsIn)
+    case _                  => Vector.empty
 
   /** Where a node stands in an ancestor's coordinates, by its parents' transforms. */
   private[fxpage] def offsetIn(node: Node, ancestor: Node): Point2D =

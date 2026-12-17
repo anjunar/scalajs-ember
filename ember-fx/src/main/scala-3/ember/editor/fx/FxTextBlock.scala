@@ -333,7 +333,9 @@ final class FxTextBlock(
   // leader each one got at the last layout.
   private var tabUnits: Vector[(FxTabSpacer, Int, FxTextStyle)] = Vector.empty
   private var tabLeaders: Vector[FxTabLeader]                   = Vector.empty
-  private val atoms   = mutable.HashMap.empty[NodeId, (EditorNode, Node)]
+  private val atoms = mutable.HashMap.empty[NodeId, (EditorNode, Node)]
+  // The atoms drawn through `atomIn`, with the style they were drawn in: asked again at each render.
+  private val derived = mutable.HashMap.empty[NodeId, (FxTextStyle, Node)]
   private var renders = 0
 
   /** Whether the flow starts with the first line's spacer: one flow index before the model's. */
@@ -376,12 +378,27 @@ final class FxTextBlock(
   /** Draws the block's inline content as the document has it, if it changed since the last time;
     * `true` if it drew.
     */
+  // Whether every atom drawn through `atomIn` would be drawn by the same node again: a view that
+  // changes its node itself (a field's value) needs no new drawing, another answer does.
+  private def derivedHold(document: DocumentRead): Boolean =
+    derived.forall { case (id, (style, drawn)) =>
+      document.node(id).forall { atom =>
+        context.support.atomIn(atom, document, style, context) match
+          case Some(FxInline.Embedded(node))       => node eq drawn
+          case Some(FxInline.Character(character)) =>
+            drawn match
+              case text: Text => text.getText == character.toString
+              case _          => false
+          case None => false
+      }
+    }
+
   def render(element: ElementNode, document: DocumentRead): Boolean =
     val subtree = FxTextBlock.subtree(element, document)
     lastElement = element
     lastDocument = document
     if !dirty && subtree.length == rendered.length &&
-      subtree.indices.forall(i => subtree(i) eq rendered(i))
+      subtree.indices.forall(i => subtree(i) eq rendered(i)) && derivedHold(document)
     then false
     else
       draw(element, document)
@@ -430,7 +447,7 @@ final class FxTextBlock(
     // story and is not shown here (docs/WORD-LEVEL-PLAN.md, 5.2.1; C-WL16).
     def unit(node: EditorNode, style: FxTextStyle, parent: NodeId, index: Int): Unit =
       if !inserted && running.exists(_.at == position) then composing()
-      val shownAs = atomNode(node, style)
+      val shownAs = atomNode(node, style, document)
       pieces += shownAs._1
       usedAtoms += node.id
       segs += Segment(node.id, position, 1, text = false, parent, index)
@@ -518,6 +535,7 @@ final class FxTextBlock(
     tabUnits = tabs.result()
     tabLeaders = tabUnits.map(_ => FxTabLeader.Blank)
     atoms.filterInPlace((id, _) => usedAtoms(id))
+    derived.filterInPlace((id, _) => usedAtoms(id))
     decorationRuns = decorated.result()
     runStyles = styles.result()
     decorations.foreach(_.requestLayout())
@@ -702,8 +720,23 @@ final class FxTextBlock(
     (width(start, end), Option.when(decimal >= 0)(width(start, start + decimal)))
 
   /** An inline atom's node, kept while the atom's value is the same instance. */
-  private def atomNode(atom: EditorNode, style: FxTextStyle): (Node, Char) =
-    val shown = atoms.get(atom.id) match
+  private def atomNode(atom: EditorNode, style: FxTextStyle, document: DocumentRead): (Node, Char) =
+    val fromDocument = context.support.atomIn(atom, document, style, context).map { inline =>
+      val node = (inline, atoms.get(atom.id)) match
+        case (FxInline.Embedded(embedded), _) => embedded
+        case (FxInline.Character(character), Some((_, known: Text)))
+            if known.getText == character.toString =>
+          style.applyTo(known, context.theme)
+          known
+        case (FxInline.Character(character), _) =>
+          val text = new Text(character.toString)
+          style.applyTo(text, context.theme)
+          text
+      atoms.update(atom.id, (atom, node))
+      derived.update(atom.id, (style, node))
+      node
+    }
+    val shown = fromDocument.getOrElse(atoms.get(atom.id) match
       case Some((value, node)) if value eq atom => node
       case _                                    =>
         val node = context.support.atomOf(atom, style, context) match
@@ -713,7 +746,7 @@ final class FxTextBlock(
             text
           case FxInline.Embedded(embedded) => embedded
         atoms.update(atom.id, (atom, node))
-        node
+        node)
     val character = shown match
       case text: Text if text.getText.length == 1 => text.getText.charAt(0)
       case _                                      => '￼'
@@ -951,6 +984,7 @@ object FxTextBlock:
     val to   = target.getChildren
     val same = from.size == to.size && (0 until from.size).forall { i =>
       (from.get(i), to.get(i)) match
+        case (a: FxCopiedNode, b)                                     => a.copies(b)
         case (_: Text, _: Text)                                       => true
         case (a, b) if !a.isInstanceOf[Text] && !b.isInstanceOf[Text] => true
         case _                                                        => false
@@ -960,6 +994,7 @@ object FxTextBlock:
       (0 until from.size).foreach { i =>
         (from.get(i), to.get(i)) match
           case (a: Text, b: Text)                 => copyText(a, b)
+          case (_: FxCopiedNode, _)               => ()
           case (a, b: javafx.scene.layout.Region) =>
             val bounds = a.getLayoutBounds
             if b.getPrefWidth != bounds.getWidth || b.getPrefHeight != bounds.getHeight then
@@ -970,7 +1005,8 @@ object FxTextBlock:
       }
 
   private def copy(node: Node): Node = node match
-    case text: Text =>
+    case copied: FxCopiedNode => copied.copyNode()
+    case text: Text           =>
       val twin = new Text()
       copyText(text, twin)
       twin

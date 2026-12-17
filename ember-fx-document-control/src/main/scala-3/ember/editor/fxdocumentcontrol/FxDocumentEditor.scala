@@ -107,6 +107,8 @@ final class FxDocumentEditor private (
   private var rulerWatch: Subscription             = Subscription.cancelled
   private var zoomLevel                            = 1.0
   private var laidOut: Subscription                = Subscription.cancelled
+  // The flow view's notes after the body, while the continuous view is shown (WL6).
+  private var flowFollow: Subscription = Subscription.cancelled
 
   // D-WL116. Writing a long document as JSON takes longer than a keystroke may: the listeners hear
   // of changes once typing pauses, as the word count does, and a change still waiting is told when
@@ -348,6 +350,9 @@ final class FxDocumentEditor private (
     }
     javafx.scene.layout.VBox.setVgrow(editorComponent.node, Priority.ALWAYS)
     paged = if pages then pageSupport.map(_.attach(editorComponent.view)) else None
+    flowFollow =
+      if pages then Subscription.cancelled
+      else pageSupport.fold(Subscription.cancelled)(_.attachFlow(editorComponent.view))
     paged.foreach(view => if zoomLevel != 1.0 then view.setZoom(zoomLevel))
     laidOut = paged.fold(Subscription.cancelled)(_.onLayout(() => refreshStatus(wordsNow = false)))
     rulerWatch = rulerBar.fold(Subscription.cancelled) { _ =>
@@ -370,6 +375,7 @@ final class FxDocumentEditor private (
   private def unmountView(): Unit =
     menu.foreach(_.hide())
     laidOut.dispose()
+    flowFollow.dispose()
     rulerWatch.dispose()
     paged.foreach(_.dispose())
     paged = None

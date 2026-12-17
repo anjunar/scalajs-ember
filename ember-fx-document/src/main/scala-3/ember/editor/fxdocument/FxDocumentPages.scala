@@ -49,3 +49,8 @@ trait FxDocumentPages:
 
   /** Makes the page root of a view made with [[paged]] follow it, and gives its pages. */
   def attach(view: FxDocumentView): FxPagedView
+
+  /** Makes a view made with [[flow]] follow its session where it shows more than the body: the
+    * notes listed after it (WL6). Nothing by default.
+    */
+  def attachFlow(view: FxDocumentView): Subscription = Subscription.cancelled

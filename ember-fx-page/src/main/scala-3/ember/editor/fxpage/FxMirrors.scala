@@ -78,7 +78,14 @@ private[fxpage] final class FxContainerMirror(container: Parent, val standIn: No
 
   override protected def computeMinHeight(width: Double): Double = computePrefHeight(width)
 
-  override protected def layoutChildren(): Unit = sync(0)
+  /** Called after each layout, once the copies stand: a header's mirror writes its page's numbers
+    * into them (WL6).
+    */
+  private[fxpage] var onSynced: () => Unit = () => ()
+
+  override protected def layoutChildren(): Unit =
+    sync(0)
+    onSynced()
 
 /** The mirror of one parent node of a container: see [[FxContainerMirror]]. */
 private[fxpage] class FxMirrorPane(val source: Parent) extends Region:

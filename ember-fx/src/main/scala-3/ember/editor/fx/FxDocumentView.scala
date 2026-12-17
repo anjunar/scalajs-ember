@@ -163,6 +163,20 @@ final class FxDocumentView private (
     */
   def viewFor(id: NodeId): Option[FxView] = engine.viewFor(id)
 
+  /** Builds the views of a story -- a note, a header -- with the same projection as the body's, and
+    * gives back the view of its root, for the caller to place in the content
+    * (docs/WORD-LEVEL-PLAN.md, 5.2.1 and 5.7.6; C-WL10). Its text blocks are found by [[positions]]
+    * like the body's, and each commit brings them up to date with the rest; a story whose root a
+    * commit removes is forgotten with it. A story mounted before gives back its view; `None` for a
+    * node the document does not have.
+    */
+  def mountStory(at: NodeId): Option[FxView] =
+    if disposedFlag then None
+    else
+      engine
+        .viewFor(at)
+        .orElse(session.document.node(at).map(_ => engine.mount(session.document, Some(at))))
+
   /** The text block of a node that is one. */
   def textBlock(id: NodeId): Option[FxTextBlock] = engine.viewFor(id).collect {
     case block: FxTextBlock => block

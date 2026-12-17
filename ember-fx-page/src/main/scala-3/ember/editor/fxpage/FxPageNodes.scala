@@ -46,7 +46,8 @@ final class FxPagesPane(column: FxPageColumn) extends Region:
     }
 
 /** One page: a sheet of its section's size with the boxes of the fragments the composer placed on
-  * it. Headers and footers come with the stories on pages (WL6).
+  * it, and its chrome: the header and footer the page shows, the separators of its note areas
+  * (WL6).
   */
 final class FxPageBox(options: FxPageOptions) extends Region:
 
@@ -66,6 +67,12 @@ final class FxPageBox(options: FxPageOptions) extends Region:
   private var composed: Page               = null
   private var boxes: Vector[FxFragmentBox] = Vector.empty
 
+  // The chrome, first among the children, so that the fragments stand over it: nodes the page view
+  // places itself, each at its box.
+  private val chrome = new FxChromeLayer()
+  getChildren.add(chrome)
+  private var placements = Vector.empty[(Node, Double, Double, Double, Double)]
+
   /** The page as the composer made it. */
   def page: Page = composed
 
@@ -81,22 +88,37 @@ final class FxPageBox(options: FxPageOptions) extends Region:
 
   private[fxpage] def show(wanted: Vector[FxFragmentBox]): Unit =
     if wanted.length != boxes.length || wanted.indices.exists(i => wanted(i) ne boxes(i)) then
+      // The boxes follow the chrome: index 0 of the children.
       val list    = getChildren
-      val size    = list.size
+      val size    = list.size - 1
       val shorter = math.min(size, wanted.length)
       var prefix  = 0
-      while prefix < shorter && (list.get(prefix) eq wanted(prefix)) do prefix += 1
+      while prefix < shorter && (list.get(1 + prefix) eq wanted(prefix)) do prefix += 1
       var suffix = 0
       while suffix < shorter - prefix &&
-        (list.get(size - 1 - suffix) eq wanted(wanted.length - 1 - suffix))
+        (list.get(size - suffix) eq wanted(wanted.length - 1 - suffix))
       do suffix += 1
-      list.remove(prefix, size - suffix)
+      list.remove(1 + prefix, 1 + size - suffix)
       wanted
         .slice(prefix, wanted.length - suffix)
         .zipWithIndex
-        .foreach((box, i) => list.add(prefix + i, box))
+        .foreach((box, i) => list.add(1 + prefix + i, box))
       boxes = wanted
     requestLayout()
+
+  /** The chrome shown: each node at `(x, y)`, `width` wide and `height` high, in the page's
+    * coordinates; the nodes that stand already are left where they are in the list.
+    */
+  private[fxpage] def showChrome(placed: Vector[(Node, Double, Double, Double, Double)]): Unit =
+    val nodes = placed.map(_._1)
+    val list  = chrome.getChildren
+    if nodes.length != list.size || nodes.indices.exists(i => !(list.get(i) eq nodes(i))) then
+      list.setAll(nodes*)
+    placements = placed
+    requestLayout()
+
+  /** The nodes of the chrome. */
+  def chromeNodes: Vector[Node] = placements.map(_._1)
 
   override protected def computePrefWidth(height: Double): Double =
     if composed == null then 0 else composed.geometry.width
@@ -105,6 +127,8 @@ final class FxPageBox(options: FxPageOptions) extends Region:
     if composed == null then 0 else composed.geometry.height
 
   override protected def layoutChildren(): Unit =
+    chrome.resizeRelocate(0, 0, getWidth, getHeight)
+    placements.foreach((node, x, y, w, h) => node.resizeRelocate(x, y, w, h))
     boxes.foreach(box => box.resizeRelocate(box.left, box.top, box.boxWidth, box.boxHeight))
 
 /** One block, or one part of a block, on a page: a window of the fragment's size onto the node that
@@ -126,6 +150,9 @@ final class FxFragmentBox(val block: NodeId, val part: Int, sheet: Color = Color
   private var headNode: Node = null
   private var headHeight     = 0.0
   private var headShift      = 0.0
+
+  // A note's number, hanging in front of the first line of its first block's first part (WL6).
+  private var markerNode: Node = null
 
   private var content: Node                         = null
   private var shownFragment: Option[FxTextFragment] = None
@@ -184,8 +211,21 @@ final class FxFragmentBox(val block: NodeId, val part: Int, sheet: Color = Color
   /** The repeated header's node, if any. */
   def header: Option[Node] = Option(headNode)
 
+  /** A note's number in front of the part's first line; `None` for none. */
+  def showMarker(marker: Option[Node]): Unit =
+    val next = marker.orNull
+    if !(markerNode eq next) then
+      markerNode = next
+      arrange()
+
+  /** The marker shown, if any. */
+  def marker: Option[Node] = Option(markerNode)
+
   private def arrange(): Unit =
-    getChildren.setAll((Option(content).toSeq ++ Option.when(headNode != null)(head).toSeq)*)
+    getChildren.setAll(
+      (Option(content).toSeq ++ Option.when(headNode != null)(head).toSeq ++
+        Option(markerNode).toSeq)*
+    )
 
   /** Places the box on its page: at `(left, top)` in a column `columnWidth` wide, `boxHeight` high;
     * the node inside the block's margins, moved down by `nodeShift`. On whole pixels (F-WL3-7).
@@ -224,6 +264,9 @@ final class FxFragmentBox(val block: NodeId, val part: Int, sheet: Color = Color
       head.hold(None)
       headNode = null
       getChildren.remove(head)
+    if markerNode != null then
+      getChildren.remove(markerNode)
+      markerNode = null
 
   override protected def computePrefHeight(width: Double): Double = height
   override protected def computeMinHeight(width: Double): Double  = height
@@ -242,10 +285,21 @@ final class FxFragmentBox(val block: NodeId, val part: Int, sheet: Color = Color
       headWindow.setY(0)
       headWindow.setWidth(pageWidth)
       headWindow.setHeight(headHeight)
+    if markerNode != null then
+      val bounds = markerNode.getLayoutBounds
+      markerNode.relocate(
+        margin.getLeft - bounds.getWidth - 3 - bounds.getMinX,
+        shift - bounds.getMinY
+      )
     window.setX(-x)
     window.setY(0)
     window.setWidth(pageWidth)
     window.setHeight(getHeight)
+
+/** The chrome of a page: nodes the page places itself. */
+private[fxpage] final class FxChromeLayer extends javafx.scene.layout.Pane:
+
+  override protected def layoutChildren(): Unit = ()
 
 /** A region that holds one node and leaves where it stands to its parent. */
 private[fxpage] final class FxLayer extends Region:

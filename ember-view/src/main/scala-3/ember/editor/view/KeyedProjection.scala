@@ -36,7 +36,8 @@ import scala.collection.mutable
   *      that are just leaving it.
   *   1. Refresh the owners of changed subtrees ([[ProjectionBackend.ownsSubtree]]).
   *   1. Refresh what the session's derived indexes invalidated ([[Commit.invalidated]]) with the
-  *      inline content of each block, then tell the backend which nodes changed.
+  *      inline content of each block, a node without a view through the view that owns it, then
+  *      tell the backend which nodes changed.
   *
   * Step 3 looks like a detour and is the point of it: a splice writes the changed range, a full
   * update the whole run, and on a long paragraph that is the difference §15.1 is about.
@@ -110,6 +111,19 @@ final class KeyedProjection[V, G](backend: ProjectionBackend[V, G]):
         case None                       => Iterator.empty
     }
 
+  /** The nearest ancestor of a node that has a view owning its subtree, with that view. */
+  private def ownerOf(id: NodeId): Option[(NodeId, V)] =
+    var parent = current.parentOf(id)
+    var found  = Option.empty[(NodeId, V)]
+    while found.isEmpty && parent.nonEmpty do
+      val at = parent.get
+      views.get(at) match
+        case Some(view) =>
+          found = Some(at -> view)
+          parent = None
+        case None => parent = current.parentOf(at)
+    found.filter((_, view) => backend.ownsSubtree(view))
+
   /** Forgets every view. Taking the root's view down is the caller's, as placing it was. */
   def clear(): Unit =
     views.clear()
@@ -163,6 +177,19 @@ final class KeyedProjection[V, G](backend: ProjectionBackend[V, G]):
       if derived.nonEmpty then
         val shown = derived.flatMap(id => Iterator.single(id) ++ inlineContentOf(id))
         refresh(shown -- changes.updated -- changes.created)
+        // A node without a view of its own is shown by the view that owns its subtree: a note's
+        // number in a JavaFX paragraph is drawn by the paragraph's text block (WL6).
+        if backend.ownsSubtrees then
+          shown
+            .filterNot(views.contains)
+            .flatMap(ownerOf)
+            .filterNot((owner, _) => shown.contains(owner))
+            .toMap
+            .foreach { (owner, view) =>
+              current.node(owner).collect { case element: ElementNode => element }.foreach {
+                element => backend.refreshSubtree(view, element, current)
+              }
+            }
         shown.foreach { id =>
           touched += id
           var parent = current.parentOf(id)

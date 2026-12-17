@@ -56,12 +56,37 @@ trait FxInlineView[N <: EditorNode]:
   def atom(node: N, style: FxTextStyle, context: FxViewContext): FxInline =
     FxInline.Character('￼')
 
+  /** For an inline atom whose look depends on more than its node -- a note's number, a field's
+    * value: what stands for it in the flow, with the document it is in. Asked each time its block
+    * draws, where [[atom]] is asked once for as long as the node stays the same object; a view
+    * gives back the node it gave before while that still shows the right thing, and may change that
+    * node itself. `None`, the default: the atom is drawn by [[atom]].
+    */
+  def atomIn(
+      node: N,
+      document: DocumentRead,
+      style: FxTextStyle,
+      context: FxViewContext
+  ): Option[FxInline] = None
+
 /** What stands for an inline atom in a `TextFlow`: one character, or one embedded node. Either way
   * it is one model index wide.
   */
 enum FxInline:
   case Character(value: Char)
   case Embedded(node: Node)
+
+/** An embedded node of a text flow that a mirror of the flow -- the part of a paragraph on the next
+  * page -- shows as a copy of it rather than as an empty box of its size: a note's number, a
+  * field's value (WL6).
+  */
+trait FxCopiedNode:
+
+  /** A copy of the node as it looks now. */
+  def copyNode(): Node
+
+  /** Whether `copy`, which [[copyNode]] made, still looks like the node. */
+  def copies(copy: Node): Boolean
 
 /** How a mark changes the style of the text it is on. */
 final case class FxMarkStyle(mark: MarkId, apply: FxTextStyle => FxTextStyle)
@@ -132,6 +157,16 @@ final class FxViewSupport private (
       case Some(view) => styled(view, node, inherited)
       case None       => inherited
 
+  /** What stands for an inline atom that depends on more than its node ([[FxInlineView.atomIn]]).
+    */
+  def atomIn(
+      node: EditorNode,
+      document: DocumentRead,
+      style: FxTextStyle,
+      context: FxViewContext
+  ): Option[FxInline] =
+    inlineFor(node).flatMap(view => derivedFrom(view, node, document, style, context))
+
   /** What stands for an inline atom. */
   def atomOf(node: EditorNode, style: FxTextStyle, context: FxViewContext): FxInline =
     inlineFor(node) match
@@ -175,6 +210,15 @@ final class FxViewSupport private (
       inherited: FxTextStyle
   ): FxTextStyle =
     view.nodeType.project(node).map(view.style(_, inherited)).getOrElse(inherited)
+
+  private def derivedFrom[N <: EditorNode](
+      view: FxInlineView[N],
+      node: EditorNode,
+      document: DocumentRead,
+      style: FxTextStyle,
+      context: FxViewContext
+  ): Option[FxInline] =
+    view.nodeType.project(node).flatMap(view.atomIn(_, document, style, context))
 
   private def atomFrom[N <: EditorNode](
       view: FxInlineView[N],

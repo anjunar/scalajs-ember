@@ -12,8 +12,9 @@ import javafx.scene.control.Label
 import javafx.scene.layout.{Border, BorderStroke, BorderStrokeStyle, BorderWidths, CornerRadii, HBox, Priority, Region}
 import javafx.scene.paint.Color
 
-/** The JavaFX views the pages bring (docs/WORD-LEVEL-PLAN.md, 5.7.1 and 5.7.5): the page root for
-  * the page view, and a section break's view in both views.
+/** The JavaFX views the pages bring (docs/WORD-LEVEL-PLAN.md, 5.7.1, 5.7.5 and 5.7.6): the page
+  * root for the page view, a section break's view in both views, and the views of notes, fields and
+  * tables of contents ([[stories]], WL6), with the notes listed after the body in the flow view.
   *
   * The page view is the flow view's support with two views ahead of it: [[root]], which lays the
   * blocks out in pages, and a section break that shows nothing, since its pages show it. The flow
@@ -31,14 +32,31 @@ final class FxPageViews(
     options: FxPageOptions = FxPageOptions()
 ):
 
+  /** The views of notes, fields and tables of contents, with where their fields find their pages.
+    */
+  val stories: FxStoryViews = new FxStoryViews(new FxFieldPages(language))
+
   /** The page root: the document's blocks in pages. */
   val root: FxNodeView[RootNode] = new FxNodeView[RootNode]:
     val nodeType: NodeType[RootNode] = RootNode
 
     def create(node: RootNode, context: FxViewContext): FxView =
-      new FxPageColumn(node.id, resolver, options)
+      val column = new FxPageColumn(node.id, resolver, options)
+      column.stories = stories
+      column
 
     def accepts(view: FxView, node: RootNode): Boolean = view.isInstanceOf[FxPageColumn]
+
+    def update(view: FxView, node: RootNode, context: FxViewContext): Unit = ()
+
+  /** The flow view's root: the body's blocks, then the notes. */
+  val flowRoot: FxNodeView[RootNode] = new FxNodeView[RootNode]:
+    val nodeType: NodeType[RootNode] = RootNode
+
+    def create(node: RootNode, context: FxViewContext): FxView =
+      new FxFlowRoot(node.id, context, resolver)
+
+    def accepts(view: FxView, node: RootNode): Boolean = view.isInstanceOf[FxFlowRoot]
 
     def update(view: FxView, node: RootNode, context: FxViewContext): Unit = ()
 
@@ -75,13 +93,17 @@ final class FxPageViews(
 
   private def label(node: SectionNode): String = SectionLabels.label(node.start, language)
 
-  /** The page view's support: the page root and the hidden break ahead of the flow view's. */
+  /** The page view's support: the page root, the hidden break and the stories ahead of the flow
+    * view's.
+    */
   def paged(flow: FxViewSupport): FxViewSupport =
-    FxViewSupport(blocks = Seq(root, hiddenSection)) ++ flow
+    FxViewSupport(blocks = Seq(root, hiddenSection)) ++ stories.paged ++ flow
 
-  /** The flow view's support with the section breaks' line. */
+  /** The flow view's support: a root that lists the notes after the body, the section breaks' line
+    * and the stories.
+    */
   def flow(base: FxViewSupport): FxViewSupport =
-    FxViewSupport(blocks = Seq(sectionLine)) ++ base
+    FxViewSupport(blocks = Seq(flowRoot, sectionLine)) ++ stories.flow ++ base
 
 object FxPageViews:
 
@@ -100,6 +122,14 @@ object FxPageViews:
   /** Makes the page root of a view follow it; nothing for a view without pages. */
   def attach(view: FxDocumentView): Subscription =
     column(view).fold(Subscription.cancelled)(_.attach(view))
+
+  /** Makes the root of a flow view list the notes after the body and follow it; nothing for a view
+    * with another root.
+    */
+  def attachFlow(view: FxDocumentView): Subscription =
+    view.rootView
+      .collect { case root: FxFlowRoot => root }
+      .fold(Subscription.cancelled)(_.attach(view))
 
   /** What the pages hand an `FxDocumentEditor` (D-WL109): the sections added to its profile, the
     * section line in its continuous view, and the page root with `options` for its page view.
@@ -124,6 +154,8 @@ object FxPageViews:
         def onLayout(listener: () => Unit): Subscription =
           root.fold(Subscription.cancelled)(_.onLayout(listener))
         def dispose(): Unit = following.dispose()
+
+    override def attachFlow(view: FxDocumentView): Subscription = FxPageViews.attachFlow(view)
 
 /** A section break's line in the flow view: dashes on both sides of its name. */
 final class FxSectionLine(initial: String, color: Color) extends HBox:

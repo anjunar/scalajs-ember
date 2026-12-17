@@ -278,7 +278,12 @@ final class FxPageEditor(
         FxDocumentViews.theme,
         options
       )
-      following = FxPageViews.attach(currentView)
+      val inPages = FxPageViews.attach(currentView)
+      val inFlow  = FxPageViews.attachFlow(currentView)
+      following = Subscription { () =>
+        inPages.dispose()
+        inFlow.dispose()
+      }
       currentInput = FxEditorInput.attach(
         currentView,
         FxInputOptions(
