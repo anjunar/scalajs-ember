@@ -1,0 +1,82 @@
+package ember.editor.ribbon
+
+/** A ribbon bound to an editor's items: what a renderer draws (docs/RIBBON-PLAN.md, 5.5). Nothing
+  * in it is empty: a control without its item, and what holds nothing without it, is left out.
+  *
+  * @param quickAccess
+  *   the commands at the start of the strip
+  * @param reports
+  *   what could not be placed or bound; an application's tests assert that it is empty
+  */
+final class ResolvedRibbon private[ribbon] (
+    val tabs: Vector[ResolvedTab],
+    val quickAccess: Vector[BoundCommand],
+    val reports: Vector[RibbonReport]
+):
+
+  /** The tab `id`, if the ribbon has it. */
+  def tab(id: String): Option[ResolvedTab] = tabs.find(_.id == id)
+
+  /** The ids of every item the ribbon shows, the launchers' among them. */
+  def items: Set[String] =
+    quickAccess.map(_.id).toSet ++ tabs.flatMap(_.groups).flatMap(_.items)
+
+final class ResolvedTab private[ribbon] (
+    val id: String,
+    val label: String,
+    val context: Option[RibbonContext],
+    val groups: Vector[ResolvedGroup],
+    val order: Vector[Int],
+    val touch: Vector[String]
+):
+
+  /** The tab's name without soft hyphens. */
+  val name: String = RibbonLabels.plain(label)
+
+  def isContextual: Boolean = context.isDefined
+
+/** A group: its layouts, the widest first.
+  *
+  * @param order
+  *   of a [[ResolvedTab]]: the groups' indices in the order in which they take their next layout
+  */
+final class ResolvedGroup private[ribbon] (
+    val id: String,
+    val label: String,
+    val icon: Option[String],
+    val layouts: Vector[ResolvedLayout],
+    val launcher: Option[BoundCommand],
+    val essentials: Vector[BoundControl]
+):
+
+  /** The group's name without soft hyphens. */
+  val name: String = RibbonLabels.plain(label)
+
+  /** The ids of its items, the launcher's last. */
+  def items: Vector[String] = (layouts.head.items ++ launcher.map(_.id)).distinct
+
+  /** Whether the group holds something its essentials do not show: the single line then puts an
+    * arrow after them that opens the whole group.
+    */
+  def hasMore: Boolean = essentialsCover(essentials.size) < items.size
+
+  /** How many of the group's items its first `count` essentials show. */
+  private[ribbon] def essentialsCover(count: Int): Int =
+    essentials.take(count).flatMap(_.items).distinct.count(items.contains)
+
+final class ResolvedLayout private[ribbon] (val columns: Vector[ResolvedColumn]):
+
+  /** The controls in reading order, headings and separators among them. */
+  def controls: Vector[BoundControl] = columns.flatMap(_.controls)
+
+  def items: Vector[String] = controls.flatMap(_.items).distinct
+
+enum ResolvedColumn:
+  case Tall(control: BoundControl)
+  case Stack(stacked: Vector[BoundControl])
+  case Strip(rows: Vector[Vector[BoundControl]])
+
+  def controls: Vector[BoundControl] = this match
+    case Tall(control)  => Vector(control)
+    case Stack(stacked) => stacked
+    case Strip(rows)    => rows.flatten

@@ -1523,6 +1523,62 @@ lazy val emberToolbarCore = projectMatrix
     )
   )
 
+// RB1 of docs/RIBBON-PLAN.md: the ribbon without a screen: its definition over the toolbar model's items, by id, and
+// every decision two renderers must share: the merge of what modules contribute, which layout a width gets, where an
+// arrow key goes, key tips, contexts, where a popup stands, what is remembered. It knows no platform and no document.
+lazy val emberRibbonCore = projectMatrix
+  .in(file("ember-ribbon-core"))
+  .withId("ember-ribbon-core")
+  .dependsOn(emberCore, emberToolbarCore)
+  .settings(
+    name        := "scala-ee-ui-ember-ribbon-core",
+    moduleName  := "scala-ee-ui-ember-ribbon-core",
+    description := "The ribbon's definition, scaling, keyboard model and key tips, on any platform."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq("ember-core", "ember-toolbar-core"),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports.filterNot(_ == "ember.editor.toolbar") ++
+        Seq("ember.editor.standard", "ember.editor.markdown", "ember.editor.html", "ember.editor.actions")
+    )
+  )
+
+// RB1: the icons that ship, a subset of Material Symbols as path data (docs/RIBBON-PLAN.md, 5.7; Q-RB1). A module of its
+// own: an application that names no `EmberIcons` links none of it. The Scala source is generated from the pinned
+// `icons.json` by `generate.mjs` and checked in; nothing is fetched. The Apache licence wants its notice and its text
+// in what is distributed: package mappings, as for the Markdown NOTICE above.
+lazy val emberIcons = projectMatrix
+  .in(file("ember-icons"))
+  .withId("ember-icons")
+  .dependsOn(emberToolbarCore)
+  .settings(
+    name        := "scala-ee-ui-ember-icons",
+    moduleName  := "scala-ee-ui-ember-icons",
+    description := "The icons of Ember's ribbon: a subset of Material Symbols as path data, on any platform.",
+    licenses += "Apache-2.0" -> uri("https://www.apache.org/licenses/LICENSE-2.0")
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .settings(
+    Compile / packageBin / mappings ++= {
+      val module = projectMatrixBaseDirectory.value
+      Seq("NOTICE", "LICENSE-Apache-2.0.txt").map(name => fileConverter.value.toVirtualFile((module / name).toPath) -> name)
+    },
+    Compile / packageSrc / mappings ++= {
+      val module = projectMatrixBaseDirectory.value
+      Seq("NOTICE", "LICENSE-Apache-2.0.txt").map(name => fileConverter.value.toVirtualFile((module / name).toPath) -> name)
+    }
+  )
+  .pipe(
+    crossRows(
+      allowedProjects = Seq("ember-toolbar-core"),
+      forbiddenImports = forbiddenJfxImports ++ forbiddenUpwardImports.filterNot(_ == "ember.editor.toolbar") ++
+        Seq("ember.editor.actions", "ember.editor.ribbon")
+    )
+  )
+
 // WL2: the Word profile's action model (docs/WORD-LEVEL-PLAN.md, 5.12): its toolbar groups over `ember-toolbar-core`'s
 // items, the font and paragraph dialogs' settings, read from the selection's resolved formatting and set through
 // `ember-format`'s commands. Headless and cross-built: the browser's toolbar and JavaFX's draw the same actions.
@@ -1717,6 +1773,8 @@ lazy val emberInputSupportJS    = emberInputSupport.js(scalaV)
 lazy val emberClipboardCoreJS   = emberClipboardCore.js(scalaV)
 lazy val emberFormsCoreJS       = emberFormsCore.js(scalaV)
 lazy val emberToolbarCoreJS     = emberToolbarCore.js(scalaV)
+lazy val emberRibbonCoreJS      = emberRibbonCore.js(scalaV)
+lazy val emberIconsJS           = emberIcons.js(scalaV)
 lazy val emberActionsJS         = emberActions.js(scalaV)
 lazy val emberPageActionsJS     = emberPageActions.js(scalaV)
 lazy val emberControlCoreJS     = emberControlCore.js(scalaV)
@@ -1753,6 +1811,8 @@ lazy val crossModules = Seq(
   emberClipboardCore,
   emberFormsCore,
   emberToolbarCore,
+  emberRibbonCore,
+  emberIcons,
   emberActions,
   emberPageActions,
   emberControlCore

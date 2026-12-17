@@ -1,0 +1,6 @@
+The drawings in icons.json are a subset of Material Symbols (Outlined, weight 400), copyright Google LLC,
+licensed under the Apache License, Version 2.0 (https://www.apache.org/licenses/LICENSE-2.0).
+Taken unchanged (the path data of each icon) from the npm package @material-symbols/svg-400 0.51.0,
+repository git+https://github.com/marella/material-symbols.git (directory svg/400).
+Tarball integrity: sha512-PYDkdBO+hmIkI+2+AKXdQChuF7r+s6YvjfOJG9HaNE8K6e2t6lYb5xjTt+iu8LwJQsc0oOBwKj0n97wgge/Uxg==
+134 icons, each one path in the view box 0 -960 960 960.
