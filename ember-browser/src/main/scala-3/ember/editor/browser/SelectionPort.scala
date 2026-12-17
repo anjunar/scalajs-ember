@@ -229,6 +229,18 @@ final class SelectionPort private (
           case None         => SelectionWrite.Skipped(SkipReason.Unsupported)
           case Some(native) =>
             if matches(native, anchorAt, focusAt) then
+              // What the DOM shows is this revision's selection too, so a later echo of it is ours:
+              // else a node selection the DOM still shows comes back as a range after the next
+              // edit, and a picture is no longer selected (WL9, F-WL9-1).
+              lastWrite = Some(
+                WrittenSelection(
+                  anchorAt.node,
+                  anchorAt.offset,
+                  focusAt.node,
+                  focusAt.offset,
+                  session.state.revision
+                )
+              )
               SelectionWrite.Skipped(SkipReason.AlreadyThere)
             else
               // `collapse` then `extend`, not two ranges: this is the pair that keeps anchor and
