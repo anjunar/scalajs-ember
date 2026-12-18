@@ -128,6 +128,8 @@ final class FxPageColumn(
     Subscription(() =>
       projected.dispose()
       commits.dispose()
+      loading.values.foreach(_.foreach(_.dispose()))
+      loading.clear()
       if view eq documentView then view = null
     )
 
