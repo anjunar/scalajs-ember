@@ -3,7 +3,7 @@ package ember.editor.demo.word
 import ember.editor.autocorrect.{AutoCorrect, AutoCorrectEntry, AutoCorrectSettings}
 import ember.editor.core.*
 import ember.editor.decoration.SpellChecker
-import ember.editor.document.{DocumentProfile, ProfileAddition}
+import ember.editor.document.{DocumentProfile, PictureCrop, PictureRotation, ProfileAddition}
 import ember.editor.field.{FieldKind, FieldNode, ReferenceShow, TocNode, TocSpec}
 import ember.editor.format.*
 import ember.editor.image.{ImageNode, MediaReference, MediaUrl, MediaUrlPolicy, PositivePixels}
@@ -207,6 +207,21 @@ object WordSample:
           width = Some(PositivePixels(240)),
           height = Some(PositivePixels(103)),
           format = FormatSet.of(right)
+        )
+      )
+    // A picture in the line, turned a little and cropped to its middle: its handles' work (WL11).
+    def turnedPicture(): NodeId =
+      add(
+        ImageNode(
+          next(),
+          MediaReference(picture),
+          alt = "Ausschnitt der Landschaft, leicht gedreht",
+          width = Some(PositivePixels(150)),
+          height = Some(PositivePixels(90)),
+          format = FormatSet.of(
+            PictureRotation.ofDegrees(6).get,
+            PictureCrop.ofShares(0.2, 0.1, 0.2, 0.1).get
+          )
         )
       )
     def textBox(): NodeId =
@@ -468,6 +483,23 @@ object WordSample:
             "Grundstücksverkehrsgenehmigungszuständigkeitsübertragungsverordnung sind weitere " +
             "Wörter, die am Zeilenende getrennt werden."
         )
+      ),
+      paragraph(
+        FormatSet.empty,
+        run(
+          "Ein Klick auf ein Bild zeigt seinen Rahmen mit acht Griffen: die Ecken ändern die Größe im " +
+            "Seitenverhältnis, mit Umschalt frei, der runde Griff darüber dreht es, mit Umschalt in Schritten " +
+            "von 15 Grad. „Zuschneiden“ im Kontextmenü zeigt das ganze Bild hinter dem Ausschnitt. Dieses " +
+            "ist gedreht und zugeschnitten: "
+        ),
+        turnedPicture(),
+        run(" Das Bild am rechten Rand lässt sich mit der Maus über die Seite ziehen.")
+      ),
+      text(
+        "Über einer Tabelle stehen ihre Griffe: oben links verschiebt und markiert sie, unten rechts " +
+          "ändert ihre Größe, eine Zeilenkante ihre Höhe, und das „+“ am Rand fügt eine Zeile oder Spalte " +
+          "ein. Ohne Maus tun es die Tasten: Umschalt+Pfeil für die Größe, Alt+Pfeil zum Drehen, " +
+          "Umschalt+F10 für das Kontextmenü."
       ),
       text(
         "Kopf- und Fußzeile hat dieser Abschnitt vom ersten übernommen, wie in Word mit " +

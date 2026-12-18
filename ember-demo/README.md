@@ -54,7 +54,11 @@ Reload the page after a Scala build; CSS is served directly from the repository 
   there: with the mouse, or with `Alt+F10` and the key tips. **Datei** holds the demo's own groups, as an application would add
   them: it opens and saves DOCX files, which stay on the computer, and prints (`WordFile`); the templates and the AutoCorrect
   options stand on the same tab. The caret in a table, a click on a picture or a header one edits bring their tabs, and
-  Insert Link, Picture from Address, Alt Text, Insert Table and Table Properties are dialogs of the ribbon. The page is mounted in the browser after hydration, so the Pages build renders
+  Insert Link, Picture from Address, Alt Text, Insert Table and Table Properties are dialogs of the ribbon. A selected picture has
+  its frame with handles to size, turn and crop it, a floating one is dragged over the page, a table under the pointer has
+  its move, resize, row and insert handles, and both have a context menu ([`ember-browser-handles`](../ember-browser-handles/README.md));
+  the sample has a picture turned and cropped. The five commands of the handles wait on the tab **Weitere** for their
+  place in the ribbon. The page is mounted in the browser after hydration, so the Pages build renders
   its heading and not the editor; leaving the page keeps its document and view, not its history.
 
 Navigation uses hash-route links, including browser back/forward. Each example keeps its

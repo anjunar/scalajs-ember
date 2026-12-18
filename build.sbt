@@ -2709,6 +2709,8 @@ lazy val emberDemo =
       emberReviewJS,
       emberReviewActionsJS,
       emberBrowserReview,
+      // The handles of pictures and tables (WL11).
+      emberBrowserHandles,
       // The ribbon over the Word page, with a File tab that opens and saves DOCX (docs/RIBBON-PLAN.md, 6.5).
       emberRibbon,
       emberIconsJS,
@@ -2765,6 +2767,8 @@ lazy val emberDemo =
           "ember-review",
           "ember-review-actions",
           "ember-browser-review",
+          "ember-handles",
+          "ember-browser-handles",
           "ember-ribbon",
           "ember-ribbon-core",
           "ember-icons",
@@ -3543,6 +3547,8 @@ lazy val emberFxDemo =
       emberFxPage,
       emberPageActions.jvm(scalaV),
       emberFxReview,
+      // The handles of pictures and tables (WL11).
+      emberFxHandles,
       // The ribbon over it, with its drawings, and the File tab's DOCX.
       emberFxRibbon,
       emberRibbonCore.jvm(scalaV),
