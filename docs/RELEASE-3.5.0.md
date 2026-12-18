@@ -1,7 +1,7 @@
 # scala-ee-ui-ember 3.5.0: the release
 
-Released 2026-12-18, on the owner's word of that day. 3.5.0 is the first 3.x on Maven Central: the owner named this
-version, and 3.0.0 to 3.4.0, whose checklists ([3.0.0](RELEASE-3.0.0.md), [3.1.0](RELEASE-3.1.0.md),
+Released 2026-12-18, on the owner's word of that day. 3.5.0 is the first 3.x on Maven Central: it was
+proposed to the owner as the one to publish, and 3.0.0 to 3.4.0, whose checklists ([3.0.0](RELEASE-3.0.0.md), [3.1.0](RELEASE-3.1.0.md),
 [3.2.0](RELEASE-3.2.0.md), [3.3.0](RELEASE-3.3.0.md), [3.4.0](RELEASE-3.4.0.md)) wanted each released before the next,
 were not published. 3.5.0 has all they have. The base is `ce819f3` on `master`; the release commit and the tag `v3.5.0`
 follow it there, without a release branch.
@@ -36,4 +36,5 @@ fourteen languages were not read by native speakers.
 ## After the release
 
 `master` goes on as `3.6.0-SNAPSHOT`. What an application of 3.x may rely on starts here: TASTy-MiMa takes 3.5.0 as the
-baseline of 3.x, in place of 3.0.0. Once published, Central cannot be undone: a fix is 3.5.1.
+baseline of 3.x, in place of 3.0.0. Central published it as deployment
+`dadf4ac3-1e4a-4ee9-bb66-150f6397c896`. Once published, Central cannot be undone: a fix is 3.5.1.
