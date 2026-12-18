@@ -22,6 +22,11 @@ private[ribbon] trait PopupContent:
   /** More classes for the popup. */
   def classes: Vector[String] = Vector.empty
 
+  /** Makes itself no wider than `width` if it can: a group takes the widest of its layouts that the
+    * page has room for.
+    */
+  def fit(width: Double): Unit = ()
+
 /** The one host of the ribbon's popups (docs/RIBBON-PLAN.md, 10.1 and 13.4): native popovers inside
   * the ribbon's root, so that the browser lays them above everything and closes them on a click
   * outside. One is open at a time, and one more from inside a collapsed group.
@@ -97,6 +102,11 @@ private[ribbon] final class RibbonPopups(
         if event.asInstanceOf[js.Dynamic].newState.toString == "closed" then gone(made)
     )
     shell.asInstanceOf[js.Dynamic].showPopover(): Unit
+    // What the page has room for, less the popup's own frame.
+    val around = shell.getBoundingClientRect().width - inside.element.getBoundingClientRect().width
+    inside.fit(
+      root.ownerDocument.documentElement.clientWidth - 2 * PopupPlacement.Margin - around
+    )
     place(made)
     if byKeys then inside.focus()
 
@@ -133,6 +143,7 @@ private[ribbon] final class RibbonPopups(
   def press(id: String): Unit = stack.lastOption.foreach { top =>
     top.content match
       case group: UnfoldedContent => group.press(id): Unit
+      case groups: GroupsContent  => groups.press(id): Unit
       case _                      =>
         Option(top.shell.querySelector(s"[data-command=\"$id\"]"))
           .collect { case entry: dom.html.Element => entry.click() }
@@ -186,11 +197,17 @@ private[ribbon] final class RibbonPopups(
     }
 
   private val moved: js.Function1[dom.Event, Unit] = event =>
-    // A scroll of what the ribbon sits in; one inside a popup is the popup's.
-    val inside = event.target match
-      case node: dom.Node => contains(node)
-      case _              => false
-    if isOpen && !inside then closeAll()
+    if isOpen then
+      event.target match
+        // A scroll of what a control with an open popup sits in takes the control away from under it:
+        // the page, the box the ribbon stands in, a panel that scrolls its groups. The popup closes,
+        // and those opened from inside it. Another scroll is no one's: a strip that scrolls its tabs,
+        // a list that scrolls in its popup.
+        case node: dom.Node =>
+          val at = stack.indexWhere(open => node.contains(open.anchor))
+          if at >= 0 then closeDownTo(at)
+        // The window's size.
+        case _ => closeAll()
 
   private val left: js.Function1[dom.Event, Unit] = _ => if isOpen then closeAll()
 

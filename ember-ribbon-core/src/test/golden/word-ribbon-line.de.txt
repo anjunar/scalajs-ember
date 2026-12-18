@@ -1,0 +1,122 @@
+// The controls of the Word profile's ribbon in German as the single line shows them, tab by tab, as one meets them
+// with the arrow keys: what each is and its name (docs/RIBBON-PLAN.md, 8.2, 11 and the gate of RB4). The line is wide
+// enough for all that its groups keep; a group that holds more ends in the arrow that opens it whole. Both renderers
+// are walked against this one list: ember-fx-ribbon's FxRibbonLineSpec, and
+// ember-integration/browser/test/ribbon-line.spec.mjs in three engines.
+// The document is a sentence, a table of two by two and a picture; the caret is where the tab needs it.
+
+# file
+button Neu aus Vorlage
+menu button Formate aus Vorlage
+button AutoKorrektur-Optionen
+
+# home
+button Einfügen
+toggle Format übertragen
+menu button Zwischenablage: alle Befehle
+field Schriftart
+field Schriftgrad
+toggle Fett
+toggle Kursiv
+toggle Unterstrichen
+button Texthervorhebungsfarbe
+button Schriftfarbe
+menu button Schriftart: alle Befehle
+toggle Aufzählungszeichen
+toggle Nummerierung
+menu button Ausrichtung
+menu button Absatz: alle Befehle
+list Formatvorlage
+button Suchen und Ersetzen
+menu button Bearbeiten: alle Befehle
+
+# insert
+button Seitenumbruch
+menu button Tabelle
+menu button Bild
+button Link
+menu button Links: alle Befehle
+button Neuer Kommentar
+button Kopfzeile
+button Fußzeile
+menu button Seitenzahl
+button Textfeld
+menu button Datum und Uhrzeit
+menu button Symbol
+menu button Symbole: alle Befehle
+
+# layout
+menu button Seitenränder
+menu button Ausrichtung
+menu button Format
+menu button Spalten
+menu button Seite einrichten: alle Befehle
+stepper Einzug links
+stepper Einzug rechts
+stepper Abstand vor
+stepper Abstand nach
+menu button Absatz: alle Befehle
+menu button Position (unavailable)
+menu button Textumbruch (unavailable)
+
+# references
+button Inhaltsverzeichnis
+button Fußnote einfügen
+button Endnote einfügen
+menu button Nächste Fußnote (unavailable)
+button In Endnote oder Fußnote umwandeln (unavailable)
+button Beschriftung einfügen
+button Querverweis
+
+# mailings
+button Empfänger auswählen
+button Seriendruckfeld einfügen (unavailable)
+toggle Vorschau Ergebnisse (unavailable)
+menu button Datensatz (unavailable)
+button Fertig stellen und zusammenführen (unavailable)
+button Normales Dokument (unavailable)
+
+# review
+button Neuer Kommentar
+toggle Änderungen nachverfolgen
+menu button Nachverfolgung: alle Befehle
+button Annehmen
+button Ablehnen
+menu button Änderungen: alle Befehle
+button Dokumente vergleichen
+toggle Bearbeitung einschränken
+
+# view
+menu button Ansicht
+check Lineal
+check Überarbeitungsbereich
+stepper Zoom
+menu button Zoom: alle Befehle
+
+# table
+list Tabellenformatvorlage
+check Tabellenkopf
+button Unterhalb einfügen
+button Rechts einfügen
+menu button Zeilen und Spalten: alle Befehle
+button Zellen verbinden (unavailable)
+button Zellen teilen (unavailable)
+menu button Spaltenausrichtung
+button Tabelleneigenschaften
+
+# picture
+menu button Position
+menu button Textumbruch
+stepper Breite
+stepper Höhe
+button Alternativtext
+button Bild ändern
+
+# header-footer
+menu button Seitenzahl
+menu button Datum und Uhrzeit
+check Erste Seite anders
+check Untersch. gerade & ungerade Seiten
+check Mit vorheriger verknüpfen (unavailable)
+button Kopf- oder Fußzeile entfernen
+button Kopf- und Fußzeile schließen

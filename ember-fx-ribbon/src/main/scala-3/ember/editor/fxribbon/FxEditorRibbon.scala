@@ -15,9 +15,12 @@ import javafx.scene.layout.{HBox, Pane, Priority, Region}
 import javafx.scene.{AccessibleRole, Node}
 import javafx.stage.Window
 
-/** The ribbon on JavaFX (docs/RIBBON-PLAN.md, section 14): the classic ribbon of a strip of tabs
-  * and a panel of three rows over a [[RibbonModel]], in the place of an `FxDocumentEditor`'s
-  * toolbar. An application gives [[FxEditorRibbon.addition]] to the editor's additions.
+/** The ribbon on JavaFX (docs/RIBBON-PLAN.md, section 14), in the place of an `FxDocumentEditor`'s
+  * toolbar, over a [[RibbonModel]]: the classic ribbon of a strip of tabs and a panel of three
+  * rows, or the single line of each group's essentials, as the model says for the width (8.1). A
+  * ribbon of one tab is the line without a strip, with the quick access items before its groups and
+  * the contexts' tabs as chips after them (8.3). An application gives [[FxEditorRibbon.addition]]
+  * to the editor's additions.
   *
   * The twin of the browser's `EditorRibbon`: every decision is the model's, this class draws,
   * measures and hands events on. Its colours come from Modena's, so that it follows the
@@ -44,18 +47,35 @@ final class FxEditorRibbon private (
 
   private val make = parts.make
 
+  // With one tab there is no strip: the line has what the strip would hold (8.3).
+  private val stripped = model.hasStrip
+
+  // The look for a width, which the frame asks before it has the width: a function of the width and
+  // of what the user chose. JavaFX cannot tell a screen for fingers from one with a mouse as well,
+  // so the density is a mouse's unless the application asks for touch.
+  private def lookAt(width: Double): RibbonLook = model.look(width / unit)
+
+  private def heights(width: Double): (Double, Double) =
+    val line = lookAt(width).singleLine
+    (
+      if stripped then FxRibbonPane.Strip * unit else 0.0,
+      (if line then FxRibbonPane.Line else FxRibbonPane.Panel) * unit
+    )
+
   private val groups   = new HBox()
   private val panel    = new FxScrollRow(groups)
-  private val surface  = new FxRibbonSurface(panel)
+  private val surface  = new FxRibbonSurface(panel, () => heights(root.getWidth)._2)
   private val tabs     = new FxTabRow()
-  private val tabSpace = new FxScrollRow(tabs)
+  private val tabRow   = new FxScrollRow(tabs)
+  private val tabSpace = new FxTabSpace(tabRow, parts)
   private val quick    = new HBox(unit)
   private val trail    = new HBox()
   private val strip    = new HBox()
   private val measurer = new Pane()
   private val layer    = new Pane()
 
-  private val root = new FxRibbonPane(strip, surface, measurer, layer, () => layout())
+  private val root: FxRibbonPane =
+    new FxRibbonPane(strip, surface, measurer, layer, () => layout(), heights)
   root.setAccessibleRole(AccessibleRole.PARENT)
   root.setAccessibleText(parts.word("ribbon"))
 
@@ -70,19 +90,66 @@ final class FxEditorRibbon private (
   // The strip
   // ---------------------------------------------------------------------------------------------
 
+  // In the strip, or without one as the line's first group.
   private val quickButtons = model.ribbon.quickAccess.map { command =>
-    val made = new FxCommandButton(command, command.label, ControlSize.Small, parts, plain = true)
+    val made =
+      if stripped then
+        new FxCommandButton(command, command.label, ControlSize.Small, parts, plain = true)
+      else new FxCommandButton(command, command.label, ControlSize.Small, parts, line = true)
     FxEditorRibbon.describe(made.stop, model.words)
-    quick.getChildren.add(made.node)
+    if stripped then quick.getChildren.add(made.node)
     made
   }
 
-  private val collapser = make.button("ember-ribbon-collapse")
-  collapser.getProperties.put(FxEditorRibbon.CommandKey, "ribbon-collapse")
-  FxRibbonNodes.onAction(collapser) { byKeys =>
-    collapsed = !model.collapsed
-    if byKeys then collapser.requestFocus()
-  }
+  // The ribbon's own menu at the end of the strip: how it shows (8.1).
+  private val menuButton = make.button("ember-ribbon-collapse")
+  menuButton.setAccessibleRole(AccessibleRole.MENU_BUTTON)
+  menuButton.setAccessibleText(parts.word("ribbon-menu"))
+  menuButton.getProperties.put(FxEditorRibbon.MenuKey, RibbonModel.Menu)
+  FxRibbonNodes.onAction(menuButton)(openMenu)
+
+  private val menuStop = new FxStop(
+    RibbonModel.Menu,
+    parts.word("ribbon-menu"),
+    menuButton,
+    menuButton,
+    () => openMenu(byKeys = true),
+    Some(() => openMenu(byKeys = true))
+  )
+  FxEditorRibbon.describe(menuStop, model.words)
+
+  private def openMenu(byKeys: Boolean): Unit =
+    popups.toggle(menuButton, byKeys)(FxMenuContent.of(menuLines, parts))
+
+  // Classic, in one line or by the width, where the application left that open; and only the tabs.
+  private def menuLines: Vector[MenuLine] =
+    val modes = model.modes.map { mode =>
+      MenuLine.Entry(
+        s"ribbon-mode:${mode.key}",
+        parts.word(s"ribbon-mode-${mode.key}"),
+        None,
+        MenuMark.Radio(model.chosenMode == mode),
+        true,
+        None,
+        _ =>
+          model.chooseMode(mode)
+          root.requestLayout()
+          Right(())
+      )
+    }
+    val only = MenuLine.Entry(
+      "ribbon-collapse",
+      parts.word("ribbon-collapse"),
+      None,
+      MenuMark.Check(model.collapsed.toString),
+      true,
+      model.words.shortcut("ribbon-collapse"),
+      _ =>
+        collapsed = !model.collapsed
+        Right(())
+    )
+    if modes.isEmpty then Vector(only)
+    else (MenuLine.Header(parts.word("ribbon-mode")) +: modes) ++ Vector(MenuLine.Separator, only)
 
   private var tabButtons = Vector.empty[(String, FxRibbonToggle)]
 
@@ -111,7 +178,7 @@ final class FxEditorRibbon private (
   // The tabs in the strip: the fixed ones, and after a divider those of the contexts that hold. In a
   // strip too narrow for its tabs the selected one is in sight, and so is one that has just appeared
   // (`shown`): a tab nobody sees has no commands.
-  private def drawTabs(shown: Vector[String] = Vector.empty): Unit =
+  private def drawTabs(shown: Vector[String] = Vector.empty): Unit = if stripped then
     val wanted = model.strip
     val redraw = wanted.map(_.id) != tabButtons.map(_._1)
     if redraw then
@@ -147,24 +214,93 @@ final class FxEditorRibbon private (
 
   // What the arrow keys walk in the strip.
   private def inStrip: Vector[jfxc.ButtonBase] =
-    quickButtons.map(_.node) ++ tabButtons.map(_._2) :+ collapser
+    if stripped then quickButtons.map(_.node) ++ tabButtons.map(_._2) :+ menuButton
+    else Vector.empty
+
+  // ---------------------------------------------------------------------------------------------
+  // The line's ends, in a ribbon without a strip (8.3)
+  // ---------------------------------------------------------------------------------------------
+
+  // The quick access items lead the line.
+  private val lead: Vector[Node] =
+    if stripped || quickButtons.isEmpty then Vector.empty
+    else
+      val set = new HBox()
+      set.getStyleClass.addAll("ember-ribbon-set", "ember-ribbon-set-quick")
+      set.setAlignment(Pos.CENTER_LEFT)
+      set.setAccessibleText(parts.word("ribbon-quick-access"))
+      quickButtons.foreach(button => set.getChildren.add(button.node))
+      Vector(set, FxLinePanel.gap())
+
+  // A context's tab is a chip at the line's end, which opens the tab's groups.
+  private final class Chip(
+      val id: String,
+      val button: FxRibbonButton,
+      val stop: FxStop,
+      val unfold: Boolean => Unit
+  )
+
+  private var chips = Vector.empty[Chip]
+
+  private def chip(tab: ResolvedTab): Chip =
+    val made = make.button("ember-ribbon-chip")
+    made.setAccessibleRole(AccessibleRole.MENU_BUTTON)
+    made.setAccessibleText(tab.name)
+    made.getProperties.put(FxEditorRibbon.MenuKey, RibbonModel.tabTip(tab.id))
+    made.getProperties.put(FxEditorRibbon.ChipKey, tab.id)
+    val shown = new HBox(2 * unit, make.text(tab.name, "ember-ribbon-chip-label"), make.arrow())
+    shown.setAlignment(Pos.CENTER_LEFT)
+    shown.setMouseTransparent(true)
+    made.setGraphic(shown)
+    HBox.setMargin(made, new Insets(0, 0, 0, 6 * unit))
+    def unfold(byKeys: Boolean): Unit =
+      popups.toggle(made, byKeys)(new FxGroupsContent(tab.groups, parts))
+    FxRibbonNodes.onAction(made)(unfold)
+    val stop = new FxStop(
+      RibbonModel.tabTip(tab.id),
+      tab.name,
+      made,
+      made,
+      () => unfold(byKeys = true),
+      Some(() => unfold(byKeys = true))
+    )
+    new Chip(tab.id, made, stop, unfold)
+
+  // The chips of the contexts that hold; answers whether they changed.
+  private def drawChips(): Boolean =
+    val wanted = model.chips
+    val moved  = wanted.map(_.id) != chips.map(_.id)
+    if moved then
+      // A popup of a chip that goes has nothing to stand at.
+      popups.closeAll()
+      val known = chips.map(made => made.id -> made).toMap
+      chips = wanted.map(tab => known.getOrElse(tab.id, chip(tab)))
+    moved
+
+  private def ends(): FxLineEnds =
+    if stripped then FxEditorRibbon.NoEnds
+    else new FxLineEnds(lead, quickButtons.map(_.stop), chips.map(_.button), chips.map(_.stop))
 
   // ---------------------------------------------------------------------------------------------
   // The panel
   // ---------------------------------------------------------------------------------------------
 
-  private var panels = Map.empty[String, FxTabPanel]
-  private var last   = Map.empty[String, String]
+  private var look: RibbonLook = null
+  private var panels           = Map.empty[(Boolean, String), FxPanelView]
+  private var last             = Map.empty[String, String]
 
-  private def panelOf(tab: ResolvedTab): FxTabPanel = panels.getOrElse(
-    tab.id, {
-      val made = new FxTabPanel(tab, parts)
-      panels = panels.updated(tab.id, made)
-      made
-    }
-  )
+  private def panelOf(tab: ResolvedTab): FxPanelView =
+    val line = look != null && look.singleLine
+    panels.getOrElse(
+      (line, tab.id), {
+        val made =
+          if line then new FxLinePanel(tab, parts, () => ends()) else new FxTabPanel(tab, parts)
+        panels = panels.updated((line, tab.id), made)
+        made
+      }
+    )
 
-  private def current: Option[FxTabPanel] = model.selected.map(panelOf)
+  private def current: Option[FxPanelView] = model.selected.map(panelOf)
 
   surface.scrollers(
     make.button("ember-ribbon-scroll"),
@@ -172,29 +308,88 @@ final class FxEditorRibbon private (
     parts
   )
 
-  // The width the groups may take: the ribbon's, less the panel's padding and a reserve (7.5).
+  // The mode and the density for the width there is (8.1). The panels of one look are not those of
+  // another: a control of the line is not the panel's.
+  private def present(): Unit =
+    val next = lookAt(root.getWidth)
+    if next != look then
+      val focused =
+        if look == null then None
+        else current.flatMap(_.stops.map(_._3).find(stop => FxRibbonNodes.hasFocus(stop.node)))
+      if look != null && next.density != look.density then panels = Map.empty
+      look = next
+      popups.closeAll()
+      endTips()
+      hints.hide()
+      root.pseudoClassStateChanged(FxEditorRibbon.SingleLine, next.singleLine)
+      root.pseudoClassStateChanged(FxEditorRibbon.Touch, next.touch)
+      if next.singleLine then
+        groups.getStyleClass.setAll("ember-ribbon-groups", "ember-ribbon-line")
+      else groups.getStyleClass.setAll("ember-ribbon-groups")
+      groups.getChildren.clear()
+      panel.start()
+      focusAfter = focused.map(_.id)
+
+  // The control that had the focus when the look changed is another node in the new one.
+  private var focusAfter = Option.empty[String]
+
+  // The width the groups may take: in the classic ribbon the ribbon's, less the panel's padding and
+  // a reserve (7.5); in the line what its padding leaves.
+  private def room: Double =
+    root.getWidth - (if look.singleLine then FxEditorRibbon.LinePadding
+                     else FxEditorRibbon.Reserve) * unit
+
   private def layout(): Unit =
     if !disposed && root.getScene != null && root.getWidth > 0 then
+      present()
       current.foreach { shown =>
-        if shown.show(groups, measurer, root.getWidth - FxEditorRibbon.Reserve * unit) then
+        if shown.show(groups, measurer, room) then
           panel.moved()
           tabStops()
+        focusAfter.foreach { id =>
+          focusAfter = None
+          shown.stopFor(id).foreach(_._3.node.requestFocus())
+        }
       }
 
-  /** The layouts the panel shows now, by group id: an index into the group's layouts, `-1` for the
-    * button a group collapsed to.
+  /** How the ribbon is drawn now: classic or the single line. */
+  def shownLook: RibbonLook = if look == null then lookAt(root.getWidth) else look
+
+  /** The layouts the classic panel shows now, by group id: an index into the group's layouts, `-1`
+    * for the button a group collapsed to. Empty in the single line.
     */
-  def layouts: Vector[(String, Int)] = current.toVector.flatMap { shown =>
-    shown.tab.groups
-      .zip(shown.layouts)
-      .map((group, at) => group.id -> (if at == group.layouts.size then -1 else at))
+  def layouts: Vector[(String, Int)] = current.toVector.flatMap {
+    case shown: FxTabPanel =>
+      shown.tab.groups
+        .zip(shown.layouts)
+        .map((group, at) => group.id -> (if at == group.layouts.size then -1 else at))
+    case _ => Vector.empty
   }
 
   // The controls of the selected tab as the arrow keys know them, in reading order.
   private[fxribbon] def stops: Vector[FxStop] = current.toVector.flatMap(_.stops.map(_._3))
 
-  /** The measured widths of the selected tab's layouts by group, the collapsed button's last. */
-  def widths: Vector[Vector[Double]] = current.fold(Vector.empty)(_.measured)
+  /** The measured widths of the selected tab's layouts by group, the collapsed button's last. Empty
+    * in the single line.
+    */
+  def widths: Vector[Vector[Double]] = current match
+    case Some(shown: FxTabPanel) => shown.measured
+    case _                       => Vector.empty
+
+  /** What the single line shows of each group of the selected tab, by group id: how many of its
+    * essentials, none for a group behind the overflow. Empty in the classic ribbon.
+    */
+  def line: Vector[(String, Int)] = current.toVector.flatMap {
+    case shown: FxLinePanel => shown.tab.groups.map(_.id).zip(shown.shown)
+    case _                  => Vector.empty
+  }
+
+  /** What the single line was measured at, and the width its groups may take: for one who asks the
+    * solver again. None in the classic ribbon.
+    */
+  def lineMeasure: Option[(SingleLine.Measure, Double)] = current match
+    case Some(shown: FxLinePanel) => shown.measure.map(_ -> room)
+    case _                        => None
 
   private def showPanel(): Unit =
     model.selected.foreach { tab =>
@@ -207,7 +402,7 @@ final class FxEditorRibbon private (
     current.foreach(_.refresh())
     tabStops()
 
-  // One Tab stop in the strip and one in the panel (9.3).
+  // One Tab stop in the strip and one in the panel (9.3); without a strip the line's alone.
   private def tabStops(): Unit =
     val stop = tabButtons
       .find((id, _) => model.selected.exists(_.id == id))
@@ -222,7 +417,7 @@ final class FxEditorRibbon private (
     }
 
   // Where the focus enters the panel: the control used last in this tab, else the first.
-  private def entryOf(shown: FxTabPanel): Option[FxStop] =
+  private def entryOf(shown: FxPanelView): Option[FxStop] =
     last
       .get(shown.tab.id)
       .flatMap(shown.stopFor)
@@ -257,7 +452,9 @@ final class FxEditorRibbon private (
   /** Whether only the tabs show. */
   def collapsed: Boolean = model.collapsed
 
-  /** Shows only the tabs, or the whole ribbon again. */
+  /** Shows only the tabs, or the whole ribbon again. A ribbon without a strip has no tabs to leave
+    * alone and stays as it is.
+    */
   def collapsed_=(on: Boolean): Unit =
     endTips()
     popups.closeAll()
@@ -270,11 +467,9 @@ final class FxEditorRibbon private (
 
   private def drawCollapsed(): Unit =
     root.panel(shown = panelShows, over = model.collapsed)
-    val (icon, word) =
-      if model.collapsed then ("keyboard_arrow_down", "ribbon-pin")
-      else ("keyboard_arrow_up", "ribbon-collapse")
-    make.icon(icon, 18).foreach(collapser.setGraphic(_))
-    collapser.setAccessibleText(parts.word(word))
+    make
+      .icon(if model.collapsed then "keyboard_arrow_down" else "keyboard_arrow_up", 18)
+      .foreach(menuButton.setGraphic(_))
     drawTabs()
     if panelShows then layout()
 
@@ -320,7 +515,12 @@ final class FxEditorRibbon private (
     if model.selected.map(_.id) != before then
       popups.closeAll()
       showPanel()
-    else current.foreach(_.refresh())
+    else
+      // A chip that comes or goes takes its room from the line, or gives it back.
+      if drawChips() then
+        layout()
+        root.requestLayout()
+      current.foreach(_.refresh())
     popups.refresh()
 
   // ---------------------------------------------------------------------------------------------
@@ -348,8 +548,11 @@ final class FxEditorRibbon private (
           (named(button.stop.id), button.node, FxTipPlace.Centre, button.stop.enabled)
         ) ++ tabButtons.map((id, button) =>
           (named(RibbonModel.tabTip(id)), button, FxTipPlace.Centre, true)
-        ) :+ (named(RibbonModel.Menu), collapser, FxTipPlace.Centre, true)
+        ) :+ (named(RibbonModel.Menu), menuButton, FxTipPlace.Centre, true)
       case KeyTipState.Controls(_, _) =>
+        // What is folded away shows its tips on what it is folded into: the first few of them on the
+        // button of a group, and one on a control of the line, which is narrow.
+        val few = if look != null && look.singleLine then 1 else 3
         current.toVector.flatMap { shown =>
           val named = model.controlTips(shown.tab)
           shown.stops.map(_._3).flatMap { stop =>
@@ -361,7 +564,7 @@ final class FxEditorRibbon private (
                 Option
                   .when(inside.nonEmpty)(
                     (
-                      inside.take(3).mkString(" ") + (if inside.size > 3 then " …" else ""),
+                      inside.take(few).mkString(" ") + (if inside.size > few then " …" else ""),
                       stop.box,
                       stop.tip,
                       stop.enabled
@@ -390,7 +593,8 @@ final class FxEditorRibbon private (
       host.focusDocument()
     case KeyTipStep.Strip(RibbonModel.Menu) =>
       endTips()
-      collapser.fire()
+      menuButton.requestFocus()
+      openMenu(byKeys = true)
     case KeyTipStep.Strip(id) =>
       quickButtons.find(_.stop.id == id) match
         case Some(button) => button.node.fire()
@@ -423,7 +627,7 @@ final class FxEditorRibbon private (
       )
     if typing == KeyTipState.Idle then false
     else if event.getCode == KeyCode.ESCAPE then
-      follow(KeyTipSession.escape(typing))
+      follow(KeyTipSession.escape(typing, stripped))
       true
     else if key.isDefined && !event.isControlDown && !event.isMetaDown then
       follow(
@@ -450,16 +654,23 @@ final class FxEditorRibbon private (
   // ---------------------------------------------------------------------------------------------
 
   /** Puts the focus on the selected tab and shows the key tips: what `Alt` alone, `F10` and
-    * `Alt+F10` do.
+    * `Alt+F10` do. A ribbon without a strip has one level: the focus goes into its line, and its
+    * controls show their tips.
     */
   def enter(): Unit =
     popups.closeAll()
-    tabButtons
-      .find((id, _) => model.selected.exists(_.id == id))
-      .map(_._2)
-      .orElse(inStrip.headOption)
-      .foreach(_.requestFocus())
-    if options.keyTips then showTips(KeyTipState.Tabs())
+    if stripped then
+      tabButtons
+        .find((id, _) => model.selected.exists(_.id == id))
+        .map(_._2)
+        .orElse(inStrip.headOption)
+        .foreach(_.requestFocus())
+      if options.keyTips then showTips(KeyTipState.Tabs())
+    else
+      current.foreach { shown =>
+        entryOf(shown).foreach(_.node.requestFocus())
+        if options.keyTips then showTips(KeyTipState.Controls(shown.tab.id))
+      }
 
   /** Puts the focus on the control used last in the selected tab, without key tips: the walk
     * through the editor's regions.
@@ -497,8 +708,12 @@ final class FxEditorRibbon private (
     def go(to: Int) =
       buttons.lift(to).foreach { button =>
         button.requestFocus()
-        // On a tab the selection follows the focus.
-        tabButtons.find(_._2 eq button).foreach((id, _) => select(id))
+        // On a tab the selection follows the focus, and the strip brings it into sight, also where
+        // it was selected already and the strip was scrolled away from it.
+        tabButtons.find(_._2 eq button).foreach { (id, _) =>
+          select(id)
+          tabSpace.reveal(button)
+        }
       }
       true
     val tabsFrom = quickButtons.size
@@ -511,7 +726,10 @@ final class FxEditorRibbon private (
         case (KeyCode.LEFT, false, true)   => go(tabsFrom)
         case (KeyCode.HOME, false, false)  => go(0)
         case (KeyCode.END, false, false)   => go(buttons.size - 1)
-        case (KeyCode.DOWN, _, false)      =>
+        case (KeyCode.DOWN, true, false) if buttons(at) eq menuButton =>
+          openMenu(byKeys = true)
+          true
+        case (KeyCode.DOWN, _, false) =>
           into()
           true
         case (KeyCode.UP, false, false)    => true
@@ -582,10 +800,12 @@ final class FxEditorRibbon private (
         event.consume()
         enter()
       else if event.getCode == KeyCode.F1 && event.isControlDown && !event.isAltDown && plain then
-        event.consume()
-        val inside = within(focusOwner)
-        collapsed = !model.collapsed
-        if inside then focus()
+        // Without a strip there are no tabs to leave alone: the key is the application's.
+        if stripped then
+          event.consume()
+          val inside = within(focusOwner)
+          collapsed = !model.collapsed
+          if inside then focus()
       else if event.getCode == KeyCode.ESCAPE && plain && !event.isControlDown && !event.isAltDown
       then
         // One step back from a header is the body: the way out of the context that holds (6.2). A
@@ -636,14 +856,7 @@ final class FxEditorRibbon private (
     do host.focusDocument()
 
   private def stopAt(target: Node): Option[FxStop] =
-    val all = quickButtons.map(_.stop) ++ current.toVector.flatMap(_.stops.map(_._3)) :+
-      new FxStop(
-        if model.collapsed then "ribbon-pin" else "ribbon-collapse",
-        parts.word(if model.collapsed then "ribbon-pin" else "ribbon-collapse"),
-        collapser,
-        collapser,
-        () => ()
-      )
+    val all = quickButtons.map(_.stop) ++ current.toVector.flatMap(_.stops.map(_._3)) :+ menuStop
     all.find(stop => FxRibbonNodes.holds(stop.box, target))
 
   root.addEventFilter(
@@ -718,27 +931,35 @@ final class FxEditorRibbon private (
   tabs.setAccessibleText(parts.word("ribbon"))
   trail.setAlignment(Pos.CENTER_LEFT)
   trail.setPadding(new Insets(0, 0, unit, 8 * unit))
-  trail.getChildren.add(collapser)
+  trail.getChildren.add(menuButton)
   strip.setAlignment(Pos.BOTTOM_LEFT)
   strip.setPadding(new Insets(0, 8 * unit, 0, 8 * unit))
-  if quickButtons.nonEmpty then strip.getChildren.addAll(quick, FxEditorRibbon.divider(10))
-  strip.getChildren.addAll(tabSpace, trail)
-  HBox.setHgrow(tabSpace, Priority.ALWAYS)
+  if stripped then
+    if quickButtons.nonEmpty then strip.getChildren.addAll(quick, FxEditorRibbon.divider(10))
+    strip.getChildren.addAll(tabSpace, trail)
+    HBox.setHgrow(tabSpace, Priority.ALWAYS)
 
   private val regions  = host.walkRegions(this)
   private val commits  = host.editor.session.onCommit(_ => refresh())
   private val painting =
     host.parts.shell.onPointerSelection(() => host.parts.actions.paint().left.foreach(host.report))
   private val pictures = host.selectPictures()
-  // A double click on a picture opens its tab (6.2).
+  // A double click on a picture opens its tab (6.2), and without a strip its chip.
   private val activated = host.onActivate { () =>
-    model.ribbon.tabs
+    val answered = model.ribbon.tabs
       .flatMap(_.context)
       .filter(context => context.select == ContextSelect.OnActivate && context.active())
-      .foreach(context => model.activate(context.id))
-    val before = groups.getProperties.get(FxEditorRibbon.TabKey)
-    drawTabs()
-    if model.selected.exists(_.id != before) then showPanel()
+      .flatMap(context => model.activate(context.id))
+    if stripped then
+      val before = groups.getProperties.get(FxEditorRibbon.TabKey)
+      drawTabs()
+      if model.selected.exists(_.id != before) then showPanel()
+    else
+      refresh()
+      // By the pointer, which leaves the focus in the document.
+      answered.lastOption
+        .flatMap(tab => chips.find(_.id == tab.id))
+        .foreach(chip => if !popups.isOpen(chip.button) then chip.unfold(false))
   }
 
   // A label set in another font has another width.
@@ -748,6 +969,7 @@ final class FxEditorRibbon private (
   }
 
   model.followContexts(): Unit
+  drawChips(): Unit
   drawCollapsed()
   showPanel()
   quickButtons.foreach(_.refresh())
@@ -781,8 +1003,21 @@ object FxEditorRibbon:
   /** The property of a group's node: the group's id. */
   val GroupKey: String = "ember-ribbon-group"
 
+  /** The property of a chip, a context's tab in a ribbon without a strip: the tab's id. */
+  val ChipKey: String = "ember-ribbon-chip"
+
+  /** The ribbon's node while it is the single line, and while its controls are sized for fingers.
+    */
+  val SingleLine: javafx.css.PseudoClass = javafx.css.PseudoClass.getPseudoClass("single-line")
+  val Touch: javafx.css.PseudoClass      = javafx.css.PseudoClass.getPseudoClass("touch")
+
   // The panel's padding, 3 px on each side, and 6 px that stay free (7.5).
   private val Reserve = 12.0
+
+  // The line's padding: 8 px on each side (12.3).
+  private val LinePadding = 16.0
+
+  private val NoEnds = new FxLineEnds()
 
   /** The addition that puts a ribbon in the place of an editor's toolbar: give it to
     * `FxDocumentEditorOptions.additions`. The ribbon's definition comes from the options' base and

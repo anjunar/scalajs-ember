@@ -57,71 +57,114 @@ private[ribbon] abstract class ControlView(val control: BoundControl):
 
 private[ribbon] object ControlView:
 
-  def of(control: BoundControl, parts: RibbonParts): ControlView = control match
-    case c: BoundControl.Button =>
-      val made = new CommandButton(c.command, c.label, c.size, parts)
-      // The way out of the tab's context is the one command the panel points to (6.2).
-      if c.leaves then made.element.classList.add(RibbonDom.part("leave"))
-      view(c, made.element, Vector(made.stop), made.refresh)
-    case c: BoundControl.Split => new SplitView(c, parts)
-    case c: BoundControl.Menu  =>
-      new MenuView(
-        c,
-        c.icon,
-        c.size,
-        parts,
-        "menu",
-        () => MenuLines.available(c.entries),
-        () => new MenuContent(c.entries, parts)
-      )
-    case c: BoundControl.Choice        => choice(c, parts)
+  /** Draws a control.
+    *
+    * @param line
+    *   whether it stands in the single line: then in the form the line gives it ([[LineForm]]),
+    *   small whatever its size in the panel (8.2)
+    */
+  def of(control: BoundControl, parts: RibbonParts, line: Boolean = false): ControlView =
+    if line then inLine(control, parts) else inPanel(control, parts)
+
+  private def button(c: BoundControl.Button, size: ControlSize, parts: RibbonParts): ControlView =
+    val made = new CommandButton(c.command, c.label, size, parts)
+    // The way out of the tab's context is the one command the panel points to (6.2).
+    if c.leaves then made.element.classList.add(RibbonDom.part("leave"))
+    view(c, made.element, Vector(made.stop), made.refresh)
+
+  private def menu(c: BoundControl.Menu, size: ControlSize, parts: RibbonParts): ControlView =
+    new MenuView(
+      c,
+      c.icon,
+      size,
+      parts,
+      "menu",
+      () => MenuLines.available(c.entries),
+      () => MenuContent(c.entries, parts)
+    )
+
+  private def options(c: BoundControl.Choice, size: ControlSize, parts: RibbonParts): ControlView =
+    new MenuView(
+      c,
+      c.choice.icon,
+      size,
+      parts,
+      "menu",
+      () => c.choice.state.enabled || MenuLines.available(c.extra),
+      () => MenuContent(c.menu, parts)
+    )
+
+  private def gallery(
+      c: BoundControl.GalleryButton,
+      size: ControlSize,
+      parts: RibbonParts
+  ): ControlView =
+    new MenuView(
+      c,
+      c.gallery.icon,
+      size,
+      parts,
+      "listbox",
+      () => c.gallery.state.enabled,
+      () =>
+        if c.form == GalleryForm.Symbols then new SymbolContent(c.gallery, c.extra, parts)
+        else new CatalogueContent(c.gallery, c.extra, parts)
+    )
+
+  private def grid(c: BoundControl.Grid, size: ControlSize, parts: RibbonParts): ControlView =
+    new MenuView(
+      c,
+      c.icon,
+      size,
+      parts,
+      "grid",
+      () => c.grid.state().enabled,
+      () => new PickerContent(c, parts)
+    )
+
+  private def inPanel(control: BoundControl, parts: RibbonParts): ControlView = control match
+    case c: BoundControl.Button => button(c, c.size, parts)
+    case c: BoundControl.Split  => new SplitView(c, parts)
+    case c: BoundControl.Menu   => menu(c, c.size, parts)
+    case c: BoundControl.Choice =>
+      c.form match
+        case ChoiceForm.Segmented | ChoiceForm.RadioLarge => new OptionsView(c, parts)
+        case ChoiceForm.Dropdown                          => new DropdownView(c, parts)
+        case ChoiceForm.MenuButton                        => options(c, c.size, parts)
     case c: BoundControl.Field         => new FieldView(c, parts)
     case c: BoundControl.Colour        => new ColourView(c, parts)
     case c: BoundControl.Gallery       => new GalleryView(c, parts)
-    case c: BoundControl.GalleryButton =>
-      new MenuView(
-        c,
-        c.gallery.icon,
-        c.size,
-        parts,
-        "listbox",
-        () => c.gallery.state.enabled,
-        () =>
-          if c.form == GalleryForm.Symbols then new SymbolContent(c.gallery, c.extra, parts)
-          else new CatalogueContent(c.gallery, c.extra, parts)
-      )
-    case c: BoundControl.Grid =>
-      new MenuView(
-        c,
-        c.icon,
-        c.size,
-        parts,
-        "grid",
-        () => c.grid.state().enabled,
-        () => new PickerContent(c, parts)
-      )
-    case c: BoundControl.Stepper => new StepperView(c, parts)
-    case c: BoundControl.Check   => new CheckView(c, parts)
-    case c: BoundControl.Heading =>
+    case c: BoundControl.GalleryButton => gallery(c, c.size, parts)
+    case c: BoundControl.Grid          => grid(c, c.size, parts)
+    case c: BoundControl.Stepper       => new StepperView(c, parts)
+    case c: BoundControl.Check         => new CheckView(c, parts)
+    case c: BoundControl.Heading       =>
       view(c, parts.make.span(c.name, "heading"), Vector.empty, () => ())
     case c: BoundControl.Separator =>
       val line = parts.make.element("span", "separator")
       line.setAttribute("aria-hidden", "true")
       view(c, line, Vector.empty, () => ())
 
-  private def choice(c: BoundControl.Choice, parts: RibbonParts): ControlView = c.form match
-    case ChoiceForm.Segmented | ChoiceForm.RadioLarge => new OptionsView(c, parts)
-    case ChoiceForm.Dropdown                          => new DropdownView(c, parts)
-    case ChoiceForm.MenuButton                        =>
-      new MenuView(
-        c,
-        c.choice.icon,
-        c.size,
-        parts,
-        "menu",
-        () => c.choice.state.enabled || MenuLines.available(c.extra),
-        () => new MenuContent(c.menu, parts)
-      )
+  // The forms of the single line: the core says which, this draws it.
+  private def inLine(control: BoundControl, parts: RibbonParts): ControlView =
+    import ControlSize.{Medium, Small}
+    (LineForm.of(control), control) match
+      // A command without a drawing is its label.
+      case (LineForm.Button, c: BoundControl.Button) =>
+        button(c, if c.command.icon.isDefined then Small else Medium, parts)
+      case (LineForm.Split, c: BoundControl.Split)        => new SplitView(c, parts, Some(Small))
+      case (LineForm.Menu, c: BoundControl.Menu)          => menu(c, Small, parts)
+      case (LineForm.Menu, c: BoundControl.Choice)        => options(c, Small, parts)
+      case (LineForm.Menu, c: BoundControl.GalleryButton) => gallery(c, Small, parts)
+      case (LineForm.Menu, c: BoundControl.Grid)          => grid(c, Small, parts)
+      case (LineForm.Current, c: BoundControl.Choice)     => new CurrentView(c, parts)
+      case (LineForm.List, c: BoundControl.Choice)        => new DropdownView(c, parts)
+      case (LineForm.List, c: BoundControl.Gallery)       => new GalleryListView(c, parts)
+      case (LineForm.Field, c: BoundControl.Field)        =>
+        new FieldView(c, parts, Some(LineForm.fieldWidth(c.value.kind)))
+      case (LineForm.Stepper, c: BoundControl.Stepper) => new StepperView(c, parts, line = true)
+      // A colour and a check box are in the line what they are in the panel.
+      case _ => inPanel(control, parts)
 
   private def view(
       control: BoundControl,
@@ -210,12 +253,20 @@ private[ribbon] final class CommandButton(
     tip = if plain then TipPlace.Centre else ControlView.tipOf(size)
   )
 
-/** A button that runs its item and, joined to it, an arrow that opens related ones (10.2). */
-private[ribbon] final class SplitView(split: BoundControl.Split, parts: RibbonParts)
-    extends ControlView(split):
+/** A button that runs its item and, joined to it, an arrow that opens related ones (10.2).
+  *
+  * @param sized
+  *   the size it is drawn in where that is not the control's own: small in the single line
+  */
+private[ribbon] final class SplitView(
+    split: BoundControl.Split,
+    parts: RibbonParts,
+    sized: Option[ControlSize] = None
+) extends ControlView(split):
 
   private val make  = parts.make
-  private val large = split.size == ControlSize.Large
+  private val size  = sized.getOrElse(split.size)
+  private val large = size == ControlSize.Large
 
   val element: dom.html.Element =
     if large then make.element("div", "split", "split--large") else make.element("div", "split")
@@ -228,7 +279,7 @@ private[ribbon] final class SplitView(split: BoundControl.Split, parts: RibbonPa
     main.classList.add(RibbonDom.part("large"))
     main.setAttribute("aria-label", split.name)
     split.command.icon.foreach(icon => main.appendChild(make.icon(icon, 30)))
-  else ControlView.fill(main, split.command.icon, split.label, split.size, menu = false, make)
+  else ControlView.fill(main, split.command.icon, split.label, size, menu = false, make)
   if split.command.opensDialog then main.setAttribute("aria-haspopup", "dialog")
   parts.model.words.ariaShortcut(split.id).foreach(main.setAttribute("aria-keyshortcuts", _))
   RibbonParts.onClick(main)(event =>
@@ -248,7 +299,7 @@ private[ribbon] final class SplitView(split: BoundControl.Split, parts: RibbonPa
   element.appendChild(more)
 
   private def unfold(byKeys: Boolean): Unit =
-    parts.popups.toggle(more, main, byKeys, split.name)(new MenuContent(split.menu, parts))
+    parts.popups.toggle(more, main, byKeys, split.name)(MenuContent(split.menu, parts))
 
   def refresh(): Unit =
     ControlView.enable(main, split.command.state.enabled)
@@ -262,7 +313,7 @@ private[ribbon] final class SplitView(split: BoundControl.Split, parts: RibbonPa
       element,
       () => if more.getAttribute("aria-disabled") != "true" then unfold(byKeys = true),
       Some(() => unfold(byKeys = true)),
-      ControlView.tipOf(split.size),
+      ControlView.tipOf(size),
       split.menu.flatMap(_.items)
     )
   )
@@ -742,14 +793,21 @@ private[ribbon] abstract class EditedField(parts: RibbonParts) extends FieldStat
           false
         case _ => false
 
-/** A font or a size: a box to type in, with the suggestions in a list (5.3). */
-private[ribbon] final class FieldView(bound: BoundControl.Field, parts: RibbonParts)
-    extends ControlView(bound):
+/** A font or a size: a box to type in, with the suggestions in a list (5.3).
+  *
+  * @param wide
+  *   its width in pixels where that is not the control's own: the line's (8.2)
+  */
+private[ribbon] final class FieldView(
+    bound: BoundControl.Field,
+    parts: RibbonParts,
+    wide: Option[Double] = None
+) extends ControlView(bound):
 
   private val make = parts.make
 
   val element: dom.html.Element = make.element("span", "field")
-  element.style.width = RibbonDom.rem(bound.width)
+  element.style.width = RibbonDom.rem(wide.getOrElse(bound.width))
 
   private val box = make.element("input").asInstanceOf[dom.html.Input]
   box.`type` = "text"
@@ -820,20 +878,33 @@ private[ribbon] final class FieldView(bound: BoundControl.Field, parts: RibbonPa
     )
   )
 
-/** A number with its unit and two step buttons (5.3). */
-private[ribbon] final class StepperView(bound: BoundControl.Stepper, parts: RibbonParts)
-    extends ControlView(bound):
+/** A number with its unit and two step buttons (5.3).
+  *
+  * @param line
+  *   whether it stands in the single line: there the number's drawing says what it is, in the place
+  *   of the caption, and the field has the line's width (8.2)
+  */
+private[ribbon] final class StepperView(
+    bound: BoundControl.Stepper,
+    parts: RibbonParts,
+    line: Boolean = false
+) extends ControlView(bound):
 
   private val make   = parts.make
   private val number = bound.number
 
   val element: dom.html.Element = make.element("div", "stepper")
-  private val caption           = make.span(bound.caption, "caption")
-  caption.setAttribute("aria-hidden", "true")
-  element.appendChild(caption)
+  // Without a drawing the caption stands in the line as well: a number alone says nothing.
+  private val drawn = if line then bound.icon else None
+  drawn match
+    case Some(icon) => element.appendChild(make.icon(icon, 20, "stepper-icon"))
+    case None       =>
+      val caption = make.span(bound.caption, "caption")
+      caption.setAttribute("aria-hidden", "true")
+      element.appendChild(caption)
 
   private val frame = make.element("span", "field")
-  frame.style.width = RibbonDom.rem(bound.width - 50)
+  frame.style.width = RibbonDom.rem(if line then LineForm.StepperWidth else bound.width - 50)
   element.appendChild(frame)
 
   private val box = make.element("input").asInstanceOf[dom.html.Input]
@@ -913,5 +984,101 @@ private[ribbon] final class StepperView(bound: BoundControl.Stepper, parts: Ribb
         edited.start()
       ,
       field = Some(edited)
+    )
+  )
+
+/** A choice the panel draws as one button per option, in the single line (8.2): one button that
+  * wears the current option's drawing and opens all of them as a menu.
+  */
+private[ribbon] final class CurrentView(bound: BoundControl.Choice, parts: RibbonParts)
+    extends ControlView(bound):
+
+  private val make = parts.make
+
+  val element: dom.html.Button = make.button("small", "small--menu")
+  element.setAttribute("aria-label", bound.name)
+  element.setAttribute("data-menu", bound.id)
+  element.setAttribute("aria-haspopup", "menu")
+  element.setAttribute("aria-expanded", "false")
+
+  private val drawing = make.element("span", "current")
+  drawing.setAttribute("aria-hidden", "true")
+  element.appendChild(drawing)
+  element.appendChild(make.arrow())
+  RibbonParts.onClick(element)(event => unfold(RibbonParts.byKeys(event)))
+
+  private def unfold(byKeys: Boolean): Unit =
+    if element.getAttribute("aria-disabled") != "true" then
+      parts.popups.toggle(element, element, byKeys, bound.name)(MenuContent(bound.menu, parts))
+
+  private var shown = Option.empty[String]
+
+  def refresh(): Unit =
+    val state = bound.choice.state
+    ControlView.enable(element, state.enabled || MenuLines.available(bound.extra))
+    // The choice's own drawing where the selection holds several of its options, or none.
+    val icon = state.current
+      .flatMap(bound.choice.options.lift)
+      .flatMap(_.icon)
+      .orElse(bound.choice.icon)
+      .orElse(bound.choice.options.headOption.flatMap(_.icon))
+    if icon != shown || drawing.firstChild == null then
+      shown = icon
+      while drawing.firstChild != null do drawing.removeChild(drawing.firstChild)
+      icon match
+        case Some(name) => drawing.appendChild(make.icon(name, 20))
+        case None       => drawing.textContent = bound.name.take(2)
+
+  val stops: Vector[Stop] = Vector(
+    new Stop(
+      bound.id,
+      bound.name,
+      element,
+      element,
+      () => unfold(byKeys = true),
+      Some(() => unfold(byKeys = true)),
+      holds = LineForm.holds(bound)
+    )
+  )
+
+/** The styles in the single line (8.2): a list that shows the current one and opens the gallery
+  * whole, with its previews.
+  */
+private[ribbon] final class GalleryListView(bound: BoundControl.Gallery, parts: RibbonParts)
+    extends ControlView(bound):
+
+  val element: dom.html.Button = parts.make.button("dropdown")
+  element.setAttribute("role", "combobox")
+  element.setAttribute("aria-label", bound.name)
+  element.setAttribute("aria-haspopup", "listbox")
+  element.setAttribute("aria-expanded", "false")
+  element.setAttribute("data-menu", bound.id)
+
+  private val shown = parts.make.span("")
+  element.appendChild(shown)
+  element.appendChild(parts.make.icon("keyboard_arrow_down", 16))
+  RibbonParts.onClick(element)(event => unfold(RibbonParts.byKeys(event)))
+
+  private def unfold(byKeys: Boolean): Unit =
+    if element.getAttribute("aria-disabled") != "true" then
+      parts.popups.toggle(element, element, byKeys, bound.name)(
+        new CatalogueContent(bound.gallery, bound.extra, parts)
+      )
+
+  def refresh(): Unit =
+    val state = bound.gallery.state
+    ControlView.enable(element, state.enabled)
+    val text = state.current.flatMap(bound.gallery.entries.lift).fold("")(_.label)
+    if shown.textContent != text then shown.textContent = text
+
+  val stops: Vector[Stop] = Vector(
+    new Stop(
+      bound.id,
+      bound.name,
+      element,
+      element,
+      () => unfold(byKeys = true),
+      Some(() => unfold(byKeys = true)),
+      holds = bound.items
     )
   )

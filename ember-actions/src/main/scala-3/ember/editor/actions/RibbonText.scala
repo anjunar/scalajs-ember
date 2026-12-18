@@ -20,8 +20,15 @@ object RibbonText:
     ("ribbon", "Ribbon", "Menüband"),
     ("ribbon-quick-access", "Quick Access", "Schnellzugriff"),
     ("ribbon-menu", "Ribbon Display Options", "Menüband-Anzeigeoptionen"),
-    ("ribbon-collapse", "Collapse the Ribbon", "Menüband einklappen"),
-    ("ribbon-pin", "Keep the Ribbon Open", "Menüband anheften"),
+    ("ribbon-collapse", "Show Tabs Only", "Nur Registerkarten anzeigen"),
+    ("ribbon-mode", "Display", "Darstellung"),
+    ("ribbon-mode-auto", "Automatic", "Automatisch"),
+    ("ribbon-mode-classic", "Classic Ribbon", "Klassisches Menüband"),
+    ("ribbon-mode-single-line", "Single-Line Ribbon", "Einzeiliges Menüband"),
+    ("ribbon-group-all", "%s: all commands", "%s: alle Befehle"),
+    ("ribbon-overflow", "More Commands", "Weitere Befehle"),
+    ("ribbon-tabs-start", "Earlier Tabs", "Vorherige Registerkarten"),
+    ("ribbon-tabs-end", "More Tabs", "Weitere Registerkarten"),
     ("ribbon-more", "More", "Weitere"),
     ("ribbon-launcher", "%s: all settings", "%s: alle Einstellungen"),
     ("ribbon-menu-of", "%s: more", "%s: mehr"),
@@ -52,6 +59,7 @@ object RibbonText:
     ),
     ("ribbon-context", "%s: tab available", "%s: Registerkarte verfügbar"),
     ("ribbon-contexts", "%s: tabs available", "%s: Registerkarten verfügbar"),
+    ("ribbon-chip", "%s: commands available", "%s: Befehle verfügbar"),
     ("ribbon-mixed", "mixed", "gemischt"),
     ("key-ctrl", "Ctrl", "Strg"),
     ("key-shift", "Shift", "Umschalt"),
@@ -562,13 +570,18 @@ object RibbonText:
     ),
     (
       "ribbon-menu",
-      "Shows only the tabs, or the whole ribbon.",
-      "Zeigt nur die Registerkarten oder das ganze Menüband."
+      "How the ribbon shows: classic, in one line, or its tabs only.",
+      "Wie das Menüband erscheint: klassisch, einzeilig oder nur mit seinen Registerkarten."
     ),
     (
       "ribbon-collapse",
       "Hides the panel until you choose a tab.",
       "Blendet das Feld aus, bis Sie eine Registerkarte wählen."
+    ),
+    (
+      "ribbon-overflow",
+      "The groups the line has no room for.",
+      "Die Gruppen, für die in der Zeile kein Platz ist."
     )
   )
 

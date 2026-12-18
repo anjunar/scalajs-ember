@@ -51,7 +51,14 @@ object RibbonSetup:
       if remembered.tab.isEmpty && bound.tab(Home).exists(!_.isContextual) then
         remembered.withTab(Some(Home))
       else remembered
-    new RibbonModel(bound, new EditorRibbonWords(text, mac), state, options.onState)
+    new RibbonModel(
+      bound,
+      new EditorRibbonWords(text, mac),
+      state,
+      options.onState,
+      options.mode,
+      options.density
+    )
 
   private val Home = "home"
 
@@ -63,10 +70,16 @@ final class EditorRibbonWords(text: ActionText, mac: Boolean) extends RibbonWord
   def tip(id: String): Option[String] = RibbonText.tip(text, id)
 
   def shortcut(id: String): Option[String] =
-    ShortcutHints.chord(id).map(ShortcutHints.show(_, text, mac))
+    ShortcutHints
+      .chord(id)
+      .map(ShortcutHints.show(_, text, mac))
+      .orElse(ShortcutHints.ribbonChord(id).map(ShortcutHints.show(_, text, mac = false)))
 
   def ariaShortcut(id: String): Option[String] =
-    ShortcutHints.chord(id).map(ShortcutHints.aria(_, mac))
+    ShortcutHints
+      .chord(id)
+      .map(ShortcutHints.aria(_, mac))
+      .orElse(ShortcutHints.ribbonChord(id).map(ShortcutHints.aria(_, mac = false)))
 
   def keyTips(tab: String): Map[String, String] =
     RibbonText.fixedTips

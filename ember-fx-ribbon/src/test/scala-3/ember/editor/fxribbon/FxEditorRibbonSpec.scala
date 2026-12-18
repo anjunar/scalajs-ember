@@ -11,7 +11,9 @@ import javafx.scene.input.{KeyCode, KeyEvent, MouseEvent}
 import javafx.stage.Screen
 import org.scalatest.funsuite.AnyFunSuite
 
-/** The ribbon on JavaFX over a real editor (docs/RIBBON-PLAN.md, 14.5 and the gate of RB3). */
+/** The ribbon on JavaFX over a real editor (docs/RIBBON-PLAN.md, 14.5 and the gate of RB3). The
+  * single line, the ribbon's menu and the mail ribbon are `FxRibbonLineSpec` (RB4).
+  */
 final class FxEditorRibbonSpec extends AnyFunSuite:
 
   import FxRibbonFixture.golden
@@ -95,7 +97,8 @@ final class FxEditorRibbonSpec extends AnyFunSuite:
     }
 
   test("The layouts follow the width as the solver says for the measured widths"):
-    FxRibbonFixture(new FxRibbonFixture()) { f =>
+    // The classic ribbon at every width: by itself it gives way to the single line below 960 px.
+    FxRibbonFixture(new FxRibbonFixture(options = FxRibbonFixture.classic)) { f =>
       val shown                      = Vector.newBuilder[String]
       def measure(tab: String): Unit =
         // Every layout of the tab is built, measured and chosen in one go (S-RB1).
@@ -172,7 +175,7 @@ final class FxEditorRibbonSpec extends AnyFunSuite:
     }
 
   test("The widths of Home's groups give the layouts of the plan's table (7.5)"):
-    FxRibbonFixture(new FxRibbonFixture()) { f =>
+    FxRibbonFixture(new FxRibbonFixture(options = FxRibbonFixture.classic)) { f =>
       // By width: clipboard, font, paragraph, styles, editing.
       val table = Vector(
         1280 -> Vector(0, 0, 0, 2, 0),
@@ -480,7 +483,7 @@ final class FxEditorRibbonSpec extends AnyFunSuite:
     }
 
   test("Key tips open what opens, go through menus, and leave what cannot be used alone"):
-    FxRibbonFixture(new FxRibbonFixture()) { f =>
+    FxRibbonFixture(new FxRibbonFixture(options = FxRibbonFixture.classic)) { f =>
       f.caret(0, 3)
       f.focusDocument()
       f.key(KeyCode.F10)
@@ -516,7 +519,7 @@ final class FxEditorRibbonSpec extends AnyFunSuite:
       assert(f.ribbon.keyTips == KeyTipState.Idle)
       assert((f.focused eq f.tab("insert")) && f.ribbon.model.selected.exists(_.id == "insert"))
       f.key(KeyCode.END)
-      assert(fx(f.focused.getProperties.get(FxEditorRibbon.CommandKey)) == "ribbon-collapse")
+      assert(fx(f.focused.getProperties.get(FxEditorRibbon.MenuKey)) == RibbonModel.Menu)
       f.key(KeyCode.HOME)
       assert(fx(f.focused.getProperties.get(FxEditorRibbon.CommandKey)) == "undo")
       f.key(KeyCode.RIGHT, control = true)
@@ -582,7 +585,9 @@ final class FxEditorRibbonSpec extends AnyFunSuite:
   // ---------------------------------------------------------------------------------------------
 
   test("No popup leaves the screen, at any of its corners"):
-    FxRibbonFixture(new FxRibbonFixture(width = 700, height = 420)) { f =>
+    FxRibbonFixture(
+      new FxRibbonFixture(width = 700, height = 420, options = FxRibbonFixture.classic)
+    ) { f =>
       val screen = fx(Screen.getPrimary.getVisualBounds)
       val places = fx {
         val (w, h) = (f.stage.getWidth, f.stage.getHeight)

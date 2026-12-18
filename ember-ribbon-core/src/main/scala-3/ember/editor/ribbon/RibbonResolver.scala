@@ -171,11 +171,14 @@ object RibbonResolver:
       }
 
     // The controls the single line shows, in the order in which the group keeps them: those the
-    // definition names, by the control's id, or the group's as they stand.
+    // definition names, by the control's id, or the group's as they stand. Where none of the named
+    // ones is there the group's first control stands for it: a group in the line shows something.
     private def essentials(group: RibbonGroup, widest: ResolvedLayout): Vector[BoundControl] =
-      val all = widest.controls.filter(_.focusable)
+      val all   = widest.controls.filter(_.focusable)
+      val named = group.essentials.flatMap(id => all.find(_.id == id)).distinct
       if group.essentials.isEmpty then all
-      else group.essentials.flatMap(id => all.find(_.id == id))
+      else if named.isEmpty then all.take(1)
+      else named
 
     private def iconOf(control: BoundControl): Option[String] = control match
       case button: BoundControl.Button        => button.command.icon
@@ -187,7 +190,7 @@ object RibbonResolver:
       case gallery: BoundControl.Gallery      => gallery.gallery.icon
       case button: BoundControl.GalleryButton => button.gallery.icon
       case grid: BoundControl.Grid            => grid.icon
-      case stepper: BoundControl.Stepper      => dress.icon(stepper.id).orElse(stepper.number.icon)
+      case stepper: BoundControl.Stepper      => stepper.icon
       case check: BoundControl.Check          => check.command.icon
       case _                                  => None
 
@@ -352,7 +355,13 @@ object RibbonResolver:
           case item: ToolbarNumber =>
             val caption = stepper.caption.getOrElse(RibbonLabels.panel(item.label))
             Some(
-              new BoundControl.Stepper(item, dress.written(item.label), stepper.width, caption)
+              new BoundControl.Stepper(
+                item,
+                dress.written(item.label),
+                stepper.width,
+                caption,
+                dress.icon(item.id).orElse(item.icon)
+              )
             )
           case _ => wrong(stepper.item, "not a number")
         }

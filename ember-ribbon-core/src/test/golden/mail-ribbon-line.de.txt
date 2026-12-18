@@ -1,0 +1,24 @@
+// The controls of the mail ribbon in German (docs/RIBBON-PLAN.md, 6.4 and 8.3), as one meets them with the arrow keys:
+// one line without a strip, the quick access items first, wide enough for all that its groups keep. Both renderers are
+// walked against this one list, as against word-ribbon-line.de.txt. The caret is at the start of the sentence.
+
+# mail
+button Rückgängig
+button Wiederholen (unavailable)
+list Formatvorlage
+field Schriftart
+field Schriftgrad
+toggle Fett
+toggle Kursiv
+toggle Unterstrichen
+button Texthervorhebungsfarbe
+button Schriftfarbe
+menu button Schriftart: alle Befehle
+toggle Aufzählungszeichen
+toggle Nummerierung
+menu button Ausrichtung
+menu button Absatz: alle Befehle
+button Link
+menu button Bild
+menu button Tabelle
+menu button Symbol

@@ -83,7 +83,25 @@ final class ResolvedGroup private[ribbon] (
   /** Whether the group holds something its essentials do not show: the single line then puts an
     * arrow after them that opens the whole group.
     */
-  def hasMore: Boolean = essentialsCover(essentials.size) < items.size
+  def hasMore: Boolean = more(essentials.size)
+
+  /** Whether the group holds something its first `count` essentials do not show (8.2). */
+  def more(count: Int): Boolean = essentialsCover(count) < items.size
+
+  /** What the single line shows of the group when it keeps `count` of its essentials: those it
+    * keeps longest, in the order of the group's widest layout, so that a control stands where the
+    * classic ribbon has it (8.2).
+    */
+  def line(count: Int): Vector[BoundControl] =
+    val kept = essentials.take(count)
+    layouts.head.controls.filter(control => kept.exists(_ eq control))
+
+  /** What the group's arrow in the line stands for when `count` essentials show: the controls of
+    * the widest layout that the line does not show.
+    */
+  def folded(count: Int): Vector[BoundControl] =
+    val kept = essentials.take(count)
+    layouts.head.controls.filter(control => control.focusable && !kept.exists(_ eq control))
 
   /** How many of the group's items its first `count` essentials show. */
   private[ribbon] def essentialsCover(count: Int): Int =

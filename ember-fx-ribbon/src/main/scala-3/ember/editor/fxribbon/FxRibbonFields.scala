@@ -98,9 +98,17 @@ private[fxribbon] abstract class FxEditedField(parts: FxRibbonParts) extends FxF
     !code.isFunctionKey && !code.isModifierKey && code != KeyCode.DELETE &&
     (code.name.startsWith("DEAD_") || Option(event.getText).exists(_.exists(_ >= ' ')))
 
-/** A font or a size: a box to type in, with the suggestions in a list (5.3). */
-private[fxribbon] final class FxFieldView(bound: BoundControl.Field, parts: FxRibbonParts)
-    extends FxControlView(bound):
+/** A font or a size: a box to type in, with the suggestions in a list (5.3).
+  *
+  * @param wide
+  *   its width in pixels where that is not the control's own: the line's (8.2), where it is the
+  *   line's height as well
+  */
+private[fxribbon] final class FxFieldView(
+    bound: BoundControl.Field,
+    parts: FxRibbonParts,
+    wide: Option[Double] = None
+) extends FxControlView(bound):
 
   private val make = parts.make
 
@@ -119,7 +127,7 @@ private[fxribbon] final class FxFieldView(bound: BoundControl.Field, parts: FxRi
   node.getStyleClass.add("ember-ribbon-field")
   node.setAlignment(Pos.CENTER_LEFT)
   HBox.setHgrow(box, Priority.ALWAYS)
-  FxControlView.fixed(node, bound.width, 24)
+  FxControlView.fixed(node, wide.getOrElse(bound.width), if wide.isDefined then 28 else 24)
 
   private val edited = new FxEditedField(parts):
     def input: FxRibbonInput                            = box
@@ -167,19 +175,36 @@ private[fxribbon] final class FxFieldView(bound: BoundControl.Field, parts: FxRi
     )
   )
 
-/** A number with its unit and two step buttons (5.3). */
-private[fxribbon] final class FxStepperView(bound: BoundControl.Stepper, parts: FxRibbonParts)
-    extends FxControlView(bound):
+/** A number with its unit and two step buttons (5.3).
+  *
+  * @param line
+  *   whether it stands in the single line: there the number's drawing says what it is, in the place
+  *   of the caption, and the field has the line's width (8.2)
+  */
+private[fxribbon] final class FxStepperView(
+    bound: BoundControl.Stepper,
+    parts: FxRibbonParts,
+    line: Boolean = false
+) extends FxControlView(bound):
 
   import FxRibbonNodes.unit
 
   private val make   = parts.make
   private val number = bound.number
 
-  private val caption = make.text(bound.caption, "ember-ribbon-caption")
-  caption.setMinWidth(50 * unit)
-  caption.setPrefWidth(50 * unit)
-  caption.setMaxWidth(50 * unit)
+  // Without a drawing the caption stands in the line as well: a number alone says nothing.
+  private val drawing =
+    if line then bound.icon.flatMap(make.icon(_, FxControlView.LineIcon)) else None
+  private val caption: javafx.scene.Node = drawing match
+    case Some(icon) =>
+      icon.getStyleClass.add("ember-ribbon-stepper-icon")
+      icon
+    case None =>
+      val text = make.text(bound.caption, "ember-ribbon-caption")
+      text.setMinWidth(50 * unit)
+      text.setPrefWidth(50 * unit)
+      text.setMaxWidth(50 * unit)
+      text
 
   private val box = new FxRibbonInput()
   box.setAccessibleRole(AccessibleRole.SPINNER)
@@ -201,9 +226,10 @@ private[fxribbon] final class FxStepperView(bound: BoundControl.Stepper, parts: 
   frame.getStyleClass.add("ember-ribbon-field")
   frame.setAlignment(Pos.CENTER_LEFT)
   HBox.setHgrow(box, Priority.ALWAYS)
-  FxControlView.fixed(frame, bound.width - 50, 24)
+  if line then FxControlView.fixed(frame, LineForm.StepperWidth, 28)
+  else FxControlView.fixed(frame, bound.width - 50, 24)
 
-  val node: HBox = new HBox(caption, frame)
+  val node: HBox = new HBox(if drawing.isDefined then 4 * unit else 0, caption, frame)
   node.setAlignment(Pos.CENTER_LEFT)
   node.getStyleClass.add("ember-ribbon-stepper")
 

@@ -33,7 +33,19 @@ object ShortcutHints:
     "select-all" -> KeyChord("a", primary = true)
   )
 
+  /** The ribbon's own keys, which it answers itself with `Ctrl` on every platform (9.2), by the id
+    * of what the key does in the ribbon's menu.
+    */
+  val ribbon: Vector[(String, KeyChord)] = Vector(
+    "ribbon-collapse" -> KeyChord("F1", primary = true)
+  )
+
   private val table: Map[String, KeyChord] = (bound ++ platform).toMap
+
+  private val own: Map[String, KeyChord] = ribbon.toMap
+
+  /** The chord of one of the ribbon's own keys, which is `Ctrl` on a Mac as well. */
+  def ribbonChord(id: String): Option[KeyChord] = own.get(id)
 
   /** The chord of an item, if it has one. */
   def chord(id: String): Option[KeyChord] = table.get(id)

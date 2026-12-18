@@ -142,6 +142,22 @@
 .ember-ribbon__quick > button, .ember-ribbon__trail > button { width: 1.75rem; height: 1.75rem; justify-content: center; }
 .ember-ribbon__trail { margin-inline-start: auto; padding-inline-start: .5rem; color: var(--ember-ribbon-muted); }
 .ember-ribbon__divider { flex: none; width: 1px; height: 1.125rem; margin: 0 .5rem .5625rem; background: var(--ember-ribbon-line); }
+.ember-ribbon__tabs-frame { position: relative; display: flex; align-items: flex-end; flex: 0 1 auto; min-width: 0; height: 100%; }
+/* A strip too narrow for its tabs scrolls: where tabs are out of sight a button says so, over a fade of the desk. */
+.ember-ribbon .ember-ribbon__more-tabs {
+  position: absolute;
+  bottom: .3125rem;
+  z-index: 2;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.5rem;
+  color: var(--ember-ribbon-muted);
+  background: var(--ember-ribbon-canvas);
+  box-shadow: 0 0 .375rem .3125rem var(--ember-ribbon-canvas);
+}
+.ember-ribbon__more-tabs[data-side="start"] { left: 0; }
+.ember-ribbon__more-tabs[data-side="end"] { right: 0; }
+.ember-ribbon.ember-ribbon .ember-ribbon__more-tabs:hover { color: var(--ember-ribbon-ink); background: var(--ember-ribbon-hover); }
 .ember-ribbon__tabs {
   display: flex;
   align-items: flex-end;
@@ -264,6 +280,40 @@
 .ember-ribbon__strips { display: flex; flex-direction: column; justify-content: space-evenly; height: 5.125rem; }
 .ember-ribbon__row { display: flex; align-items: center; gap: 1px; height: 1.625rem; }
 
+/* The single line (8.2): one row of what each group keeps, a little larger than the panel's controls, the arrow that
+   opens the whole group, and at the end the chips of a ribbon without a strip and the overflow. */
+.ember-ribbon[data-mode="single-line"] .ember-ribbon__panel { height: 2.75rem; }
+.ember-ribbon[data-mode="single-line"] .ember-ribbon__groups { align-items: center; padding: 0 .5rem; }
+.ember-ribbon__set { display: flex; flex: none; align-items: center; gap: .125rem; }
+.ember-ribbon__set--quick { gap: 0; }
+.ember-ribbon__gap {
+  flex: none;
+  width: .8125rem;
+  height: 1.25rem;
+  background: linear-gradient(var(--ember-ribbon-line), var(--ember-ribbon-line)) center / 1px 100% no-repeat;
+}
+.ember-ribbon__gap[data-last] { background: none; }
+.ember-ribbon__space { flex: 1 1 0; min-width: 0; }
+.ember-ribbon .ember-ribbon__all {
+  justify-content: center;
+  width: 1rem;
+  height: 1.875rem;
+  border-radius: .25rem;
+  color: var(--ember-ribbon-muted);
+}
+.ember-ribbon .ember-ribbon__overflow { justify-content: center; width: 1.875rem; height: 1.875rem; margin-inline-start: .25rem; }
+/* A context's tab in a ribbon without a strip: in the accent, as the tab that waits in a strip. */
+.ember-ribbon .ember-ribbon__chip {
+  gap: .125rem;
+  height: 1.75rem;
+  margin-inline-start: .375rem;
+  padding: 0 .25rem 0 .625rem;
+  font-weight: 600;
+  color: var(--ember-ribbon-accent);
+  background: var(--ember-ribbon-accent-soft);
+}
+.ember-ribbon.ember-ribbon .ember-ribbon__chip:hover { background: var(--ember-ribbon-accent-soft); box-shadow: inset 0 0 0 1px var(--ember-ribbon-accent-line); }
+
 /* Controls. */
 .ember-ribbon .ember-ribbon__small { width: 1.625rem; height: 1.625rem; justify-content: center; }
 .ember-ribbon .ember-ribbon__small--menu { width: auto; padding: 0 0 0 .25rem; }
@@ -375,6 +425,37 @@
 }
 .ember-ribbon .ember-ribbon__dropdown:hover { border-color: var(--ember-ribbon-muted); background: var(--ember-ribbon-field); }
 
+/* The controls as the single line has them: 30 px high, drawings of 20 px. */
+.ember-ribbon .ember-ribbon__set .ember-ribbon__small { width: 1.875rem; height: 1.875rem; }
+.ember-ribbon .ember-ribbon__set .ember-ribbon__small > svg:not(.ember-ribbon__arrow),
+.ember-ribbon .ember-ribbon__set .ember-ribbon__current > svg { width: 1.25rem; height: 1.25rem; }
+.ember-ribbon__current { display: flex; }
+.ember-ribbon .ember-ribbon__set .ember-ribbon__small--menu { width: 2.75rem; padding: 0 0 0 .125rem; }
+.ember-ribbon .ember-ribbon__set .ember-ribbon__medium { height: 1.875rem; font-size: .8125rem; }
+.ember-ribbon .ember-ribbon__set .ember-ribbon__split > .ember-ribbon__main { justify-content: flex-start; width: 1.625rem; height: 1.875rem; padding: 0 0 0 .375rem; }
+.ember-ribbon .ember-ribbon__set .ember-ribbon__split > .ember-ribbon__medium { width: auto; padding: 0 .25rem 0 .375rem; }
+.ember-ribbon .ember-ribbon__set .ember-ribbon__split > .ember-ribbon__more { justify-content: flex-start; width: 1.125rem; height: 1.875rem; }
+.ember-ribbon .ember-ribbon__set .ember-ribbon__split > .ember-ribbon__colour { width: 1.5625rem; height: 1.875rem; padding: 0 0 0 .4375rem; }
+.ember-ribbon .ember-ribbon__set .ember-ribbon__colour > svg { width: 1.125rem; height: 1.125rem; }
+.ember-ribbon .ember-ribbon__set .ember-ribbon__bar { width: 1.0625rem; }
+.ember-ribbon .ember-ribbon__set .ember-ribbon__field { height: 1.75rem; border-radius: .375rem; }
+.ember-ribbon .ember-ribbon__set .ember-ribbon__field input { height: 1.625rem; padding: 0 0 0 .5rem; font-size: .8125rem; }
+.ember-ribbon .ember-ribbon__set .ember-ribbon__field button { height: 1.625rem; }
+.ember-ribbon .ember-ribbon__set .ember-ribbon__field .ember-ribbon__steps button { height: .8125rem; }
+.ember-ribbon .ember-ribbon__set .ember-ribbon__dropdown {
+  width: 8.25rem;
+  min-width: 0;
+  height: 1.75rem;
+  margin: 0;
+  padding: 0 .125rem 0 .5625rem;
+  border-radius: .375rem;
+  font-size: .8125rem;
+}
+.ember-ribbon__dropdown > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ember-ribbon .ember-ribbon__set .ember-ribbon__stepper { gap: .25rem; height: 1.875rem; }
+.ember-ribbon__stepper-icon { color: var(--ember-ribbon-muted); }
+.ember-ribbon .ember-ribbon__set .ember-ribbon__check { height: 1.875rem; font-size: .8125rem; }
+
 /* The gallery in the panel and whole. */
 .ember-ribbon__gallery { display: flex; gap: .25rem; height: 5.125rem; padding: 2px 0; }
 .ember-ribbon__previews { display: flex; gap: .25rem; border-radius: .375rem; }
@@ -404,6 +485,7 @@
   position: fixed;
   inset: auto;
   margin: 0;
+  max-width: calc(100vw - 1rem);
   overflow: auto;
   overscroll-behavior: contain;
   border: 1px solid var(--ember-ribbon-line);
@@ -448,7 +530,17 @@
 .ember-ribbon .ember-ribbon__symbol { width: 1.8125rem; height: 1.8125rem; justify-content: center; border: 1px solid var(--ember-ribbon-line); border-radius: .3125rem; font-family: Georgia, "Times New Roman", serif; font-size: 1rem; }
 .ember-ribbon .ember-ribbon__symbol:hover { border-color: var(--ember-ribbon-accent-line); background: var(--ember-ribbon-accent-soft); }
 .ember-ribbon .ember-ribbon__unfolded { padding: .5rem 2px .25rem; }
-.ember-ribbon__unfolded > .ember-ribbon__group { border: 0; }
+.ember-ribbon__unfolded .ember-ribbon__group { border: 0; }
+/* Groups under each other, each under its name: the line's overflow, and what a chip opens. */
+.ember-ribbon__sections { display: flex; flex-direction: column; gap: .375rem; }
+.ember-ribbon__sections > .ember-ribbon__group { flex-direction: column-reverse; align-items: flex-start; gap: .25rem; border: 0; }
+.ember-ribbon__sections > .ember-ribbon__group + .ember-ribbon__group { border-top: 1px solid var(--ember-ribbon-line); padding-top: .4375rem; }
+.ember-ribbon__sections .ember-ribbon__label { align-self: stretch; margin-top: 0; text-align: start; font-weight: 600; }
+/* A section is as high as its controls: the three rows are the panel's. */
+.ember-ribbon__sections .ember-ribbon__body,
+.ember-ribbon__sections .ember-ribbon__stack,
+.ember-ribbon__sections .ember-ribbon__strips { height: auto; }
+.ember-ribbon__sections .ember-ribbon__strips { justify-content: flex-start; gap: 2px; }
 .ember-ribbon .ember-ribbon__entry--current { font-weight: 600; }
 .ember-ribbon .ember-ribbon__hint {
   width: 15.625rem;

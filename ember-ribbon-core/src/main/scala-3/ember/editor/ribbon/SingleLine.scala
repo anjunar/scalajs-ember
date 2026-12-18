@@ -27,12 +27,55 @@ object SingleLine:
     /** Whether the group `index` is in the overflow. */
     def overflows(index: Int): Boolean = shown(index) == 0
 
+  /** What a renderer measured of a tab's line, with which the solver can be asked at any width: by
+    * the renderer for the width it has, and by a test for every other.
+    *
+    * @param widths
+    *   by group, the width of each of its essentials in the form the line gives it ([[LineForm]]),
+    *   in the order in which the group keeps them
+    * @param gap
+    *   between two controls of a group
+    * @param arrow
+    *   the width of the arrow that opens a whole group, with the space before it
+    * @param divider
+    *   what a group adds after its controls
+    * @param fixed
+    *   what the line keeps at every width beside its groups
+    */
+  final class Measure(
+      val widths: Vector[Vector[Double]],
+      val gap: Double,
+      val arrow: Double,
+      val divider: Double,
+      val fixed: Double
+  ):
+
+    /** The same with more that the line keeps: the quick access items, the chips. */
+    def keeping(more: Double): Measure = new Measure(widths, gap, arrow, divider, fixed + more)
+
+    /** The line of `tab` at `width`. */
+    def solve(tab: ResolvedTab, width: Double): Line =
+      SingleLine.solve(groups(tab, widths, arrow), gap, divider, fixed, width)
+
+  /** The groups of a tab as the solver takes them, from what a renderer measured.
+    *
+    * @param widths
+    *   by group, the width of each of its essentials in the form the line gives it ([[LineForm]]),
+    *   in the order in which the group keeps them
+    * @param arrow
+    *   the width of the arrow that opens a whole group, with the space before it
+    */
+  def groups(tab: ResolvedTab, widths: Vector[Vector[Double]], arrow: Double): Vector[Group] =
+    tab.groups.zip(widths).map((group, essentials) => new Group(essentials, arrow, group.more))
+
   /** @param gap
     *   between two controls of a group
     * @param divider
     *   what a group adds after its controls
     * @param overflow
-    *   the overflow button's width, which the line always keeps
+    *   what the line keeps at every width beside its groups: the room of the overflow button, and
+    *   in a ribbon without a strip the quick access items before the groups and the chips of the
+    *   contexts that hold after them
     */
   def solve(
       groups: Vector[Group],

@@ -96,18 +96,18 @@ private[ribbon] abstract class EntryContent(parts: RibbonParts) extends PopupCon
   protected def mark(on: Boolean): dom.Element =
     if on then parts.make.icon("check", 18, "mark") else parts.make.element("span", "mark")
 
-/** A menu of commands, options and toggles (10.2). */
-private[ribbon] final class MenuContent(
-    bound: Vector[BoundEntry],
+/** A menu of commands, options and toggles (10.2): the lines as the core reads them from the
+  * editor's items, or the ribbon's own.
+  */
+private[ribbon] final class MenuContent private (
+    lines: Vector[MenuLine],
     parts: RibbonParts,
-    within: Option[dom.html.Element] = None
+    within: Option[dom.html.Element]
 ) extends EntryContent(parts):
 
   // A menu under a grid or a gallery goes into that one's element.
   val element: dom.html.Element = within.getOrElse(parts.make.element("div"))
   element.setAttribute("role", "menu")
-
-  private val lines = MenuLines.of(bound, parts.model.words.shortcut)
 
   protected val entries: Vector[dom.html.Button] = lines.flatMap {
     case MenuLine.Separator =>
@@ -145,6 +145,20 @@ private[ribbon] final class MenuContent(
     entries.find(entry =>
       entry.getAttribute("role") == "menuitemradio" && entry.getAttribute("aria-checked") == "true"
     )
+
+private[ribbon] object MenuContent:
+
+  /** The menu of a control's entries, read now. */
+  def apply(
+      bound: Vector[BoundEntry],
+      parts: RibbonParts,
+      within: Option[dom.html.Element] = None
+  ): MenuContent =
+    new MenuContent(MenuLines.of(bound, parts.model.words.shortcut), parts, within)
+
+  /** A menu of lines that are no items of the editor: the ribbon's own. */
+  def of(lines: Vector[MenuLine], parts: RibbonParts): MenuContent =
+    new MenuContent(lines, parts, None)
 
 /** The values of a field or the options of a list (5.3): the current one is checked. */
 private[ribbon] final class ListContent(
@@ -377,7 +391,7 @@ private[ribbon] object UnderContent:
       val menu = parts.make.element("div")
       element.appendChild(rule)
       element.appendChild(menu)
-      new MenuContent(extra, parts, Some(menu)): Unit
+      MenuContent(extra, parts, Some(menu)): Unit
       menu.children.toVector.collect { case entry: dom.html.Button => Vector(entry) }
 
 /** The symbols: the ones used last, then all of them (10.4). */

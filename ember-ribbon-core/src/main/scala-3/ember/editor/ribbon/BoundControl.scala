@@ -114,11 +114,16 @@ object BoundControl:
     val label: String         = RibbonLabels.panel(written)
     def items: Vector[String] = grid.id +: extra.flatMap(_.items)
 
+  /** @param icon
+    *   the drawing that stands for the number where there is no room for its caption: in the single
+    *   line
+    */
   final class Stepper private[ribbon] (
       val number: ToolbarNumber,
       written: String,
       val width: Double,
-      val caption: String
+      val caption: String,
+      val icon: Option[String] = None
   ) extends BoundControl:
     def id: String            = number.id
     val label: String         = RibbonLabels.panel(written)

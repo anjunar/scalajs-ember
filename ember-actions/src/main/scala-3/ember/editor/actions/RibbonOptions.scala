@@ -8,10 +8,12 @@ import ember.editor.toolbar.IconSet
   * gain members in 3.x (D-RB4).
   *
   * @param mode
-  *   classic or the single line; by the width by default. The single line is drawn from RB4 on:
-  *   until then every mode is the classic ribbon.
+  *   classic or the single line. By default the user chooses in the ribbon's own menu, and where
+  *   they did not the width does: classic from 960 px of the ribbon's own container, the single
+  *   line below. A ribbon of one tab is the single line whatever is asked for.
   * @param density
-  *   for a mouse or for fingers; by the pointer by default
+  *   for a mouse or for fingers; by the pointer by default, in the browser. JavaFX cannot tell a
+  *   screen for fingers from one that has a mouse as well, and takes `Auto` for a mouse.
   * @param base
   *   the definition to start from: [[DocumentRibbon.word]], [[DocumentRibbon.mail]], or an
   *   application's own

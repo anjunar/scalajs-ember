@@ -62,67 +62,136 @@ private[fxribbon] object FxControlView:
 
   import FxRibbonNodes.unit
 
-  def of(control: BoundControl, parts: FxRibbonParts): FxControlView = control match
-    case c: BoundControl.Button =>
-      val made = new FxCommandButton(c.command, c.label, c.size, parts)
-      // The way out of the tab's context is the one command the panel points to (6.2).
-      if c.leaves then made.node.getStyleClass.add("ember-ribbon-leave")
-      view(c, made.node, Vector(made.stop), () => made.refresh())
-    case c: BoundControl.Split => new FxSplitView(c, parts)
-    case c: BoundControl.Menu  =>
-      new FxMenuView(
-        c,
-        c.icon,
-        c.size,
-        parts,
-        () => MenuLines.available(c.entries),
-        () => new FxMenuContent(c.entries, parts)
-      )
-    case c: BoundControl.Choice        => choice(c, parts)
+  /** Draws a control.
+    *
+    * @param line
+    *   whether it stands in the single line: then in the form the line gives it ([[LineForm]]),
+    *   small whatever its size in the panel (8.2)
+    */
+  def of(control: BoundControl, parts: FxRibbonParts, line: Boolean = false): FxControlView =
+    if line then inLine(control, parts) else inPanel(control, parts)
+
+  private def button(
+      c: BoundControl.Button,
+      size: ControlSize,
+      parts: FxRibbonParts,
+      line: Boolean
+  ): FxControlView =
+    val made = new FxCommandButton(c.command, c.label, size, parts, line = line)
+    // The way out of the tab's context is the one command the panel points to (6.2).
+    if c.leaves then made.node.getStyleClass.add("ember-ribbon-leave")
+    view(c, made.node, Vector(made.stop), () => made.refresh())
+
+  private def menu(
+      c: BoundControl.Menu,
+      size: ControlSize,
+      parts: FxRibbonParts,
+      line: Boolean
+  ): FxControlView =
+    new FxMenuView(
+      c,
+      c.icon,
+      size,
+      parts,
+      () => MenuLines.available(c.entries),
+      () => FxMenuContent(c.entries, parts),
+      line
+    )
+
+  private def options(
+      c: BoundControl.Choice,
+      size: ControlSize,
+      parts: FxRibbonParts,
+      line: Boolean
+  ): FxControlView =
+    new FxMenuView(
+      c,
+      c.choice.icon,
+      size,
+      parts,
+      () => c.choice.state.enabled || MenuLines.available(c.extra),
+      () => FxMenuContent(c.menu, parts),
+      line
+    )
+
+  private def gallery(
+      c: BoundControl.GalleryButton,
+      size: ControlSize,
+      parts: FxRibbonParts,
+      line: Boolean
+  ): FxControlView =
+    new FxMenuView(
+      c,
+      c.gallery.icon,
+      size,
+      parts,
+      () => c.gallery.state.enabled,
+      () =>
+        if c.form == GalleryForm.Symbols then new FxSymbolContent(c.gallery, c.extra, parts)
+        else new FxCatalogueContent(c.gallery, c.extra, parts),
+      line
+    )
+
+  private def grid(
+      c: BoundControl.Grid,
+      size: ControlSize,
+      parts: FxRibbonParts,
+      line: Boolean
+  ): FxControlView =
+    new FxMenuView(
+      c,
+      c.icon,
+      size,
+      parts,
+      () => c.grid.state().enabled,
+      () => new FxPickerContent(c, parts),
+      line
+    )
+
+  private def inPanel(control: BoundControl, parts: FxRibbonParts): FxControlView = control match
+    case c: BoundControl.Button => button(c, c.size, parts, line = false)
+    case c: BoundControl.Split  => new FxSplitView(c, parts)
+    case c: BoundControl.Menu   => menu(c, c.size, parts, line = false)
+    case c: BoundControl.Choice =>
+      c.form match
+        case ChoiceForm.Segmented | ChoiceForm.RadioLarge => new FxOptionsView(c, parts)
+        case ChoiceForm.Dropdown                          => new FxDropdownView(c, parts)
+        case ChoiceForm.MenuButton                        => options(c, c.size, parts, line = false)
     case c: BoundControl.Field         => new FxFieldView(c, parts)
     case c: BoundControl.Colour        => new FxColourView(c, parts)
     case c: BoundControl.Gallery       => new FxGalleryView(c, parts)
-    case c: BoundControl.GalleryButton =>
-      new FxMenuView(
-        c,
-        c.gallery.icon,
-        c.size,
-        parts,
-        () => c.gallery.state.enabled,
-        () =>
-          if c.form == GalleryForm.Symbols then new FxSymbolContent(c.gallery, c.extra, parts)
-          else new FxCatalogueContent(c.gallery, c.extra, parts)
-      )
-    case c: BoundControl.Grid =>
-      new FxMenuView(
-        c,
-        c.icon,
-        c.size,
-        parts,
-        () => c.grid.state().enabled,
-        () => new FxPickerContent(c, parts)
-      )
-    case c: BoundControl.Stepper => new FxStepperView(c, parts)
-    case c: BoundControl.Check   => new FxCheckView(c, parts)
-    case c: BoundControl.Heading =>
+    case c: BoundControl.GalleryButton => gallery(c, c.size, parts, line = false)
+    case c: BoundControl.Grid          => grid(c, c.size, parts, line = false)
+    case c: BoundControl.Stepper       => new FxStepperView(c, parts)
+    case c: BoundControl.Check         => new FxCheckView(c, parts)
+    case c: BoundControl.Heading       =>
       view(c, parts.make.text(c.name, "ember-ribbon-heading"), Vector.empty, () => ())
     case c: BoundControl.Separator =>
       val line = new Region()
       line.getStyleClass.add("ember-ribbon-separator")
       view(c, line, Vector.empty, () => ())
 
-  private def choice(c: BoundControl.Choice, parts: FxRibbonParts): FxControlView = c.form match
-    case ChoiceForm.Segmented | ChoiceForm.RadioLarge => new FxOptionsView(c, parts)
-    case ChoiceForm.Dropdown                          => new FxDropdownView(c, parts)
-    case ChoiceForm.MenuButton                        =>
-      new FxMenuView(
-        c,
-        c.choice.icon,
-        c.size,
-        parts,
-        () => c.choice.state.enabled || MenuLines.available(c.extra),
-        () => new FxMenuContent(c.menu, parts)
-      )
+  // The forms of the single line: the core says which, this draws it.
+  private def inLine(control: BoundControl, parts: FxRibbonParts): FxControlView =
+    import ControlSize.{Medium, Small}
+    (LineForm.of(control), control) match
+      // A command without a drawing is its label.
+      case (LineForm.Button, c: BoundControl.Button) =>
+        button(c, if c.command.icon.isDefined then Small else Medium, parts, line = true)
+      case (LineForm.Split, c: BoundControl.Split) => new FxSplitView(c, parts, Some(Small), true)
+      case (LineForm.Menu, c: BoundControl.Menu)   => menu(c, Small, parts, line = true)
+      case (LineForm.Menu, c: BoundControl.Choice) => options(c, Small, parts, line = true)
+      case (LineForm.Menu, c: BoundControl.GalleryButton) => gallery(c, Small, parts, line = true)
+      case (LineForm.Menu, c: BoundControl.Grid)          => grid(c, Small, parts, line = true)
+      case (LineForm.Current, c: BoundControl.Choice)     => new FxCurrentView(c, parts)
+      case (LineForm.List, c: BoundControl.Choice)        => new FxDropdownView(c, parts, true)
+      case (LineForm.List, c: BoundControl.Gallery)       => new FxGalleryListView(c, parts)
+      case (LineForm.Field, c: BoundControl.Field)        =>
+        new FxFieldView(c, parts, Some(LineForm.fieldWidth(c.value.kind)))
+      case (LineForm.Stepper, c: BoundControl.Stepper) => new FxStepperView(c, parts, line = true)
+      case (LineForm.Colour, c: BoundControl.Colour)   => new FxColourView(c, parts, line = true)
+      // A check box is in the line what it is in the panel.
+      case _ => inPanel(control, parts)
 
   private def view(
       control: BoundControl,
@@ -135,7 +204,7 @@ private[fxribbon] object FxControlView:
     def refresh(): Unit       = read()
 
   /** Fills a button: icon over label, icon beside label, or the icon alone, with the arrow of one
-    * that opens something.
+    * that opens something. In the single line the small button's drawing is the line's size.
     */
   def fill(
       button: jfxc.ButtonBase,
@@ -143,7 +212,8 @@ private[fxribbon] object FxControlView:
       label: String,
       size: ControlSize,
       menu: Boolean,
-      make: FxRibbonNodes
+      make: FxRibbonNodes,
+      line: Boolean = false
   ): Unit =
     val name = RibbonLabels.plain(label)
     button.setAccessibleText(name)
@@ -156,7 +226,10 @@ private[fxribbon] object FxControlView:
         button.setGraphic(make.medium(icon, name, menu))
       case ControlSize.Small =>
         button.getStyleClass.add(if menu then "ember-ribbon-small-menu" else "ember-ribbon-small")
-        button.setGraphic(make.small(icon, name, menu))
+        button.setGraphic(make.small(icon, name, menu, if line then LineIcon else 18))
+
+  /** The size of a drawing in the single line, in pixels (12.3). */
+  val LineIcon: Double = 20
 
   def tipOf(size: ControlSize): FxTipPlace =
     if size == ControlSize.Medium then FxTipPlace.Start else FxTipPlace.Centre
@@ -175,7 +248,8 @@ private[fxribbon] final class FxCommandButton(
     label: String,
     size: ControlSize,
     parts: FxRibbonParts,
-    plain: Boolean = false
+    plain: Boolean = false,
+    line: Boolean = false
 ):
 
   // A command with a pressed state is a toggle button, which says so to a screen reader.
@@ -186,7 +260,7 @@ private[fxribbon] final class FxCommandButton(
     node.getStyleClass.add("ember-ribbon-quick")
     node.setAccessibleText(command.name)
     command.icon.flatMap(parts.make.icon(_, 18)).foreach(node.setGraphic(_))
-  else FxControlView.fill(node, command.icon, label, size, menu = false, parts.make)
+  else FxControlView.fill(node, command.icon, label, size, menu = false, parts.make, line)
   node.getProperties.put(FxEditorRibbon.CommandKey, command.id)
   FxRibbonNodes.onAction(node)(byKeys => parts.perform(byKeys)(command.run(parts.host)))
 
@@ -208,12 +282,21 @@ private[fxribbon] final class FxCommandButton(
     tip = if plain then FxTipPlace.Centre else FxControlView.tipOf(size)
   )
 
-/** A button that runs its item and, joined to it, an arrow that opens related ones (10.2). */
-private[fxribbon] final class FxSplitView(split: BoundControl.Split, parts: FxRibbonParts)
-    extends FxControlView(split):
+/** A button that runs its item and, joined to it, an arrow that opens related ones (10.2).
+  *
+  * @param sized
+  *   the size it is drawn in where that is not the control's own: small in the single line
+  */
+private[fxribbon] final class FxSplitView(
+    split: BoundControl.Split,
+    parts: FxRibbonParts,
+    sized: Option[ControlSize] = None,
+    line: Boolean = false
+) extends FxControlView(split):
 
   private val make  = parts.make
-  private val large = split.size == ControlSize.Large
+  private val size  = sized.getOrElse(split.size)
+  private val large = size == ControlSize.Large
 
   private val main = make.button("ember-ribbon-main")
   main.getProperties.put(FxEditorRibbon.CommandKey, split.id)
@@ -221,7 +304,7 @@ private[fxribbon] final class FxSplitView(split: BoundControl.Split, parts: FxRi
     main.setAccessibleText(split.name)
     main.getStyleClass.add("ember-ribbon-large-main")
     split.command.icon.flatMap(make.icon(_, 30)).foreach(main.setGraphic(_))
-  else FxControlView.fill(main, split.command.icon, split.label, split.size, menu = false, make)
+  else FxControlView.fill(main, split.command.icon, split.label, size, menu = false, make, line)
   FxRibbonNodes.onAction(main)(byKeys => parts.perform(byKeys)(split.command.run(parts.host)))
 
   private val more = make.button("ember-ribbon-more")
@@ -246,7 +329,7 @@ private[fxribbon] final class FxSplitView(split: BoundControl.Split, parts: FxRi
   node.getStyleClass.add("ember-ribbon-split")
 
   private def unfold(byKeys: Boolean): Unit =
-    if more.available then parts.popups.toggle(node, byKeys)(new FxMenuContent(split.menu, parts))
+    if more.available then parts.popups.toggle(node, byKeys)(FxMenuContent(split.menu, parts))
 
   def refresh(): Unit =
     main.available = split.command.state.enabled
@@ -260,7 +343,7 @@ private[fxribbon] final class FxSplitView(split: BoundControl.Split, parts: FxRi
       node,
       () => unfold(byKeys = true),
       Some(() => unfold(byKeys = true)),
-      FxControlView.tipOf(split.size),
+      FxControlView.tipOf(size),
       split.menu.flatMap(_.items)
     )
   )
@@ -272,11 +355,12 @@ private[fxribbon] final class FxMenuView(
     size: ControlSize,
     parts: FxRibbonParts,
     available: () => Boolean,
-    content: () => FxPopupContent
+    content: () => FxPopupContent,
+    line: Boolean = false
 ) extends FxControlView(bound):
 
   val node: FxRibbonButton = parts.make.button()
-  FxControlView.fill(node, icon, bound.label, size, menu = true, parts.make)
+  FxControlView.fill(node, icon, bound.label, size, menu = true, parts.make, line)
   node.setAccessibleRole(AccessibleRole.MENU_BUTTON)
   node.getProperties.put(FxEditorRibbon.MenuKey, bound.id)
   FxRibbonNodes.onAction(node)(unfold)
@@ -343,9 +427,14 @@ private[fxribbon] final class FxOptionsView(bound: BoundControl.Choice, parts: F
     )
   }
 
-/** A list that shows the current option of a choice: a combo box one only selects from. */
-private[fxribbon] final class FxDropdownView(bound: BoundControl.Choice, parts: FxRibbonParts)
-    extends FxControlView(bound):
+/** A list that shows the current option of a choice: a combo box one only selects from. In the
+  * single line it has the line's width, and a longer name ends in an ellipsis.
+  */
+private[fxribbon] final class FxDropdownView(
+    bound: BoundControl.Choice,
+    parts: FxRibbonParts,
+    line: Boolean = false
+) extends FxControlView(bound):
 
   val node: FxRibbonButton = parts.make.button("ember-ribbon-dropdown")
   node.setAccessibleRole(AccessibleRole.COMBO_BOX)
@@ -358,6 +447,7 @@ private[fxribbon] final class FxDropdownView(bound: BoundControl.Choice, parts: 
   row.setAlignment(Pos.CENTER_LEFT)
   row.setMouseTransparent(true)
   row.minWidthProperty.bind(node.widthProperty.subtract(11 * FxRibbonNodes.unit))
+  if line then FxLineList.fit(node, row, shown)
   node.setGraphic(row)
   FxRibbonNodes.onAction(node)(unfold)
 
@@ -438,23 +528,28 @@ private[fxribbon] final class FxCheckView(bound: BoundControl.Check, parts: FxRi
 /** A colour: a glyph over a bar in the colour used last, which it applies, and the arrow to the
   * swatches (10.3).
   */
-private[fxribbon] final class FxColourView(bound: BoundControl.Colour, parts: FxRibbonParts)
-    extends FxControlView(bound):
+private[fxribbon] final class FxColourView(
+    bound: BoundControl.Colour,
+    parts: FxRibbonParts,
+    line: Boolean = false
+) extends FxControlView(bound):
 
   import FxRibbonNodes.unit
 
   private val make = parts.make
 
-  private val main = make.button("ember-ribbon-main", "ember-ribbon-small")
+  private val main = make.button("ember-ribbon-main", "ember-ribbon-small", "ember-ribbon-colour")
   main.setAccessibleText(bound.name)
   main.getProperties.put(FxEditorRibbon.CommandKey, bound.id)
-  private val bar = make.patch(0, 16, 3)
+  private val bar = make.patch(0, if line then 17 else 16, 3)
   bar.setArcWidth(2 * unit)
   bar.setArcHeight(2 * unit)
   private val glyph = new VBox()
   glyph.setAlignment(Pos.CENTER)
   glyph.setMouseTransparent(true)
-  bound.colour.icon.flatMap(make.icon(_, 17)).foreach(glyph.getChildren.add(_))
+  bound.colour.icon
+    .flatMap(make.icon(_, if line then 18 else 17))
+    .foreach(glyph.getChildren.add(_))
   VBox.setMargin(bar, new Insets(-1 * unit, 0, 0, 0))
   glyph.getChildren.add(bar)
   main.setGraphic(glyph)
@@ -618,3 +713,99 @@ private[fxribbon] final class FxGalleryView(bound: BoundControl.Gallery, parts: 
 /** A row that takes the keyboard's focus as one control: the gallery's previews. */
 private[fxribbon] final class FxFocusRow(spacing: Double) extends HBox(spacing):
   setFocusTraversable(false)
+
+/** A list of the single line: as wide as the line gives it, its text cut where it does not fit. */
+private[fxribbon] object FxLineList:
+
+  def fit(node: jfxc.ButtonBase, row: HBox, shown: jfxc.Label): Unit =
+    node.getStyleClass.add("ember-ribbon-line-list")
+    row.prefWidthProperty.bind(node.widthProperty.subtract(11 * FxRibbonNodes.unit))
+    row.maxWidthProperty.bind(node.widthProperty.subtract(11 * FxRibbonNodes.unit))
+    shown.setMinWidth(0)
+    shown.setTextOverrun(jfxc.OverrunStyle.ELLIPSIS)
+
+/** A choice the panel draws as one button per option, in the single line (8.2): one button that
+  * wears the current option's drawing and opens all of them as a menu.
+  */
+private[fxribbon] final class FxCurrentView(bound: BoundControl.Choice, parts: FxRibbonParts)
+    extends FxControlView(bound):
+
+  private val make = parts.make
+
+  val node: FxRibbonButton = make.button("ember-ribbon-small-menu")
+  node.setAccessibleRole(AccessibleRole.MENU_BUTTON)
+  node.setAccessibleText(bound.name)
+  node.getProperties.put(FxEditorRibbon.MenuKey, bound.id)
+  FxRibbonNodes.onAction(node)(unfold)
+
+  private def unfold(byKeys: Boolean): Unit =
+    if node.available then parts.popups.toggle(node, byKeys)(FxMenuContent(bound.menu, parts))
+
+  private var shown: Option[Option[String]] = None
+
+  def refresh(): Unit =
+    val state = bound.choice.state
+    node.available = state.enabled || MenuLines.available(bound.extra)
+    // The choice's own drawing where the selection holds several of its options, or none.
+    val icon = state.current
+      .flatMap(bound.choice.options.lift)
+      .flatMap(_.icon)
+      .orElse(bound.choice.icon)
+      .orElse(bound.choice.options.headOption.flatMap(_.icon))
+    if !shown.contains(icon) then
+      shown = Some(icon)
+      node.setGraphic(make.small(icon, bound.name, menu = true, FxControlView.LineIcon))
+
+  val stops: Vector[FxStop] = Vector(
+    new FxStop(
+      bound.id,
+      bound.name,
+      node,
+      node,
+      () => unfold(byKeys = true),
+      Some(() => unfold(byKeys = true)),
+      holds = LineForm.holds(bound)
+    )
+  )
+
+/** The styles in the single line (8.2): a list that shows the current one and opens the gallery
+  * whole, with its previews.
+  */
+private[fxribbon] final class FxGalleryListView(bound: BoundControl.Gallery, parts: FxRibbonParts)
+    extends FxControlView(bound):
+
+  val node: FxRibbonButton = parts.make.button("ember-ribbon-dropdown")
+  node.setAccessibleRole(AccessibleRole.COMBO_BOX)
+  node.setAccessibleText(bound.name)
+  node.getProperties.put(FxEditorRibbon.MenuKey, bound.id)
+
+  private val shown = parts.make.text("", "ember-ribbon-dropdown-label")
+  private val row   = new HBox(shown, FxRibbonNodes.grow())
+  parts.make.icon("keyboard_arrow_down", 16).foreach(row.getChildren.add(_))
+  row.setAlignment(Pos.CENTER_LEFT)
+  row.setMouseTransparent(true)
+  row.minWidthProperty.bind(node.widthProperty.subtract(11 * FxRibbonNodes.unit))
+  FxLineList.fit(node, row, shown)
+  node.setGraphic(row)
+  FxRibbonNodes.onAction(node)(unfold)
+
+  private def unfold(byKeys: Boolean): Unit =
+    if node.available then
+      parts.popups.toggle(node, byKeys)(new FxCatalogueContent(bound.gallery, bound.extra, parts))
+
+  def refresh(): Unit =
+    val state = bound.gallery.state
+    node.available = state.enabled
+    shown.setText(state.current.flatMap(bound.gallery.entries.lift).fold("")(_.label))
+
+  val stops: Vector[FxStop] = Vector(
+    new FxStop(
+      bound.id,
+      bound.name,
+      node,
+      node,
+      () => unfold(byKeys = true),
+      Some(() => unfold(byKeys = true)),
+      holds = bound.items
+    )
+  )

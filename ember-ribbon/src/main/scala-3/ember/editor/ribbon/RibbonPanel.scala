@@ -70,7 +70,7 @@ private[ribbon] final class LayoutView(
     val button = make.button()
     ControlView.fill(button, group.icon, group.label, ControlSize.Large, menu = true, make)
     button.setAttribute("data-collapsed", group.id)
-    button.setAttribute("data-menu", LayoutView.collapsedId(group.id))
+    button.setAttribute("data-menu", RibbonModel.groupStop(group.id))
     button.setAttribute("aria-haspopup", "true")
     button.setAttribute("aria-expanded", "false")
     def unfold(byKeys: Boolean): Unit =
@@ -78,7 +78,7 @@ private[ribbon] final class LayoutView(
     RibbonParts.onClick(button)(event => unfold(RibbonParts.byKeys(event)))
     body.appendChild(button)
     new Stop(
-      LayoutView.collapsedId(group.id),
+      RibbonModel.groupStop(group.id),
       group.name,
       button,
       button,
@@ -126,10 +126,6 @@ private[ribbon] final class LayoutView(
     views.foreach(_.refresh())
     for stop <- launcher; command <- group.launcher do
       ControlView.enable(stop.element, command.state.enabled)
-
-private[ribbon] object LayoutView:
-
-  def collapsedId(group: String): String = s"group:$group"
 
 /** The arrow keys over the stops of a panel (9.3): by geometry, with the line of travel kept. */
 private[ribbon] final class StopWalk(
@@ -195,16 +191,40 @@ private[ribbon] final class StopWalk(
         stop.element.focus()
         true
 
+/** A group in a popup, in the widest of its layouts that the page has room for: the first that is
+  * no wider than `width`, or the narrowest.
+  */
+private[ribbon] object FittedLayout:
+
+  def of(
+      group: ResolvedGroup,
+      view: LayoutView,
+      width: Double,
+      parts: RibbonParts
+  ): LayoutView =
+    var shown = view
+    var at    = 0
+    while shown.element.getBoundingClientRect().width > width && at + 1 < group.layouts.size do
+      at += 1
+      val next = new LayoutView(group, Some(group.layouts(at)), parts)
+      next.refresh()
+      shown.element.parentNode.replaceChild(next.element, shown.element)
+      shown = next
+    shown
+
 /** A collapsed group's popup: its widest layout, its label, its launcher (10.6). */
 private[ribbon] final class UnfoldedContent(group: ResolvedGroup, parts: RibbonParts)
     extends PopupContent:
 
-  private val view = new LayoutView(group, group.layouts.headOption, parts)
+  private var view = new LayoutView(group, group.layouts.headOption, parts)
   view.refresh()
 
-  def element: dom.html.Element = view.element
+  val element: dom.html.Element = parts.make.element("div", "fold")
+  element.appendChild(view.element)
 
   override def classes: Vector[String] = Vector("unfolded")
+
+  override def fit(width: Double): Unit = view = FittedLayout.of(group, view, width, parts)
 
   private val walk = new StopWalk(
     () => view.stops.map((column, stop) => (0, column, stop)),
@@ -228,10 +248,31 @@ private[ribbon] final class UnfoldedContent(group: ResolvedGroup, parts: RibbonP
 
   override def refresh(): Unit = view.refresh()
 
-/** The panel of one tab: its groups in the layouts the width allows (7.3 and 13.2). The layouts are
-  * built and measured once, out of sight, when the tab is first shown; the solver then chooses.
+/** What the panel shows of one tab, in the classic ribbon or in the single line: built and measured
+  * once, out of sight, when the tab is first shown; a solver of the core then chooses for the
+  * width.
   */
-private[ribbon] final class TabPanel(val tab: ResolvedTab, parts: RibbonParts):
+private[ribbon] trait PanelView:
+
+  def tab: ResolvedTab
+
+  /** Shows what `width` allows in `target`; answers whether anything changed. */
+  def show(target: dom.html.Element, measurer: dom.html.Element, width: Double): Boolean
+
+  /** The stops shown, with their group and their column. */
+  def stops: Vector[(Int, Int, Stop)]
+
+  /** The stop that reaches an item now: the control itself, or what it is folded into. */
+  def stopFor(id: String): Option[(Int, Int, Stop)]
+
+  def refresh(): Unit
+
+  /** Measures again the next time: a font arrived, or the text grew. */
+  def forget(): Unit
+
+/** The panel of one tab: its groups in the layouts the width allows (7.3 and 13.2).
+  */
+private[ribbon] final class TabPanel(val tab: ResolvedTab, parts: RibbonParts) extends PanelView:
 
   private val make = parts.make
 
@@ -308,3 +349,308 @@ private[ribbon] final class TabPanel(val tab: ResolvedTab, parts: RibbonParts):
     now.find(_._3.id == id).orElse(now.find(_._3.holds.contains(id.takeWhile(_ != ':'))))
 
   def refresh(): Unit = shown.foreach(_.refresh())
+
+/** Groups under each other, each under its name and in its widest layout (10.6): what the single
+  * line's overflow holds, and what the chip of a context opens in a ribbon without a strip.
+  */
+private[ribbon] final class GroupsContent(groups: Vector[ResolvedGroup], parts: RibbonParts)
+    extends PopupContent:
+
+  private var views = groups.map(group => new LayoutView(group, group.layouts.headOption, parts))
+
+  val element: dom.html.Element = parts.make.element("div", "sections")
+  views.foreach { view =>
+    view.refresh()
+    element.appendChild(view.element)
+  }
+
+  override def classes: Vector[String] = Vector("unfolded")
+
+  override def fit(width: Double): Unit =
+    views = groups.zip(views).map((group, view) => FittedLayout.of(group, view, width, parts))
+
+  // One group for the arrow keys, so that up and down go on from one section into the next; the
+  // columns count on through the sections, so that sideways no control is passed over.
+  private def places: Vector[(Int, Int, Stop)] =
+    views
+      .foldLeft((Vector.empty[(Int, Int, Stop)], 0)) { case ((known, from), view) =>
+        val here = view.stops.map((column, stop) => (0, from + column, stop))
+        (known ++ here, from + view.stops.map(_._1).maxOption.fold(0)(_ + 1))
+      }
+      ._1
+
+  private val walk = new StopWalk(() => places, () => false, _ => ())
+
+  def focus(): Unit = places.headOption.foreach(_._3.element.focus())
+
+  /** Goes on to a control of one of the groups, for a key tip typed (9.5). */
+  def press(id: String): Boolean =
+    val all   = places.map(_._3)
+    val found = all
+      .find(_.id == id)
+      .orElse(all.find(_.holds.contains(id)))
+      .orElse(all.find(_.holds.contains(id.takeWhile(_ != ':'))))
+    found.foreach { stop =>
+      stop.element.focus()
+      stop.press()
+    }
+    found.isDefined
+
+  def key(event: dom.KeyboardEvent): Boolean = walk.key(event)
+
+  override def refresh(): Unit = views.foreach(_.refresh())
+
+/** What a ribbon without a strip has in its line beside its one tab's groups (8.3): the quick
+  * access items before them, and after them the chips of the contexts that hold. With a strip the
+  * line has neither.
+  */
+private[ribbon] final class LineEnds(
+    val lead: Vector[dom.html.Element] = Vector.empty,
+    val leadStops: Vector[Stop] = Vector.empty,
+    val chips: Vector[dom.html.Element] = Vector.empty,
+    val chipStops: Vector[Stop] = Vector.empty
+)
+
+/** The single line of one tab (8.2 and 13.2): each group's essentials as small controls in one row,
+  * the arrow that opens the whole group, and behind the overflow button the groups the row has no
+  * room for.
+  */
+private[ribbon] final class LinePanel(
+    val tab: ResolvedTab,
+    parts: RibbonParts,
+    ends: () => LineEnds
+) extends PanelView:
+
+  private val make = parts.make
+
+  // A group in the line: every essential in the form the line gives it, and the group's arrow.
+  private final class Group(val group: ResolvedGroup):
+
+    val element: dom.html.Element = make.element("div", "set")
+    element.setAttribute("role", "group")
+    element.setAttribute("aria-label", group.name)
+    element.setAttribute("data-group", group.id)
+
+    // In the order in which the group keeps them.
+    val views: Vector[ControlView] =
+      group.essentials.map(control => ControlView.of(control, parts, line = true))
+
+    val arrow: dom.html.Button = make.button("all")
+    arrow.setAttribute("data-menu", RibbonModel.groupStop(group.id))
+    arrow.setAttribute("aria-label", parts.word("ribbon-group-all", group.name))
+    arrow.setAttribute("aria-haspopup", "true")
+    arrow.setAttribute("aria-expanded", "false")
+    arrow.appendChild(make.icon("keyboard_arrow_down", 14))
+    RibbonParts.onClick(arrow)(event => unfold(RibbonParts.byKeys(event)))
+
+    private def unfold(byKeys: Boolean): Unit =
+      parts.popups.toggle(arrow, arrow, byKeys, group.name)(new UnfoldedContent(group, parts))
+
+    private var count = -1
+    private var kept  = Vector.empty[ControlView]
+    private var all   = Option.empty[Stop]
+
+    /** Shows the first `count` essentials, where they stand in the widest layout, and the arrow
+      * while the group holds more.
+      */
+    def show(count: Int): Unit = if count != this.count then
+      this.count = count
+      val line = group.line(count)
+      kept = line.flatMap(control => group.essentials.zip(views).find(_._1 eq control).map(_._2))
+      all = Option.when(group.more(count)) {
+        new Stop(
+          RibbonModel.groupStop(group.id),
+          parts.word("ribbon-group-all", group.name),
+          arrow,
+          arrow,
+          () => unfold(byKeys = true),
+          Some(() => unfold(byKeys = true)),
+          // What the line does not show of the group: its key tips are typed on the arrow.
+          holds = (group
+            .folded(count)
+            .flatMap(control =>
+              KeyTips.targetsOf(control).map(_.id) ++ control.items
+            ) ++ group.launcher.map(_.id)).distinct
+        )
+      }
+      while element.firstChild != null do element.removeChild(element.firstChild)
+      kept.foreach(view => element.appendChild(view.element))
+      if all.isDefined then element.appendChild(arrow)
+
+    /** Every essential and the arrow, to be measured. */
+    def spread(): Unit =
+      count = -1
+      while element.firstChild != null do element.removeChild(element.firstChild)
+      views.foreach(view => element.appendChild(view.element))
+      element.appendChild(arrow)
+
+    def stops: Vector[Stop] = kept.flatMap(_.stops) ++ all
+
+    def refresh(): Unit = kept.foreach(_.refresh())
+
+    /** What stands for the group among the key tips when it is in the overflow. */
+    def held: Vector[String] =
+      (group.folded(0).flatMap(control => KeyTips.targetsOf(control).map(_.id) ++ control.items) ++
+        group.launcher.map(_.id)).distinct
+
+  private lazy val sets: Vector[Group] = tab.groups.map(new Group(_))
+
+  // After each group; the last one's has no hairline.
+  private lazy val gaps: Vector[dom.html.Element] = sets.map { _ =>
+    val made = make.element("span", "gap")
+    made.setAttribute("aria-hidden", "true")
+    made
+  }
+
+  private val space = make.element("span", "space")
+  space.setAttribute("aria-hidden", "true")
+
+  private val over: dom.html.Button = make.button("overflow")
+  over.setAttribute("data-menu", RibbonModel.Overflow)
+  over.setAttribute("aria-label", parts.word("ribbon-overflow"))
+  over.setAttribute("aria-haspopup", "true")
+  over.setAttribute("aria-expanded", "false")
+  over.appendChild(make.icon("more_horiz", 20))
+  RibbonParts.onClick(over)(event => overflow(RibbonParts.byKeys(event)))
+
+  private def overflow(byKeys: Boolean): Unit =
+    val groups = sets.zip(chosen).collect { case (set, 0) => set.group }
+    if groups.nonEmpty then
+      parts.popups.toggle(over, over, byKeys, parts.word("ribbon-overflow"))(
+        new GroupsContent(groups, parts)
+      )
+
+  // With the room of the overflow button as what the line keeps.
+  private var measured: Option[SingleLine.Measure] = None
+  private var chosen: Vector[Int]                  = Vector.empty
+  private var fixed                                = 0.0
+  private var composed                             = Vector.empty[dom.Element]
+  private var shownEnds                            = new LineEnds()
+
+  /** How many essentials each group shows; none for a group in the overflow. */
+  def shown: Vector[Int] = chosen
+
+  /** What the line was measured at, once the tab was shown, with all that it keeps at every width:
+    * the room of the overflow button, the quick access items and the chips.
+    */
+  def measure: Option[SingleLine.Measure] = measured.map(_.keeping(fixed))
+
+  def forget(): Unit = measured = None
+
+  private def view: dom.Window =
+    make.document.asInstanceOf[dom.HTMLDocument].defaultView
+
+  private def outer(element: dom.Element): Double =
+    val style              = view.getComputedStyle(element)
+    def px(length: String) = length.stripSuffix("px").toDoubleOption.getOrElse(0.0)
+    element.getBoundingClientRect().width + px(style.marginLeft) + px(style.marginRight)
+
+  private def measureAll(measurer: dom.html.Element): SingleLine.Measure =
+    measured.getOrElse {
+      sets.foreach { set =>
+        set.spread()
+        // A label is written by its state: a list shows its current entry.
+        set.views.foreach(_.refresh())
+        measurer.appendChild(set.element)
+      }
+      val probe = make.element("span", "gap")
+      measurer.appendChild(probe)
+      measurer.appendChild(over)
+      val gap = sets.headOption.fold(0.0) { set =>
+        view
+          .getComputedStyle(set.element)
+          .getPropertyValue("column-gap")
+          .stripSuffix("px")
+          .toDoubleOption
+          .getOrElse(0.0)
+      }
+      val read = new SingleLine.Measure(
+        sets.map(_.views.map(view => outer(view.element))),
+        gap,
+        sets.headOption.fold(0.0)(set => outer(set.arrow)) + gap,
+        outer(probe),
+        outer(over)
+      )
+      while measurer.firstChild != null do measurer.removeChild(measurer.firstChild)
+      chosen = Vector.empty
+      composed = Vector.empty
+      measured = Some(read)
+      read
+    }
+
+  // The ends are measured where they stand, or out of sight before they stand anywhere.
+  private def widthOf(now: LineEnds, measurer: dom.html.Element): Double =
+    (now.lead ++ now.chips).map { element =>
+      if !element.isConnected then measurer.appendChild(element)
+      outer(element)
+    }.sum
+
+  def show(target: dom.html.Element, measurer: dom.html.Element, width: Double): Boolean =
+    val line = measureAll(measurer)
+    val now  = ends()
+    fixed = widthOf(now, measurer)
+    val solved = line.keeping(fixed).solve(tab, width).shown
+    val last   = solved.lastIndexWhere(_ > 0)
+    val groups = sets.indices.toVector.filter(solved(_) > 0).flatMap { index =>
+      Vector[dom.Element](sets(index).element, gaps(index))
+    }
+    val wanted = now.lead ++ groups ++ Vector(space) ++ now.chips ++
+      Option.when(solved.contains(0))(over)
+    if solved == chosen && wanted.size == composed.size &&
+      wanted.zip(composed).forall(_ eq _) && (space.parentNode eq target)
+    then false
+    else
+      val focused = target.ownerDocument.asInstanceOf[dom.HTMLDocument].activeElement
+      val had     = Option(focused).filter(target.contains).flatMap { element =>
+        stops.map(_._3).find(_.element eq element)
+      }
+      chosen = solved
+      shownEnds = now
+      sets.zip(solved).foreach { (set, count) =>
+        if count > 0 then
+          set.show(count)
+          set.refresh()
+      }
+      gaps.zipWithIndex.foreach((gap, index) =>
+        RibbonDom.set(gap, "data-last", Option.when(index == last)(""))
+      )
+      composed = wanted
+      while target.firstChild != null do target.removeChild(target.firstChild)
+      wanted.foreach(target.appendChild(_))
+      // What had the focus is another element now, or behind an arrow.
+      had.foreach(stop => stopFor(stop.id).foreach(_._3.element.focus()))
+      true
+
+  private def overflowStop: Option[Stop] = Option.when(chosen.contains(0)) {
+    new Stop(
+      RibbonModel.Overflow,
+      parts.word("ribbon-overflow"),
+      over,
+      over,
+      () => overflow(byKeys = true),
+      Some(() => overflow(byKeys = true)),
+      holds = sets.zip(chosen).collect { case (set, 0) => set.held }.flatten.distinct
+    )
+  }
+
+  // One row: each control is a column of its own, in the line's order. The quick access items are
+  // a group before the tab's, the chips and the overflow one after them.
+  def stops: Vector[(Int, Int, Stop)] =
+    val lead   = shownEnds.leadStops.zipWithIndex.map((stop, at) => (0, at, stop))
+    val groups = sets.zip(chosen).zipWithIndex.flatMap { case ((set, count), index) =>
+      if count > 0 then set.stops.zipWithIndex.map((stop, at) => (index + 1, at, stop))
+      else Vector.empty
+    }
+    val trail = (shownEnds.chipStops ++ overflowStop).zipWithIndex.map((stop, at) =>
+      (sets.size + 1, at, stop)
+    )
+    lead ++ groups ++ trail
+
+  def stopFor(id: String): Option[(Int, Int, Stop)] =
+    val now = stops
+    now
+      .find(_._3.id == id)
+      .orElse(now.find(_._3.holds.contains(id)))
+      .orElse(now.find(_._3.holds.contains(id.takeWhile(_ != ':'))))
+
+  def refresh(): Unit = sets.zip(chosen).foreach((set, count) => if count > 0 then set.refresh())

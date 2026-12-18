@@ -7,18 +7,24 @@ import javafx.scene.shape.Rectangle
 import javafx.scene.{AccessibleAttribute, AccessibleRole, Node}
 
 /** The ribbon's frame (docs/RIBBON-PLAN.md, 14.1 and 14.3): the strip over the panel. It is as wide
-  * as its place, never asks for more, and its height does not depend on its width, so that the
-  * document under it stands still; its width decides the groups' layouts, which `arrange` chooses
-  * before the panel lays them out.
+  * as its place and never asks for more. Its width decides its look, classic or the single line
+  * (8.1), and with it its height, which it tells for a width before it has it; in one look the
+  * height does not depend on the width, so that the document under it stands still. The width
+  * decides the groups' layouts as well, which `arrange` chooses before the panel lays them out.
   *
   * Collapsed to its tabs, the ribbon shows the panel over the document: out of the frame's height.
+  *
+  * @param heights
+  *   the heights of the strip and of the panel at a width, in pixels of the scene; a ribbon without
+  *   a strip has none
   */
 private[fxribbon] final class FxRibbonPane(
     strip: Region,
     surface: Region,
     measurer: Pane,
     layer: Pane,
-    arrange: () => Unit
+    arrange: () => Unit,
+    heights: Double => (Double, Double)
 ) extends Region:
 
   import FxRibbonNodes.unit
@@ -59,24 +65,33 @@ private[fxribbon] final class FxRibbonPane(
     pseudoClassStateChanged(FxRibbonPane.Collapsed, over && !shown)
     requestLayout()
 
+  // The height follows from the width: what stands under the ribbon asks for it with the width it
+  // will give.
+  override def getContentBias: javafx.geometry.Orientation = javafx.geometry.Orientation.HORIZONTAL
+
   override protected def computeMinWidth(height: Double): Double  = 0
   override protected def computePrefWidth(height: Double): Double = 0
   override protected def computeMinHeight(width: Double): Double  = computePrefHeight(width)
   override protected def computePrefHeight(width: Double): Double =
-    (if over then FxRibbonPane.Strip else FxRibbonPane.Strip + FxRibbonPane.Panel) * unit
+    val (top, panel) = heights(if width < 0 then getWidth else width)
+    if over then top else top + panel
 
   override protected def layoutChildren(): Unit =
     arrange()
-    val top = FxRibbonPane.Strip * unit
-    surface.resizeRelocate(0, top, getWidth, FxRibbonPane.Panel * unit)
-    strip.resizeRelocate(0, 0, getWidth, top + unit)
-    layer.resizeRelocate(0, 0, getWidth, top + FxRibbonPane.Panel * unit)
+    val (top, panel) = heights(getWidth)
+    surface.resizeRelocate(0, top, getWidth, panel)
+    strip.setVisible(top > 0)
+    if top > 0 then strip.resizeRelocate(0, 0, getWidth, top + unit)
+    layer.resizeRelocate(0, 0, getWidth, top + panel)
 
 private[fxribbon] object FxRibbonPane:
 
-  /** The heights of the strip and of the panel, in pixels (12.3). */
+  /** The heights of the strip and of the panel, in pixels (12.3): the classic panel's three rows,
+    * and the single line's one.
+    */
   val Strip: Double = 36
   val Panel: Double = 110
+  val Line: Double  = 44
 
   val Overlaid: PseudoClass  = PseudoClass.getPseudoClass("overlaid")
   val Collapsed: PseudoClass = PseudoClass.getPseudoClass("collapsed")
@@ -120,12 +135,16 @@ private[fxribbon] final class FxScrollRow(row: HBox) extends Region:
     requestLayout()
     watched()
 
-  /** Scrolls a node of the row into sight. */
-  def reveal(node: Node): Unit =
+  /** Scrolls a node of the row into sight.
+    *
+    * @param inset
+    *   the room it keeps from an end the row is scrolled away at: a button may stand there
+    */
+  def reveal(node: Node, inset: Double = 0): Unit =
     if getWidth > 0 && room > 0 && node.getScene != null then
       val box = row.sceneToLocal(node.localToScene(node.getLayoutBounds))
-      if box.getMinX < at then position = box.getMinX
-      else if box.getMaxX > at + getWidth then position = box.getMaxX - getWidth
+      if box.getMinX - inset < at then position = box.getMinX - inset
+      else if box.getMaxX + inset > at + getWidth then position = box.getMaxX + inset - getWidth
 
   override protected def computeMinWidth(height: Double): Double  = 0
   override protected def computePrefWidth(height: Double): Double = wide
@@ -137,8 +156,65 @@ private[fxribbon] final class FxScrollRow(row: HBox) extends Region:
     window.setHeight(getHeight)
     row.resizeRelocate(-at, 0, math.max(getWidth, wide), getHeight)
 
+/** The tabs of the strip in the room there is for them (F-RB23): too narrow for its tabs the row
+  * scrolls, by the wheel, by the arrow keys that walk the tabs, and by a button at each end where
+  * tabs are out of sight, which says that there are more.
+  */
+private[fxribbon] final class FxTabSpace(row: FxScrollRow, parts: FxRibbonParts) extends Region:
+
+  import FxRibbonNodes.unit
+
+  private def scroller(icon: String, word: String, by: Double): FxRibbonButton =
+    val made = parts.make.button("ember-ribbon-more-tabs")
+    made.setAccessibleText(parts.word(word))
+    parts.make.icon(icon, 18).foreach(made.setGraphic(_))
+    made.setOnAction(_ => row.position = row.position + by * row.getWidth)
+    made.setVisible(false)
+    made
+
+  /** The buttons at the start and at the end, shown where tabs are out of sight. */
+  val earlier: FxRibbonButton = scroller("chevron_left", "ribbon-tabs-start", -0.6)
+  val later: FxRibbonButton   = scroller("chevron_right", "ribbon-tabs-end", 0.6)
+
+  getChildren.addAll(row, earlier, later)
+  row.onScroll(() => ends())
+  setOnScroll { event =>
+    val by = if event.getDeltaX != 0 then event.getDeltaX else event.getDeltaY
+    if row.room > 0 && by != 0 then
+      row.position = row.position - by
+      event.consume()
+  }
+
+  private def ends(): Unit =
+    earlier.setVisible(row.position > 1)
+    later.setVisible(row.position < row.room - 1)
+
+  /** Brings a tab into sight, clear of the buttons at the ends. */
+  def reveal(node: Node): Unit =
+    row.reveal(node, FxTabSpace.Scroll * unit)
+    ends()
+
+  override protected def computeMinWidth(height: Double): Double  = 0
+  override protected def computePrefWidth(height: Double): Double = row.prefWidth(height)
+  override protected def computePrefHeight(width: Double): Double = row.prefHeight(width)
+
+  override protected def layoutChildren(): Unit =
+    row.resizeRelocate(0, 0, getWidth, getHeight)
+    ends()
+    val (wide, high) = (20 * unit, 24 * unit)
+    // Beside the tabs that are not selected: over the panel's line by as much as they are.
+    val top = getHeight - high - 5 * unit
+    earlier.resizeRelocate(0, top, wide, high)
+    later.resizeRelocate(getWidth - wide, top, wide, high)
+
+private[fxribbon] object FxTabSpace:
+
+  /** The room a tab keeps from an end the strip is scrolled away at, in pixels. */
+  val Scroll: Double = 22
+
 /** The panel: its row of groups, and at its ends what scrolls it where it is too narrow. */
-private[fxribbon] final class FxRibbonSurface(row: FxScrollRow) extends Region:
+private[fxribbon] final class FxRibbonSurface(row: FxScrollRow, height: () => Double)
+    extends Region:
 
   getStyleClass.add("ember-ribbon-panel")
   setAccessibleRole(AccessibleRole.TOOL_BAR)
@@ -169,8 +245,7 @@ private[fxribbon] final class FxRibbonSurface(row: FxScrollRow) extends Region:
     back.setVisible(row.position > 1)
     forward.setVisible(row.position < row.room - 1)
 
-  override protected def computePrefHeight(width: Double): Double =
-    FxRibbonPane.Panel * FxRibbonNodes.unit
+  override protected def computePrefHeight(width: Double): Double = height()
 
   override protected def layoutChildren(): Unit =
     val side = 20 * FxRibbonNodes.unit

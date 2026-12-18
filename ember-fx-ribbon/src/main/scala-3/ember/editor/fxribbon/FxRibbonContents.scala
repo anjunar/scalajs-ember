@@ -117,15 +117,17 @@ private[fxribbon] abstract class FxEntryContent(parts: FxRibbonParts) extends Fx
     icon.getStyleClass.add("ember-ribbon-mark")
     icon
 
-/** A menu of commands, options and toggles (docs/RIBBON-PLAN.md, 10.2). */
-private[fxribbon] final class FxMenuContent(bound: Vector[BoundEntry], parts: FxRibbonParts)
+/** A menu of commands, options and toggles (docs/RIBBON-PLAN.md, 10.2): the lines as the core reads
+  * them from the editor's items, or the ribbon's own.
+  */
+private[fxribbon] final class FxMenuContent private (lines: Vector[MenuLine], parts: FxRibbonParts)
     extends FxEntryContent(parts):
 
   node.setAccessibleRole(AccessibleRole.CONTEXT_MENU)
 
   private var current = Option.empty[jfxc.Button]
 
-  MenuLines.of(bound, parts.model.words.shortcut).foreach {
+  lines.foreach {
     case MenuLine.Separator =>
       val rule = new Region()
       rule.getStyleClass.add("ember-ribbon-rule")
@@ -148,6 +150,16 @@ private[fxribbon] final class FxMenuContent(bound: Vector[BoundEntry], parts: Fx
   }
 
   protected def start: Option[jfxc.Button] = current
+
+private[fxribbon] object FxMenuContent:
+
+  /** The menu of a control's entries, read now. */
+  def apply(bound: Vector[BoundEntry], parts: FxRibbonParts): FxMenuContent =
+    new FxMenuContent(MenuLines.of(bound, parts.model.words.shortcut), parts)
+
+  /** A menu of lines that are no items of the editor: the ribbon's own. */
+  def of(lines: Vector[MenuLine], parts: FxRibbonParts): FxMenuContent =
+    new FxMenuContent(lines, parts)
 
 /** The values of a field or the options of a list (5.3): the current one is checked. */
 private[fxribbon] final class FxListContent(
@@ -222,7 +234,7 @@ private[fxribbon] abstract class FxRowsContent(parts: FxRibbonParts) extends FxP
   protected def under(box: VBox, extra: Vector[BoundEntry]): Vector[Vector[jfxc.ButtonBase]] =
     if extra.isEmpty then Vector.empty
     else
-      val menu = new FxMenuContent(extra, parts)
+      val menu = FxMenuContent(extra, parts)
       box.getChildren.addAll(rule(), menu.node)
       menu.entries.map((_, button) => Vector(button))
 

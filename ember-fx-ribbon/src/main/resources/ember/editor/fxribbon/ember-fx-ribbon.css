@@ -81,6 +81,14 @@
   -fx-min-height: 18px; -fx-pref-height: 18px; -fx-max-height: 18px;
   -fx-background-color: -ember-ribbon-line;
 }
+/* A strip too narrow for its tabs scrolls: where tabs are out of sight a button says so, over the desk's colour. */
+.ember-ribbon-more-tabs {
+  -fx-background-color: -ember-ribbon-strip;
+  -fx-background-insets: 0 -4px 0 -4px;
+  -fx-background-radius: 0;
+}
+.ember-ribbon-more-tabs:hover { -fx-background-color: -ember-ribbon-strip, -ember-ribbon-hover; -fx-background-insets: 0 -4px 0 -4px, 0; -fx-background-radius: 0, 3px; }
+.ember-ribbon-more-tabs .ember-ribbon-drawing { -fx-fill: -ember-ribbon-muted; }
 .ember-ribbon-tab {
   -fx-min-height: 24px; -fx-pref-height: 24px; -fx-max-height: 24px;
   -fx-padding: 0 12px;
@@ -156,6 +164,40 @@
   -fx-background-color: -ember-ribbon-line;
   -fx-background-insets: 0 4px 0 4px;
 }
+
+/* The single line (8.2): one row of what each group keeps, a little larger than the panel's controls, the arrow that
+   opens the whole group, and at the end the chips of a ribbon without a strip and the overflow. */
+.ember-ribbon-line { -fx-padding: 0 8px; -fx-alignment: center-left; }
+.ember-ribbon-gap {
+  -fx-min-width: 13px; -fx-pref-width: 13px; -fx-max-width: 13px;
+  -fx-min-height: 20px; -fx-pref-height: 20px; -fx-max-height: 20px;
+  -fx-background-color: -ember-ribbon-line;
+  -fx-background-insets: 0 6px 0 6px;
+}
+.ember-ribbon-gap:last { -fx-background-color: transparent; }
+.ember-ribbon-all {
+  -fx-min-width: 16px; -fx-pref-width: 16px; -fx-max-width: 16px;
+  -fx-min-height: 30px; -fx-pref-height: 30px; -fx-max-height: 30px;
+}
+.ember-ribbon-all .ember-ribbon-drawing { -fx-fill: -ember-ribbon-muted; }
+.ember-ribbon-overflow {
+  -fx-min-width: 30px; -fx-pref-width: 30px; -fx-max-width: 30px;
+  -fx-min-height: 30px; -fx-pref-height: 30px; -fx-max-height: 30px;
+}
+/* A context's tab in a ribbon without a strip: in the accent, as the tab that waits in a strip. */
+.ember-ribbon-chip {
+  -fx-min-height: 28px; -fx-pref-height: 28px; -fx-max-height: 28px;
+  -fx-padding: 0 4px 0 10px;
+  -fx-background-color: -ember-ribbon-accent-soft;
+  -fx-background-radius: 6px;
+}
+.ember-ribbon-chip:hover, .ember-ribbon-chip:showing {
+  -fx-background-color: -ember-ribbon-accent-line, -ember-ribbon-accent-soft;
+  -fx-background-insets: 0, 1px;
+  -fx-background-radius: 6px, 5px;
+}
+.ember-ribbon-chip-label { -fx-font-size: 13px; -fx-font-weight: bold; -fx-text-fill: -ember-ribbon-accent; }
+.ember-ribbon-chip .ember-ribbon-drawing { -fx-fill: -ember-ribbon-accent; }
 
 /* Controls. */
 .ember-ribbon-small {
@@ -274,6 +316,44 @@
 .ember-ribbon-dropdown:unavailable .ember-ribbon-text { -fx-text-fill: -ember-ribbon-disabled; }
 .ember-ribbon-dropdown:unavailable .ember-ribbon-drawing, .ember-ribbon-field .ember-ribbon-button:unavailable .ember-ribbon-drawing { -fx-fill: -ember-ribbon-disabled; }
 
+/* The controls as the single line has them: 30 px high, drawings of 20 px. */
+.ember-ribbon-set .ember-ribbon-small {
+  -fx-min-width: 30px; -fx-pref-width: 30px; -fx-max-width: 30px;
+  -fx-min-height: 30px; -fx-pref-height: 30px; -fx-max-height: 30px;
+}
+.ember-ribbon-set .ember-ribbon-small-menu {
+  -fx-min-width: 44px; -fx-pref-width: 44px; -fx-max-width: 44px;
+  -fx-min-height: 30px; -fx-pref-height: 30px; -fx-max-height: 30px;
+  -fx-padding: 0 0 0 2px;
+}
+.ember-ribbon-set .ember-ribbon-medium { -fx-min-height: 30px; -fx-pref-height: 30px; -fx-max-height: 30px; }
+.ember-ribbon-set .ember-ribbon-main {
+  -fx-min-width: 26px; -fx-pref-width: 26px; -fx-max-width: 26px;
+  -fx-padding: 0 0 0 6px;
+  -fx-alignment: center-left;
+}
+.ember-ribbon-set .ember-ribbon-colour { -fx-padding: 0 0 0 7px; }
+.ember-ribbon-set .ember-ribbon-more {
+  -fx-min-width: 18px; -fx-pref-width: 18px; -fx-max-width: 18px;
+  -fx-min-height: 30px; -fx-pref-height: 30px; -fx-max-height: 30px;
+  -fx-alignment: center-left;
+}
+.ember-ribbon-set .ember-ribbon-input {
+  -fx-min-height: 26px; -fx-pref-height: 26px; -fx-max-height: 26px;
+  -fx-padding: 0 0 0 8px;
+  -fx-font-size: 13px;
+}
+.ember-ribbon-set .ember-ribbon-field-button { -fx-min-height: 26px; -fx-pref-height: 26px; -fx-max-height: 26px; }
+.ember-ribbon-set .ember-ribbon-step { -fx-min-height: 13px; -fx-pref-height: 13px; -fx-max-height: 13px; }
+.ember-ribbon-line-list {
+  -fx-min-width: 132px; -fx-pref-width: 132px; -fx-max-width: 132px;
+  -fx-min-height: 28px; -fx-pref-height: 28px; -fx-max-height: 28px;
+  -fx-padding: 0 2px 0 9px;
+}
+.ember-ribbon-line-list .ember-ribbon-dropdown-label { -fx-font-size: 13px; }
+.ember-ribbon-set .ember-ribbon-check { -fx-min-height: 30px; -fx-pref-height: 30px; -fx-max-height: 30px; }
+.ember-ribbon-stepper-icon .ember-ribbon-drawing { -fx-fill: -ember-ribbon-muted; }
+
 /* The gallery in the panel and whole. The previews lie on paper in every theme. */
 .ember-ribbon-gallery { -fx-padding: 2px 0; -fx-min-height: 82px; -fx-pref-height: 82px; -fx-max-height: 82px; }
 .ember-ribbon-previews:focused {
@@ -317,6 +397,14 @@
   -fx-effect: dropshadow(gaussian, rgba(0, 0, 0, .22), 18px, 0, 0, 5px);
 }
 .ember-ribbon-unfolded { -fx-padding: 8px 3px 5px 3px; }
+/* Groups under each other, each under its name: the line's overflow, and what a chip opens. */
+.ember-ribbon-sections { -fx-spacing: 6px; }
+.ember-ribbon-section { -fx-spacing: 4px; }
+.ember-ribbon-section .ember-ribbon-group-label { -fx-font-weight: bold; }
+.ember-ribbon-section-line {
+  -fx-min-height: 1px; -fx-pref-height: 1px; -fx-max-height: 1px;
+  -fx-background-color: -ember-ribbon-line;
+}
 .ember-ribbon-scrolling, .ember-ribbon-scrolling > .viewport { -fx-background-color: transparent; -fx-padding: 0; }
 .ember-ribbon-scrolling { -fx-background: -ember-ribbon-panel; }
 .ember-ribbon-entry {

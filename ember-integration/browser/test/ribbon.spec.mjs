@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { test, expect } from '@playwright/test'
 
-// RB3 of docs/RIBBON-PLAN.md: the ribbon in the document editor, in three engines (13.8 and the gate of RB3).
+// RB3 and RB5 of docs/RIBBON-PLAN.md: the ribbon in the document editor, in three engines (13.8 and the gates of RB3 and
+// RB5). The single line, the ribbon's menu, the mail ribbon and its chips are ribbon-line.spec.mjs (RB4).
 
 const call = (page, name, ...args) => page.evaluate(([name, args]) => window.ribbon[name](...args), [name, args])
 const ribbon = page => page.locator('.ember-ribbon')
@@ -134,7 +135,8 @@ test('every control of every tab is met with the arrow keys, and is what the gol
 
 test('the layouts follow the width as the solver says for the measured widths', async ({ page }, testInfo) => {
   test.setTimeout(180_000)
-  const errors = await open(page)
+  // The classic ribbon at every width: by itself it gives way to the single line below 960 px (ribbon-line.spec.mjs).
+  const errors = await open(page, { query: '?mode=classic' })
   const measured = []
   const measure = async id => {
     // Every layout of the tab is built, measured and chosen in one go (S-RB2).
@@ -404,7 +406,7 @@ test('Ctrl+F1 leaves the tabs alone; a tab shows its panel over the document unt
 })
 
 test('a command run with the keyboard gives the focus back; key tips run, open and go on', async ({ page }) => {
-  await open(page)
+  await open(page, { query: '?mode=classic' })
   await call(page, 'focus')
   await call(page, 'caret', 0, 3)
   const text = await call(page, 'text')
@@ -461,7 +463,7 @@ test('arrow keys in the strip, in fields and into the panel', async ({ page }) =
   await expect(tab(page, 'insert')).toBeFocused()
   expect(await call(page, 'selectedTab')).toBe('insert')
   await page.keyboard.press('End')
-  await expect(command(page, 'ribbon-collapse')).toBeFocused()
+  await expect(menu(page, 'ribbon-menu')).toBeFocused()
   await page.keyboard.press('Home')
   await expect(command(page, 'undo')).toBeFocused()
   await page.keyboard.press('Control+ArrowRight')
@@ -525,7 +527,7 @@ test('the document\'s keys work from the ribbon', async ({ page }) => {
 
 test('no popup leaves the viewport, at any of its corners, nor covers what opened it', async ({ page }) => {
   test.setTimeout(90_000)
-  await open(page, { width: 900, height: 620 })
+  await open(page, { width: 900, height: 620, query: '?mode=classic' })
   const places = [
     'left: 0; top: 0; width: 420px',
     'right: 0; top: 0; width: 420px',

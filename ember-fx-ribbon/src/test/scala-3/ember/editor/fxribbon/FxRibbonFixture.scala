@@ -19,6 +19,7 @@ import ember.editor.link.LinkNode
 import ember.editor.pageactions.{HeaderFooterActions, MailingsActions, PageActions, ReferenceActions}
 import ember.editor.review.Review
 import ember.editor.reviewactions.{CompareAddition, DocumentVersions, ProtectAddition}
+import ember.editor.ribbon.RibbonMode
 import ember.editor.richtext.{Flow, ParagraphNode, RichText}
 import ember.editor.section.HeaderFooterNode
 import ember.editor.table.{TableCellNode, TableCommands, TableNode, TableSize, Tables}
@@ -43,7 +44,8 @@ private[fxribbon] final class FxRibbonFixture(
     height: Double = 700,
     options: RibbonOptions = RibbonOptions().withIcons(EmberIcons),
     more: Vector[EditorAddition] = Vector.empty,
-    style: String = ""
+    style: String = "",
+    mail: Boolean = false
 ):
 
   var stage: Stage             = null
@@ -53,6 +55,14 @@ private[fxribbon] final class FxRibbonFixture(
   // JavaFX's dialog gives a file, so that a picture can be chosen.
   private val media = MediaUrlPolicy(schemes = Set("https", "data", "file"))
 
+  // A mail composer: the text alone, no pages, and the ribbon of one tab (6.4).
+  private def composer: FxDocumentEditorOptions = FxDocumentEditorOptions(
+    text = ActionText.German,
+    view = DocumentViewOption.FlowOnly,
+    profile = new DocumentProfile(media = media),
+    additions = Vector(FxEditorRibbon.addition(options.withBase(DocumentRibbon.mail)))
+  )
+
   fx {
     stage = new Stage()
     root = FxRuntime.mountRootStage(stage, "Menüband", width, height, show = false)(new VBox)
@@ -60,23 +70,25 @@ private[fxribbon] final class FxRibbonFixture(
     editor = FxDocumentEditor
       .create(
         None,
-        FxDocumentEditorOptions(
-          text = ActionText.German,
-          view = DocumentViewOption.Page,
-          pages = Some(FxPageViews.pages()),
-          profile = new DocumentProfile(media = media, additions = Vector(Review.addition())),
-          additions = Vector(
-            PageActions,
-            HeaderFooterActions,
-            ReferenceActions,
-            MailingsActions,
-            new FxReview(),
-            new CompareAddition(DocumentVersions.asOpened()),
-            new ProtectAddition(),
-            new AutoCorrectAddition(new AutoCorrect(AutoCorrectSettings(language = "de-DE"))),
-            new TemplateAddition()
-          ) ++ more :+ FxEditorRibbon.addition(options)
-        )
+        if mail then composer
+        else
+          FxDocumentEditorOptions(
+            text = ActionText.German,
+            view = DocumentViewOption.Page,
+            pages = Some(FxPageViews.pages()),
+            profile = new DocumentProfile(media = media, additions = Vector(Review.addition())),
+            additions = Vector(
+              PageActions,
+              HeaderFooterActions,
+              ReferenceActions,
+              MailingsActions,
+              new FxReview(),
+              new CompareAddition(DocumentVersions.asOpened()),
+              new ProtectAddition(),
+              new AutoCorrectAddition(new AutoCorrect(AutoCorrectSettings(language = "de-DE"))),
+              new TemplateAddition()
+            ) ++ more :+ FxEditorRibbon.addition(options)
+          )
       )
       .fold(error => throw new AssertionError(error), identity)
     Runtime.mount(editor, box)
@@ -372,6 +384,38 @@ private[fxribbon] final class FxRibbonFixture(
   def menu(id: String): Node =
     having(FxEditorRibbon.MenuKey, id).getOrElse(throw new AssertionError(s"no menu $id"))
 
+  def hasMenu(id: String): Boolean = having(FxEditorRibbon.MenuKey, id).isDefined
+
+  /** The chip of a context's tab, in a ribbon without a strip. */
+  def chip(id: String): Node =
+    having(FxEditorRibbon.ChipKey, id).getOrElse(throw new AssertionError(s"no chip $id"))
+
+  def hasChip(id: String): Boolean = having(FxEditorRibbon.ChipKey, id).isDefined
+
+  /** The line as the scene has it: each group with the ids of what it shows, its arrow among them,
+    * in the row's order; the quick access items of a ribbon without a strip as `quick`.
+    */
+  def shownLine: Vector[(String, Vector[String])] = fx {
+    def idOf(node: Node): Option[String] =
+      all(node).iterator
+        .flatMap(inner =>
+          Option(inner.getProperties.get(FxEditorRibbon.CommandKey))
+            .orElse(Option(inner.getProperties.get(FxEditorRibbon.MenuKey)))
+        )
+        .map(_.toString)
+        .nextOption()
+    all(ribbon.node).collect {
+      case set: javafx.scene.layout.HBox
+          if set.getStyleClass.contains("ember-ribbon-set") && set.getScene != null &&
+            set.getParent.getStyleClass.contains("ember-ribbon-line") =>
+        val group = Option(set.getProperties.get(FxEditorRibbon.GroupKey)).fold("quick")(_.toString)
+        group -> set.getChildren.asScala.toVector.flatMap(idOf)
+    }
+  }
+
+  /** The height of the ribbon, in pixels of the design. */
+  def ribbonHeight: Double = fx(ribbon.node.getLayoutBounds.getHeight) / FxRibbonNodes.unit
+
   private def tabButtons: Vector[(String, Node)] = fx(
     all(ribbon.node).collect {
       case button: ButtonBase if button.getProperties.containsKey(FxEditorRibbon.TabKey) =>
@@ -558,21 +602,37 @@ private[fxribbon] final class FxRibbonFixture(
 
 private[fxribbon] object FxRibbonFixture:
 
+  /** The classic ribbon at every width, as an application fixes it. */
+  def classic: RibbonOptions = RibbonOptions().withIcons(EmberIcons).withMode(RibbonMode.Classic)
+
+  /** The single line at every width. */
+  def line: RibbonOptions = RibbonOptions().withIcons(EmberIcons).withMode(RibbonMode.SingleLine)
+
   /** A grey PNG of one pixel. */
   val Picture: String =
     "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg=="
 
+  // sbt runs this module's suites at once in its forked JVM, and a window that shows takes the
+  // focus from another's, whose popups then close: one fixture lives at a time (F-RB34).
+  private val one = new java.util.concurrent.locks.ReentrantLock(true)
+
   def apply[A](fixture: => FxRibbonFixture)(body: FxRibbonFixture => A): A =
-    val made = fixture
-    try body(made)
-    finally made.dispose()
+    one.lock()
+    try
+      val made = fixture
+      try body(made)
+      finally made.dispose()
+    finally one.unlock()
 
   /** The golden list of the Word profile's ribbon, which the browser's tests walk too. */
-  lazy val golden: Map[String, Vector[String]] =
+  lazy val golden: Map[String, Vector[String]] = goldenOf("word-ribbon-walk.de.txt")
+
+  /** A golden list of what each control is and its name, by tab. */
+  def goldenOf(name: String): Map[String, Vector[String]] =
     val file = Iterator
       .iterate(Path.of("").toAbsolutePath)(_.getParent)
       .takeWhile(_ != null)
-      .map(_.resolve("ember-ribbon-core/src/test/golden/word-ribbon-walk.de.txt"))
+      .map(_.resolve(s"ember-ribbon-core/src/test/golden/$name"))
       .find(Files.exists(_))
       .getOrElse(throw new AssertionError("no golden list"))
     val lines = Files

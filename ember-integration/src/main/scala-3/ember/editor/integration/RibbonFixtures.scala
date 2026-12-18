@@ -25,9 +25,10 @@ import scala.scalajs.js
 import scala.scalajs.js.JSConverters.*
 import scala.scalajs.js.annotation.{JSExport, JSExportTopLevel}
 
-/** The ribbon (RB3 of docs/RIBBON-PLAN.md) for `ribbon.spec.mjs`: the Word profile's editor with
-  * every addition of the demos under it, over a document of a sentence, a table of two by two and a
-  * picture, the same one the JavaFX tests have, and what the tests read back. Only for tests.
+/** The ribbon (RB3 to RB5 of docs/RIBBON-PLAN.md) for `ribbon.spec.mjs` and `ribbon-line.spec.mjs`:
+  * the Word profile's editor with every addition of the demos under it, or a mail composer under
+  * the mail ribbon, over a document of a sentence, a table of two by two and a picture, the same
+  * one the JavaFX tests have, and what the tests read back. Only for tests.
   */
 @JSExportTopLevel("ribbonFixtures")
 object RibbonFixtures:
@@ -42,17 +43,52 @@ object RibbonFixtures:
   private def ribbon: EditorRibbon   = EditorRibbon.of(editor).get
   private def session: EditorSession = editor.session
 
-  /** Mounts the editor. `tab` and `collapsed` are the state the ribbon starts with. */
+  // What the ribbon told the application to remember, the last state first.
+  private var told = Vector.empty[RibbonState]
+
+  /** Mounts the editor. `tab` and `collapsed` are the state the ribbon starts with; `mode` and
+    * `density` are what the application asks for, `auto` by default; `base` is `word`, or `mail`
+    * for a mail composer under the mail ribbon.
+    */
   @JSExport
   def mount(
       container: dom.Element,
       language: String = "de",
       theme: String = "light",
       tab: String = "home",
-      collapsed: Boolean = false
+      collapsed: Boolean = false,
+      mode: String = "auto",
+      density: String = "auto",
+      base: String = "word"
   ): String =
     dispose()
-    val options = DocumentEditorOptions(
+    told = Vector.empty
+    val wanted = RibbonOptions()
+      .withIcons(EmberIcons)
+      .withTheme(RibbonTheme.values.find(_.key == theme).getOrElse(RibbonTheme.Light))
+      .withMode(RibbonMode.values.find(_.key == mode).getOrElse(RibbonMode.Auto))
+      .withDensity(RibbonDensity.values.find(_.key == density).getOrElse(RibbonDensity.Auto))
+      .withOnState(state => told = state +: told)
+    val options =
+      if base == "mail" then
+        // A mail composer: the text alone, no pages, and the ribbon of one tab (6.4).
+        DocumentEditorOptions(
+          text = ActionText.forLanguage(language),
+          view = DocumentViewOption.FlowOnly,
+          name = "Nachricht",
+          profile = new DocumentProfile(media = media),
+          additions = Vector(EditorRibbon.addition(wanted.withBase(DocumentRibbon.mail)))
+        )
+      else word(language, wanted.withState(new RibbonState(tab = Some(tab), collapsed = collapsed)))
+    DocumentEditor.mount(container, None, options) match
+      case Left(error)    => error
+      case Right(mounted) =>
+        editor = mounted
+        fill()
+        ""
+
+  private def word(language: String, wanted: RibbonOptions): DocumentEditorOptions =
+    DocumentEditorOptions(
       text = ActionText.forLanguage(language),
       view = DocumentViewOption.Page,
       pages = Some(PageViews.pages()),
@@ -68,20 +104,9 @@ object RibbonFixtures:
         new ProtectAddition(),
         new AutoCorrectAddition(new AutoCorrect(AutoCorrectSettings(language = "de-DE"))),
         new TemplateAddition(),
-        EditorRibbon.addition(
-          RibbonOptions()
-            .withIcons(EmberIcons)
-            .withTheme(RibbonTheme.values.find(_.key == theme).getOrElse(RibbonTheme.Light))
-            .withState(new RibbonState(tab = Some(tab), collapsed = collapsed))
-        )
+        EditorRibbon.addition(wanted)
       )
     )
-    DocumentEditor.mount(container, None, options) match
-      case Left(error)    => error
-      case Right(mounted) =>
-        editor = mounted
-        fill()
-        ""
 
   private def fill(): Unit =
     val first = session.document.inDocumentOrder.collectFirst { case p: ParagraphNode => p.id }.get
@@ -263,3 +288,70 @@ object RibbonFixtures:
   /** Reads the states again `count` times, as after a change of the selection. */
   @JSExport
   def refresh(count: Int): Unit = (1 to count).foreach(_ => ribbon.refresh())
+
+  // -------------------------------------------------------------------------------------------
+  // The single line (RB4)
+  // -------------------------------------------------------------------------------------------
+
+  /** How the ribbon is drawn: `classic` or `single-line`. */
+  @JSExport
+  def mode(): String = ribbon.shownLook.mode.key
+
+  /** `mouse` or `touch`. */
+  @JSExport
+  def density(): String = ribbon.shownLook.density.key
+
+  /** What the line shows of each group of the selected tab: how many of its essentials, none for a
+    * group behind the overflow. Empty in the classic ribbon.
+    */
+  @JSExport
+  def line(): js.Array[Int] = ribbon.line.map(_._2).toJSArray
+
+  /** The ids of the selected tab's groups. */
+  @JSExport
+  def groups(): js.Array[String] = ribbon.model.selected.get.groups.map(_.id).toJSArray
+
+  /** What the solver gives the line at `width` for what the ribbon measured; without a width, for
+    * the width the line has.
+    */
+  @JSExport
+  def lineSolved(width: js.UndefOr[Double] = js.undefined): js.Array[Int] =
+    ribbon.lineMeasure.fold(js.Array[Int]()) { (measure, room) =>
+      measure.solve(ribbon.model.selected.get, width.getOrElse(room)).shown.toJSArray
+    }
+
+  /** The width the line's groups may take, and what they take as the solver counts it. */
+  @JSExport
+  def lineWidths(): js.Array[Double] =
+    ribbon.lineMeasure.fold(js.Array[Double]()) { (measure, room) =>
+      js.Array(room, measure.solve(ribbon.model.selected.get, room).width, measure.fixed)
+    }
+
+  /** The measured widths of each group's essentials, in the order in which the group keeps them. */
+  @JSExport
+  def lineMeasured(): js.Array[js.Array[Double]] =
+    ribbon.lineMeasure.fold(js.Array[js.Array[Double]]())(_._1.widths.map(_.toJSArray).toJSArray)
+
+  /** What the line shows of each group at a count, by control id, in the line's order; and what its
+    * arrow stands for.
+    */
+  @JSExport
+  def lineOf(group: String, count: Int): js.Array[String] =
+    ribbon.model.selected.get.groups.find(_.id == group).get.line(count).map(_.id).toJSArray
+
+  /** Whether a group has its arrow when the line shows `count` of its essentials. */
+  @JSExport
+  def lineMore(group: String, count: Int): Boolean =
+    ribbon.model.selected.get.groups.find(_.id == group).get.more(count)
+
+  /** The contexts' tabs a ribbon without a strip shows as chips. */
+  @JSExport
+  def chips(): js.Array[String] = ribbon.model.chips.map(_.id).toJSArray
+
+  /** What the ribbon told the application to remember last, as the application would store it. */
+  @JSExport
+  def remembered(): String = told.headOption.fold("")(_.encode)
+
+  /** How often the ribbon told of a new state. */
+  @JSExport
+  def states(): Int = told.size

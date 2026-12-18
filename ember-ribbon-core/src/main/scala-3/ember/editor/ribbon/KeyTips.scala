@@ -168,13 +168,19 @@ object KeyTipSession:
       case KeyTipState.Controls(tab, typed) =>
         step(typed, KeyTipStep.Fire(_), KeyTipState.Controls(tab, _))
 
-  /** Escape: the typed key goes first, then the level, then the tips. */
-  def escape(state: KeyTipState): KeyTipStep = state match
-    case KeyTipState.Idle             => KeyTipStep.Show(KeyTipState.Idle)
-    case KeyTipState.Tabs("")         => KeyTipStep.Leave
-    case KeyTipState.Tabs(_)          => KeyTipStep.Show(KeyTipState.Tabs())
-    case KeyTipState.Controls(_, "")  => KeyTipStep.Show(KeyTipState.Tabs())
-    case KeyTipState.Controls(tab, _) => KeyTipStep.Show(KeyTipState.Controls(tab))
+  /** Escape: the typed key goes first, then the level, then the tips.
+    *
+    * @param strip
+    *   whether the ribbon has a strip of tabs, and with it a first level to go back to. One of a
+    *   single tab has its controls' tips alone, and Escape leaves from them.
+    */
+  def escape(state: KeyTipState, strip: Boolean = true): KeyTipStep = state match
+    case KeyTipState.Idle                      => KeyTipStep.Show(KeyTipState.Idle)
+    case KeyTipState.Tabs("")                  => KeyTipStep.Leave
+    case KeyTipState.Tabs(_)                   => KeyTipStep.Show(KeyTipState.Tabs())
+    case KeyTipState.Controls(_, "") if !strip => KeyTipStep.Leave
+    case KeyTipState.Controls(_, "")           => KeyTipStep.Show(KeyTipState.Tabs())
+    case KeyTipState.Controls(tab, _)          => KeyTipStep.Show(KeyTipState.Controls(tab))
 
   /** Whether a tip stays shown after `typed`: those that cannot follow any more go. */
   def shows(tip: String, typed: String): Boolean = tip.startsWith(typed)

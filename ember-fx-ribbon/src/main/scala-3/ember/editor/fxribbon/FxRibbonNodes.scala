@@ -106,9 +106,13 @@ private[fxribbon] final class FxRibbonNodes(icons: IconSet):
     box.setMouseTransparent(true)
     box
 
-  /** The icon alone, or the label's first letters where there is none. */
-  def small(icon: Option[String], label: String, menu: Boolean): Node =
-    val shown = icon.flatMap(this.icon(_, 18)).getOrElse(text(label.take(2)))
+  /** The icon alone, or the label's first letters where there is none.
+    *
+    * @param drawn
+    *   the icon's size in pixels: 18 in the panel, 20 in the single line (12.3)
+    */
+  def small(icon: Option[String], label: String, menu: Boolean, drawn: Double = 18): Node =
+    val shown = icon.flatMap(this.icon(_, drawn)).getOrElse(text(label.take(2)))
     if !menu then shown
     else
       val box = new HBox(shown, arrow())

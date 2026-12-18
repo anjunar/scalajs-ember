@@ -10,13 +10,16 @@ import org.scalajs.dom
 
 import scala.scalajs.js
 
-/** The ribbon in the browser (docs/RIBBON-PLAN.md, section 13): the classic ribbon of a strip of
-  * tabs and a panel of three rows over a [[RibbonModel]], in the place of a `DocumentEditor`'s
-  * toolbar. An application gives [[EditorRibbon.addition]] to the editor's additions.
+/** The ribbon in the browser (docs/RIBBON-PLAN.md, section 13), in the place of a
+  * `DocumentEditor`'s toolbar, over a [[RibbonModel]]: the classic ribbon of a strip of tabs and a
+  * panel of three rows, or the single line of each group's essentials, as the model says for the
+  * width (8.1). A ribbon of one tab is the line without a strip, with the quick access items before
+  * its groups and the contexts' tabs as chips after them (8.3). An application gives
+  * [[EditorRibbon.addition]] to the editor's additions.
   *
-  * Every decision is the model's: which tabs there are, which layout a group takes at a width,
-  * where an arrow key goes, which key names a control, where a popup stands. This class draws,
-  * measures and hands events on.
+  * Every decision is the model's: which tabs there are, how the ribbon looks at a width, which
+  * layout a group takes and what a line shows, where an arrow key goes, which key names a control,
+  * where a popup stands. This class draws, measures and hands events on.
   */
 final class EditorRibbon private (
     host: EditorChromeHost,
@@ -40,14 +43,18 @@ final class EditorRibbon private (
 
   private val make = parts.make
 
+  // With one tab there is no strip: the line has what the strip would hold (8.3).
+  private val stripped = model.hasStrip
+
   /** The ribbon's element. */
   val element: dom.html.Element = make.document.createElement("div").asInstanceOf[dom.html.Element]
   element.className = "ember-ribbon"
   element.setAttribute("role", "region")
   element.setAttribute("aria-label", parts.word("ribbon"))
   element.setAttribute("lang", host.parts.text.language)
-  element.setAttribute("data-mode", "classic")
-  element.setAttribute("data-density", "mouse")
+  element.setAttribute("data-mode", RibbonMode.Classic.key)
+  element.setAttribute("data-density", RibbonDensity.Mouse.key)
+  element.setAttribute("data-strip", stripped.toString)
   element.setAttribute("data-theme", options.theme.key)
   host.element.appendChild(element)
 
@@ -67,6 +74,7 @@ final class EditorRibbon private (
   private val strip    = make.element("div", "strip")
   private val quick    = make.element("div", "quick")
   private val divider  = make.element("span", "divider")
+  private val frame    = make.element("div", "tabs-frame")
   private val tabs     = make.element("div", "tabs")
   private val trail    = make.element("div", "trail")
   private val panel    = make.element("div", "panel")
@@ -81,28 +89,85 @@ final class EditorRibbon private (
   tabs.setAttribute("role", "tablist")
   tabs.setAttribute("aria-label", parts.word("ribbon"))
   panel.id = panelId
-  panel.setAttribute("role", "tabpanel")
+  if stripped then panel.setAttribute("role", "tabpanel")
   groups.setAttribute("role", "toolbar")
   measurer.setAttribute("aria-hidden", "true")
+
+  // The pixels of the design's measures as the page's text has grown them: every length of the
+  // stylesheet is in rem.
+  private def unit: Double =
+    window
+      .getComputedStyle(document.documentElement)
+      .fontSize
+      .stripSuffix("px")
+      .toDoubleOption
+      .getOrElse(16.0) / 16
 
   // ---------------------------------------------------------------------------------------------
   // The strip
   // ---------------------------------------------------------------------------------------------
 
+  // In the strip, or without one as the line's first group.
   private val quickButtons = model.ribbon.quickAccess.map { command =>
-    val made = new CommandButton(command, command.label, ControlSize.Small, parts, plain = true)
-    quick.appendChild(made.element)
-    made
+    if stripped then
+      val made = new CommandButton(command, command.label, ControlSize.Small, parts, plain = true)
+      quick.appendChild(made.element)
+      made
+    else new CommandButton(command, command.label, ControlSize.Small, parts)
   }
 
-  private val collapser = make.button()
-  collapser.setAttribute("data-command", "ribbon-collapse")
-  RibbonParts.onClick(collapser) { event =>
-    val byKeys = RibbonParts.byKeys(event)
-    collapsed = !model.collapsed
-    if byKeys then collapser.focus()
-  }
-  trail.appendChild(collapser)
+  // The ribbon's own menu at the end of the strip: how it shows (8.1).
+  private val menuButton = make.button()
+  menuButton.setAttribute("data-menu", RibbonModel.Menu)
+  menuButton.setAttribute("aria-haspopup", "menu")
+  menuButton.setAttribute("aria-expanded", "false")
+  menuButton.setAttribute("aria-label", parts.word("ribbon-menu"))
+  RibbonParts.onClick(menuButton)(event => openMenu(RibbonParts.byKeys(event)))
+  trail.appendChild(menuButton)
+
+  private val menuStop = new Stop(
+    RibbonModel.Menu,
+    parts.word("ribbon-menu"),
+    menuButton,
+    menuButton,
+    () => openMenu(byKeys = true),
+    Some(() => openMenu(byKeys = true))
+  )
+
+  private def openMenu(byKeys: Boolean): Unit =
+    popups.toggle(menuButton, menuButton, byKeys, parts.word("ribbon-menu"))(
+      MenuContent.of(menuLines, parts)
+    )
+
+  // Classic, in one line or by the width, where the application left that open; and only the tabs.
+  private def menuLines: Vector[MenuLine] =
+    val modes = model.modes.map { mode =>
+      MenuLine.Entry(
+        s"ribbon-mode:${mode.key}",
+        parts.word(s"ribbon-mode-${mode.key}"),
+        None,
+        MenuMark.Radio(model.chosenMode == mode),
+        true,
+        None,
+        _ =>
+          model.chooseMode(mode)
+          relook()
+          Right(())
+      )
+    }
+    val only = MenuLine.Entry(
+      "ribbon-collapse",
+      parts.word("ribbon-collapse"),
+      None,
+      MenuMark.Check(model.collapsed.toString),
+      true,
+      model.words.shortcut("ribbon-collapse"),
+      _ =>
+        collapsed = !model.collapsed
+        Right(())
+    )
+    if modes.isEmpty then Vector(only)
+    else (MenuLine.Header(parts.word("ribbon-mode")) +: modes) ++ Vector(MenuLine.Separator, only)
 
   private var tabButtons = Vector.empty[(String, dom.html.Button)]
 
@@ -130,10 +195,46 @@ final class EditorRibbon private (
     made.addEventListener("dblclick", (_: dom.MouseEvent) => collapsed = !model.collapsed)
     made
 
+  // A strip too narrow for its tabs scrolls, and says so: a button at each end where tabs are out
+  // of sight (F-RB23). The keyboard has the arrow keys and does not stop on them.
+  private def tabScroller(side: String, word: String, by: Double): dom.html.Button =
+    val made = make.button("more-tabs")
+    made.setAttribute("data-side", side)
+    made.setAttribute("aria-label", parts.word(word))
+    made.setAttribute("hidden", "")
+    made.appendChild(make.icon(if side == "start" then "chevron_left" else "chevron_right", 18))
+    made.addEventListener(
+      "click",
+      (_: dom.MouseEvent) =>
+        tabs.scrollLeft = tabs.scrollLeft + by * tabs.clientWidth
+        tabEnds()
+    )
+    made
+
+  private val earlier = tabScroller("start", "ribbon-tabs-start", -0.6)
+  private val later   = tabScroller("end", "ribbon-tabs-end", 0.6)
+  tabs.addEventListener("scroll", (_: dom.Event) => tabEnds())
+
+  private def tabEnds(): Unit =
+    val room = tabs.scrollWidth - tabs.clientWidth
+    RibbonDom.set(earlier, "hidden", Option.when(room <= 1 || tabs.scrollLeft <= 1)(""))
+    RibbonDom.set(later, "hidden", Option.when(room <= 1 || tabs.scrollLeft >= room - 1)(""))
+
+  // Brings a tab into sight, clear of the buttons at the strip's ends.
+  private def reveal(button: dom.html.Element): Unit =
+    val room = tabs.scrollWidth - tabs.clientWidth
+    if room > 1 then
+      val inset = EditorRibbon.TabScroll * unit
+      val from  = button.offsetLeft - tabs.offsetLeft
+      val to    = from + button.offsetWidth
+      if from - inset < tabs.scrollLeft then tabs.scrollLeft = math.max(0, from - inset)
+      else if to + inset > tabs.scrollLeft + tabs.clientWidth then
+        tabs.scrollLeft = math.min(room, to + inset - tabs.clientWidth)
+
   // The tabs in the strip: the fixed ones, and after a divider those of the contexts that hold. In a
   // strip too narrow for its tabs the selected one is in sight, and so is one that has just appeared
   // (`shown`): a tab nobody sees has no commands.
-  private def drawTabs(shown: Vector[String] = Vector.empty): Unit =
+  private def drawTabs(shown: Vector[String] = Vector.empty): Unit = if stripped then
     val wanted = model.strip
     if wanted.map(_.id) != tabButtons.map(_._1) then
       val focused = tabButtons.find(_._2 eq active).map(_._1)
@@ -154,15 +255,10 @@ final class EditorRibbon private (
     tabButtons.foreach((id, button) =>
       RibbonDom.set(button, "aria-selected", selected.contains(id).toString)
     )
-    if tabs.scrollWidth > tabs.clientWidth then
-      (selected.toVector ++ shown)
-        .flatMap(id => tabButtons.find(_._1 == id))
-        .foreach { (_, button) =>
-          val from = button.offsetLeft - tabs.offsetLeft
-          if from < tabs.scrollLeft then tabs.scrollLeft = from
-          else if from + button.offsetWidth > tabs.scrollLeft + tabs.clientWidth then
-            tabs.scrollLeft = from + button.offsetWidth - tabs.clientWidth
-        }
+    (selected.toVector ++ shown)
+      .flatMap(id => tabButtons.find(_._1 == id))
+      .foreach((_, button) => reveal(button))
+    tabEnds()
     tabStops()
 
   private def active: dom.Element =
@@ -170,24 +266,91 @@ final class EditorRibbon private (
 
   // What the arrow keys walk in the strip.
   private def inStrip: Vector[dom.html.Button] =
-    quickButtons.map(_.element) ++ tabButtons.map(_._2) :+ collapser
+    if stripped then quickButtons.map(_.element) ++ tabButtons.map(_._2) :+ menuButton
+    else Vector.empty
+
+  // ---------------------------------------------------------------------------------------------
+  // The line's ends, in a ribbon without a strip (8.3)
+  // ---------------------------------------------------------------------------------------------
+
+  // The quick access items lead the line.
+  private val lead: Vector[dom.html.Element] =
+    if stripped || quickButtons.isEmpty then Vector.empty
+    else
+      val set = make.element("div", "set", "set--quick")
+      set.setAttribute("role", "group")
+      set.setAttribute("aria-label", parts.word("ribbon-quick-access"))
+      quickButtons.foreach(button => set.appendChild(button.element))
+      val gap = make.element("span", "gap")
+      gap.setAttribute("aria-hidden", "true")
+      Vector(set, gap)
+
+  // A context's tab is a chip at the line's end, which opens the tab's groups.
+  private final class Chip(
+      val id: String,
+      val button: dom.html.Button,
+      val stop: Stop,
+      val unfold: Boolean => Unit
+  )
+
+  private var chips = Vector.empty[Chip]
+
+  private def chip(tab: ResolvedTab): Chip =
+    val made = make.button("chip")
+    made.setAttribute("data-menu", RibbonModel.tabTip(tab.id))
+    made.setAttribute("data-chip", tab.id)
+    made.setAttribute("aria-haspopup", "true")
+    made.setAttribute("aria-expanded", "false")
+    made.appendChild(make.span(tab.name))
+    made.appendChild(make.arrow())
+    def unfold(byKeys: Boolean): Unit =
+      popups.toggle(made, made, byKeys, tab.name)(new GroupsContent(tab.groups, parts))
+    RibbonParts.onClick(made)(event => unfold(RibbonParts.byKeys(event)))
+    val stop = new Stop(
+      RibbonModel.tabTip(tab.id),
+      tab.name,
+      made,
+      made,
+      () => unfold(byKeys = true),
+      Some(() => unfold(byKeys = true))
+    )
+    new Chip(tab.id, made, stop, unfold)
+
+  // The chips of the contexts that hold; answers whether they changed.
+  private def drawChips(): Boolean =
+    val wanted = model.chips
+    val moved  = wanted.map(_.id) != chips.map(_.id)
+    if moved then
+      // A popup of a chip that goes has nothing to stand at.
+      popups.closeAll()
+      val known = chips.map(made => made.id -> made).toMap
+      chips = wanted.map(tab => known.getOrElse(tab.id, chip(tab)))
+    moved
+
+  private def ends(): LineEnds =
+    if stripped then EditorRibbon.NoEnds
+    else new LineEnds(lead, quickButtons.map(_.stop), chips.map(_.button), chips.map(_.stop))
 
   // ---------------------------------------------------------------------------------------------
   // The panel
   // ---------------------------------------------------------------------------------------------
 
-  private var panels = Map.empty[String, TabPanel]
-  private var last   = Map.empty[String, String]
+  private var look: RibbonLook = null
+  private var panels           = Map.empty[(Boolean, String), PanelView]
+  private var last             = Map.empty[String, String]
 
-  private def panelOf(tab: ResolvedTab): TabPanel = panels.getOrElse(
-    tab.id, {
-      val made = new TabPanel(tab, parts)
-      panels = panels.updated(tab.id, made)
-      made
-    }
-  )
+  private def panelOf(tab: ResolvedTab): PanelView =
+    val line = look != null && look.singleLine
+    panels.getOrElse(
+      (line, tab.id), {
+        val made =
+          if line then new LinePanel(tab, parts, () => ends()) else new TabPanel(tab, parts)
+        panels = panels.updated((line, tab.id), made)
+        made
+      }
+    )
 
-  private def current: Option[TabPanel] = model.selected.map(panelOf)
+  private def current: Option[PanelView] = model.selected.map(panelOf)
 
   private def scroller(side: String, word: String, by: Double): dom.html.Button =
     val made = make.button("scroll")
@@ -211,42 +374,135 @@ final class EditorRibbon private (
     val room                                              = groups.scrollWidth - groups.clientWidth
     def hide(button: dom.html.Element, on: Boolean): Unit =
       RibbonDom.set(button, "hidden", Option.when(on)(""))
-    hide(back, room <= 1 || groups.scrollLeft <= 1)
-    hide(forward, room <= 1 || groups.scrollLeft >= room - 1)
+    // A line never scrolls: what does not fit is behind its overflow.
+    val line = look != null && look.singleLine
+    hide(back, line || room <= 1 || groups.scrollLeft <= 1)
+    hide(forward, line || room <= 1 || groups.scrollLeft >= room - 1)
 
-  // The width the groups may take: the panel's, less its padding and a reserve (7.5), which grow with
-  // the page's text as everything in it.
+  private def width: Double = element.getBoundingClientRect().width
+
+  private val pointer = window.matchMedia("(pointer: coarse)")
+  private val finer   = window.matchMedia("(any-pointer: fine)")
+
+  // A finger, and no finer pointer beside it (8.4).
+  private def coarse: Boolean = pointer.matches && !finer.matches
+
+  // The ribbon's own change of height may give the page a scroll bar or take it away, and with it
+  // the width that chose the mode. What flips back within a moment, by about a scroll bar's width,
+  // was the page's doing: the ribbon stays the line between those two widths, and does not flicker.
+  private var flipped = Option.empty[(Double, Double)]
+  private var held    = Option.empty[(Double, Double)]
+
+  private def lookAt(wide: Double): RibbonLook =
+    val wanted = model.look(wide, coarse)
+    if look == null || wanted.mode == look.mode then wanted
+    else
+      val now  = js.Date.now()
+      val line = wanted.copy(mode = RibbonMode.SingleLine)
+      val kept = held match
+        case Some((low, high)) if wide >= low && wide <= high => line
+        case _                                                =>
+          flipped match
+            case Some((at, before))
+                if now - at < EditorRibbon.Settle && math.abs(wide - before) <= EditorRibbon.Bar =>
+              held = Some((math.min(wide, before) - 1, math.max(wide, before) + 1))
+              line
+            case _ =>
+              held = None
+              wanted
+      if kept.mode != look.mode then flipped = Some((now, wide))
+      kept
+
+  // The look anew, for another reason than the width: the user chose a mode, or the pointer is another.
+  private def relook(): Unit =
+    flipped = None
+    held = None
+    layout()
+
+  // The mode and the density for the width there is (8.1). The panels of one look are not those of
+  // another: a control of the line is not the panel's.
+  private def present(): Unit =
+    val next = lookAt(width / unit)
+    if next != look then
+      val focused =
+        if look == null then None
+        else current.flatMap(_.stops.map(_._3).find(_.element eq active)).map(_.id)
+      if look != null && next.density != look.density then panels = Map.empty
+      look = next
+      popups.closeAll()
+      endTips()
+      hints.hide()
+      element.setAttribute("data-mode", next.mode.key)
+      element.setAttribute("data-density", next.density.key)
+      while groups.firstChild != null do groups.removeChild(groups.firstChild)
+      groups.scrollLeft = 0
+      focused.foreach(id => focusAfter = Some(id))
+
+  // The control that had the focus when the look changed is another element in the new one.
+  private var focusAfter = Option.empty[String]
+
+  // The width the groups may take: in the classic ribbon the panel's, less its padding and a
+  // reserve (7.5); in the line what its padding leaves.
   private def room: Double =
-    val unit = window
-      .getComputedStyle(document.documentElement)
-      .fontSize
-      .stripSuffix("px")
-      .toDoubleOption
-      .getOrElse(16.0) / 16
-    element.getBoundingClientRect().width - EditorRibbon.Reserve * unit
+    if look.singleLine then
+      val style              = window.getComputedStyle(groups)
+      def px(length: String) = length.stripSuffix("px").toDoubleOption.getOrElse(0.0)
+      width - px(style.paddingLeft) - px(style.paddingRight)
+    else width - EditorRibbon.Reserve * unit
 
   private def layout(): Unit =
-    if !disposed && element.isConnected && element.getBoundingClientRect().width > 0 then
+    if !disposed && element.isConnected && width > 0 then
+      present()
       current.foreach { shown =>
         if shown.show(groups, measurer, room) then tabStops()
         scrollers()
+        focusAfter.foreach { id =>
+          focusAfter = None
+          shown.stopFor(id).foreach(_._3.element.focus())
+        }
       }
+      tabEnds()
 
-  /** The layouts the panel shows now, by group id: an index into the group's layouts, `-1` for the
-    * button a group collapsed to.
+  /** How the ribbon is drawn now: classic or the single line, for a mouse or for fingers. */
+  def shownLook: RibbonLook =
+    if look == null then model.look(width / unit, coarse) else look
+
+  /** The layouts the classic panel shows now, by group id: an index into the group's layouts, `-1`
+    * for the button a group collapsed to. Empty in the single line.
     */
-  def layouts: Vector[(String, Int)] = current.toVector.flatMap { shown =>
-    shown.tab.groups
-      .zip(shown.layouts)
-      .map((group, at) => group.id -> (if at == group.layouts.size then -1 else at))
+  def layouts: Vector[(String, Int)] = current.toVector.flatMap {
+    case shown: TabPanel =>
+      shown.tab.groups
+        .zip(shown.layouts)
+        .map((group, at) => group.id -> (if at == group.layouts.size then -1 else at))
+    case _ => Vector.empty
   }
 
-  /** The measured widths of the selected tab's layouts by group, the collapsed button's last. */
-  def widths: Vector[Vector[Double]] = current.fold(Vector.empty)(_.measured)
+  /** The measured widths of the selected tab's layouts by group, the collapsed button's last. Empty
+    * in the single line.
+    */
+  def widths: Vector[Vector[Double]] = current match
+    case Some(shown: TabPanel) => shown.measured
+    case _                     => Vector.empty
+
+  /** What the single line shows of each group of the selected tab, by group id: how many of its
+    * essentials, none for a group behind the overflow. Empty in the classic ribbon.
+    */
+  def line: Vector[(String, Int)] = current.toVector.flatMap {
+    case shown: LinePanel => shown.tab.groups.map(_.id).zip(shown.shown)
+    case _                => Vector.empty
+  }
+
+  /** What the single line was measured at, and the width its groups may take: for one who asks the
+    * solver again. None in the classic ribbon.
+    */
+  def lineMeasure: Option[(SingleLine.Measure, Double)] = current match
+    case Some(shown: LinePanel) => shown.measure.map(_ -> room)
+    case _                      => None
 
   private def showPanel(): Unit =
     model.selected.foreach { tab =>
-      panel.setAttribute("aria-labelledby", s"ember-ribbon-$number-tab-${tab.id}")
+      if stripped then panel.setAttribute("aria-labelledby", s"ember-ribbon-$number-tab-${tab.id}")
       groups.setAttribute("aria-label", tab.name)
       groups.setAttribute("data-tab", tab.id)
     }
@@ -256,7 +512,7 @@ final class EditorRibbon private (
     current.foreach(_.refresh())
     tabStops()
 
-  // One Tab stop in the strip and one in the panel (9.3).
+  // One Tab stop in the strip and one in the panel (9.3); without a strip the line's alone.
   private def tabStops(): Unit =
     val stop = tabButtons
       .find((id, _) => model.selected.exists(_.id == id))
@@ -274,7 +530,7 @@ final class EditorRibbon private (
     }
 
   // Where the focus enters the panel: the control used last in this tab, else the first.
-  private def entryOf(shown: TabPanel): Option[Stop] =
+  private def entryOf(shown: PanelView): Option[Stop] =
     last
       .get(shown.tab.id)
       .flatMap(shown.stopFor)
@@ -309,7 +565,9 @@ final class EditorRibbon private (
   /** Whether only the tabs show. */
   def collapsed: Boolean = model.collapsed
 
-  /** Shows only the tabs, or the whole ribbon again. */
+  /** Shows only the tabs, or the whole ribbon again. A ribbon without a strip has no tabs to leave
+    * alone and stays as it is.
+    */
   def collapsed_=(on: Boolean): Unit =
     endTips()
     popups.closeAll()
@@ -322,13 +580,10 @@ final class EditorRibbon private (
     element.setAttribute("data-collapsed", model.collapsed.toString)
     element.setAttribute("data-open", opened.toString)
     RibbonDom.set(panel, "hidden", Option.when(model.collapsed && !opened)(""))
-    val (icon, word) =
-      if model.collapsed then ("keyboard_arrow_down", "ribbon-pin")
-      else ("keyboard_arrow_up", "ribbon-collapse")
-    while collapser.firstChild != null do collapser.removeChild(collapser.firstChild)
-    collapser.appendChild(make.icon(icon, 18))
-    collapser.setAttribute("aria-label", parts.word(word))
-    collapser.setAttribute("aria-keyshortcuts", "Control+F1")
+    while menuButton.firstChild != null do menuButton.removeChild(menuButton.firstChild)
+    menuButton.appendChild(
+      make.icon(if model.collapsed then "keyboard_arrow_down" else "keyboard_arrow_up", 18)
+    )
     if !model.collapsed || opened then layout()
 
   // ---------------------------------------------------------------------------------------------
@@ -349,6 +604,8 @@ final class EditorRibbon private (
         // browser shows as a range around it, stays one.
         val focused = host.documentFocused
         if focused then host.selection.importPendingNative()
+        // In the ribbon or in one of its popups, which the keyboard had opened.
+        val inside = element.contains(active)
         endTips()
         hints.hide()
         popups.closeAll()
@@ -358,7 +615,7 @@ final class EditorRibbon private (
         val opens = host.openDialog.exists(shown => !dialog.contains(shown))
         if !opens then
           // Run by the keyboard, or by the pointer in what the keyboard had opened.
-          if byKeys || element.contains(active) then host.focusDocument()
+          if byKeys || inside || element.contains(active) then host.focusDocument()
           // A command may have moved the caret, into a new note or a header: the document that kept
           // the focus shows it where the session has it.
           else if focused && host.documentFocused then
@@ -390,7 +647,10 @@ final class EditorRibbon private (
     if model.selected.map(_.id) != before then
       popups.closeAll()
       showPanel()
-    else current.foreach(_.refresh())
+    else
+      // A chip that comes or goes takes its room from the line, or gives it back.
+      if drawChips() then layout()
+      current.foreach(_.refresh())
     popups.refresh()
 
   // ---------------------------------------------------------------------------------------------
@@ -425,11 +685,14 @@ final class EditorRibbon private (
         } :+ (
           RibbonModel.Menu,
           named(RibbonModel.Menu),
-          collapser,
+          menuButton,
           TipPlace.Centre,
           true
         )
       case KeyTipState.Controls(_, _) =>
+        // What is folded away shows its tips on what it is folded into: the first few of them on the
+        // button of a group, and one on a control of the line, which is narrow.
+        val few = if look != null && look.singleLine then 1 else 3
         current.toVector.flatMap { shown =>
           val named = model.controlTips(shown.tab)
           shown.stops.map(_._3).flatMap { stop =>
@@ -442,7 +705,7 @@ final class EditorRibbon private (
                   .when(inside.nonEmpty)(
                     (
                       stop.id,
-                      inside.take(3).mkString(" ") + (if inside.size > 3 then " …" else ""),
+                      inside.take(few).mkString(" ") + (if inside.size > few then " …" else ""),
                       stop.box,
                       stop.tip,
                       stop.enabled
@@ -474,7 +737,8 @@ final class EditorRibbon private (
       host.focusDocument()
     case KeyTipStep.Strip(RibbonModel.Menu) =>
       endTips()
-      collapser.click()
+      menuButton.focus()
+      openMenu(byKeys = true)
     case KeyTipStep.Strip(id) =>
       quickButtons.find(_.stop.id == id) match
         case Some(button) => button.element.click()
@@ -502,7 +766,7 @@ final class EditorRibbon private (
       case KeyTipState.Controls(_, _) => current.fold(Map.empty)(p => model.controlTips(p.tab))
     if typing == KeyTipState.Idle then false
     else if event.key == "Escape" then
-      follow(KeyTipSession.escape(typing))
+      follow(KeyTipSession.escape(typing, stripped))
       true
     else if event.key.length == 1 && event.key != " " && !event.ctrlKey && !event.metaKey then
       follow(
@@ -528,15 +792,23 @@ final class EditorRibbon private (
   // The keyboard (9.2 and 9.3)
   // ---------------------------------------------------------------------------------------------
 
-  /** Puts the focus on the selected tab and shows the key tips: what `Alt+F10` does. */
+  /** Puts the focus on the selected tab and shows the key tips: what `Alt+F10` does. A ribbon
+    * without a strip has one level: the focus goes into its line, and its controls show their tips.
+    */
   def enter(): Unit =
     popups.closeAll()
-    tabButtons
-      .find((id, _) => model.selected.exists(_.id == id))
-      .map(_._2)
-      .orElse(inStrip.headOption)
-      .foreach(_.focus())
-    if options.keyTips then showTips(KeyTipState.Tabs())
+    if stripped then
+      tabButtons
+        .find((id, _) => model.selected.exists(_.id == id))
+        .map(_._2)
+        .orElse(inStrip.headOption)
+        .foreach(_.focus())
+      if options.keyTips then showTips(KeyTipState.Tabs())
+    else
+      current.foreach { shown =>
+        entryOf(shown).foreach(_.element.focus())
+        if options.keyTips then showTips(KeyTipState.Controls(shown.tab.id))
+      }
 
   /** Puts the focus on the control used last in the selected tab, without key tips: the walk
     * through the editor's regions.
@@ -573,8 +845,13 @@ final class EditorRibbon private (
     def go(to: Int) =
       buttons.lift(to).foreach { button =>
         button.focus()
-        // On a tab the selection follows the focus.
-        tabButtons.find(_._2 eq button).foreach((id, _) => select(id))
+        // On a tab the selection follows the focus, and the strip brings it into sight clear of
+        // the buttons at its ends, also where it was selected already.
+        tabButtons.find(_._2 eq button).foreach { (id, _) =>
+          select(id)
+          reveal(button)
+          tabEnds()
+        }
       }
       true
     val tabsFrom = quickButtons.size
@@ -587,7 +864,10 @@ final class EditorRibbon private (
         case ("ArrowLeft", false, true)   => go(tabsFrom)
         case ("Home", false, false)       => go(0)
         case ("End", false, false)        => go(buttons.size - 1)
-        case ("ArrowDown", _, false)      =>
+        case ("ArrowDown", true, false) if buttons(at) eq menuButton =>
+          openMenu(byKeys = true)
+          true
+        case ("ArrowDown", _, false) =>
           into()
           true
         case ("ArrowUp", false, false) => true
@@ -631,11 +911,13 @@ final class EditorRibbon private (
       event.stopPropagation()
       enter()
     else if event.key == "F1" && event.ctrlKey && !event.altKey && plain then
-      event.preventDefault()
-      event.stopPropagation()
-      val inside = element.contains(active)
-      collapsed = !model.collapsed
-      if inside then focus()
+      // Without a strip there are no tabs to leave alone: the key is the browser's.
+      if stripped then
+        event.preventDefault()
+        event.stopPropagation()
+        val inside = element.contains(active)
+        collapsed = !model.collapsed
+        if inside then focus()
     else if popups.isOpen && host.documentFocused then
       // A popup the pointer opened: Escape closes it, typing goes on without it.
       if event.key == "Escape" then
@@ -689,14 +971,7 @@ final class EditorRibbon private (
 
   private def stopAt(target: dom.EventTarget): Option[Stop] = target match
     case node: dom.Node if !popups.contains(node) =>
-      val all = quickButtons.map(_.stop) ++ current.toVector.flatMap(_.stops.map(_._3)) :+
-        new Stop(
-          if model.collapsed then "ribbon-pin" else "ribbon-collapse",
-          parts.word(if model.collapsed then "ribbon-pin" else "ribbon-collapse"),
-          collapser,
-          collapser,
-          () => ()
-        )
+      val all = quickButtons.map(_.stop) ++ current.toVector.flatMap(_.stops.map(_._3)) :+ menuStop
       all.find(_.box.contains(node))
     case _ => None
 
@@ -746,17 +1021,21 @@ final class EditorRibbon private (
 
   private var disposed = false
 
-  if model.ribbon.quickAccess.nonEmpty then
-    strip.appendChild(quick)
-    strip.appendChild(divider)
-  strip.appendChild(tabs)
-  strip.appendChild(trail)
+  if stripped then
+    if model.ribbon.quickAccess.nonEmpty then
+      strip.appendChild(quick)
+      strip.appendChild(divider)
+    frame.appendChild(tabs)
+    frame.appendChild(earlier)
+    frame.appendChild(later)
+    strip.appendChild(frame)
+    strip.appendChild(trail)
   panel.appendChild(groups)
   panel.appendChild(back)
   panel.appendChild(forward)
   element.insertBefore(measurer, element.firstChild)
   element.insertBefore(panel, element.firstChild)
-  element.insertBefore(strip, element.firstChild)
+  if stripped then element.insertBefore(strip, element.firstChild)
 
   private val regions  = host.walkRegions(this)
   private val commits  = host.editor.session.onCommit(_ => refresh())
@@ -766,31 +1045,44 @@ final class EditorRibbon private (
     )
   private val pictures = host.selectPictures()
   private val selected = host.keepSelectionShown()
-  // A double click on a picture opens its tab (6.2).
+  // A double click on a picture opens its tab (6.2), and without a strip its chip.
   private val activated = host.onActivate { () =>
-    model.ribbon.tabs
+    val answered = model.ribbon.tabs
       .flatMap(_.context)
       .filter(context => context.select == ContextSelect.OnActivate && context.active())
-      .foreach(context => model.activate(context.id))
-    val before = groups.getAttribute("data-tab")
-    drawTabs()
-    if model.selected.exists(_.id != before) then showPanel()
+      .flatMap(context => model.activate(context.id))
+    if stripped then
+      val before = groups.getAttribute("data-tab")
+      drawTabs()
+      if model.selected.exists(_.id != before) then showPanel()
+    else
+      refresh()
+      // By the pointer, which leaves the focus in the document.
+      answered.lastOption
+        .flatMap(tab => chips.find(_.id == tab.id))
+        .foreach(chip => if !popups.isOpen(chip.button) then chip.unfold(false))
   }
 
-  // The width is watched, and the layouts follow it in the next frame; the ribbon's height does not
-  // depend on them, so watching cannot loop (13.2).
-  private var frame   = 0
+  // The width is watched, and the look and the layouts follow it in the next frame. In one look the
+  // ribbon's height does not depend on its width, so watching cannot loop (13.2); where the look
+  // changes with the width, `lookAt` sees to it.
+  private var frameId = 0
   private val resized = js.Dynamic
     .newInstance(window.asInstanceOf[js.Dynamic].ResizeObserver)(
       { () =>
-        if frame == 0 then
-          frame = window.requestAnimationFrame { _ =>
-            frame = 0
+        if frameId == 0 then
+          frameId = window.requestAnimationFrame { _ =>
+            frameId = 0
             if !disposed then layout()
           }
       }: js.Function0[Unit]
     )
   resized.observe(element): Unit
+
+  // A mouse was plugged in, or taken away.
+  private val pointed: js.Function1[dom.Event, Unit] = _ => if !disposed then relook()
+  pointer.asInstanceOf[js.Dynamic].addEventListener("change", pointed): Unit
+  finer.asInstanceOf[js.Dynamic].addEventListener("change", pointed): Unit
 
   // A label set in a fallback font has another width.
   private val fonts                                  = document.asInstanceOf[js.Dynamic].fonts
@@ -801,6 +1093,7 @@ final class EditorRibbon private (
     fonts.addEventListener("loadingdone", arrived): Unit
 
   model.followContexts(): Unit
+  drawChips(): Unit
   drawTabs()
   drawCollapsed()
   showPanel()
@@ -808,8 +1101,10 @@ final class EditorRibbon private (
 
   def dispose(): Unit = if !disposed then
     disposed = true
-    if frame != 0 then window.cancelAnimationFrame(frame)
+    if frameId != 0 then window.cancelAnimationFrame(frameId)
     resized.disconnect(): Unit
+    pointer.asInstanceOf[js.Dynamic].removeEventListener("change", pointed): Unit
+    finer.asInstanceOf[js.Dynamic].removeEventListener("change", pointed): Unit
     if !js.isUndefined(fonts) && fonts != null then
       fonts.removeEventListener("loadingdone", arrived): Unit
     document.removeEventListener("pointerdown", beside, true)
@@ -830,6 +1125,16 @@ object EditorRibbon:
 
   // The panel's padding, 3 px on each side, and 6 px that stay free (7.5).
   private val Reserve = 12.0
+
+  // The room a tab keeps from an end of a strip that scrolls: the button that stands there.
+  private val TabScroll = 22.0
+
+  // How long after a change of the look a change back counts as the page's own answer to it, in
+  // milliseconds, and how far the width may have moved for that: a scroll bar's width.
+  private val Settle = 250.0
+  private val Bar    = 32.0
+
+  private val NoEnds = new LineEnds()
 
   private var counter = 0
 

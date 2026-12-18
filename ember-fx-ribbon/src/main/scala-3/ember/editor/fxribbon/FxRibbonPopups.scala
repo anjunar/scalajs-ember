@@ -26,6 +26,11 @@ private[fxribbon] trait FxPopupContent:
   /** More style classes for the popup. */
   def classes: Vector[String] = Vector.empty
 
+  /** Makes itself no wider than `width` if it can: a group takes the widest of its layouts that the
+    * screen has room for.
+    */
+  def fit(width: Double): Unit = ()
+
 /** The one host of the ribbon's popups (docs/RIBBON-PLAN.md, 10.1 and 14.4): JavaFX popups that
   * hide on a press outside, placed by the same function as in the browser. One is open at a time,
   * and one more from inside a collapsed group. The window keeps the focus where it is; a popup the
@@ -112,6 +117,10 @@ private[fxribbon] final class FxRibbonPopups(used: () => Unit):
     val screen = screenOf(anchor)
     dress(open.popup, open.anchor)
     open.shell.applyCss()
+    // What the screen has room for, less the popup's own frame.
+    val around = open.shell.prefWidth(-1) - open.content.node.prefWidth(-1)
+    open.content.fit(screen.width - 2 * PopupPlacement.Margin - around)
+    open.shell.applyCss()
     val width  = math.ceil(open.shell.prefWidth(-1))
     val height = math.ceil(open.shell.prefHeight(width))
     val placed = PopupPlacement.place(anchor, width, height, screen)
@@ -173,6 +182,7 @@ private[fxribbon] final class FxRibbonPopups(used: () => Unit):
   /** Goes on to an item in the popup on top, for a key tip typed (9.5). */
   def press(id: String): Unit = stack.lastOption.foreach(_.content match
     case group: FxUnfoldedContent => group.press(id): Unit
+    case groups: FxGroupsContent  => groups.press(id): Unit
     case entries: FxEntryContent  => entries.press(id)
     case _                        => ())
 

@@ -50,14 +50,15 @@ if (query.has('view')) documentEditorFixtures.mount(document.getElementById('roo
 window.ready = true
 </script></body></html>`
 
-// RB3 of docs/RIBBON-PLAN.md: the Word profile's editor under the ribbon, on a plain page. Its font is the system's, so
+// RB3 and RB4 of docs/RIBBON-PLAN.md: the Word profile's editor under the ribbon, on a plain page; with ?base=mail a mail
+// composer under the mail ribbon, with ?mode= and ?density= what an application may fix. Its font is the system's, so
 // that the widths are the platform's; the ribbon brings its own stylesheet and its drawings. The page links the
 // document editor's stylesheet, as an application does: the ribbon's dialogs are the editor's.
 const ribbonHtml = `<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Ember Menüband</title><link rel="stylesheet" href="/toolbar.css"><style>body {font-family: system-ui, sans-serif; margin: 0} #root {min-width: 0} button:hover:not(:disabled) {background: #fdd}</style></head><body><div id="root"></div><script type="module">
 import { ribbonFixtures } from '/main.js'
 window.ribbon = ribbonFixtures
 const query = new URLSearchParams(location.search)
-window.mountError = ribbonFixtures.mount(document.getElementById('root'), query.get('lang') ?? 'de', query.get('theme') ?? 'light', query.get('tab') ?? 'home', query.has('collapsed'))
+window.mountError = ribbonFixtures.mount(document.getElementById('root'), query.get('lang') ?? 'de', query.get('theme') ?? 'light', query.get('tab') ?? 'home', query.has('collapsed'), query.get('mode') ?? 'auto', query.get('density') ?? 'auto', query.get('base') ?? 'word')
 window.ready = true
 </script></body></html>`
 
