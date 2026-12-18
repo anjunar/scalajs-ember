@@ -291,24 +291,23 @@ final class FxDemoSpec extends AnyFunSuite:
           "references",
           "mailings",
           "review",
-          "view",
-          "more"
+          "view"
         )
       )
       assert(fx(ribbon.model.selected.map(_.id)).contains("home"))
-      // Every item has its place, WL10's among them: nothing is reported. The five commands of WL11's
-      // handles wait on the tab More for theirs, which the ribbon gives them (XT-RB8).
+      // Every item has its place, WL10's and WL11's among them: nothing is reported, and no tab More
+      // is needed. The handles' five commands are where D-RB66 puts them.
       assert(fx(ribbon.model.ribbon.reports).isEmpty)
+      def items(tab: String, group: String): Vector[String] =
+        fx(ribbon.model.ribbon.tab(tab).get.groups.find(_.id == group).get.items)
+      assert(items("picture", "picture-size").head == "image-crop")
       assert(
-        fx(ribbon.model.ribbon.tab("more").get.groups.flatMap(_.items)) ==
-          Vector(
-            "image-crop",
-            "image-rotate-right",
-            "image-rotate-left",
-            "image-reset-size",
-            "table-select"
-          )
+        items("picture", "picture-arrange").endsWith(
+          Vector("image-rotate-right", "image-rotate-left")
+        )
       )
+      assert(items("picture", "picture-adjust") == Vector("replace-picture", "image-reset-size"))
+      assert(items("table", "table-props") == Vector("table-select", "table-properties"))
       // The File tab: the templates, the demo's own groups, the options.
       assert(
         fx(ribbon.model.ribbon.tab("file").get.groups.map(_.id)) ==

@@ -101,6 +101,7 @@ object RibbonText:
     ("ribbon-multilevel-menu", "Multilevel list", "Liste mit mehreren Ebenen"),
     ("ribbon-picture", "Picture", "Bild"),
     ("ribbon-table-delete", "Delete", "Löschen"),
+    ("ribbon-table-select", "Select", "Auswählen"),
     // The items the toolbar does not have
     ("cut", "Cut", "Ausschneiden"),
     ("copy", "Copy", "Kopieren"),

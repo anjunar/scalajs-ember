@@ -13,6 +13,7 @@ private[pageactions] object PageRibbonText:
     ("ribbon-group-page-setup", "Page Setup", "Seite einrichten"),
     ("ribbon-group-paragraph-layout", "Paragraph", "Absatz"),
     ("ribbon-group-arrange", "Arrange", "Anordnen"),
+    ("ribbon-picture-rotate", "Rotate", "Drehen"),
     ("ribbon-group-header-footer", "Header & Footer", "Kopf- und Fußzeile"),
     ("ribbon-group-contents", "Table of Contents", "Inhaltsverzeichnis"),
     ("ribbon-group-footnotes", "Footnotes", "Fußnoten"),

@@ -119,6 +119,7 @@ private[reviewactions] object WordRibbonGolden:
       |    line: text-box, date-time
       |  group symbols "Symbole", icon special_character
       |    0: symbol:L gallery | rule:L
+      |    1: symbol:L gallery | rule:S
       |    line: symbol
       |tab layout "Layout"
       |  shrinks: arrange, page-setup, arrange, page-setup, paragraph-layout
@@ -180,7 +181,7 @@ private[reviewactions] object WordRibbonGolden:
       |  group compare "Vergleichen", icon two_pager
       |    0: compare-documents:L
       |    line: compare-documents
-      |  group protect "Schützen", icon preview
+      |  group protect "Schützen", icon lock
       |    0: restrict-editing:L
       |    line: restrict-editing
       |tab view "Ansicht"

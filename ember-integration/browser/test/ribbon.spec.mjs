@@ -173,11 +173,10 @@ test('the layouts follow the width as the solver says for the measured widths', 
       // The document under it stands still, and the ribbon does not grow to the side.
       expect(shown.height).toBe(146)
       expect(shown.ribbon).toBeLessThanOrEqual(width)
-      // From 960 pixels on no tab collapses a group (7.5), under the plan's font, Segoe UI on Windows. The CI's Linux
-      // sets the ribbon in DejaVu Sans, whose labels are wider: Insert keeps every group from 988 px on there, not
-      // from 913, so there it is held from 1,024 px (F-WL11-5 of docs/WORD-LEVEL-PLAN.md).
-      if (width >= (id === 'insert' && process.platform !== 'win32' ? 1024 : 960))
-        expect(layouts, `${id} ${width}`).not.toContain(-1)
+      // From 960 pixels on no tab collapses a group (7.5), also in a font with wider labels than the plan's Segoe UI:
+      // the CI's Linux sets the ribbon in DejaVu Sans, where Insert needed 988 px until its Symbols group had a middle
+      // step (F-WL11-5 of docs/WORD-LEVEL-PLAN.md, D-RB67 of docs/RIBBON-PLAN.md).
+      if (width >= 960) expect(layouts, `${id} ${width}`).not.toContain(-1)
     }
     await resize(page, 1500)
   }

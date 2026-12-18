@@ -108,7 +108,24 @@ private[pageactions] object PageRibbon:
           new RibbonGroup(
             "picture-arrange",
             text("ribbon-group-arrange"),
-            Vector(new GroupLayout(arranged(Large).map(Column.Tall(_)))),
+            // Turning by a quarter is the handles' (D-RB66): without them the menu has no entry and
+            // is not there.
+            Vector(
+              new GroupLayout(
+                arranged(Large).map(Column.Tall(_)) :+ Column.Tall(
+                  new Control.Menu(
+                    "picture-rotate",
+                    text("ribbon-picture-rotate"),
+                    "rotate_right",
+                    Vector(
+                      MenuEntry.Item("image-rotate-right"),
+                      MenuEntry.Item("image-rotate-left")
+                    ),
+                    Large
+                  )
+                )
+              )
+            ),
             icon = Some("picture_in_picture")
           ),
           Place.First

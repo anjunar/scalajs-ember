@@ -297,10 +297,17 @@ object DocumentRibbon:
       new RibbonGroup(
         "symbols",
         text("ribbon-group-symbols"),
+        // A middle step, as Links has (D-RB67): the line keeps its icon beside the symbols and gives
+        // up its long label first, so that Insert keeps every group at 960 px also in a wider font
+        // than the plan's, DejaVu Sans on Linux (F-WL11-5).
         Vector(
           GroupLayout.of(
             Column.Tall(new Control.GalleryButton("symbol", Large, GalleryForm.Symbols)),
             large("rule")
+          ),
+          GroupLayout.of(
+            Column.Tall(new Control.GalleryButton("symbol", Large, GalleryForm.Symbols)),
+            Column.stack(button("rule"))
           )
         ),
         icon = Some("special_character"),
@@ -444,7 +451,22 @@ object DocumentRibbon:
         new RibbonGroup(
           "table-props",
           text("ribbon-group-table-props"),
-          Vector(GroupLayout.of(large("table-properties"))),
+          // Selecting the table, a command of the handles (D-RB66), stands before its properties as
+          // in Word; an editor without the handles has no entry for the menu, and so no menu.
+          Vector(
+            GroupLayout.of(
+              Column.Tall(
+                new Control.Menu(
+                  "table-select-menu",
+                  text("ribbon-table-select"),
+                  "select_all",
+                  menu("table-select"),
+                  Large
+                )
+              ),
+              large("table-properties")
+            )
+          ),
           icon = Some("table_edit")
         )
       ),
@@ -476,29 +498,37 @@ object DocumentRibbon:
 
   /** Picture: while one is selected; a double click on it selects the tab. */
   private def picture(parts: EditorParts): RibbonTab =
-    val text                                            = parts.text
-    val session                                         = parts.session
-    def group(id: String, icon: String, column: Column) =
+    val text                                              = parts.text
+    val session                                           = parts.session
+    def group(id: String, icon: String, columns: Column*) =
       new RibbonGroup(
         id,
         text(s"ribbon-group-$id"),
-        Vector(GroupLayout.of(column)),
+        Vector(GroupLayout.of(columns*)),
         icon = Some(icon)
       )
     new RibbonTab(
       "picture",
       text("ribbon-tab-picture"),
       Vector(
+        // Crop and the reset are the handles' (D-RB66): where an editor has no handles, the two
+        // groups are what they were.
         group(
           "picture-size",
           "aspect_ratio",
+          large("image-crop"),
           Column.stack(
             new Control.Stepper("picture-width", 132),
             new Control.Stepper("picture-height", 132)
           )
         ),
         group("picture-access", "accessibility_new", large("alt-text")),
-        group("picture-adjust", "image", large("replace-picture"))
+        group(
+          "picture-adjust",
+          "image",
+          large("replace-picture"),
+          stack(Medium, "image-reset-size")
+        )
       ),
       context = Some(
         new RibbonContext(

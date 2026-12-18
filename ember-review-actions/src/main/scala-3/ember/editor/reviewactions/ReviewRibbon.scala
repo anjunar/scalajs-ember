@@ -157,12 +157,12 @@ private[reviewactions] object ReviewRibbon:
             "protect",
             text("ribbon-group-protect"),
             Vector(GroupLayout.of(large("restrict-editing"))),
-            icon = Some("preview")
+            icon = Some("lock")
           ),
           Place.After("compare", "changes", "tracking", "comments")
         )
       )
-      .withIcons(Map("restrict-editing" -> "preview"))
+      .withIcons(Map("restrict-editing" -> "lock"))
 
   private val entries: Vector[(String, String, String)] = Vector(
     ("ribbon-tab-review", "Review", "Überprüfen"),
