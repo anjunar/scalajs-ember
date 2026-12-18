@@ -23,12 +23,15 @@ import { defineConfig } from '@playwright/test'
 // Ausweg fuer Arbeitsplaetze, an denen der mitgelieferte Build nicht startet.
 const firefoxChannel = process.env.EMBER_FIREFOX_CHANNEL
 
+// The harness's port: 4188, or what EMBER_HARNESS_PORT names (server.mjs reads the same variable).
+const harness = `http://127.0.0.1:${process.env.EMBER_HARNESS_PORT ?? 4188}`
+
 export default defineConfig({
   testDir: './test',
   fullyParallel: true,
   workers: 3,
   outputDir: '../../target/ember-browser-results',
-  use: { baseURL: 'http://127.0.0.1:4188' },
+  use: { baseURL: harness },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
     // Tests tagged @chromium drive Chromium itself through the DevTools protocol (its own input
@@ -46,7 +49,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'node server.mjs',
-    url: 'http://127.0.0.1:4188',
+    url: harness,
     reuseExistingServer: false,
   },
 })

@@ -6,6 +6,7 @@ import { defineConfig } from '@playwright/test'
 //
 //   EMBER_FIREFOX_CHANNEL=moz-firefox npx playwright test -c timing.config.mjs
 const firefoxChannel = process.env.EMBER_FIREFOX_CHANNEL
+const harness = `http://127.0.0.1:${process.env.EMBER_HARNESS_PORT ?? 4188}`
 
 export default defineConfig({
   testDir: './timing',
@@ -14,7 +15,7 @@ export default defineConfig({
   workers: 1,
   timeout: 600_000,
   outputDir: '../../target/ember-timing-results',
-  use: { baseURL: 'http://127.0.0.1:4188', viewport: { width: 1280, height: 900 } },
+  use: { baseURL: harness, viewport: { width: 1280, height: 900 } },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },
     {
@@ -28,7 +29,7 @@ export default defineConfig({
   ],
   webServer: {
     command: 'node server.mjs',
-    url: 'http://127.0.0.1:4188',
+    url: harness,
     reuseExistingServer: false,
   },
 })

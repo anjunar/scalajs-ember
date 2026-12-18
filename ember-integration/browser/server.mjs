@@ -301,4 +301,5 @@ const server = createServer(async (request, response) => {
   }
 })
 
-server.listen(4188, '127.0.0.1')
+// 4188 unless EMBER_HARNESS_PORT names another, for a second checkout whose suites run beside this one's.
+server.listen(Number(process.env.EMBER_HARNESS_PORT ?? 4188), '127.0.0.1')

@@ -17,6 +17,9 @@ npm run verify         # test:server + test:browser
 All of these require a prior `sbt --server "ember-integration/fullLinkJS"` from the
 repository root — see [../README.md](../README.md) for why it must be a full, not a fast, link.
 
+The harness listens on port 4188. `EMBER_HARNESS_PORT` names another, for the server and both
+Playwright configurations at once, so that a second checkout's suites can run beside this one's.
+
 ## Standalone demo servers
 
 `server.mjs` and `media-server.mjs` serve the toolbar and media-upload demo pages the browser

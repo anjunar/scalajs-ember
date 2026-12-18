@@ -3,7 +3,7 @@
 //
 //   node tools/libreoffice/ember-pages.mjs --out <folder> [--cases <cases.json>] <file or folder>...
 //
-// Needs the harness linked (`sbt --server "ember-integration/fullLinkJS"`) and port 4188 free: it
+// Needs the harness linked (`sbt --server "ember-integration/fullLinkJS"`) and port 4188 (or EMBER_HARNESS_PORT) free: it
 // starts ember-integration/browser/server.mjs, opens /document-editor in Chromium, reads each file
 // with `documentEditor.mountDocx` or `mountOdt` (ember-docx or ember-odt in the browser, the Word profile with pages) and
 // writes every page as <name>-ember-<page>.png at 144 dpi, the resolution of lo_check.py. For a file
@@ -125,11 +125,13 @@ function inkLines(png) {
 
 // --- The harness ---------------------------------------------------------------------------------
 
+// The server inherits EMBER_HARNESS_PORT, as the suites' does: 4188 unless it names another.
+const harness = `http://127.0.0.1:${process.env.EMBER_HARNESS_PORT ?? 4188}`
 const server = spawn(process.execPath, ['server.mjs'], { cwd: browserDir, stdio: 'ignore' })
 async function waitForServer() {
   for (let i = 0; i < 100; i++) {
     try {
-      const response = await fetch('http://127.0.0.1:4188/document-editor')
+      const response = await fetch(`${harness}/document-editor`)
       if (response.ok) return
     } catch {}
     await new Promise((resolve) => setTimeout(resolve, 200))
@@ -228,7 +230,7 @@ try {
       } else await route.fulfill({ status: 404 })
     })
     try {
-      await page.goto('http://127.0.0.1:4188/document-editor')
+      await page.goto(`${harness}/document-editor`)
       await page.waitForFunction(() => window.ready === true)
       const error = await page.evaluate(
         ([b64, odt]) =>
