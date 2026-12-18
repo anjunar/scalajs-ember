@@ -271,3 +271,17 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .ember-form-dialog textarea { box-sizing: border-box; width: 100%; font: inherit; line-height: 1.45; padding: .5rem; resize: vertical; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; }
 .ember-form-dialog input[type="checkbox"] { width: auto; }
 .ember-form-dialog select { font: inherit; padding: .4rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; }
+
+/* The mail composer's page (RB4): the same editor without pages, under the mail ribbon's one line.
+   The message is paper as the Word page's flow view is; the line stays at the top of the screen. */
+.mail-card { max-width: 900px; margin-bottom: 40px; border: 1px solid var(--line); background: var(--panel); border-radius: 10px; box-shadow: var(--shadow); overflow: clip; }
+.mail-fields { display: grid; gap: 0; border-bottom: 1px solid var(--line); }
+.mail-field { display: grid; grid-template-columns: 5.5rem 1fr; align-items: center; min-height: 38px; padding: 0 16px; font-size: 14px; }
+.mail-field + .mail-field { border-top: 1px solid var(--line); }
+.mail-label { color: var(--muted); }
+.mail-host { min-height: 360px; }
+.mail-host[data-mail="failed"] { padding: 20px; color: var(--accent); }
+.mail-host .ember-document-editor { display: flex; flex-direction: column; }
+.mail-host .ember-document-editor__chrome { position: sticky; top: 0; z-index: 6; }
+.mail-host .ember-document-editor__status { display: none; }
+.mail-host .ember-document-editor__surface { min-height: 18rem; padding: 1.25rem 1.5rem; background: #fff; color: #000; color-scheme: light; }

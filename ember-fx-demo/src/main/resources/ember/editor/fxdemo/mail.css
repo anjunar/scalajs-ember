@@ -1,0 +1,9 @@
+/* The mail composer in the demo (RB4): who and what above the message, the mail ribbon's one line under them, the
+   message without pages, as paper. */
+.ember-fx-demo-mail .ember-fx-document-editor { -fx-spacing: 0; }
+.ember-fx-demo-mail-fields {
+  -fx-background-color: derive(-fx-base, -17%), derive(-fx-base, 10%);
+  -fx-background-insets: 0, 0 0 1px 0;
+}
+.ember-fx-demo-mail-label { -fx-text-fill: ladder(-fx-base, #b4b4b4 45%, #5c5c5c 46%); -fx-min-width: 64px; }
+.ember-fx-demo-mail .ember-fx-document-status { visibility: hidden; -fx-max-height: 0; -fx-min-height: 0; -fx-pref-height: 0; }

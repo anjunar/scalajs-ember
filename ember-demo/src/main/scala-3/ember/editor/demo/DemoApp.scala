@@ -24,12 +24,15 @@ final class DemoApp extends ElementComponent:
   val tagName         = "div"
   private val editors = DemoExample.all.map(example => example.id -> new DemoSession(example)).toMap
   private val word    = new DemoWordState
+  private val mail    = new DemoMailState
   private val active  = Property("article")
   private val dark    = Property(false)
   private var browserActivated = false
 
-  // The pages of the navigation: the Markdown examples, then the Word editor (D-WL123).
-  private def known(id: String): Boolean = editors.contains(id) || id == DemoApp.Word
+  // The pages of the navigation: the Markdown examples, then the Word editor (D-WL123) and the mail
+  // composer (RB4).
+  private def known(id: String): Boolean =
+    editors.contains(id) || id == DemoApp.Word || id == DemoApp.Mail
 
   override def compose(): Unit =
     addClass("demo-app")
@@ -64,20 +67,24 @@ final class DemoApp extends ElementComponent:
                 mark()
                 entry.own(active.observe(_ => mark()))
               }
-              val wordEntry = anchor() {
-                href = s"#${DemoApp.Word}"
-                classes = Seq("demo-nav-link")
-                classIf("is-active", active.map(_ == DemoApp.Word))
-                div {
-                  classes = Seq("demo-nav-number"); text(f"${DemoExample.all.length + 1}%02d") {}
+              Vector(DemoApp.Word -> "Word-Dokument", DemoApp.Mail -> "E-Mail").zipWithIndex
+                .foreach { case ((id, label), index) =>
+                  val entry = anchor() {
+                    href = s"#$id"
+                    classes = Seq("demo-nav-link")
+                    classIf("is-active", active.map(_ == id))
+                    div {
+                      classes = Seq("demo-nav-number")
+                      text(f"${DemoExample.all.length + index + 1}%02d") {}
+                    }
+                    text(label) {}
+                  }
+                  def mark(): Unit = if active.get == id then
+                    entry.setAttribute("aria-current", "page")
+                  else entry.removeAttribute("aria-current")
+                  mark()
+                  entry.own(active.observe(_ => mark()))
                 }
-                text("Word-Dokument") {}
-              }
-              def markWord(): Unit = if active.get == DemoApp.Word then
-                wordEntry.setAttribute("aria-current", "page")
-              else wordEntry.removeAttribute("aria-current")
-              markWord()
-              wordEntry.own(active.observe(_ => markWord()))
             }
             div {
               classes = Seq("demo-sidebar-note")
@@ -107,6 +114,9 @@ final class DemoApp extends ElementComponent:
             }
             when(active.map(_ == DemoApp.Word)) {
               DslLayer.child(new DemoWordPage(word, dark)) {}
+            }
+            when(active.map(_ == DemoApp.Mail)) {
+              DslLayer.child(new DemoMailPage(mail, dark)) {}
             }
             div {
               classes = Seq("demo-footer")
@@ -150,3 +160,6 @@ object DemoApp:
 
   /** The Word editor's page in the navigation and its fragment. */
   val Word = "word"
+
+  /** The mail composer's page in the navigation and its fragment. */
+  val Mail = "mail"

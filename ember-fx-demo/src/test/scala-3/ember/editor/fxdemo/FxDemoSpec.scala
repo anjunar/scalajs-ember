@@ -2,7 +2,7 @@ package ember.editor.fxdemo
 
 import com.anjunar.scalaee.ui.component.Runtime
 import com.anjunar.scalaee.ui.javafx.component.FxRuntime
-import ember.editor.core.{NodeSelection, RangeSelection, TextNode}
+import ember.editor.core.{NodeSelection, Point, RangeSelection, TextNode}
 import ember.editor.demo.word.WordSample
 import ember.editor.field.{FieldNode, TocNode}
 import ember.editor.image.ImageNode
@@ -326,6 +326,69 @@ final class FxDemoSpec extends AnyFunSuite:
         case _                    => false
       }
       assert(on)
+    finally fx { if root != null then Runtime.unmount(root); if stage != null then stage.close() }
+  }
+
+  test("the mail composer writes under one line of the mail ribbon, with a chip for its table") {
+    var stage: Stage                                             = null
+    var root: com.anjunar.scalaee.ui.component.AbstractComponent = null
+    val window                                                   = fx(new DemoWindow)
+    try
+      fx {
+        stage = new Stage()
+        root = FxRuntime.mountRootStage(stage, "Ember on JavaFX", 1280, 900)(window)
+      }
+      // The mail tab builds its view when it is first shown.
+      assert(fx(window.mail) == null)
+      fx(window.tabs.node.getSelectionModel.select(2))
+      val mail = fx(window.mail)
+      assert(mail != null)
+      val editor         = fx(mail.editor)
+      val ribbon         = fx(FxEditorRibbon.of(editor).get)
+      def settle(): Unit = fx(FxTestRuntime.forceCssAndLayout(stage.getScene.getRoot))
+      settle()
+      val text = fx(editor.session.document.inDocumentOrder.collect { case t: TextNode =>
+        t.text
+      }.mkString)
+      assert(text.startsWith("Hallo Anna,"), text.take(40))
+      // One tab: no strip and nothing on a tab More; a line no higher than a toolbar's row (6.4).
+      assert(fx(ribbon.model.strip.map(_.id)) == Vector("mail"))
+      assert(fx(ribbon.model.ribbon.reports).isEmpty)
+      assert(!fx(nodes(ribbon.node)).exists {
+        case tab: ButtonBase => tab.getProperties.containsKey(FxEditorRibbon.TabKey)
+        case _               => false
+      })
+      val size = javafx.scene.text.Font.getDefault.getSize
+      val unit = if size < 14 then 1.0 else size / 12
+      assert(fx(ribbon.node.getLayoutBounds.getHeight) == 44 * unit)
+      for id <- Vector("bold", "italic", "underline", "bullets", "numbering") do
+        assert(button(ribbon, id).isDefined, id)
+      // Bold from the line, at the caret.
+      fx {
+        val document = editor.session.document
+        val first    = document.inDocumentOrder.collectFirst { case t: TextNode => t.id }.get
+        editor.session.update(_.select(RangeSelection.caret(Point.textAfter(first, 5))): Unit)
+      }
+      press(ribbon, "bold")
+      settle()
+      assert(fx(button(ribbon, "bold").get.asInstanceOf[ToggleButton].isSelected))
+      // In the table the line gets the table's chip, and keeps its height.
+      def chips = fx(
+        nodes(ribbon.node).flatMap(node =>
+          Option(node.getProperties.get(FxEditorRibbon.ChipKey)).map(_.toString)
+        )
+      )
+      assert(chips.isEmpty)
+      fx {
+        val document = editor.session.document
+        val cell = document.inDocumentOrder.collectFirst { case cell: TableCellNode => cell.id }.get
+        val caret = Flow.firstCaret(document, document.childrenOf(cell).head).get
+        editor.session.update(_.select(RangeSelection.caret(caret)): Unit)
+      }
+      settle()
+      assert(chips == Vector("table"))
+      assert(fx(ribbon.model.chips.map(_.id)) == Vector("table"))
+      assert(fx(ribbon.node.getLayoutBounds.getHeight) == 44 * unit)
     finally fx { if root != null then Runtime.unmount(root); if stage != null then stage.close() }
   }
 
