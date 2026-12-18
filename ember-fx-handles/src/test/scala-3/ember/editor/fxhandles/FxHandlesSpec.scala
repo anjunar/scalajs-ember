@@ -181,6 +181,30 @@ final class FxHandlesSpec extends AnyFunSuite with Matchers:
     }
   }
 
+  test("on the continuous surface too: select, resize as one step, a row's edge; no float drag") {
+    Fixture(flow = true) { f =>
+      f.fx(f.editor.showsPages) shouldBe false
+      f.click(f.middleOf("inline"))
+      f.selection shouldBe "inline"
+      f.find("ember-handle-resize-bottom-end") shouldBe defined
+      f.drag(f.handle("ember-handle-resize-bottom-end"), 60, 40)
+      f.size("inline") shouldBe (180, 120)
+      f.undo()
+      f.size("inline") shouldBe (120, 80)
+      // A floating picture is no page's here: it is resized and turned as any, and not dragged
+      // (D-WL277).
+      val before = f.floatOffsets("float")
+      f.drag(f.middleOf("float"), 50, 30)
+      f.floatOffsets("float") shouldBe before
+      f.click(f.middleOf("float"))
+      f.selection shouldBe "float"
+      f.find("ember-handle-resize-bottom-end") shouldBe defined
+      val (left, _, _, bottom) = f.cellBox("c00")
+      f.drag((left + 20, bottom), 0, 40)
+      f.rows.head should be >= 40
+    }
+  }
+
   test("the context menu of a picture and of a table, by the pointer and by Shift+F10") {
     val menus = new Recording
     Fixture(menus) { f =>
@@ -248,7 +272,7 @@ object FxHandlesSpec:
       this.entries = entries
       Subscription.cancelled
 
-  final class Fixture(menus: FxMenuHost):
+  final class Fixture(menus: FxMenuHost, flow: Boolean = false):
 
     var stage: Stage             = null
     var root: AbstractComponent  = null
@@ -266,7 +290,7 @@ object FxHandlesSpec:
       val profile = new DocumentProfile(media = media)
       val options = FxDocumentEditorOptions(
         text = ActionText.German,
-        view = DocumentViewOption.Page,
+        view = if flow then DocumentViewOption.Flow else DocumentViewOption.Page,
         profile = profile,
         pages = Some(pages),
         additions = Vector(PageActions, new FxHandles(menus))
@@ -498,8 +522,10 @@ object FxHandlesSpec:
       settle()
 
   object Fixture:
-    def apply[A](menus: FxMenuHost = FxMenuHost.native)(body: Fixture => A): A =
-      val made = new Fixture(menus)
+    def apply[A](menus: FxMenuHost = FxMenuHost.native, flow: Boolean = false)(
+        body: Fixture => A
+    ): A =
+      val made = new Fixture(menus, flow)
       try body(made)
       finally made.dispose()
 

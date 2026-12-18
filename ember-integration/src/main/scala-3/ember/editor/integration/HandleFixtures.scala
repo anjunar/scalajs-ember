@@ -33,14 +33,21 @@ object HandleFixtures:
 
   private def px(value: Double): Length = Length.ofUnits(value, Length.PerPixel).get
 
-  /** Mounts the editor in `language` (`de` or `en`) over the document of the handles at `zoom`. */
+  /** Mounts the editor in `language` (`de` or `en`) over the document of the handles at `zoom`, on
+    * pages or, with `flow`, on the continuous surface.
+    */
   @JSExport
-  def mount(container: dom.Element, language: String, zoom: Double = 1.0): String =
+  def mount(
+      container: dom.Element,
+      language: String,
+      zoom: Double = 1.0,
+      flow: Boolean = false
+  ): String =
     dispose()
     errors = Vector.empty
     val options = DocumentEditorOptions(
       text = ActionText.forLanguage(language),
-      view = DocumentViewOption.Page,
+      view = if flow then DocumentViewOption.Flow else DocumentViewOption.Page,
       pages = Some(PageViews.pages()),
       additions = Vector(PageActions, new BrowserHandles()),
       name = "Dokument"
@@ -208,6 +215,10 @@ object HandleFixtures:
   /** The number of pages. */
   @JSExport
   def pageCount(): Int = editor.pages.fold(-1)(_.pageCount)
+
+  /** Whether the editor shows pages, not the continuous surface. */
+  @JSExport
+  def showsPages(): Boolean = editor.showsPages
 
   /** The page's zoom. */
   @JSExport

@@ -5,10 +5,13 @@ import { test, expect } from '@playwright/test'
 // resize, row height and "+" handles, and the context menus. Every gesture is one step of history. The mouse moves by
 // whole pixels: Firefox rounds a fractional drag (appendix X, F-WL10-9).
 
-async function open(page, zoom = 1) {
+async function open(page, zoom = 1, flow = false) {
   await page.goto('/handles')
   await page.waitForFunction(() => window.ready === true)
-  const error = await page.evaluate((z) => window.handles.mount(document.getElementById('root'), 'de', z), zoom)
+  const error = await page.evaluate(
+    ([z, f]) => window.handles.mount(document.getElementById('root'), 'de', z, f),
+    [zoom, flow]
+  )
   expect(error).toBe('')
   await settle(page)
   // The pictures are loaded, so that their boxes are their sizes.
@@ -322,4 +325,38 @@ test('the handles follow the zoom', async ({ page }) => {
   expect(Math.round(box.width)).toBe(180)
   await drag(page, handle(page, 'resize-end'), 30, 0)
   expect((await call(page, 'picture', 'inline')).width).toBe(140)
+})
+
+test('on the continuous surface too: a click selects a picture, a corner resizes it, a row edge sets its height', async ({ page }) => {
+  await open(page, 1, true)
+  expect(await call(page, 'showsPages')).toBe(false)
+  await reveal(page, 'inline')
+  await img(page, 'inline').click()
+  await settle(page)
+  expect(await call(page, 'selection')).toBe('inline')
+  await expect(page.locator('[data-ember-handle^="resize-"]')).toHaveCount(8)
+  await drag(page, handle(page, 'resize-bottom-end'), 30, 0)
+  let image = await call(page, 'picture', 'inline')
+  expect([image.width, image.height]).toEqual([141, 94])
+  expect(await call(page, 'undo')).toBe(true)
+  await settle(page)
+  image = await call(page, 'picture', 'inline')
+  expect([image.width, image.height]).toEqual([120, 80])
+  // A floating picture is no page's here: it is resized and turned as any, and not dragged (D-WL277).
+  await select(page, 'float')
+  await expect(page.locator('[data-ember-handle^="resize-"]')).toHaveCount(8)
+  await reveal(page, 't')
+  const row = page.locator('#root tr').first()
+  const box = await rect(row)
+  const x = Math.round(box.x + box.width / 3)
+  const y = Math.round(box.y + box.height) - 1
+  await page.mouse.move(x, y - 10)
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  await page.mouse.move(x, y + 15, { steps: 2 })
+  await page.mouse.move(x, y + 30, { steps: 2 })
+  await page.mouse.up()
+  await settle(page)
+  const [first] = await call(page, 'rows')
+  expect(Math.abs(first[0] - (box.height + 30))).toBeLessThanOrEqual(2)
 })
