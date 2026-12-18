@@ -12,6 +12,9 @@ final class ActionText(entries: Map[String, String], val language: String = "en"
 
   def apply(key: String): String = entries.getOrElse(key, key)
 
+  /** The keys this text has a label for. */
+  def keys: Set[String] = entries.keySet
+
   /** The label of `key` with `%s` replaced by `value`. */
   def apply(key: String, value: String): String = apply(key).replace("%s", value)
 
@@ -186,6 +189,8 @@ object ActionText:
 
   val German: ActionText = new ActionText(table.map((key, _, de) => key -> de).toMap, "de")
 
-  /** The text for a language tag: German for `de`, English for anything else. */
+  /** The text for a language tag: German for `de`, English for anything else. `EditorLanguage` of
+    * `ember-languages` has further ones.
+    */
   def forLanguage(tag: String): ActionText =
     if tag.toLowerCase.startsWith("de") then German else English

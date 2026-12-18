@@ -34,9 +34,24 @@ object HeaderFooterActions extends EditorAddition with RibbonAddition:
 
   /** The patterns of the Date & Time list in a language: a short date, a long one and the time. */
   def datePatterns(language: String): Vector[(String, String)] =
-    if language.toLowerCase.startsWith("de") then
-      Vector("date-short"    -> "dd.MM.yyyy", "date-long" -> "d. MMMM yyyy", "time" -> "HH:mm")
-    else Vector("date-short" -> "M/d/yyyy", "date-long"   -> "MMMM d, yyyy", "time" -> "h:mm AM/PM")
+    val (short, long, time) = language.toLowerCase.takeWhile(_.isLetter) match
+      case "de" => ("dd.MM.yyyy", "d. MMMM yyyy", "HH:mm")
+      case "es" => ("dd/MM/yyyy", "d 'de' MMMM 'de' yyyy", "H:mm")
+      case "fr" => ("dd/MM/yyyy", "d MMMM yyyy", "HH:mm")
+      case "it" => ("dd/MM/yyyy", "d MMMM yyyy", "HH:mm")
+      case "nl" => ("dd-MM-yyyy", "d MMMM yyyy", "HH:mm")
+      case "pl" => ("dd.MM.yyyy", "d MMMM yyyy", "HH:mm")
+      case "pt" => ("dd/MM/yyyy", "d 'de' MMMM 'de' yyyy", "HH:mm")
+      case "sv" => ("yyyy-MM-dd", "d MMMM yyyy", "HH:mm")
+      case "tr" => ("dd.MM.yyyy", "d MMMM yyyy", "HH:mm")
+      case "cs" => ("dd.MM.yyyy", "d. MMMM yyyy", "H:mm")
+      case "ru" => ("dd.MM.yyyy", "d MMMM yyyy 'г.'", "H:mm")
+      case "uk" => ("dd.MM.yyyy", "d MMMM yyyy 'р.'", "HH:mm")
+      case "ja" => ("yyyy/MM/dd", "yyyy年M月d日", "H:mm")
+      case "ko" => ("yyyy-MM-dd", "yyyy년 M월 d일", "HH:mm")
+      case "zh" => ("yyyy/M/d", "yyyy年M月d日", "H:mm")
+      case _    => ("M/d/yyyy", "MMMM d, yyyy", "h:mm AM/PM")
+    Vector("date-short" -> short, "date-long" -> long, "time" -> time)
 
 /** Where the Page Number list puts a page number: at the top or the bottom of the caret's pages, in
   * their header or footer, or at the caret; Page X of Y and the number of pages at the caret.

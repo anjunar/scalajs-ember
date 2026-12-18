@@ -220,6 +220,7 @@ that only one platform has lives in `src/main/scala-js` or `src/main/scala-jvm`;
 | [`ember-ribbon-core`](ember-ribbon-core/README.md) | JS + JVM | `ribbon` | core, toolbar-core | The ribbon without a screen: its definition by item ids, the merge of fragments, the layouts for a width, the arrow keys, key tips, contexts |
 | [`ember-icons`](ember-icons/README.md) | JS + JVM | `icons` | toolbar-core | The ribbon's 134 drawings from Material Symbols as path data |
 | [`ember-control-core`](ember-control-core/README.md) | JS + JVM | `control` | the feature modules, markdown, forms-core, toolbar-core, standard-formats, `scala-ee-ui-core` | What the browser's and the JavaFX editor control share: the Markdown dialect, the messages, the session, toolbar and dialogs |
+| [`ember-languages`](ember-languages/README.md) | JS + JVM | `languages` | actions, control-core, `scala-ee-ui-core` | The labels of the document editor and the messages of the Markdown control in fifteen languages beside English |
 | [`ember-view`](ember-view/README.md) | JS + JVM | `view` | core | The keyed projection engine shared by the browser and the JavaFX view |
 | [`ember-ui`](ember-ui/README.md) | JS | `ui` | core, html, view, `scala-ee-ui-browser`, `scala-ee-ui-ssr` | Keyed document projection onto the UI runtime |
 | [`ember-browser`](ember-browser/README.md) | JS | `browser` | core, rich-text, html, input, ui | Hydration, selection mapping, input pipeline |
@@ -262,7 +263,7 @@ last two and `ember-control` also on its forms or viewport modules. The boundary
 as a whole and reopens exactly the core, browser and server modules, so an accidental forms or viewport import below
 `ember-control` fails the build.
 
-`ember-control-core` needs Scala EE UI's core (`scala-ee-ui-core`) for its translatable messages, and no browser module.
+`ember-control-core` and `ember-languages` need Scala EE UI's core (`scala-ee-ui-core`) for the translatable messages, and no browser module.
 `ember-fx`, `ember-fx-standard`, `ember-fx-document`, `ember-fx-decoration`, `ember-fx-input` and `ember-fx-page` (JVM only) depend on Scala EE UI's JavaFX module (`scala-ee-ui-javafx`)
 instead, `ember-fx-toolbar`, `ember-fx-document-control` and `ember-fx-ribbon` on its JavaFX controls and `ember-fx-control` also on its forms.
 `ember-fx-spelling` needs neither Scala EE UI nor JavaFX, only Apache Lucene, which the boundary lint keeps out of every

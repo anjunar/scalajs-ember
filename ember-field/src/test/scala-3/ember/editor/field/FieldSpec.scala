@@ -189,7 +189,31 @@ final class FieldSpec extends AnyFlatSpec with Matchers:
     FieldKind.DateTime("d").onPages shouldBe false
   }
 
-  "A date" should "follow Word's patterns in English and German" in {
+  "A date" should "have the names of its language, as they stand in a date and alone" in {
+    val day = DateParts(2026, 12, 17, 9, 5, 7, weekday = 4)
+
+    DatePattern.format(day, "d MMMM yyyy", "fr-CA") shouldBe "17 décembre 2026"
+    DatePattern.format(day, "d 'de' MMMM 'de' yyyy", "es") shouldBe "17 de diciembre de 2026"
+    DatePattern.format(day, "dddd, d MMMM yyyy", "ru") shouldBe "четверг, 17 декабря 2026"
+    DatePattern.format(day, "MMMM yyyy", "ru") shouldBe "декабрь 2026"
+    DatePattern.format(day, "dddd, MMMM 'd.' yyyy", "pl") shouldBe "czwartek, grudzień d. 2026"
+    DatePattern.format(day, "yyyy年M月d日 ddd MMM", "ja") shouldBe "2026年12月17日 木曜日 12月"
+    DatePattern.format(day, "MMMM d, yyyy", "fi") shouldBe "December 17, 2026"
+
+    Vector("de", "es", "fr", "it", "nl", "pl", "pt", "sv", "tr", "cs", "ru", "uk", "ja", "ko", "zh")
+      .foreach { language =>
+        val months =
+          (1 to 12).map(month => DatePattern.format(day.copy(month = month), "MMMM", language))
+        val days =
+          (1 to 7).map(weekday => DatePattern.format(day.copy(weekday = weekday), "dddd", language))
+        withClue(language) {
+          (months ++ days).distinct should have size 19
+          FieldValues.missing(language) should not be FieldValues.missing("en")
+        }
+      }
+  }
+
+  it should "follow Word's patterns in English and German" in {
     val day = DateParts(2026, 12, 17, 9, 5, 7, weekday = 4)
 
     DatePattern.format(day, "dd.MM.yyyy") shouldBe "17.12.2026"

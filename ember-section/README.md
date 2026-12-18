@@ -33,7 +33,7 @@ headers and footers D-WL161 to D-WL163, from 3.1.0).
 | `Floating`, `FloatAxis`, `FloatFrom`, `FloatAlign`, `FloatWrap`, `FloatDistances` (3.3) | Where a picture or a text box floats and how the text goes around it, in its format |
 | `TextBoxNode`, `TextBoxInsert` (3.3) | A text box: an opaque atom of the paragraph that anchors it, whose blocks are a story of its own; `SectionCommands.InsertTextBox` puts one in |
 | `SectionExtension` | The nodes, properties and commands as an extension |
-| `SectionJsonCodecs`, `SectionHtml`, `SectionLabels` | Their JSON and HTML, and the labels of breaks in German and English |
+| `SectionJsonCodecs`, `SectionHtml`, `SectionLabels` | Their JSON and HTML, and the labels of breaks and of headers in the languages of [`ember-languages`](../ember-languages/README.md) |
 
 A section runs from its break to the next one. What a break leaves out is the section's before it; the first
 section falls back to `PageSetup.default`, which is A4 with Word's German "Normal" margins. How a section starts is

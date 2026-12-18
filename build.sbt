@@ -1972,6 +1972,84 @@ lazy val emberControlCore = projectMatrix
     )
   )
 
+// Ember's words in the languages beside English: the labels of the document editor, its ribbon and its additions, and
+// the messages of the Markdown control. A module of its own, so that a browser bundle has the languages it asks for.
+lazy val emberLanguages = projectMatrix
+  .in(file("ember-languages"))
+  .withId("ember-languages")
+  .dependsOn(
+    emberActions,
+    emberControlCore,
+    emberHandles       % "test->compile",
+    emberPageActions   % "test->compile",
+    emberReviewActions % "test->compile",
+    emberAutocorrect   % "test->compile",
+    emberTemplates     % "test->compile"
+  )
+  .settings(
+    name        := "scala-ee-ui-ember-languages",
+    moduleName  := "scala-ee-ui-ember-languages",
+    description := "Ember's labels and messages in fifteen languages beside English, on any platform.",
+    libraryDependencies += "com.anjunar" %% "scala-ee-ui-core" % scalaEeUiV
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "ember-core",
+        "ember-rich-text",
+        "ember-format",
+        "ember-list",
+        "ember-link",
+        "ember-image",
+        "ember-code",
+        "ember-table",
+        "ember-history",
+        "ember-input",
+        "ember-html",
+        "ember-json",
+        "ember-markdown",
+        "ember-decoration",
+        "ember-search",
+        "ember-clipboard-core",
+        "ember-forms-core",
+        "ember-toolbar-core",
+        "ember-ribbon-core",
+        "ember-standard-formats",
+        "ember-document-formats",
+        "ember-section",
+        "ember-note",
+        "ember-field",
+        "ember-merge",
+        "ember-layout",
+        "ember-review",
+        "ember-actions",
+        "ember-control-core",
+        "ember-handles",
+        "ember-page-actions",
+        "ember-review-actions",
+        "ember-autocorrect",
+        "ember-templates"
+      ),
+      // Words alone: no platform, and no module whose words they are but for their keys' sake in the tests.
+      forbiddenImports = Seq(
+        "org.scalajs.dom",
+        "com.anjunar.scalaee.ui.browser",
+        "com.anjunar.scalaee.ui.html",
+        "com.anjunar.scalaee.ui.ssr",
+        "com.anjunar.scalaee.ui.javafx",
+        "com.anjunar.scalaee.ui.forms",
+        "com.anjunar.scalaee.ui.viewport",
+        "ember.editor.ui",
+        "ember.editor.browser",
+        "ember.editor.input",
+        "ember.editor.html"
+      ),
+      allowedModules = Seq("scala-ee-ui-core_")
+    )
+  )
+
 // The Scala.js rows of the cross modules, for the browser-only modules below.
 lazy val emberCoreJS            = emberCore.js(scalaV)
 lazy val emberRichTextJS        = emberRichText.js(scalaV)
@@ -2053,7 +2131,8 @@ lazy val crossModules = Seq(
   emberActions,
   emberPageActions,
   emberHandles,
-  emberControlCore
+  emberControlCore,
+  emberLanguages
 )
 
 /** The sbt IDs of the JVM rows, for the `testJVM` and `publishLocalJVM` aliases. */

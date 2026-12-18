@@ -27,53 +27,20 @@ final case class DateParts(
   */
 object DatePattern:
 
-  private val monthsEn = Vector(
-    "January",
-    "February",
-    "March",
-    "April",
-    "May",
-    "June",
-    "July",
-    "August",
-    "September",
-    "October",
-    "November",
-    "December"
-  )
-
-  private val monthsDe = Vector(
-    "Januar",
-    "Februar",
-    "März",
-    "April",
-    "Mai",
-    "Juni",
-    "Juli",
-    "August",
-    "September",
-    "Oktober",
-    "November",
-    "Dezember"
-  )
-
-  private val daysEn =
-    Vector("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
-
-  private val daysDe =
-    Vector("Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag")
+  // Whether a pattern has the day of the month, as "d" or "dd", outside quotes.
+  private def namesDay(pattern: String): Boolean =
+    "'[^']*'?".r.replaceAllIn(pattern, " ").split("[^d]+").exists(run => run == "d" || run == "dd")
 
   private def two(value: Int): String = if value < 10 then s"0$value" else value.toString
 
-  /** A moment in a pattern, with month and day names in German for a language tag that begins with
-    * `de`, else in English.
+  /** A moment in a pattern, with the month and day names of a language tag's language, in English
+    * for one Ember does not speak ([[DateNames]]).
     */
   def format(parts: DateParts, pattern: String, language: String = "en"): String =
-    val german            = language.toLowerCase.startsWith("de")
-    val months            = if german then monthsDe else monthsEn
-    val days              = if german then daysDe else daysEn
+    val names             = DateNames.of(language)
+    val months            = if namesDay(pattern) then names.months else names.alone
     val month             = months((parts.month - 1).max(0).min(11))
-    val day               = days((parts.weekday - 1).max(0).min(6))
+    val day               = names.days((parts.weekday - 1).max(0).min(6))
     val out               = new StringBuilder
     var i                 = 0
     def run(c: Char): Int =
@@ -97,13 +64,13 @@ object DatePattern:
             out.append(n match
               case 1 => parts.day.toString
               case 2 => two(parts.day)
-              case 3 => day.take(3)
+              case 3 => names.short(day)
               case _ => day)
           case 'M' =>
             out.append(n match
               case 1 => parts.month.toString
               case 2 => two(parts.month)
-              case 3 => month.take(3)
+              case 3 => names.short(month)
               case _ => month)
           case 'y' =>
             out.append(if n <= 2 then two(parts.year % 100) else parts.year.toString)
@@ -268,9 +235,23 @@ object FieldValues:
 
   /** Word's text for a cross-reference whose target is gone. */
   def missing(language: String): String =
-    if language.toLowerCase.startsWith("de") then
-      "Fehler! Verweisquelle konnte nicht gefunden werden."
-    else "Error! Reference source not found."
+    language.toLowerCase.takeWhile(_.isLetter) match
+      case "de" => "Fehler! Verweisquelle konnte nicht gefunden werden."
+      case "es" => "¡Error! No se encuentra el origen de la referencia."
+      case "fr" => "Erreur ! Source du renvoi introuvable."
+      case "it" => "Errore. L’origine riferimento non è stata trovata."
+      case "nl" => "Fout! Verwijzingsbron niet gevonden."
+      case "pl" => "Błąd! Nie można odnaleźć źródła odwołania."
+      case "pt" => "Erro! Fonte de referência não encontrada."
+      case "sv" => "Fel! Hittar inte referenskälla."
+      case "tr" => "Hata! Başvuru kaynağı bulunamadı."
+      case "cs" => "Chyba! Nenalezen zdroj odkazů."
+      case "ru" => "Ошибка! Источник ссылки не найден."
+      case "uk" => "Помилка! Джерело посилання не знайдено."
+      case "ja" => "エラー! 参照元が見つかりません。"
+      case "ko" => "오류! 참조 원본을 찾을 수 없습니다."
+      case "zh" => "错误！未找到引用源。"
+      case _    => "Error! Reference source not found."
 
   /** The text of a node, its notes and fields left out. */
   def textOf(document: DocumentRead, id: NodeId): String =

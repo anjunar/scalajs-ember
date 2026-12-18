@@ -365,6 +365,27 @@ final class SectionEditingSpec extends AnyFlatSpec with Matchers:
     SectionLabels.key(SectionStart.OddPage) shouldBe "section.break.oddPage"
   }
 
+  it should "be there in the other languages too, and in English for the rest" in {
+    SectionLabels.label(SectionStart.NextPage, "fr-FR") shouldBe "Saut de section (page suivante)"
+    SectionLabels.label(SectionStart.NextPage, "fi") shouldBe "Section Break (Next Page)"
+  }
+
+  "The label of a header" should "name the section where the document has several" in {
+    def label(
+        role: HeaderFooterRole,
+        variant: HeaderFooterVariant,
+        sections: Int,
+        language: String
+    ) = SectionLabels.label(role, variant, 2, sections, language)
+    import HeaderFooterRole.{Footer, Header}
+    import HeaderFooterVariant.{Default, Even, First}
+
+    label(Header, Default, 1, "en") shouldBe "Header"
+    label(Header, First, 3, "en") shouldBe "First Page Header -Section 2-"
+    label(Footer, Even, 3, "de-DE") shouldBe "Gerade Fußzeile -Abschnitt 2-"
+    label(Footer, First, 3, "es") shouldBe "Pie de primera página -Sección 2-"
+  }
+
   "The section index" should "over random edits equal the sections read from scratch (WL5.6)" in {
     val starts  = Vector(SectionStart.NextPage, SectionStart.Continuous, SectionStart.OddPage)
     val changes = Vector(

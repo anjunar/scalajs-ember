@@ -38,7 +38,8 @@ What a field shows is never written into the document while editing. A field tha
 (`FieldKind.onPages`) is computed from the layout in the page view, where each page gives its own `FieldContext`; the
 flow view and the HTML export know no page and show its `cached` result or `#`. A date needs a clock, which the
 platform gives (`FieldContext.now`); `FieldHtml.withContext` exports with one. A cross-reference whose target is gone
-shows Word's "Error! Reference source not found." (German where the context's language is).
+shows Word's "Error! Reference source not found." in the context's language, as the names of months and weekdays are: one
+of [`ember-languages`](../ember-languages/README.md), else English.
 
 A caption is a paragraph in the `Caption` style: the label, a `Sequence` field named like it, and the text, as Word's
 Insert Caption makes it (D-WL169). A cross-reference with `ReferenceShow.Number` to it shows its label and number
