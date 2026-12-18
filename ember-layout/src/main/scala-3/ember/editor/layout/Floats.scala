@@ -42,6 +42,12 @@ final case class FloatBox(
     behind: Boolean
 )
 
+/** A block whose first part stands on a page, as floating pictures see it (WL11): the page, by its
+  * place in the layout, the column, counted over the page's regions in order, that column's box,
+  * and the top its pictures are measured down from, from the body's top.
+  */
+final case class FloatAnchor(block: NodeId, page: Int, column: Int, box: ColumnBox, top: Double)
+
 /** Floating pictures beside the composer (WL9): the bands the text keeps away from, and where each
   * picture stands on its page. A picture floats where its format has a [[Floating]] and it says its
   * size; it stands on the page of its anchor block's first part. Its place across is measured from
@@ -129,7 +135,31 @@ object Floats:
       layout: PageLayout,
       anchored: NodeId => Vector[FloatingObject]
   ): Vector[Vector[FloatBox]] =
-    layout.pages.map { page =>
+    val found = walk(layout, anchored, all = false).groupBy(_._1.page)
+    layout.pages.zipWithIndex.map { (page, at) =>
+      found.getOrElse(at, Vector.empty).flatMap { (anchor, own) =>
+        own.map(place(_, page.geometry, anchor.box, anchor.top, anchor.column))
+      }
+    }
+
+  /** The blocks that may hold floating pictures, where their first parts stand, in page order: the
+    * top the composer measures their pictures down from, below the bands of the pictures before
+    * them (WL11). A picture dragged to another paragraph takes its top from here.
+    */
+  def anchors(
+      layout: PageLayout,
+      anchored: NodeId => Vector[FloatingObject]
+  ): Vector[FloatAnchor] =
+    walk(layout, anchored, all = true).map(_._1)
+
+  // The walk of each column as the composer filled it: the blocks that begin there with their
+  // pictures, all of them or those with pictures.
+  private def walk(
+      layout: PageLayout,
+      anchored: NodeId => Vector[FloatingObject],
+      all: Boolean
+  ): Vector[(FloatAnchor, Vector[FloatingObject])] =
+    layout.pages.zipWithIndex.flatMap { (page, pageAt) =>
       val geometry = page.geometry
       page.regions.flatMap(region => region.columns.map(region -> _)).zipWithIndex.flatMap {
         case ((region, column), index) =>
@@ -148,7 +178,7 @@ object Floats:
             y
           column.fragments.flatMap { fragment =>
             val placed =
-              if fragment.part != 0 then Vector.empty
+              if fragment.part != 0 then None
               else
                 // Where the composer measured the block's bands from: its first part's place
                 // below the bands before it.
@@ -158,7 +188,9 @@ object Floats:
                   val shift = if band.from == FloatFrom.Paragraph then boxTop else 0.0
                   (band.top + shift, band.bottom + shift)
                 }
-                own.map(place(_, geometry, column.box, boxTop, index))
+                Option.when(all || own.nonEmpty)(
+                  (FloatAnchor(fragment.block, pageAt, index, column.box, boxTop), own)
+                )
             cursor = fragment.top + fragment.height
             placed
           }

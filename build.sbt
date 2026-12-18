@@ -1852,6 +1852,62 @@ lazy val emberPageActions = projectMatrix
     )
   )
 
+// WL11: direct manipulation in the Word profile (docs/WORD-LEVEL-PLAN.md, appendix X): the handles of a selected
+// picture and of a table, their geometry, the gestures as edits of the model, the keys that do each gesture, and the
+// commands a ribbon or a context menu offers for them. Headless; `ember-browser-handles` and `ember-fx-handles` draw
+// the handles and turn the pointer into these edits. Only the Word editors name it, so that the mail profile pays
+// nothing for it.
+lazy val emberHandles = projectMatrix
+  .in(file("ember-handles"))
+  .withId("ember-handles")
+  .dependsOn(
+    emberCore,
+    emberRichText,
+    emberFormat,
+    emberImage,
+    emberSection,
+    emberTable,
+    emberLayout,
+    emberDocumentFormats,
+    emberClipboardCore,
+    emberInput,
+    emberActions,
+    emberToolbarCore,
+    emberHistory % "test->compile",
+    emberReview  % "test->compile"
+  )
+  .settings(
+    name        := "scala-ee-ui-ember-handles",
+    moduleName  := "scala-ee-ui-ember-handles",
+    description :=
+      "The handles of pictures and tables in Ember's Word profile: geometry, gestures as edits, keys, commands."
+  )
+  .settings(testSettings)
+  .settings(publishSettings)
+  .pipe(
+    crossRows(
+      allowedProjects = Seq(
+        "ember-core",
+        "ember-rich-text",
+        "ember-format",
+        "ember-image",
+        "ember-section",
+        "ember-table",
+        "ember-layout",
+        "ember-document-formats",
+        "ember-clipboard-core",
+        "ember-input",
+        "ember-actions",
+        "ember-toolbar-core",
+        "ember-history",
+        "ember-review"
+      ),
+      forbiddenImports = forbiddenJfxImports ++
+        forbiddenUpwardImports.filterNot(Set("ember.editor.toolbar", "ember.editor.input")) ++
+        Seq("ember.editor.standard", "ember.editor.markdown", "ember.editor.html")
+    )
+  )
+
 // FX5: the platform-neutral half of `ember-control`: the persisted Markdown dialect (`UiMarkdownCodec`, the image
 // grammar with `{width=N}`, the media URL policy), the control's message keys, its command groups and the content of
 // its link and image dialogs, in the same package. The browser's control and the JavaFX one (`ember-fx-control`)
@@ -1954,6 +2010,7 @@ lazy val emberRibbonCoreJS      = emberRibbonCore.js(scalaV)
 lazy val emberIconsJS           = emberIcons.js(scalaV)
 lazy val emberActionsJS         = emberActions.js(scalaV)
 lazy val emberPageActionsJS     = emberPageActions.js(scalaV)
+lazy val emberHandlesJS         = emberHandles.js(scalaV)
 lazy val emberControlCoreJS     = emberControlCore.js(scalaV)
 
 /** Every cross module; their rows are aggregated by the root and named by `jvmRows`. */
@@ -1995,6 +2052,7 @@ lazy val crossModules = Seq(
   emberIcons,
   emberActions,
   emberPageActions,
+  emberHandles,
   emberControlCore
 )
 
@@ -2293,6 +2351,52 @@ lazy val emberBrowserReview =
       )
     )
 
+// WL11: the handles of pictures and tables in the browser's document editor (docs/WORD-LEVEL-PLAN.md, appendix X):
+// the frame, gestures and keys of `ember-handles` drawn in a layer over the editor, and the context menus behind a
+// seam of their own (`MenuHost`). An application names `BrowserHandles` among the editor's additions; the mail
+// profile does not.
+lazy val emberBrowserHandles =
+  Project(id = "ember-browser-handles", base = file("ember-browser-handles"))
+    .enablePlugins(ScalaJSPlugin)
+    .dependsOn(
+      emberHandlesJS,
+      emberDocumentControl,
+      emberPage,
+      emberBrowser,
+      emberActionsJS,
+      emberToolbarCoreJS,
+      emberTableJS,
+      emberImageJS,
+      emberCoreJS
+    )
+    .settings(
+      name        := "scala-ee-ui-ember-browser-handles",
+      moduleName  := "scala-ee-ui-ember-browser-handles",
+      description := "The handles of pictures and tables in the browser's document editor, and their context menus."
+    )
+    .settings(testSettings)
+    .settings(domSettings)
+    .settings(commonJsSettings)
+    .settings(publishSettings)
+    .settings(uiCoreSettings)
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "ember-handles",
+          "ember-document-control",
+          "ember-page",
+          "ember-browser",
+          "ember-actions",
+          "ember-toolbar-core",
+          "ember-table",
+          "ember-image",
+          "ember-core"
+        ),
+        forbiddenImports = Seq("ember.editor.forms", "ember.editor.control", "ui.forms", "ui.viewport"),
+        allowedModules = uiModules
+      )
+    )
+
 // RB3: the ribbon in the browser (docs/RIBBON-PLAN.md, section 13): the renderer of `ember-ribbon-core`'s model in
 // the place of the document editor's toolbar. The document control does not know it: an application that wants a
 // ribbon names `EditorRibbon.addition`, and one that does not links none of it.
@@ -2479,7 +2583,9 @@ lazy val emberIntegration =
       emberIconsJS,
       // The ribbon's fixture has every addition of the demos (WL10's among them).
       emberAutocorrectJS,
-      emberTemplatesJS
+      emberTemplatesJS,
+      // The handles of pictures and tables (WL11).
+      emberBrowserHandles
     )
     .settings(
       name                            := "scala-ee-ui-ember-integration",
@@ -2547,7 +2653,9 @@ lazy val emberIntegration =
           "ember-ribbon-core",
           "ember-icons",
           "ember-autocorrect",
-          "ember-templates"
+          "ember-templates",
+          "ember-handles",
+          "ember-browser-handles"
         ),
         // Wie bei `standard` fehlt `ember.editor.ui` mit Absicht: der Harness haengt an der
         // Projektion, das ist seit P09 sein Zweck. Seit P19b faehrt er ausserdem das
@@ -3434,6 +3542,7 @@ lazy val root = Project(id = "ember-root", base = file("."))
       emberDocument,
       emberDocumentControl,
       emberBrowserReview,
+      emberBrowserHandles,
       emberRibbon,
       emberPage,
       emberIntegration,
