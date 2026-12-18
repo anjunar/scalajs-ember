@@ -316,6 +316,9 @@ test('the context menu of a table runs its commands, and Shift+F10 opens it from
   await expect(menu.locator(':focus')).toHaveCount(1)
   await page.keyboard.press('Escape')
   await expect(menu).toHaveCount(0)
+  // With Shift the browser's own menu, with its spelling suggestions (D-WL273).
+  await page.locator('#root td').first().click({ button: 'right', modifiers: ['Shift'] })
+  await expect(menu).toHaveCount(0)
 })
 
 test('the handles follow the zoom', async ({ page }) => {

@@ -182,9 +182,10 @@ private[browserhandles] final class HandleLayer(val shown: DocumentEditorView, m
   listen[dom.Event](owner.defaultView, "resize", capture = false)(_ => redraw())
   keep(state.knowSizes(id => pictureHandles.naturalSize(id)))
 
-  // The context menu of a picture or a table, where the spelling menu did not take the event.
+  // The context menu of a picture or a table, where the spelling menu did not take the event; with
+  // Shift the browser's own, with its spelling suggestions (D-WL273).
   listen[dom.MouseEvent](shown.container, "contextmenu", capture = false) { event =>
-    if !event.defaultPrevented && available then
+    if !event.defaultPrevented && !event.shiftKey && available then
       pictureHandles.pictureAt(event.target).foreach(selectNode)
       if pictureHandles.selected.isEmpty then shown.selection.importPendingNative()
       ids.foreach { ids =>

@@ -29,8 +29,8 @@ body (`data-ember-handles`), clipped to the part of the window the editor shows,
 layout, a scroll and a resize. A dragged handle shows the frame it makes as a dashed outline; letting go makes the
 edit. The handles are buttons with names a screen reader reads, and every gesture has its keys
 ([`HandleKeys`](../ember-handles/README.md)); Shift+F10 and the menu key open the context menu at the picture or the
-caret. A context menu shows where the spelling menu did not take the event. `--ember-handle` sets the handles'
-colour.
+caret. A context menu shows where the spelling menu did not take the event; with Shift the right button gives the
+browser's own menu, with its spelling suggestions. `--ember-handle` sets the handles' colour.
 
 ## Example
 
