@@ -9,7 +9,7 @@ built from. The twin of `ember-standard-formats`; the views come with `ember-doc
 | --- | --- |
 | sbt ID | `ember-document-formats` (JVM row `ember-document-formatsJVM`) |
 | Artifact | `com.anjunar:scala-ee-ui-ember-document-formats` |
-| Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`), from 3.0.0 |
+| Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`), from 3.5.0 |
 | Scala package | `ember.editor.document` |
 | Production dependencies | `scala-ee-ui-ember-format`, `scala-ee-ui-ember-standard-formats`, `scala-ee-ui-ember-decoration` |
 
@@ -43,7 +43,7 @@ built from. The twin of `ember-standard-formats`; the views come with `ember-doc
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-document-formats" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-document-formats" % "3.5.0"
 ```
 
 ## Quick start

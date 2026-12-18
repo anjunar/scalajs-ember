@@ -29,7 +29,7 @@ nothing below it knows it exists.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-control" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-control" % "3.5.0"
 ```
 
 A form over a model binds through the model's description, so an application with typed forms also enables

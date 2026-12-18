@@ -19,7 +19,7 @@ can be added without changing this contract.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-code-highlighting" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-code-highlighting" % "3.5.0"
 ```
 
 ## Usage

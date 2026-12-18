@@ -126,7 +126,11 @@ val groups  = actions.groups
 
 ## Installation
 
-Not released yet (WL2 of the word-processor plan).
+Available from 3.5.0:
+
+```scala
+libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-actions" % "3.5.0"
+```
 
 ## Tests
 

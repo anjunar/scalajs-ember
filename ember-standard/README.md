@@ -66,7 +66,7 @@ gets `u`, not because HTML has a good answer for it, but because the mark exists
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-standard" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-standard" % "3.5.0"
 ```
 
 ## Why this is a separate module

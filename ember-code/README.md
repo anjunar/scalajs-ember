@@ -18,7 +18,7 @@ and two normalization rules to the [rich-text](../ember-rich-text/README.md) pro
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-code" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-code" % "3.5.0"
 ```
 
 ## Quick start

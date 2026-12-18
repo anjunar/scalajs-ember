@@ -24,7 +24,7 @@ upload path for picker/paste/drop, mapped targets, cancellation and resource rel
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-forms" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-forms" % "3.5.0"
 ```
 
 ## Quick start

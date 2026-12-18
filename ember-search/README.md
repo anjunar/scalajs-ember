@@ -44,10 +44,10 @@ find.replaceAll("color")                               // Right(number replaced)
 
 ## Installation
 
-Available from 3.0.0:
+Available from 3.5.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-search" % "3.0.0"
+libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-search" % "3.5.0"
 ```
 
 ## Tests

@@ -19,7 +19,7 @@ handling, and four normalization rules to the [rich-text](../ember-rich-text/REA
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-list" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-list" % "3.5.0"
 ```
 
 ## Quick start

@@ -84,10 +84,10 @@ the breaks are drawn there too.
 
 ## Installation
 
-Available from 3.0.0; stories on pages from 3.1.0:
+Available from 3.5.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-fx-page" % "3.1.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-fx-page" % "3.5.0"
 ```
 
 ## Tests

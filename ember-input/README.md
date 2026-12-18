@@ -50,7 +50,7 @@ Their neutral twin is here from 2.1: `KeyChord` (key, primary, shift, alt, with 
 The module exists from 2.1.0.
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-input" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-input" % "3.5.0"
 ```
 
 In sbt 2, `%%` picks the row by the project's platform: `_sjs1_3` in a Scala.js project, `_3` on the JVM.

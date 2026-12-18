@@ -35,7 +35,7 @@ depends on it, so code written against 2.0 compiles unchanged. The table below n
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-browser" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-browser" % "3.5.0"
 ```
 
 ## Capturing before claiming

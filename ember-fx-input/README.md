@@ -87,7 +87,7 @@ that prints the files.
 Available from 2.1.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-fx-input" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-fx-input" % "3.5.0"
 ```
 
 The application adds its platform's OpenJFX jars, as for [`ember-fx`](../ember-fx/README.md#installation).

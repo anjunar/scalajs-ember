@@ -8,7 +8,7 @@ does not link it.
 | --- | --- |
 | sbt ID | `ember-format` (JVM row `ember-formatJVM`) |
 | Artifact | `com.anjunar:scala-ee-ui-ember-format` |
-| Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`), from 3.0.0 |
+| Platforms | Scala.js (`_sjs1_3`) and JVM (`_3`), from 3.5.0 |
 | Scala package | `ember.editor.format` |
 | Production dependencies | `scala-ee-ui-ember-core`, `scala-ee-ui-ember-rich-text` |
 
@@ -43,7 +43,7 @@ all 512 combinations of readings, on Scala.js and on the JVM.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-format" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-format" % "3.5.0"
 ```
 
 ## Quick start

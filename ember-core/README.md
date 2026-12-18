@@ -22,7 +22,7 @@ rules without the kernel knowing they exist.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-core" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-core" % "3.5.0"
 ```
 
 ## Document model

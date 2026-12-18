@@ -43,7 +43,11 @@ val view    = DocumentView.mount(session, root, DocumentViews.of(profile), Rende
 
 ## Installation
 
-Not released yet (WL2 of the word-processor plan).
+Available from 3.5.0:
+
+```scala
+libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-document" % "3.5.0"
+```
 
 ## Tests
 

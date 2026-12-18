@@ -45,7 +45,7 @@ are the same as in 2.0.0, and TASTy-MiMa found `scalajs-ember-ui` 2.1.0 compatib
 The module exists from 2.1.0. An application does not depend on it directly: `scala-ee-ui-ember-ui` and `scala-ee-ui-ember-fx` bring it.
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-view" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-view" % "3.5.0"
 ```
 
 ## Tests

@@ -50,10 +50,10 @@ for de <- german; en <- english do
 
 ## Installation
 
-Available from 3.0.0:
+Available from 3.5.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-fx-spelling" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-fx-spelling" % "3.5.0"
 ```
 
 ## Tests

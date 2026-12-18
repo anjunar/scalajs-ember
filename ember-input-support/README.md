@@ -40,7 +40,7 @@ stay.
 The module exists from 2.1.0.
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-input-support" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-input-support" % "3.5.0"
 ```
 
 ## Tests

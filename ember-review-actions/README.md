@@ -38,8 +38,8 @@ View tab as well.
 
 ## Installation
 
-Available from 3.2.0:
+Available from 3.5.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-review-actions" % "3.2.0"
+libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-review-actions" % "3.5.0"
 ```

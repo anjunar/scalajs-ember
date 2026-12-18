@@ -50,7 +50,7 @@ val view = FxDocumentView.create(session, FxStandardViews.support ++ myViews)
 Available from 2.1.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-fx-standard" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-fx-standard" % "3.5.0"
 ```
 
 Plus the platform's OpenJFX native jars, as for [`ember-fx`](../ember-fx/README.md#installation).

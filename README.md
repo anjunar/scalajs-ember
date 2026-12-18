@@ -7,11 +7,12 @@ hydrated editor in the browser; there is no `contenteditable` command layer unde
 | --- | --- | --- | --- |
 | 2.0.0 | Scala.js | 3.9 | MIT |
 | 2.1.0 | Scala.js; the headless modules also on the JVM; a JavaFX editor (JVM) | 3.9 | MIT |
-| 3.0.0 (in development) | as 2.1, now as `com.anjunar:scala-ee-ui-ember-*` ([migration guide](docs/MIGRATION-3.0.md)) | 3.9 | MIT |
-| 3.1.0 (in development) | as 3.0, with headers, footers, notes, fields and the table of contents on pages ([moving from 3.0](docs/MIGRATION-3.1.md)) | 3.9 | MIT |
-| 3.2.0 (in development) | as 3.1, with comments and tracked changes in both editors and in DOCX ([moving from 3.1](docs/MIGRATION-3.2.md)) | 3.9 | MIT |
-| 3.3.0 (in development) | as 3.2, with line numbers, hyphenation, floating pictures, text boxes and rows across pages ([moving from 3.2](docs/MIGRATION-3.3.md)) | 3.9 | MIT |
-| 3.4.0 (in development) | as 3.3, with mail merge, compare documents, AutoCorrect, Restrict Editing, ODT and a template gallery ([moving from 3.3](docs/MIGRATION-3.4.md)) | 3.9 | MIT |
+| 3.0 (first published in 3.5.0) | as 2.1, now as `com.anjunar:scala-ee-ui-ember-*` ([migration guide](docs/MIGRATION-3.0.md)) | 3.9 | MIT |
+| 3.1 (first published in 3.5.0) | as 3.0, with headers, footers, notes, fields and the table of contents on pages ([moving from 3.0](docs/MIGRATION-3.1.md)) | 3.9 | MIT |
+| 3.2 (first published in 3.5.0) | as 3.1, with comments and tracked changes in both editors and in DOCX ([moving from 3.1](docs/MIGRATION-3.2.md)) | 3.9 | MIT |
+| 3.3 (first published in 3.5.0) | as 3.2, with line numbers, hyphenation, floating pictures, text boxes and rows across pages ([moving from 3.2](docs/MIGRATION-3.3.md)) | 3.9 | MIT |
+| 3.4 (first published in 3.5.0) | as 3.3, with mail merge, compare documents, AutoCorrect, Restrict Editing, ODT and a template gallery ([moving from 3.3](docs/MIGRATION-3.4.md)) | 3.9 | MIT |
+| 3.5.0 | as 3.4, with a ribbon in both editors, handles to resize, turn and crop pictures and to move tables, Ember's words in fifteen languages beside English and a theme of the application's own on JavaFX ([moving from 3.4](docs/MIGRATION-3.5.md)) | 3.9 | MIT |
 
 2.0 renders through [Scala EE UI](https://github.com/anjunar/scala-ee-ui) 1.1 instead of `scalajs-ui` 1.1, and takes
 in the editor as a form control (`scalajs-ember-control` in 2.x, `scala-ee-ui-ember-control` from 3.0, formerly
@@ -39,17 +40,17 @@ addSbtPlugin("org.scala-js" % "sbt-scalajs" % "1.23.0")
 enablePlugins(ScalaJSPlugin)
 
 libraryDependencies ++= Seq(
-  "com.anjunar" %% "scala-ee-ui-ember-core"      % "3.0.0",
-  "com.anjunar" %% "scala-ee-ui-ember-rich-text" % "3.0.0",
-  "com.anjunar" %% "scala-ee-ui-ember-html"      % "3.0.0",
-  "com.anjunar" %% "scala-ee-ui-ember-ui"        % "3.0.0"
+  "com.anjunar" %% "scala-ee-ui-ember-core"      % "3.5.0",
+  "com.anjunar" %% "scala-ee-ui-ember-rich-text" % "3.5.0",
+  "com.anjunar" %% "scala-ee-ui-ember-html"      % "3.5.0",
+  "com.anjunar" %% "scala-ee-ui-ember-ui"        % "3.5.0"
 )
 ```
 
 The whole editor as a field of a Scala EE UI form, with Markdown as its value, is one module:
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-control" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-control" % "3.5.0"
 ```
 
 From 2.1.0 the headless modules (see [Modules](#modules)) are also built for the JVM, under the same names with
@@ -60,9 +61,9 @@ lines:
 
 ```scala
 libraryDependencies ++= Seq(
-  "com.anjunar" %% "scala-ee-ui-ember-core"             % "3.0.0",
-  "com.anjunar" %% "scala-ee-ui-ember-rich-text"        % "3.0.0",
-  "com.anjunar" %% "scala-ee-ui-ember-standard-formats" % "3.0.0"
+  "com.anjunar" %% "scala-ee-ui-ember-core"             % "3.5.0",
+  "com.anjunar" %% "scala-ee-ui-ember-rich-text"        % "3.5.0",
+  "com.anjunar" %% "scala-ee-ui-ember-standard-formats" % "3.5.0"
 )
 ```
 

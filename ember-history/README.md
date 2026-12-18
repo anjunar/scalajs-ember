@@ -20,7 +20,7 @@ state as a single commit. It depends only on the kernel.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-history" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-history" % "3.5.0"
 ```
 
 ## Quick start

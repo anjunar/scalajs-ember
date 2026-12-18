@@ -90,10 +90,10 @@ Sections.of(session.document).map(_.setup.size.landscape)   // Vector(false, tru
 
 ## Installation
 
-Available from 3.0.0:
+Available from 3.5.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-section" % "3.0.0"
+libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-section" % "3.5.0"
 ```
 
 ## Tests

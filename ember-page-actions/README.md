@@ -92,10 +92,10 @@ On JavaFX the same with `FxPageViews.pages()` of [`ember-fx-page`](../ember-fx-p
 
 ## Installation
 
-Available from 3.0.0; the Header & Footer and References groups from 3.1.0, the Mailings group from 3.4.0:
+Available from 3.5.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-page-actions" % "3.1.0"
+libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-page-actions" % "3.5.0"
 ```
 
 ## Tests

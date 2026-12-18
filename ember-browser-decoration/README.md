@@ -31,10 +31,10 @@ A page restyles a decoration by its name: `--ember-spelling-underline: blue` tur
 
 ## Installation
 
-Available from 3.0.0:
+Available from 3.5.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-browser-decoration" % "3.0.0"
+libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-browser-decoration" % "3.5.0"
 ```
 
 ## Tests

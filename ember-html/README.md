@@ -22,7 +22,7 @@ claims no full HTML5 tree-construction algorithm.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-html" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-html" % "3.5.0"
 ```
 
 ## One description, two outputs

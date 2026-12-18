@@ -35,7 +35,7 @@ Available from 2.1.0:
 An application takes `scala-ee-ui-ember-control` or `scala-ee-ui-ember-fx-control`, which bring this module.
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-control-core" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-control-core" % "3.5.0"
 ```
 
 ## Tests

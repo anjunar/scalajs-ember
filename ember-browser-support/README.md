@@ -22,7 +22,7 @@ the event run natively. The same mechanism carries every intent nobody claims.
 ## Installation
 
 ```scala
-libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-browser-support" % "3.0.0"
+libraryDependencies += "com.anjunar" %% "scala-ee-ui-ember-browser-support" % "3.5.0"
 ```
 
 ## Quick start

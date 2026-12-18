@@ -68,10 +68,10 @@ while !next.advance(4) do ()   // or a few pages per idle slice
 
 ## Installation
 
-Available from 3.0.0; headers, footers and notes on pages from 3.1.0:
+Available from 3.5.0:
 
 ```scala
-libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-layout" % "3.1.0"
+libraryDependencies += "com.anjunar" %%% "scala-ee-ui-ember-layout" % "3.5.0"
 ```
 
 ## Tests
