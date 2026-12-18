@@ -2,6 +2,7 @@ package ember.editor.odt
 
 import ember.editor.core.*
 import ember.editor.docx.*
+import ember.editor.document.{PictureCrop, PictureRotation}
 import ember.editor.field.{FieldKind, FieldNode, TocNode, TocSpec}
 import ember.editor.format.*
 import ember.editor.image.{ImageNode, MediaReference, PositivePixels}
@@ -57,6 +58,32 @@ object OdtImport:
       .of(ZipArchive.open(bytes, limits))
       .flatMap(archive => new Package(archive, schema, media, generator, links, limits).read)
       .run
+
+  private val Rotate = """rotate\s*\(\s*([-+0-9.eE]+)\s*\)""".r
+  private val Rect   = """rect\s*\((.*)\)""".r
+
+  /** The turn of a `draw:transform`, clockwise in degrees: ODF turns counterclockwise. */
+  private def rotation(transform: String): Option[Double] =
+    Rotate
+      .findFirstMatchIn(transform)
+      .flatMap(_.group(1).toDoubleOption)
+      .filter(radians => !radians.isNaN && !radians.isInfinite)
+      .map(radians => -math.toDegrees(radians))
+
+  /** The crop of an `fo:clip` on a picture of `across` by `down` pixels: `rect(top, right, bottom,
+    * left)`, `auto` for nothing cut.
+    */
+  private def crop(clip: String, across: Int, down: Int): Option[PictureCrop] =
+    Rect.findFirstMatchIn(clip.trim).flatMap { found =>
+      val sides = found.group(1).split("[,\\s]+").toVector.filter(_.nonEmpty).map { side =>
+        if Ascii.lower(side) == "auto" then Some(0.0)
+        else Odf.parseLength(side).map(_.toEmu.toDouble / Length.PerPixel)
+      }
+      sides match
+        case Vector(Some(top), Some(right), Some(bottom), Some(left)) if across > 0 && down > 0 =>
+          PictureCrop.ofShares(left / across, top / down, right / across, bottom / down)
+        case _ => None
+    }
 
   /** The path of a picture inside the package, or `None` for one outside it. */
   private def internal(href: String): Option[String] =
@@ -139,10 +166,11 @@ object OdtImport:
           case Some(other) => Left(DocxError.BadPackage(s"not an OpenDocument text but `$other`"))
           case None => Left(DocxError.BadPackage("no mimetype and no manifest that names one"))
 
-    /** The pictures of the package in the media store, by their path. A picture of a kind Ember
-      * does not show stays out, and the import reports it where a frame names it.
+    /** The pictures of the package in the media store, by their path, with the size their bytes say
+      * (WL11: a crop is a length of it). A picture of a kind Ember does not show stays out, and the
+      * import reports it where a frame names it.
       */
-    private def pictures(roots: Vector[XElem]): Step[Map[String, MediaReference]] =
+    private def pictures(roots: Vector[XElem]): Step[Map[String, Stored]] =
       val paths = roots
         .flatMap(_.descendants.filter(_.name == draw("image")).flatMap(_.attr(xlink("href"))))
         .flatMap(internal)
@@ -158,7 +186,7 @@ object OdtImport:
                   case Some(kind) =>
                     Step
                       .from(media.store(bytes, kind, path))
-                      .map(reference => Some(path -> reference))
+                      .map(reference => Some(path -> Stored(reference, Drawings.intrinsic(bytes))))
               }
         }
         .map(_.flatten.toMap)
@@ -166,6 +194,9 @@ object OdtImport:
   /** The automatic styles of one file of the package: content.xml's for the body, styles.xml's for
     * the headers and footers.
     */
+  /** A picture of the package in the media store, and its size in pixels where its bytes say it. */
+  private final case class Stored(reference: MediaReference, size: Option[(Int, Int)])
+
   private final class Scope(root: Option[XElem]):
     val automatic: Vector[XElem] =
       root.flatMap(_.child(office("automatic-styles"))).toVector.flatMap(_.elements)
@@ -211,7 +242,7 @@ object OdtImport:
       styles: Option[XElem],
       metaTree: Option[XElem],
       settings: Option[XElem],
-      pictures: Map[String, MediaReference],
+      pictures: Map[String, Stored],
       losses: DocxLoss.Report
   ):
 
@@ -1321,6 +1352,24 @@ object OdtImport:
       private def textual(name: XName): Boolean =
         name == text("p") || name == text("h") || name == text("list") || name == table("table")
 
+      // A picture's turn and crop as LibreOffice writes them (WL11): `draw:transform`'s `rotate`, and
+      // `fo:clip` in the frame's automatic style, in lengths of the picture at 96 pixels to the inch.
+      private def look(element: XElem, size: Option[(Int, Int)]): Vector[FormatProperty] =
+        val turn = element
+          .attr(draw("transform"))
+          .flatMap(OdtImport.rotation)
+          .flatMap(PictureRotation.ofDegrees)
+        val crop =
+          for
+            name           <- element.attr(draw("style-name"))
+            found          <- scope.auto("graphic", name)
+            properties     <- found.child(style("graphic-properties"))
+            clip           <- properties.attr(fo("clip"))
+            (across, down) <- size
+            crop           <- OdtImport.crop(clip, across, down)
+          yield crop
+        turn.toVector ++ crop.toVector
+
       private def frame(element: XElem, marks: MarkSet): Unit =
         val anchor = element.attr(text("anchor-type")).getOrElse("paragraph")
         val width  = element.attr(svg("width")).flatMap(parseLength).filter(_.toEmu > 0)
@@ -1359,7 +1408,7 @@ object OdtImport:
           case (Some(picture), _) =>
             val href = picture.attr(xlink("href")).getOrElse("")
             internal(href).flatMap(pictures.get) match
-              case Some(reference) if imaged =>
+              case Some(Stored(reference, size)) if imaged =>
                 if anchor != "as-char" then
                   lose(
                     DocxLossKind.DroppedProperty,
@@ -1379,7 +1428,7 @@ object OdtImport:
                     element.child(svg("title")).map(_.text).filter(_.nonEmpty),
                     pixels(width),
                     pixels(height),
-                    FormatSet.empty,
+                    FormatSet.from(look(element, size)),
                     marks
                   )
                 )

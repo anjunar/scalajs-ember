@@ -3,7 +3,7 @@ package ember.editor.odt
 import ember.editor.code.CodeBlockNode
 import ember.editor.core.*
 import ember.editor.docx.*
-import ember.editor.document.{ForeignBlockNode, ForeignInlineNode}
+import ember.editor.document.{ForeignBlockNode, ForeignInlineNode, PictureCrop, PictureRotation, Pictures}
 import ember.editor.field.{FieldContext, FieldKind, FieldNode, MailMergeNode, TocEntries, TocNode}
 import ember.editor.format.*
 import ember.editor.image.{ImageNode, MediaReference}
@@ -963,19 +963,34 @@ object OdtExport:
 
     /** The style of an inline frame, on LibreOffice's graphic style for pictures or frame style for
       * text boxes: LibreOffice reads a picture whose style has neither as a drawing, not as a
-      * picture of the text (D-WL251).
+      * picture of the text (D-WL251). A turned picture is such a drawing, as LibreOffice writes it
+      * (WL11): a picture of the text is turned inside its frame and cut to it. A drawing's style
+      * says that it has neither line nor fill.
       */
-    private def frameStyle(story: Story, parent: String): String =
+    private def frameStyle(
+        story: Story,
+        parent: Option[String],
+        more: Vector[(XName, String)] = Vector.empty
+    ): String =
+      val drawing = Option.when(parent.isEmpty)(
+        Vector(draw("stroke") -> "none", svg("stroke-width") -> "0cm", draw("fill") -> "none")
+      )
       story.styles.name(
-        "fr",
-        element(style("style"), style("family") -> "graphic", style("parent-style-name") -> parent)(
+        if parent.isEmpty then "gr" else "fr",
+        element(
+          style("style"),
+          (Vector(style("family") -> "graphic") ++
+            parent.map(style("parent-style-name") -> _))*
+        )(
           element(
             style("graphic-properties"),
-            style("vertical-pos") -> "top",
-            style("vertical-rel") -> "baseline",
-            fo("margin")          -> "0cm",
-            fo("border")          -> "none",
-            fo("padding")         -> "0cm"
+            (drawing.getOrElse(Vector.empty) ++ Vector(
+              style("vertical-pos") -> "top",
+              style("vertical-rel") -> "baseline",
+              fo("margin")          -> "0cm",
+              fo("border")          -> "none",
+              fo("padding")         -> "0cm"
+            ) ++ more)*
           )()
         )
       )
@@ -1011,12 +1026,18 @@ object OdtExport:
           Vector(
             element(
               draw("frame"),
-              draw("style-name")  -> frameStyle(story, Odf.Graphics),
-              draw("name")        -> s"Picture_$frames",
-              text("anchor-type") -> "as-char",
-              svg("width")        -> length(Length.pixels(width)),
-              svg("height")       -> length(Length.pixels(height)),
-              draw("z-index")     -> "0"
+              (Vector(
+                draw("style-name") -> frameStyle(
+                  story,
+                  Option.unless(image.format.get(PictureRotation).isDefined)(Odf.Graphics),
+                  clip(image, intrinsic).toVector
+                ),
+                draw("name")        -> s"Picture_$frames",
+                text("anchor-type") -> "as-char",
+                svg("width")        -> length(Length.pixels(width)),
+                svg("height")       -> length(Length.pixels(height)),
+                draw("z-index")     -> "0"
+              ) ++ turn(image, width, height))*
             )(
               (Vector(
                 element(
@@ -1034,13 +1055,57 @@ object OdtExport:
             )
           )
 
+    /** A picture's crop as LibreOffice writes it (WL11): `fo:clip`, its sides in lengths of the
+      * picture at 96 pixels to the inch. None where the bytes do not say the picture's size or the
+      * crop leaves room beside it, which the export reports.
+      */
+    private def clip(image: ImageNode, intrinsic: Option[(Int, Int)]): Option[(XName, String)] =
+      Pictures.crop(image).flatMap { crop =>
+        val inward = Vector(crop.left, crop.top, crop.right, crop.bottom).forall(_ >= 0)
+        intrinsic.filter(_ => inward) match
+          case Some((across, down)) =>
+            def side(share: Int, of: Int) =
+              length(
+                Length
+                  .emu(math.round(share.toDouble / PictureCrop.Whole * of * Length.PerPixel).toInt)
+              )
+            Some(
+              fo("clip") ->
+                s"rect(${side(crop.top, down)}, ${side(crop.right, across)}, ${side(crop.bottom, down)}, ${side(crop.left, across)})"
+            )
+          case None =>
+            lose(
+              DocxLossKind.DroppedProperty,
+              "the crop of a picture whose bytes do not say its size, or that leaves room beside it"
+            )
+            None
+      }
+
+    /** A picture's turn as LibreOffice writes it (WL11): `draw:transform`, the turn
+      * counterclockwise in radians and the frame's corner where the turn takes it, from the corner
+      * of the turned picture's bounds, which stand on the line's baseline.
+      */
+    private def turn(image: ImageNode, width: Int, height: Int): Vector[(XName, String)] =
+      image.format.get(PictureRotation).toVector.map { rotation =>
+        val radians         = math.toRadians(rotation.degrees)
+        val (w, h)          = (width.toDouble * Length.PerPixel, height.toDouble * Length.PerPixel)
+        val (cos, sin)      = (math.cos(radians), math.sin(radians))
+        val (across, down)  = Pictures.turned(w, h, rotation.degrees)
+        val x               = -w / 2 * cos + h / 2 * sin + across / 2
+        val y               = -w / 2 * sin - h / 2 * cos + down / 2 - down
+        def at(emu: Double) = length(Length.emu(math.round(emu).toInt))
+        val angle           = BigDecimal(-radians).setScale(13, BigDecimal.RoundingMode.HALF_UP)
+        draw("transform") ->
+          s"rotate (${angle.bigDecimal.stripTrailingZeros.toPlainString}) translate (${at(x)} ${at(y)})"
+      }
+
     private def textBox(box: TextBoxNode, story: Story): XElem =
       if box.format.get(Floating).nonEmpty then
         lose(DocxLossKind.DroppedProperty, "the place of a floating text box, written in the line")
       frames += 1
       element(
         draw("frame"),
-        draw("style-name")  -> frameStyle(story, Odf.Frame),
+        draw("style-name")  -> frameStyle(story, Some(Odf.Frame)),
         draw("name")        -> s"Frame_$frames",
         text("anchor-type") -> "as-char",
         svg("width")        -> length(box.width),

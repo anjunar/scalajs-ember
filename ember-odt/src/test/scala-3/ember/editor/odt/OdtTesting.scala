@@ -93,6 +93,13 @@ object OdtTesting:
   def nodesOf[A](document: DocumentRead)(pick: PartialFunction[EditorNode, A]): Vector[A] =
     document.nodes.toVector.collect(pick)
 
+  /** The start of a PNG file that says its size: signature and header chunk, no picture data. */
+  def header(width: Int, height: Int): Array[Byte] =
+    def be32(value: Int) =
+      Array((value >>> 24).toByte, (value >>> 16).toByte, (value >>> 8).toByte, value.toByte)
+    Array[Byte](0x89.toByte, 'P', 'N', 'G', 13, 10, 26, 10, 0, 0, 0, 13, 'I', 'H', 'D', 'R') ++
+      be32(width) ++ be32(height) ++ Array[Byte](8, 6, 0, 0, 0, 0, 0, 0, 0)
+
   /** A PNG of two by one pixels. */
   val png: Array[Byte] = Array(
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
