@@ -3198,6 +3198,71 @@ lazy val emberFxReview =
       )
     )
 
+// WL11 of docs/WORD-LEVEL-PLAN.md: the handles of pictures and tables in the JavaFX document editor, the twin of
+// `ember-browser-handles`, over the headless `ember-handles`.
+lazy val emberFxHandles =
+  Project(id = "ember-fx-handles", base = file("ember-fx-handles"))
+    .dependsOn(
+      emberHandles.jvm(scalaV),
+      emberFx,
+      emberFxDocumentControl,
+      emberFxPage,
+      emberFxInput,
+      emberActions.jvm(scalaV),
+      emberToolbarCore.jvm(scalaV),
+      emberTable.jvm(scalaV),
+      emberImage.jvm(scalaV),
+      emberLayout.jvm(scalaV),
+      emberSection.jvm(scalaV),
+      emberInput.jvm(scalaV),
+      emberCore.jvm(scalaV),
+      emberRichText.jvm(scalaV)      % "test->compile",
+      emberFormat.jvm(scalaV)        % "test->compile",
+      emberJson.jvm(scalaV)          % "test->compile",
+      emberPageActions.jvm(scalaV)   % "test->compile",
+      emberDocumentFormats.jvm(scalaV) % "test->compile",
+      emberHistory.jvm(scalaV)       % "test->compile",
+      emberFxTestkit                 % "test->compile"
+    )
+    .settings(
+      name        := "scala-ee-ui-ember-fx-handles",
+      moduleName  := "scala-ee-ui-ember-fx-handles",
+      description := "The handles of pictures and tables in the JavaFX document editor: resize, turn, crop, drag, table handles, context menus."
+    )
+    .settings(testSettings)
+    .settings(publishSettings)
+    .settings(fxSettings)
+    .settings(
+      boundarySettings(
+        allowedProjects = Seq(
+          "ember-handlesJVM",
+          "ember-fx",
+          "ember-fx-document-control",
+          "ember-fx-page",
+          "ember-fx-input",
+          "ember-actionsJVM",
+          "ember-toolbar-coreJVM",
+          "ember-tableJVM",
+          "ember-imageJVM",
+          "ember-layoutJVM",
+          "ember-sectionJVM",
+          "ember-inputJVM",
+          "ember-coreJVM",
+          "ember-rich-textJVM",
+          "ember-formatJVM",
+          "ember-page-actionsJVM",
+          "ember-jsonJVM",
+          "ember-document-formatsJVM",
+          "ember-historyJVM",
+          "ember-fx-testkit"
+        ),
+        // `ember.editor.toolbar` holds the toolbar items a context menu finds by id, `ember.editor.input` the chords
+        // of the keys; both are the neutral cross modules, not the browser's.
+        forbiddenImports = fxForbiddenImports.filterNot(name => Set("ember.editor.toolbar", "ember.editor.input")(name)),
+        forbiddenModules = fxForbiddenModules
+      )
+    )
+
 // RB3 of docs/RIBBON-PLAN.md: the ribbon on JavaFX, the twin of `ember-ribbon`: the classic ribbon over the headless
 // `ember-ribbon-core`, in the place of an `FxDocumentEditor`'s toolbar.
 lazy val emberFxRibbon =
@@ -3517,6 +3582,7 @@ lazy val fxModules =
     emberFxSpelling,
     emberFxPage,
     emberFxReview,
+    emberFxHandles,
     emberFxRibbon,
     emberFxDemo
   )
