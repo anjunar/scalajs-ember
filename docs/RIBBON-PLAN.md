@@ -2,13 +2,13 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.3 (2026-12-18). **RB1, RB2, RB3 and RB5 are built, and the ribbon is on `master`**: on 2026-12-18 `master` (WL10, 3.5.0-SNAPSHOT at `9cda7c5`) was merged into the branch `ribbon` and `master` fast-forwarded to the merge, `5d1e102`, locally (E.8). RB5, the contextual tabs' finish and the five dialogs, is on `ribbon` before and after that merge (`fe86bc8`, `fceb120`, E.7); what came after the merge waits for the next one, which is agreed with the Word-level track again. Nothing is pushed or released. Appendix E is the build log: what was built, the gates' numbers, the answers to the questions of 19.1 and 19.2, decisions and findings. Where the build proved the text wrong it is corrected and points there; RB4 and RB6 are still a proposal. One question is new and open with the owner: whether the ribbon's dialogs and popups go onto Scala EE UI's viewport (Q-RB5). The visual design is on the design canvas "Ember Ribbon" (section 12). |
+| Status | Draft 0.4 (2026-12-18). **RB1 to RB5 are built.** RB4, the single line, a ribbon of one tab with its chips and the mail composer, was built on the local branch `rb4`, which took in `master` at `95e6eed` (WL11) in its middle and placed WL11's commands, and was gated at its tip (E.10, E.11). That tip is what `master` is fast-forwarded to, locally, where it still stands at `95e6eed` with a clean tree. Nothing is pushed or released. Appendix E is the build log: what was built, the gates' numbers, the answers to the questions of 19.1 and 19.2, decisions and findings. Where the build proved the text wrong it is corrected and points there; RB6, the phone, is still a proposal, and so are touch density's own sizes (F-RB36). One question is open with the owner: whether the ribbon's dialogs and popups go onto Scala EE UI's viewport (Q-RB5). The visual design is on the design canvas "Ember Ribbon" (section 12). |
 | Subject | the repository `anjunar/scala-ee-ui-ember`, checked out in `scala-ee/scala-ee-ui-ember`, branch `master`, version 3.4.0-SNAPSHOT when the plan was written and 3.5.0-SNAPSHOT since the merge. Code read at `ed69322` (WL10, mail merge). `master` stood at `cd0ff59` when draft 0.1 was finished; a diff showed that the commits between change none of the modules read for it. |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1: browser, server-side rendering and JavaFX (OpenJFX 25) |
 | Toolchain | Scala 3.9.0, sbt 2.1.2, Scala.js 1.23 |
 | Requested by | Patrick, 2026-12-17: "Bitte einmal die Toolbar in JavaFX und in Javascript konzipieren. […] Wir brauchen ein richtig gutes Design für die Ribbon bar in Java FX und in JavaScript", and the same day: "Was machen wir mit dem Handy? Wie kann man dort eine Toolbar konzipieren?" |
 | Constraints | additive in 3.x (TASTy-MiMa stays clean); one definition for both platforms; headless first; the mail profile pays nothing |
-| Names and IDs | the types, modules and commands of RB1 to RB3 and RB5 are in the code; those of RB4 and RB6 are proposals. Phases `RB…`, spikes `S-RB…`, decisions taken here `D-RB…`, questions for the owner `Q-RB…`, cross-repository items `XR-RB…`, requests to the Word-level track `XT-RB…` |
+| Names and IDs | the types, modules and commands of RB1 to RB5 are in the code; those of RB6 are proposals. Phases `RB…`, spikes `S-RB…`, decisions taken here `D-RB…`, questions for the owner `Q-RB…`, cross-repository items `XR-RB…`, requests to the Word-level track `XT-RB…` |
 
 ## Contents
 
@@ -86,7 +86,7 @@ What this gives:
    its Scala.js bundle links none of it, the mail profile's included, and on the JVM it is one small headless
    jar on the class path.
 
-**What it costs.** Five new modules (two of them cross-built), 35 new items, an icon set of 134 drawings, and
+**What it costs.** Five new modules (two of them cross-built), 35 new items, an icon set of 138 drawings (134 until RB4, E.11), and
 three spikes before the build, of which the phone's is the one with open ends: a bar that follows
 the on-screen keyboard, and commands while Android's keyboard composes a word (section 19). The build is seven
 phases, RB0 to RB6, each on both platforms where both apply, and it lands as an additive minor after WL10
@@ -525,8 +525,9 @@ before any icon is shipped, and an application may bring its own set.
 
 The recommended set (Q-RB1) is a subset of **Material Symbols** (Outlined, weight 400, optical size 48), which
 is the family whose names the items already carry. Checked for this plan: the licence is Apache 2.0, each icon
-is a single path in the view box `0 -960 960 960`, and all 134 names the ribbon needs exist in the set
-(appendix B). One name in today's code is not in it: `crop_landscape`, a name of the older Material Icons, for
+is a single path in the view box `0 -960 960 960`, and all 134 names the ribbon needed exist in the set
+(appendix B); RB4 added four from the same package for WL11's commands and Restrict Editing, 138 since (E.11).
+One name in today's code is not in it: `crop_landscape`, a name of the older Material Icons, for
 which the ribbon takes `crop_3_2`.
 
 The drawings are generated into a Scala source by a script from a pinned copy and live in a module of their
@@ -671,7 +672,7 @@ Notes on the choices.
 | `rows-columns` *Zeilen und Spalten* | 0: `insert-row-above` M / `insert-row-below` M ‖ `insert-column-left` M / `insert-column-right` M ‖ menu *Delete* L: `delete-row`, `delete-column`, `delete-table`<br>1: `insert-row-above` S / `insert-row-below` S ‖ `insert-column-left` S / `insert-column-right` S ‖ menu *Delete* M: `delete-row`, `delete-column`, `delete-table` | `insert-row-below`, `insert-column-right` |
 | `merge` *Zusammenführen* | 0: `merge-cells` M / `split-cell` M<br>1: `merge-cells` S / `split-cell` S | in order |
 | `cell-alignment` *Ausrichtung* | 0: `column-alignment`⁺ segmented | in order |
-| `table-props` *Tabelle* | 0: `table-properties`⁺ L | in order |
+| `table-props` *Tabelle* | 0: menu *Select* L: `table-select` ‖ `table-properties`⁺ L | in order |
 
 Shrinks in this order: `rows-columns`, `merge`, `table-format`, `rows-columns`, `table-props`, `cell-alignment`, `merge`. Phone quick bar: `insert-row-below`, `insert-column-right`, `merge-cells`, `split-cell`, menu `table-delete`, `column-alignment`⁺.
 
@@ -679,12 +680,15 @@ Shrinks in this order: `rows-columns`, `merge`, `table-format`, `rows-columns`, 
 
 | Group | Layouts, widest first | Single line |
 | --- | --- | --- |
-| `picture-arrange` *Anordnen*<br>needs pages | 0: `position` L menu ‖ `wrap-text` L menu | in order |
-| `picture-size` *Größe* | 0: `picture-width`⁺ stepper / `picture-height`⁺ stepper | in order |
+| `picture-arrange` *Anordnen*<br>needs pages | 0: `position` L menu ‖ `wrap-text` L menu ‖ menu *Rotate* L: `image-rotate-right`, `image-rotate-left` | in order |
+| `picture-size` *Größe* | 0: `image-crop` L ‖ `picture-width`⁺ stepper / `picture-height`⁺ stepper | in order |
 | `picture-access` *Barrierefreiheit* | 0: `alt-text`⁺ L | in order |
-| `picture-adjust` *Bild* | 0: `replace-picture`⁺ L | in order |
+| `picture-adjust` *Bild* | 0: `replace-picture`⁺ L ‖ `image-reset-size` M | in order |
 
 Phone quick bar: `wrap-text`, `position`, `alt-text`⁺, `replace-picture`⁺.
+
+Select, the crop, the two turns and the reset are WL11's commands of the handles, placed in RB4 (D-RB66, E.11). An editor
+without the handles has none of them: a menu without entries is left out, and the groups are what they were.
 
 **Header & Footer** (`header-footer`, German *Kopf- und Fußzeile*). Shown while a header or footer is edited; selected on entering.
 
@@ -728,8 +732,8 @@ D-WL174: the group `header-footer-tools` that is always in the toolbar today bec
 ### 6.3 Places kept for the Word-level track
 
 WL10 was built while this was written. Its commands arrived as `ToolbarItem`s with stable ids, as asked (XT-RB1);
-Compare was there when RB2 was built, the others got their places when the branches were merged (E.8), so that the
-Word editor has no tab "More":
+Compare was there when RB2 was built, the others got their places when the branches were merged (E.8), and WL11's at
+the second merge (E.11), so that the Word editor has no tab "More":
 
 | What | Id | Place |
 | --- | --- | --- |
@@ -738,6 +742,7 @@ Word editor has no tab "More":
 | autocorrect options | `autocorrect-options` | the File tab, the group *Optionen*, last on it (built at the merge). The spelling context menu does not have it |
 | template gallery, a template's styles | `new-from-template`, `template-styles` | the File tab, the group *Vorlagen*, first on it: a button and a gallery (built at the merge) |
 | ODT import and export | none | an application's File tab (6.5) |
+| crop, turn and reset a picture, select a table (WL11, the handles' commands) | `image-crop`, `image-rotate-right`, `image-rotate-left`, `image-reset-size`, `table-select` | Picture: the crop first in *Größe*, the menu *Drehen* last in *Anordnen*, the reset under *Bild ändern* in *Bild*; Table: the menu *Auswählen* before the properties in *Tabelle* (built at the second merge, D-RB66) |
 
 "An application's File tab" was the plan for the last three. A module cannot wait for an application to bring that
 tab, and without one its commands would stand on "More". So the File tab has one id, `file`, and whoever comes first
@@ -774,6 +779,15 @@ seldom needs them, and an application that does places them with a fragment. And
 and Picture belong to the mail definition too, but a ribbon without a strip shows a contextual tab as a
 **chip** at the end of the line, in the accent, that opens the tab's groups as a popup (8.3). The table
 commands are there the moment the caret is in a table, and the line keeps its height.
+
+*As built (RB4, E.10).* The definition is RB2's, unchanged. Its `hidden` names what the text above names (superscript,
+subscript, the multilevel list, numbered headings, restart and continue numbering, find and replace) and the table of
+three by three, for which the grid stands, as in the Word ribbon. The mail composer is the document editor with
+`FlowOnly` and the Word profile's formatting, not the text profile: the groups' commands are the document editor's. Both
+demos have one, the page and the tab *E-Mail*. In the browser demo at a window of 700 px the ribbon is 642 px wide and
+the line holds the style list, bold, italic and underline, bullets and numbering, link and picture, each group with its
+arrow, and nothing behind "…"; with the caret in the table the chip *Tabelle* takes its room at the end and underline and
+picture go behind their arrows (pictures `rb4-browser-mail-…` in `target\ribbon-pictures`).
 
 ### 6.5 An application's tab
 
@@ -953,6 +967,12 @@ line at touch density whatever the width. An application may fix the mode, and t
 Classic and Single line in the ribbon's own menu at the end of the strip; the choice is part of `RibbonState`,
 which the application may store.
 
+*As built (RB4, E.10).* `RibbonLook` decides: the application's mode, then the user's choice, then the width (D-RB55).
+The phone is RB6's, so below 640 px the browser shows the single line too. The ribbon's menu (`ribbon-menu`) has
+Automatic, Classic and Single line and the check entry Show Tabs Only (`Ctrl+F1`); it replaces RB3's button and the
+pin (D-RB57). A double click on a tab still collapses. A ribbon of one fixed tab is always the line (D-RB56). JavaFX
+cannot ask for the pointer, so `Auto` is a mouse's density there.
+
 ### 8.2 The single line
 
 Each group shows its `essentials` as small controls, then a small arrow that opens the group's widest layout
@@ -976,6 +996,15 @@ The single line is not the classic ribbon with rows removed: its controls are a 
 26 px, icons 20 px against 18 px), because one row can afford it and a narrow window often means a small
 screen.
 
+*As built (RB4, E.10).* As written, with the measures of the canvas's artboard "Einzeilig": the line 44 px, controls 30,
+drawings 20, split buttons and menus 44, the group's arrow 16, a gap of 13 px with a hairline, the overflow 30 with 4
+before it. `LineForm` says what a control becomes in the line: a choice shown as buttons is one menu button that wears
+the current option, the style gallery a list, a stepper the item's icon in place of its caption (D-RB58). The overflow
+button is drawn only when a group is behind it, but the solver always keeps its room, so the line does not move when it
+appears (D-RB59); the canvas draws it always. Both renderers measure their controls once and ask the one solver
+(`SingleLine.Measure`), so a width gives the same line on both platforms. A strip too narrow for its tabs shows a
+scroll button at each end where tabs are out of sight (F-RB23, D-RB64).
+
 ### 8.3 One tab
 
 A ribbon with one tab draws no strip: the quick access items lead the line, and the ribbon's menu moves to
@@ -986,12 +1015,21 @@ Two things that would call for a strip take another form there. A contextual tab
 line, in the accent, that opens its groups as a popup in the overflow's form (10.6). And items that no
 control places join the one tab as groups at its end instead of forming a "More" tab (16.3).
 
+*As built (RB4, E.10).* A ribbon without a strip has no menu: there is no mode to choose and nothing to collapse
+(D-RB56). Chips take their room from the line by the solver (D-RB61); their key tips are of one level with the
+controls' (D-RB62). Items that no control places still make a tab "More", and with it a strip: the mail definition hides
+what it does not place, so that it never happens there (F-RB38).
+
 ### 8.4 Density
 
 Two densities, set by `RibbonOptions.density` or, with `Auto`, by the pointer: **mouse** (controls 26 px in
 Classic, 30 px in the single line) and **touch** (40 px, more space between, the strip 44 px). Touch density
 is for tablets and touch screens with a ribbon at the top; the phone has its own sizes (15.2). Classic at
 touch density is possible and about 196 px high (44 + 152); Auto never chooses it.
+
+*As built (RB4, E.10).* `RibbonLook` answers the density, and both renderers carry it: the browser asks the pointer's
+media queries, JavaFX sets the pseudo-class `touch` where the application asks for touch. Its own sizes are not drawn
+yet: a ribbon at touch density has a mouse's measures (F-RB36).
 
 ## 9. Keyboard, focus and key tips
 
@@ -1226,6 +1264,9 @@ A collapsed group opens as a small floating panel: the group's widest layout, it
 it the keys of 9.3 apply. The single line's overflow is the same idea with several groups under each other,
 each under its name, in a popup that scrolls when it must.
 
+*As built (RB4, E.10).* A group in a popup takes the widest of its layouts there is room for in the window or on the
+screen; in the overflow's popup and a chip's a group is as high as its controls, with a hairline between two (D-RB63).
+
 ### 10.7 Dialogs
 
 A launcher and every entry that ends in an ellipsis open a `DialogForm` through the hosts that exist
@@ -1388,7 +1429,8 @@ while it steps.
 
 One family, Material Symbols Outlined at weight 400 (5.7), in the text colour, at 18 px in a small control,
 20 px in the single line, 22 px on a phone and 30 px in a large button. Every item's icon was chosen by
-looking at the drawing, not by its name (appendix B lists the 134), with three rules: the same icon never
+looking at the drawing, not by its name (appendix B lists the 134 of RB1; RB4 added `crop`, `rotate_right`,
+`rotate_left` and `lock`, E.11), with three rules: the same icon never
 stands for two commands on one tab; an option of a choice has its own icon where it is shown as a button;
 and a colour mark is drawn by the control, not by the icon. Four items that only ever stand in a menu have no
 icon.
@@ -1520,7 +1562,7 @@ where a platform has no clipboard at all.
 ### 13.7 Cost
 
 Nothing for an application that does not mount it. For one that does: the core module, the renderer, the
-stylesheet and the icons. The 134 drawings are 28 kB of path data, 11 kB compressed. RB1 and RB3 report the
+stylesheet and the icons. The 134 drawings were 28 kB of path data, 11 kB compressed; the four of RB4 add 1.4 kB (E.11). RB1 and RB3 report the
 real bundle sizes against the bundles of the release before, in the way the Word-level gates do (E.5); this plan
 sets no budget before there is a number.
 
@@ -1534,7 +1576,9 @@ three engines: the roles and names met by walking every tab with the arrow keys,
 layouts the DOM shows at a series of widths, against what the solver says for the measured widths; that no
 popup leaves the viewport at its four corners; that a click on any control leaves `document.activeElement`
 and the selection where they were; the keys of 9.2; and the clipboard buttons, with the permission granted
-in Chromium and the refusal path in the other two.
+in Chromium and the refusal path in the other two. RB4 adds `ribbon-line.spec.mjs`: the line at a series of widths
+against the solver, `Auto` and the ribbon's menu, the line's keys and key tips, the mail ribbon against its golden list
+and its chips (E.10).
 
 ## 14. The JavaFX renderer
 
@@ -1614,7 +1658,8 @@ feature behind a flag, so it is not used; it goes on the list for RB7.
 Acceptance tests with `ember-fx-testkit`, as the other JavaFX modules have: the same keyboard walk against
 the same golden list of names as in the browser, layouts at a series of widths against the solver, popups
 inside the screen's bounds, a click that leaves the focus owner unchanged, and the `Alt` rule fed with the key
-sequences of `AltGr`, `Alt+Shift` and `Alt+Tab`.
+sequences of `AltGr`, `Alt+Shift` and `Alt+Tab`. RB4 adds `FxRibbonLineSpec`, the twin of the browser's line tests,
+over the same golden lists (E.10).
 
 ## 15. Phones
 
@@ -1934,7 +1979,7 @@ Five new modules, seven artifacts (`com.anjunar:scala-ee-ui-ember-<module>`, as 
 | Module | Rows | Depends on | Holds |
 | --- | --- | --- | --- |
 | `ember-ribbon-core` | JS, JVM | `ember-toolbar-core`, `ember-core` | the definition's types, `RibbonMerge`, `RibbonResolver`, `RibbonScaling`, `SingleLine`, `FocusGrid`, `KeyTips`, `KeyTipSession`, `RibbonContexts`, `PopupPlacement`, `RibbonState`, `RibbonModel`, the palette and the symbols; `TouchSheet` with RB6 |
-| `ember-icons` | JS, JVM | `ember-toolbar-core` | `EmberIcons`: the 134 drawings as generated source, the generator with its pin, the licence notice |
+| `ember-icons` | JS, JVM | `ember-toolbar-core` | `EmberIcons`: the 138 drawings as generated source, the generator with its pin, the licence notice |
 | `ember-ribbon` | JS | `ember-ribbon-core`, `ember-actions`, `ember-document-control` | `EditorRibbon`, the popup host, `ember-ribbon.css` |
 | `ember-ribbon-touch` | JS | `ember-ribbon` | `TouchRibbon`: the quick bar and the command sheet, their stylesheet |
 | `ember-fx-ribbon` | JVM | `ember-ribbon-core`, `ember-actions`, `ember-fx-document-control`, `ember-fx-input` | `FxEditorRibbon`, `ember-fx-ribbon.css` |
@@ -1978,12 +2023,12 @@ adds its evidence to this plan as an appendix. Sizes are relative to each other,
 | **RB1** Model and icons | `ember-ribbon-core`, `ember-icons`, the two item kinds; headless on both rows | the properties of 7.2 and 8.2 over generated input; `FocusGrid` over generated layouts; the prefix property of key tips; the contexts' transitions; the state's round trip; every icon name resolves and the generator reproduces the source from its pin; TASTy-MiMa without a problem; the existing bundles unchanged | M |
 | **RB2** Definition and items | `DocumentRibbon.word` and `.mail`, the additions' fragments, the 35 items, `EditorShell` on both editors, `ShortcutHints`, `RibbonText`, the clipboard's fragment in HTML | the resolved ribbon of the Word profile as a golden file; "More" empty in the Word and in the mail profile; every layout of a group holds the same items; the toolbar's ids unchanged; every shortcut hint true (5.8); each new item's command tested on both rows | M |
 | **RB3** The classic ribbon | `ember-ribbon`, `ember-fx-ribbon`, the chrome in both editors, popups, keyboard, key tips, screen tips, the stylesheets, the ribbon in both demos with a File tab | one golden list of roles and names walked by both renderers; layouts at a series of widths equal to the solver's; the widths of 7.5 measured again on both platforms; popups inside the viewport; clicks that leave the focus alone; the keys of 9.2; bundle sizes reported. By hand: both platforms side by side at three widths, a screen reader on each, key tips with `AltGr`, dead keys and an input method, and the owner's look at the design | L |
-| **RB4** Single line, density, mail | the single-line mode, `Auto`, touch density, the mail ribbon, chips for contexts in a one-tab ribbon | the properties of 8.2 in the renderers; the mail profile's bundle with its ribbon, reported; by hand on a touch screen | S |
+| **RB4** Single line, density, mail | the single-line mode, `Auto`, touch density, the mail ribbon, chips for contexts in a one-tab ribbon | the properties of 8.2 in the renderers; the mail profile's bundle with its ribbon, reported; by hand on a touch screen. *As built:* all but touch density's own sizes (F-RB36); E.10 | S |
 | **RB5** Contextual tabs | Table, Picture, Header & Footer; the five new dialogs | the transitions of 6.2 on both platforms; the announcement spoken once; D-WL56 and D-WL174 marked as closed in the Word-level plan by that track | M |
 | **RB6** The phone | `ember-ribbon-touch` | `TouchSheet.of` by examples; layout in emulated phone viewports. By hand on real phones, because no emulation has a keyboard: the bar follows the keyboard, the sheet takes its place, commands while a word is being composed, the caret in sight, landscape | M |
 
-**Built so far:** RB0's checks of 16.5, RB1, RB2, RB3 and RB5 (appendix E). The hand tests of RB3 and RB5 wait for the
-owner (E.6). XT-RB5, the marking of D-WL56 and D-WL174 in the Word-level plan, is that track's.
+**Built so far:** RB0's checks of 16.5, RB1 to RB5 (appendix E), but for touch density's own sizes (F-RB36). The hand
+tests of RB3 to RB5 wait for the owner (E.6). XT-RB5, the marking of D-WL56 and D-WL174 in the Word-level plan, is that track's.
 
 RB4 and RB5 do not depend on each other and may change places; a mail composer wants RB4 first, a document
 editor RB5.
@@ -2000,8 +2045,9 @@ version.
 **Where it is built.** On a branch of its own, `ribbon`, in a worktree beside the Word-level track's working tree, from
 `master` in the middle of WL10. The merge into `master` is agreed with that track: what WL10 added meanwhile got its place
 then (6.3). The first merge was on 2026-12-18 (E.8): `master` at `9cda7c5` into `ribbon`, the full gate on the merge, and
-`master` fast-forwarded to it. Since then WL11 is built on `master`, and what `ribbon` gains after `5d1e102` waits for the
-next merge, agreed again.
+`master` fast-forwarded to it. WL11 was built on `master` after that; RB4 was built on `rb4`, from `ribbon` at `1500cf8`,
+which `master` had taken in. The second merge was on 2026-12-18 too (E.11): `master` at `95e6eed` into `rb4`, WL11's
+commands placed, the full gate at the branch's tip, and `master` fast-forwarded to it.
 
 ## 19. Spikes
 
@@ -2345,7 +2391,7 @@ stand in a menu have none.
 The items' own icons are in appendix A. These are the others: the options of choices that are shown as
 buttons, the ribbon's own parts, and the icon of each group's collapsed button. With the items' icons they
 make the 134 names of the set, each checked against the pinned package: every name exists, and every drawing
-is one path.
+is one path. RB4 added `crop`, `rotate_right`, `rotate_left` and `lock` from the same package and version (E.11).
 
 | Use | Icons |
 | --- | --- |
@@ -2442,7 +2488,8 @@ decisions from `docs/WORD-LEVEL-PLAN.md`.
 RB1, RB2 and RB3 were built on 2026-12-17 in the worktree `scala-ee-ui-ember-rb` on the local branch `ribbon`, from
 `master` at `835e019` (WL10, Compare). Before anything was built `ember-toolbar-core` (14 tests on each row) and
 `ember-actions` (22) were green there. RB5 was built there on 2026-12-17 and 2026-12-18, and in its middle the branch was
-merged with `master` (E.8).
+merged with `master` (E.8). RB4 was built there on 2026-12-18, on the branch `rb4`, and in its middle `master` was merged
+into it again (E.10, E.11).
 
 | Commit | What |
 | --- | --- |
@@ -2459,6 +2506,14 @@ merged with `master` (E.8).
 | `fe86bc8` | RB5: a context's way out, the announcement in one line, the dialogs' forms |
 | `5d1e102` | the merge of `master` (`9cda7c5`, WL10 and 3.5.0-SNAPSHOT) into `ribbon`, with the places of WL10's commands; `master` was fast-forwarded to it |
 | `fceb120` | RB5: the tests of the transitions and of the five dialogs on both platforms and in both demos, and what they found |
+| `1500cf8` | this plan, draft 0.3; `master` took it in with WL11 (as `ca68b83`), and `rb4` starts here |
+| `59637c2` | RB4: the single line, a ribbon of one tab and its chips, on both platforms |
+| `e601586` | the merge of `master` (`95e6eed`, WL11) into `rb4` |
+| `8a4897a` | four drawings for WL11's commands and Restrict Editing, 138 |
+| `848e0f3` | WL11's commands in their places; Insert's Symbols with a middle step |
+| `7608549` | the browser harness's port from `EMBER_HARNESS_PORT` |
+| `30d7f6b` | the mail composer in both demos |
+| `1dccd50` | the READMEs of RB4 |
 
 ### E.1 RB1: model and icons
 
@@ -2628,6 +2683,18 @@ Nothing here was ticked off by a machine. Items 1 to 6 are RB3's, 7 to 10 RB5's:
     tab that waits, the selected one, the way out of a header, two contexts at once, a narrow strip. The pictures of this
     build are in `target\ribbon-pictures` (`rb5-…`).
 
+Items 11 to 15 are RB4's (E.10, E.11):
+
+11. **The single line** beside "Einzeilig und Mail" of the canvas, on both platforms: the Word editor at 700 px and at 430 px,
+    a group's arrow, "…", the ribbon's menu with its three modes and Show Tabs Only, `Ctrl+F1`, the key tips in the line.
+    The pictures are `rb4-…` in `target\ribbon-pictures`.
+12. **The mail composer** in both demos: writing a message, the table's chip and its popup, a picture's chip, the window
+    narrowed until "…" appears; with NVDA in the browser the chip's line, "Tabelle: Befehle verfügbar", once.
+13. **A touch screen**: with only a coarse pointer `Auto` gives the line at any width; whether the line can be used with a
+    finger at a mouse's measures (F-RB36).
+14. **The strip's scroll buttons** with a mouse, the wheel and a finger, on both platforms.
+15. **WL11's commands** from their places in both demos: crop, the two turns and the reset of a picture, Select Table.
+
 ### E.7 RB5: the contextual tabs and the dialogs
 
 **Built** as 6.2 and 10.7 say, in two commits around the merge (`fe86bc8`, `fceb120`). The three tabs came by their
@@ -2658,7 +2725,7 @@ picture there and follow the editor's own.
 | Id | Finding | What became of it |
 | --- | --- | --- |
 | F-RB15 | `Ctrl+Home` in a header goes to the start of the body, and so leaves the header | the Word-level track's keys; reported to it, not changed |
-| F-RB16 | The 134 drawings have no lock | Restrict Editing wears `preview` (E.8). A new drawing needs the pinned package, which this build may not fetch |
+| F-RB16 | The 134 drawings have no lock | Restrict Editing wears `preview` (E.8). A new drawing needs the pinned package, which this build may not fetch. RB4 added `lock` (E.11): Restrict Editing and the group Protect wear it |
 | F-RB17 | The viewport of Scala EE UI 1.1.0 has windows that are not modal, overlays without light dismissal, `Escape`, focus handling or a limit to the viewport's height, and no way from an element to its viewport | Q-RB5, XR-RB4. Nothing of it is built, and there is no side branch |
 | F-RB18 | The phone panels of `NativeEditorToolbar` are native popovers too | for the same question |
 | F-RB19 | WL10's AutoCorrect takes a second capital back while one types in a word | a demo test that typed "Danach" into a word types lower case now |
@@ -2772,10 +2839,137 @@ and no key of a field; what it changed in what an item does or shows is in the l
 Every dialog of the editor, WL's among them, has its fields in one line since RB5 (D-RB46): `FormDialog` sets
 `--ember-form-label` on itself when it is shown, and the stylesheets of `ember-toolbar` and of the demo read it.
 
+### E.10 RB4: the single line, one tab and the mail ribbon
+
+**Built** on the local branch `rb4`, from `ribbon` at `1500cf8`, on 2026-12-18, in the commits of the table above. In its
+middle the build changed hands (the owner, 03:38Z: the rest of the ribbon with another model); what was in the tree was
+kept before anything was committed, and `59637c2` is all of it, finished and tested. What it is, section by section, is in
+the notes *As built* of 6.4, 8.1 to 8.4 and 10.6; in short:
+
+- **Headless.** `RibbonLook` gives the mode and the density for a width (D-RB55, D-RB56); `LineForm` what a control is in
+  the line (D-RB58); `SingleLine.Measure` takes what a renderer measured and solves the line, keeping the overflow's room
+  and, without a strip, that of the quick access items and the chips (D-RB59, D-RB61). `RibbonModel` holds the chosen mode
+  (`RibbonState.mode`), the chips, the key tips of a ribbon without a strip (D-RB62) and the line that announces a chip.
+- **Both renderers, twins**: the line (`LinePanel`, `FxLinePanel`), the ribbon's menu (D-RB57), chips, popups that fit
+  (D-RB63), the strip's scroll buttons (D-RB64); in the browser the look guard (D-RB65) and a popup that closes only on a
+  scroll that moves its control (F-RB25).
+- **Fixtures.** The browser harness's page `/ribbon` takes `?mode=`, `?density=` and `?base=mail` (a mail composer under
+  `DocumentRibbon.mail`); JavaFX's `FxRibbonFixture` has the same. Two golden lists, the Word ribbon's line on every tab and
+  the mail ribbon's (`ember-ribbon-core/src/test/golden/word-ribbon-line.de.txt`, `mail-ribbon-line.de.txt`), are walked by
+  both renderers.
+- **The demos.** Both have a mail composer under the mail ribbon, the page and the tab *E-Mail*, over the same message
+  (`MailSample`, shared like `WordSample`), with a test each; both Word demos show the line below 960 px.
+
+**The pictures** of the line, the menu, the key tips, the overflow, the chips and the mail composer were laid beside
+"Einzeilig und Mail" of the canvas on both platforms: they match it but for the font (Segoe UI here, Inter on the canvas)
+and "…", which the canvas draws always (D-RB59). They are `rb4-browser-…` and `rb4-javafx-…` in `target\ribbon-pictures`.
+
+**Not built:** touch density's own sizes (F-RB36). RB4's gate names "by hand on a touch screen"; that is E.6, 13.
+
+**Decisions:**
+
+| Id | Decision | Why |
+| --- | --- | --- |
+| D-RB55 | One place decides the look, `RibbonLook`: the mode an application fixes, else the user's choice in the ribbon's menu, else the width. `Auto` is the classic ribbon from 960 px of the ribbon's own container and the single line below; a renderer whose measures grow with the text divides its width by that factor. At touch density `Auto` never gives the classic ribbon | 8.1. One rule for both platforms; the container's width, because an editor may be a column of a page |
+| D-RB56 | A ribbon of one fixed tab is always the line: no strip, no menu, no mode to choose, nothing to collapse | 8.3. A mail composer's toolbar must not turn into a panel of three rows, and a strip of one tab says nothing |
+| D-RB57 | The ribbon's own menu at the strip's end replaces RB3's collapse button and the pin: the three modes as radio entries and Show Tabs Only (`Ctrl+F1`). The user's choice is kept in `RibbonState.mode`; a mode the application fixes leaves only Show Tabs Only | 8.1 names the menu. Two controls for one state were one too many, and the pin had nothing left to do |
+| D-RB58 | `LineForm` says what a control is in the line: a button, a split button, a menu, the current option of a choice (one menu button that wears its icon), a list (the style gallery too, which opens the whole catalogue), a field (family 124 px, size 52 px), a colour, a stepper (84 px, the item's icon in place of its caption), a check box | the canvas's "Einzeilig"; one table both renderers read |
+| D-RB59 | The overflow button "…" is drawn only when a group is behind it, but the solver keeps its room at every width | a button that opens nothing is noise, and a line that moved when it appeared would show the solver's steps as a jump. The canvas draws it always |
+| D-RB60 | After every shown group a gap with a hairline, none after the last, so that the page holds exactly what the solver counted; a group none of whose named essentials is there keeps its first control | a group that shows nothing cannot be opened |
+| D-RB61 | Chips take their room from the line by the solver; none is reserved. A chip opens its tab's groups under each other, each under its name | a reserved room would be empty most of the time; the line gives up essentials for a chip as it does for a narrower window |
+| D-RB62 | In a ribbon without a strip the key tips are of one level: the quick access items' digits, the controls, the chips; `Esc` leaves. A control folded into its group's arrow, a current option's button or the overflow has its tip typed on what holds it | 9.5 has two levels because of the strip; without one, the second is the only one |
+| D-RB63 | A group in a popup takes the widest of its layouts there is room for; in the overflow's popup and a chip's a group is as high as its controls, with a hairline between two | a group's widest layout can be wider than a narrow window, and the panel's three rows for a group of one row left holes |
+| D-RB64 | F-RB23 is answered by a scroll button at each end of the strip, shown only where tabs are out of sight. They take no keyboard stop, and a tab reached by the keys comes into sight clear of them | the keys and the wheel reached every tab already; a pointer had nothing to see |
+| D-RB65 | In the browser the look holds still where it would flip back within 250 ms by at most 32 px, as a page scroll bar that the ribbon's own height causes does: it stays the line in that band until the user chooses | a scroll bar that came with the classic ribbon and went with the line made the ribbon flicker between the two |
+| D-RB66 | WL11's five commands of the handles stand on the contextual tabs: Crop first in Picture's *Größe*, the two turns the menu *Drehen* last in *Anordnen*, Reset Picture and Size under Change Picture in *Bild*, Select Table the menu *Auswählen* before the properties in *Tabelle*. An editor without the handles has none of them, and a menu without entries is left out | Word's places, as far as Ember's tabs have them. With WL11 the Word editor had a tab "More" again (E.11) |
+| D-RB67 | Insert's *Symbole* has a middle layout, as *Links* has: the symbol gallery large and the rule a small button. The browser's test holds every group of Insert at 960 px on every platform again | under DejaVu Sans, the CI's Linux font, Insert needed 988 px, and the test had an exception for Linux (F-WL11-5). With the step it keeps every group from 931 px there and from 864 px under Segoe UI |
+| D-RB68 | The browser harness takes its port from `EMBER_HARNESS_PORT`, 4188 without it: the server, both Playwright configurations and the LibreOffice tool | so that a second checkout's suites can run beside this one's; asked for by the coordinator |
+
+**Findings:**
+
+| Id | Finding | What became of it |
+| --- | --- | --- |
+| F-RB25 | In the browser any scroll outside a popup closed every popup, a scroll of the document's surface or of the strip too | fixed in `RibbonPopups`: a scroll closes a popup only where what scrolled holds the control that opened it, and the deeper ones with it; a scroll of the window closes all. Found by Firefox |
+| F-RB26 | Firefox driven over WebDriver BiDi scrolls an `overflow: hidden` root to centre what is clicked, and the late scroll event closed the popup under test | the look guard's test page has `overflow: clip` |
+| F-RB27 | Headless browsers draw no scroll bars, so the look guard's case does not arise there | its test makes the bar's effect: a `ResizeObserver` narrows the root by the ribbon's height |
+| F-RB28 | An RB3 test ("a click leaves the focus …") died once with "session closed" and once hung at `page.goto` under three Firefox workers; alone it passed every time | judged the driver under load; in the gate's full run it passed in all three engines (below) |
+| F-RB29 | The strip stays scrolled after a contextual tab that was brought into sight has gone, on both platforms | left as it is |
+| F-RB30 | A JavaFX window cannot be made exactly 959 px wide on this machine | the threshold's test uses 964 and 956 px |
+| F-RB31 | The sbt server does not see an environment variable that is set for one call of its client | a trap of the tool, not the repository's: a run that needs a variable starts sbt with it, as the batch mode of F-RB35 does |
+| F-RB32 | In a JavaFX fixture where nothing has clicked into the editor, the stage gives the line's first control the focus | the demos' editors take the focus themselves, and the pictures of the mail tab show the caret in the message |
+| F-RB33 | Firefox over BiDi also scrolls a page sideways to centre what is clicked, where the page is wider than the window (the harness's page with its ruler, 819 px); the popup under test closed | the line's tests clip the root's overflow sideways |
+| F-RB34 | The JavaFX suites of one module run in parallel in one JVM; two shown windows took each other's focus, and a popup closes when its window loses it | the module's fixtures show one window at a time (`FxRibbonFixture`) |
+| F-RB35 | From 05:16 local time on 2026-12-18 sbt's thin client could not connect to its server on this machine, nor a new server bind its socket, while the JDK's own Unix domain socket bound in the same folder | the machine's, not the repository's: the rest of the build ran sbt in batch mode without a server (`-Dsbt.server.autostart=false`) |
+| F-RB36 | Touch density's own sizes (8.4: the strip 44 px, the line 52, controls 40, drawings 22, the classic panel 152) are not drawn: at touch density both platforms draw a mouse's measures. `Auto` gives a coarse pointer the line, as planned | left for a later phase, with a touch screen at hand. The browser can take them from its stylesheet, since it measures what it draws; JavaFX sizes its nodes in code. The phone's sizes are RB6's |
+| F-RB37 | Before the editor has had a selection, the line's style list and size field are empty | the demos' mail composer puts the caret into the message when it is mounted; left as it is |
+| F-RB38 | In a ribbon of one tab an item that no control places still makes a tab "More", and with it a strip, where 8.3 lets it join the one tab | the mail definition hides what it does not place, and RB2's golden list has nothing on "More"; left as it is |
+| F-RB39 | In the gate's full run one Firefox test of WL5.5 (`document-editor-pages.spec.mjs`, "starts with pages, switches to the continuous surface and back, the selection kept") found the browser's selection empty right after setting it. It tests the editor under the toolbar, which RB4 did not change | in the gate's clone afterwards it passed 5 of 5 alone and 33 of 33 with its file; judged timing under the full run's load. For the Word-level track |
+
+**Gate.** In a clean clone at `1dccd50`, the branch's tip before this draft, with an empty sbt cache of its own and sbt in
+batch mode (F-RB35); every load step under the lock:
+
+| Step | Result |
+| --- | --- |
+| `compile`, `Test/compile`, `ember-fx-spike/compile`, `scalafmtCheckAll` | no error |
+| `test`, every module on both rows, the JavaFX suites among them | 448 suites, 5,487 tests (2,715 on Scala.js, 2,772 on the JVM), no failure; one is cancelled as before |
+| against RB5's gate at `fceb120` | no suite gone and none with fewer tests; 10 new and 6 larger. RB4's: `RibbonLineSpec` (18 on each row), `FxRibbonLineSpec` (20), `FxDemoSpec` 5 to 6 (the mail tab). The rest are WL11's: `DocumentPictureSpec`, `HandleEditsSpec` and `PictureFrameSpec` on each row, `FxHandlesSpec`, more tests in `DocxPictureSpec`, `OdtRoundTripSpec` and `FxFloatSpec` |
+| the ribbon's suites | on each row `RibbonLineSpec` 18, `RibbonModelSpec` 6, `RibbonItemsSpec` 26, `WordRibbonSpec` 12; `FxEditorRibbonSpec` 24, `FxRibbonLineSpec` 20, `FxRibbonContextSpec` 3, `FxRibbonDialogSpec` 5, `FxDemoSpec` 6 |
+| the full link, `editorMetadata`, `publishLocal`; the DOCX corpus and the schema check | no error; 1,647 of 1,647 files equal after the round trip; the schema check as at RB5's gate |
+| the tools' tests, the boundaries of 115 resolved projects, 11 corpus cases, the server import | pass |
+| the browser suite in Chromium (505), Firefox (491, the installed one) and WebKit (491) | 1,487 tests: 1,484 passed, 2 expected failures as before, and one unexpected failure in Firefox, a test of WL5.5 under the toolbar (F-RB39); none flaky or skipped. `ribbon.spec.mjs` 86 (30, 28, 28) and `ribbon-line.spec.mjs` 63 (21 in each) all passed. The summary of the evidence refuses a run with an unexpected failure and was not written |
+| the CI's benchmarks | pass |
+| the Pages build and its tests; the demo's tests | 24 pass; 21 pass, `mail.spec.mjs` among them |
+| TASTy-MiMa 1.4.1 against 3.0.0, 3.1.0, 3.2.0, 3.3.0 and 3.4.0 | 437 comparisons; nothing in a module of the ribbon nor anywhere else of RB4. Every problem is one of `ember-docx`'s `private[docx]` classes: against 3.3.0 and 3.4.0 the three of `PictureRead` that WL11's gate recorded (WORD-LEVEL-PLAN.md, X.11), against 3.0.0 to 3.2.0 those and the known ones |
+| the content profiles' bundles, bytes (gzip) | text 2,328,634 (327,256), markdown 2,950,440 (412,707), standard 3,349,225 (463,539): the bytes they had |
+
+**What a ribbon costs**, the applications of E.5 and E.7 again and a mail composer under the mail ribbon, `fullLinkJS`,
+bytes with gzip in brackets. `95e6eed` is `master` with WL11 and without RB4, measured in the same clone:
+
+| Bundle | `fceb120`, RB5 | `95e6eed`, `master` | `1dccd50`, RB4 |
+| --- | --- | --- | --- |
+| a mail composer, the toolbar | 6,019,980 (820,584) | 6,054,525 (825,741) | 6,054,525 (825,741) |
+| the same under the mail ribbon with `EmberIcons` | | 7,194,690 (1,005,309) | 7,298,303 (1,023,523) |
+| a Word editor with pages and six additions, the toolbar | 8,543,811 (1,179,109) | 8,582,758 (1,184,517) | 8,582,758 (1,184,517) |
+| the same with the ribbon's model and no renderer | 9,116,464 (1,263,472) | 9,155,427 (1,268,721) | 9,158,652 (1,269,126) |
+| the same under the ribbon, without drawings | 9,656,545 (1,347,560) | 9,695,521 (1,353,141) | 9,796,225 (1,370,143) |
+| the same under the ribbon with `EmberIcons` | 9,696,972 (1,361,316) | 9,735,948 (1,367,146) | 9,838,146 (1,384,353) |
+| a Word editor with the nine additions of the demos, the toolbar | 8,669,367 (1,196,961) | 8,708,330 (1,202,397) | 8,708,330 (1,202,397) |
+| the same under the ribbon with `EmberIcons` | 9,830,424 (1,380,289) | 9,869,401 (1,385,708) | 9,971,594 (1,403,702) |
+
+RB4 costs an editor without a ribbon nothing: the mail composer and both Word editors under the toolbar have `master`'s
+bytes, to the byte. The ribbon's model grows by 3.2 kB (0.4 kB compressed) and the renderer by 97 kB (17 kB): the line, the
+ribbon's menu, the chips, the strip's buttons and the popups that fit; the four drawings add 1.5 kB. That is much more than
+RB5's 14 kB, because the line draws every control a second time in its line form; 13.7 sets no budget. A mail composer pays
+1,243,778 bytes (197,782 compressed) for its ribbon, renderer, model and drawings, about what a Word editor pays (1,255,388
+and 199,836 against its toolbar). What grew from `fceb120` to `95e6eed` is WL11's.
+
+### E.11 The second merge with `master`
+
+WL11 was built on `master` while RB4 was built on `rb4`; `master` had taken in `ribbon` at `1500cf8` before. At `95e6eed`,
+WL11 and a fix of two of the ribbon's tests for the CI's Linux, pushed and green in the CI, it was merged into `rb4`
+(`e601586`) without a conflict. What it asked of the ribbon was done on the branch:
+
+- WL11 added five commands of the handles to the toolbar: the crop, the two turns, the reset of a picture, Select Table.
+  The ribbon placed none of them, so the Word editor had a tab "More" again. They have their places (D-RB66, 6.2, 6.3), and
+  the demos' tests look for each in its group.
+- Three of them wanted drawings the set did not have (F-WL11-4), and Restrict Editing had worn a stand-in since E.8
+  (F-RB16). `crop`, `rotate_right`, `rotate_left` and `lock` are in `icons.json` now, from the same package and version as
+  the others (`@material-symbols/svg-400` 0.51.0, path data the coordinator copied over); nothing was downloaded. The
+  generator wrote the source, its check passes, and pictures of both demos show the four (`rb4-…`). 138 drawings, 1.4 kB
+  more path data.
+- Under DejaVu Sans, the font of the CI's Linux, Insert collapsed a group at 960 px, and `95e6eed` had excepted Linux from
+  the test (F-WL11-5). Symbols has a middle step now (D-RB67): Insert keeps every group from 931 px under DejaVu Sans and
+  from 864 px under Segoe UI, measured in Chromium, and the exception is gone.
+- The harness's port can be named (D-RB68).
+
+The full gate ran at the branch's tip (E.10). That tip, with this draft, is what `master` in the main tree is
+fast-forwarded to, where `master` still stands at `95e6eed` with a clean tree. Nothing is pushed.
+
 ## Drafts
 
 | Draft | Date | What |
 | --- | --- | --- |
+| 0.4 | 2026-12-18 | RB4 built and `master` merged into its branch: 6.2 to 6.4, 8.1 to 8.4, 10.6, 13.8, 14.5 and 18 as built, the icons 138, E.10 and E.11 with the gate, D-RB55 to D-RB68, F-RB25 to F-RB39, the hand tests of RB4 in E.6 |
 | 0.3 | 2026-12-18 | RB5 built and the branch merged with `master`: 6.2, 6.3, 7.5 and 10.7 as built, E.7 to E.9 with the gates, D-RB38 to D-RB54, F-RB15 to F-RB24, the hand tests of RB5 in E.6, Q-RB5 (the viewport) open with the owner |
 | 0.2 | 2026-12-17 | RB1 to RB3 built: appendix E with the gates, the answers to 19.1 and 19.2, D-RB21 to D-RB37 and F-RB2 to F-RB14; the widths of 7.5 measured on the build; the text corrected in 5, 9 to 11, 13, 14, 16 to 19, 22 and 23 |
 | 0.1 | 2026-12-17 | the first version: concept, design canvas, measured mock-ups; nothing built |
