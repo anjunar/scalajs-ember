@@ -57,9 +57,15 @@ Reload the page after a Scala build; CSS is served directly from the repository 
   Insert Link, Picture from Address, Alt Text, Insert Table and Table Properties are dialogs of the ribbon. A selected picture has
   its frame with handles to size, turn and crop it, a floating one is dragged over the page, a table under the pointer has
   its move, resize, row and insert handles, and both have a context menu ([`ember-browser-handles`](../ember-browser-handles/README.md));
-  the sample has a picture turned and cropped. The five commands of the handles wait on the tab **Weitere** for their
-  place in the ribbon. The page is mounted in the browser after hydration, so the Pages build renders
+  the sample has a picture turned and cropped. Their commands stand on the picture's tab (Zuschneiden with the size, the
+  menu Drehen under Anordnen, Bild und Größe zurücksetzen under Bild) and on the table's (the menu Auswählen). Below 960 px
+  of its width the ribbon is one line under the tabs, and its menu at the strip's end switches between the classic ribbon
+  and the line. The page is mounted in the browser after hydration, so the Pages build renders
   its heading and not the editor; leaving the page keeps its document and view, not its history.
+- **E-Mail** — a mail composer: the same editor without pages under the mail ribbon (`DocumentRibbon.mail`), one line of
+  one tab without a strip, no higher than a toolbar's row, over a short message with a table (`shared/scala-3`,
+  `MailSample`, which the JavaFX demo shows too). The arrow after a group opens all of it, "…" what the line has no room
+  for, and with the caret in the table the line ends in the table's chip. Leaving the page keeps the message.
 
 Navigation uses hash-route links, including browser back/forward. Each example keeps its
 document, selection and undo history across navigation. Reloading the page discards changes —

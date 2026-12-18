@@ -26,6 +26,7 @@ This is phase RB1 of [the ribbon's plan](../docs/RIBBON-PLAN.md) (sections 5, 7 
 | `RibbonResolver`, `ResolvedRibbon`, `BoundControl` | The definition bound to an editor's items: what a renderer draws. What is not there is left out; a toolbar item no control places stands on a last tab "More" |
 | `RibbonReport` | What could not be placed or bound, as values: an application's tests assert that there is none |
 | `RibbonScaling`, `SingleLine` | Which layout each group takes at a width, and what one line shows: pure functions of the measured widths |
+| `RibbonLook`, `LineForm` | Classic ribbon or single line, mouse or touch, for a width: the application's mode before the user's choice before the width; and what a control is in the line |
 | `FocusGrid` | Where the arrow keys go in the panel, by geometry |
 | `KeyTips`, `KeyTipSession` | Names of one or two keys for the controls of a tab, none the beginning of another, and typing them |
 | `RibbonContexts`, `RibbonModel`, `RibbonState` | Tabs as contexts come and go; the ribbon of one editor as both renderers hold it, with the way out of the contexts that hold (`leave`) and the one line that tells of the tabs that appeared (`announcement`); what it remembers, as a text an application stores |

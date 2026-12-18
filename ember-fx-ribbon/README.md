@@ -14,8 +14,9 @@ same control.
 | Scala package | `ember.editor.fxribbon` |
 | Production dependencies | the JVM rows of `scala-ee-ui-ember-ribbon-core` and `-actions`, `-fx-document-control`, `-fx-input` |
 
-These are phases RB3 and RB5 of [the ribbon's plan](../docs/RIBBON-PLAN.md) (sections 6.2, 7 to 12 and 14): the classic
-ribbon with its contextual tabs.
+These are phases RB3 to RB5 of [the ribbon's plan](../docs/RIBBON-PLAN.md) (sections 6.2, 6.4, 7 to 12 and 14): the
+classic ribbon with its contextual tabs, the single line, and a ribbon of one tab with chips. `RibbonOptions.density` is
+answered (the pseudo-class `touch`), but touch density's own sizes are not drawn yet.
 
 ## Switching it on
 
@@ -59,8 +60,10 @@ browser's alone, see below.
 | `model` | The `RibbonModel`: the tabs, the selection, the state |
 | `select(tab)`, `collapsed` | Selects a tab; leaves the tabs alone, as `Ctrl+F1` does |
 | `enter()`, `focus()` | The focus into the ribbon, with key tips or to the control used last |
-| `layouts`, `widths`, `keyTips`, `shownKeyTips` | What is shown, for tests and diagnosis |
-| `CommandKey`, `MenuKey`, `ValueKey`, `TabKey`, `GroupKey` | Properties of the nodes that name their item, for an application's tests |
+| `shownLook` | The mode and the density shown, as the width and the user's choice give them |
+| `layouts`, `widths`, `line`, `lineMeasure`, `keyTips`, `shownKeyTips` | What is shown, for tests and diagnosis |
+| `CommandKey`, `MenuKey`, `ValueKey`, `TabKey`, `GroupKey`, `ChipKey` | Properties of the nodes that name their item, for an application's tests |
+| `SingleLine`, `Touch` | The pseudo-classes of the ribbon's node in the single line and at touch density |
 
 **Look.** `ember-fx-ribbon.css` is the ribbon's user agent stylesheet, so that an application's own rules win. Its colours come
 from Modena's looked-up colours: an application that sets `-fx-base` or `-fx-accent` on its root, a dark one included,
@@ -79,6 +82,12 @@ the document and a click in the body lead back to the body and to the tab one ca
 into sight in a narrow strip. JavaFX has nothing that makes a screen reader speak by itself, so a tab appears silently
 here.
 
+**The single line and one tab.** As in the browser: below 960 px of its own width (`RibbonMode.Auto`), or always with
+`RibbonMode.SingleLine`, one line of 44 px under the strip, the groups' essentials, an arrow per group, "…" for what has no
+room; the ribbon's menu at the strip's end chooses the mode and holds "Show Tabs Only". A ribbon of one tab, such as the mail
+composer's (`DocumentRibbon.mail`), is always the line, without strip and menu, and a context that holds is a chip at its
+end. A strip too narrow for its tabs has a scroll button at each end where tabs are out of sight; the wheel scrolls it too.
+
 **Popups** are JavaFX popups with the ribbon's own look, placed inside the screen by the browser's rule and never over the
 control that opened them. A press beside one closes it and reaches what it is on.
 
@@ -96,12 +105,15 @@ against the golden list (`ember-ribbon-core/src/test/golden/word-ribbon-walk.de.
 the layouts at eleven widths against the solver for the fixed and the contextual tabs, popups at the screen's corners,
 the focus, the keys with the sequences of `AltGr`, `Alt+Shift` and `Alt+Tab`, fields, contexts, a dark window.
 `FxRibbonContextSpec` (3): a header left by its button, by `Escape` and by a click in the body, a table in a header, a
-narrow strip. `FxRibbonDialogSpec` (5): the five dialogs, as the browser's tests do them. Cancelled where there is no
-display.
+narrow strip. `FxRibbonDialogSpec` (5): the five dialogs, as the browser's tests do them. `FxRibbonLineSpec` (20): the
+single line as the browser's `ribbon-line.spec.mjs` has it, the mail ribbon against its golden list, chips, a narrow strip.
+Cancelled where there is no display. The module's suites run one window at a time (`FxRibbonFixture`): a window that shows
+takes the focus from another's, whose popups then close.
 
 ## Related modules
 
 - [`ember-ribbon`](../ember-ribbon/README.md) — the ribbon in the browser.
 - [`ember-ribbon-core`](../ember-ribbon-core/README.md) — the definition and every decision.
 - [`ember-icons`](../ember-icons/README.md) — the drawings.
-- [`ember-fx-demo`](../ember-fx-demo/README.md) — the Word tab shows it, with a File tab of the application.
+- [`ember-fx-demo`](../ember-fx-demo/README.md) — the Word tab shows it, with a File tab of the application; the E-Mail
+  tab shows the mail ribbon.

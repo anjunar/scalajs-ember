@@ -14,9 +14,10 @@ tips, and the whole of it by keyboard. It draws what [`ember-ribbon-core`](../em
 | Scala package | `ember.editor.ribbon` |
 | Production dependencies | `scala-ee-ui-ember-ribbon-core`, `-actions`, `-document-control` |
 
-These are phases RB3 and RB5 of [the ribbon's plan](../docs/RIBBON-PLAN.md) (sections 6.2 and 7 to 13): the classic ribbon
-with its contextual tabs. The single line for narrow places and the phone's command sheet are later phases;
-`RibbonOptions.mode` and `density` name them already, and the classic ribbon is drawn for each.
+These are phases RB3 to RB5 of [the ribbon's plan](../docs/RIBBON-PLAN.md) (sections 6.2, 6.4 and 7 to 13): the classic
+ribbon with its contextual tabs, the single line, and a ribbon of one tab with chips. The phone's command sheet is a later
+phase. `RibbonOptions.density` is answered (`Auto` never gives a touch screen the classic ribbon), but touch density's own
+sizes are not drawn yet.
 
 ## Switching it on
 
@@ -70,7 +71,8 @@ key tips, what becomes of a picture file the user chooses (`withPictures`), and 
 | `select(tab)`, `collapsed` | Selects a tab; leaves the tabs alone, as `Ctrl+F1` does |
 | `theme` | The colours, for an application that has a switch of its own |
 | `enter()`, `focus()` | The focus into the ribbon, with key tips or to the control used last |
-| `layouts`, `widths`, `keyTips`, `message` | What is shown, for tests and diagnosis |
+| `shownLook` | The mode and the density shown, as the width and the user's choice give them |
+| `layouts`, `widths`, `line`, `lineMeasure`, `keyTips`, `message` | What is shown, for tests and diagnosis |
 
 A page whose content security policy refuses styles written by scripts links `ember-ribbon.css`, a file of the jar,
 with the id `ember-ribbon-styles`; the ribbon then writes nothing.
@@ -93,6 +95,17 @@ narrow for its tabs, and a screen reader hears of it in one polite line, which s
 context is a `RibbonContext(id, active, select, leave)` of a tab in a fragment: `leave` names the command that is the
 way out, which `Escape` runs and the panel shows in the accent.
 
+**The single line.** Below 960 px of its own container (`RibbonMode.Auto`), or always with
+`RibbonMode.SingleLine`, the ribbon is the strip over one line of 44 px: each group's essentials in the order of its
+widest layout, a small arrow that opens the whole group, and "…" for the groups the line has no room for, each under its
+name. The ribbon's menu at the strip's end chooses Automatic, Classic or Single line and holds "Show Tabs Only"
+(`Ctrl+F1`); the user's choice is part of `RibbonState`, and a mode the application fixes leaves only "Show Tabs Only".
+A strip too narrow for its tabs has a scroll button at each end where tabs are out of sight.
+
+**One tab.** A ribbon of one tab, such as the mail composer's (`RibbonOptions().withBase(DocumentRibbon.mail)`), is always
+the line, with no strip and no menu: the quick access items lead it, and a contextual tab whose context holds is a chip at
+its end, in the accent, that opens the tab's groups.
+
 **Popups** are native popovers, in the top layer, placed inside the viewport and never over the control that opened
 them.
 
@@ -114,11 +127,14 @@ of every tab met with the arrow keys against the golden list
 widths against the solver for the fixed and the contextual tabs, popups at the viewport's corners, the focus, the keys,
 fields, the contexts' transitions (a header left by its button, by `Escape` and by a click in the body, a table in a
 header, the announcement, a narrow strip), the five dialogs, the clipboard's buttons, forced colours.
-`EMBER_RIBBON_WIDTHS=1` prints the measured widths.
+`EMBER_RIBBON_WIDTHS=1` prints the measured widths. `ribbon-line.spec.mjs`: the line at a series of widths against
+`SingleLine`, `Auto` and the ribbon's menu, the line's keys and key tips, the group's arrow and "…", popups that fit, the
+mail ribbon of one tab against its golden list (`mail-ribbon-line.de.txt`), its chips, a strip too narrow for its tabs.
 
 ## Related modules
 
 - [`ember-ribbon-core`](../ember-ribbon-core/README.md) — the definition and every decision.
 - [`ember-icons`](../ember-icons/README.md) — the drawings.
 - [`ember-fx-ribbon`](../ember-fx-ribbon/README.md) — the ribbon on JavaFX.
-- [`ember-demo`](../ember-demo/README.md) — the Word page shows it, with a File tab of the application.
+- [`ember-demo`](../ember-demo/README.md) — the Word page shows it, with a File tab of the application; the E-Mail
+  page shows the mail ribbon.

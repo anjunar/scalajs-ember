@@ -1,8 +1,9 @@
 # ember-fx-demo
 
-The JavaFX demo of Ember, in two tabs: the Word editor with pages
-([`ember-fx-document-control`](../ember-fx-document-control/README.md)), and a form of Scala EE UI with the editor for an
-article's Markdown body ([`ember-fx-control`](../ember-fx-control/README.md)) and what an application does around it.
+The JavaFX demo of Ember, in three tabs: the Word editor with pages
+([`ember-fx-document-control`](../ember-fx-document-control/README.md)), a form of Scala EE UI with the editor for an
+article's Markdown body ([`ember-fx-control`](../ember-fx-control/README.md)) and what an application does around it,
+and a mail composer under the mail ribbon.
 **Not published**: an application, not a library.
 
 It uses the local Ember modules and Scala EE UI 1.1.0 from Maven Central, and brings OpenJFX's native jars of the
@@ -30,10 +31,15 @@ prints; the templates and the AutoCorrect options stand on the same tab. A click
 header, brings their tabs, and Insert Link, Picture from Address, Alt Text, Insert Table and Table Properties are dialogs
 of the ribbon. A selected picture has its frame with handles to size, turn and crop it, a floating one is dragged over
 the page, a table under the pointer has its move, resize, row and insert handles, and both have a context menu
-([`ember-fx-handles`](../ember-fx-handles/README.md)); the sample has a picture turned and cropped. The five commands of the
-handles wait on the tab **Weitere** for their place in the ribbon. The demo
+([`ember-fx-handles`](../ember-fx-handles/README.md)); the sample has a picture turned and cropped. Their commands stand on the
+picture's tab (Zuschneiden, the menu Drehen, Bild und Größe zurücksetzen) and on the table's (the menu Auswählen). A window
+narrower than 960 px shows the ribbon as one line under the tabs. The demo
 ships no dictionary, so its spell check knows only the sample's two typos; an application hands the Hunspell checker
 of [`ember-fx-spelling`](../ember-fx-spelling/README.md) instead.
+
+The tab **E-Mail** is a mail composer: the same editor without pages under the mail ribbon (`DocumentRibbon.mail`), one
+line of one tab without a strip, over the browser demo's message (`MailSample`); with the caret in its table the line
+ends in the table's chip.
 
 The tab **Markdown-Formular** holds the editor over a sample article (headings, marks, a link, lists, a quote, a code
 block, a table) and, under it:
