@@ -6609,6 +6609,20 @@ passed again there, 36 in three engines.
   `rotate_left`. The browser's ribbon draws a missing icon as a ligature of the icon font, which the demo loads, so the
   tab More shows them; the JavaFX ribbon draws none. The set's source package (`@material-symbols/svg-400`) is not on
   this machine; adding the three is `icons.json` and `generate.mjs` with it.
+* **F-WL11-5 and F-WL11-6, the ribbon's tests on the CI's Linux** (tests only; F-WL11-5 open for the ribbon). On the
+  owner's word `master` was pushed up to `4fdacd9`, the first push with the ribbon in it; the CI's Scala job and the
+  Pages build were green, and 5 of the 1,424 browser tests failed, all in `ribbon.spec.mjs` (run 50218507340). The
+  ribbon's test page takes the system's font, and the CI's Linux gives DejaVu Sans: with it on Windows the same
+  layouts come in all three engines, so the ribbon was right and two widths held for Segoe UI only.
+  F-WL11-5: no tab collapses a group from 960 px on (ribbon plan 7.5) holds under Segoe UI, where Insert keeps every
+  group from 913 px on (Chromium); under DejaVu Sans it does so from 988 px, and at 960 px Symbols is collapsed. The
+  test holds Insert from 1,024 px on where the platform is not Windows, and every other tab from 960 px as before
+  (under DejaVu Sans Layout needs 909, Review 726, Home 711). Left to the ribbon's track: a medium layout of Symbols
+  (`symbol` M / `rule` M, as Links has) would give the 960 px back under wider fonts. F-WL11-6: the alternative
+  text's dialog was held under 520 px; a text of 44 columns is as wide as the font's average letter makes it, and
+  under DejaVu Sans Firefox and WebKit made the dialog 562 px. The test now holds what it means in any font: the text
+  is as wide as its columns ask, measured by a copy of it beside it, and the dialog is the text and its frame. It
+  still fails where the sentence widens the dialog (the label's `width: 0` taken out: 550 px against 358).
 
 ### X.11 Bundles and API
 
