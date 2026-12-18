@@ -168,8 +168,8 @@ object FxPageViews:
 final class FxSectionLine(initial: String, color: Color) extends HBox:
 
   private val name = new Label(initial)
-  name.setTextFill(color)
   name.setStyle("-fx-font-size: 0.85em;")
+  FxLabels.color(name, color)
   name.setPadding(new Insets(0, 6, 0, 6))
 
   private def dashes(): Region =

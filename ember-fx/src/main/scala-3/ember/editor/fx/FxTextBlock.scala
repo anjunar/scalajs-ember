@@ -128,7 +128,7 @@ final class FxTextBlock(
     label.setManaged(false)
     label.setVisible(false)
     label.setMouseTransparent(true)
-    label.setTextFill(context.theme.mutedColor)
+    FxLabels.color(label, context.theme.mutedColor)
     label.setFont(context.theme.font(FxTextStyle(scale = 0.8)))
     label
   }

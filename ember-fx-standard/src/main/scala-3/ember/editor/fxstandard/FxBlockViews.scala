@@ -107,7 +107,7 @@ final class FxListItemView(val nodeId: NodeId, context: FxViewContext) extends F
   label.setAlignment(Pos.TOP_RIGHT)
   label.setPadding(new Insets(0, 6, 0, 0))
   label.setFont(context.theme.font(FxTextStyle.plain))
-  label.setTextFill(context.theme.textColor)
+  FxLabels.color(label, context.theme.textColor)
 
   private val content = new VBox(context.theme.blockSpacing)
   content.setFillWidth(true)
@@ -173,7 +173,7 @@ object FxImageView extends FxInlineView[ImageNode]:
   /** The alternative text in a dashed frame, while there is no picture. */
   def placeholder(node: ImageNode, style: FxTextStyle, context: FxViewContext): Label =
     val label = new Label(if node.alt.nonEmpty then s"[${node.alt}]" else "[image]")
-    label.setTextFill(context.theme.mutedColor)
+    FxLabels.color(label, context.theme.mutedColor)
     label.setFont(context.theme.font(style))
     label.setBorder(
       new Border(

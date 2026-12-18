@@ -218,6 +218,8 @@ private[fxpage] object FxMirrorPane:
     if target.getText != source.getText then target.setText(source.getText)
     if target.getFont != source.getFont then target.setFont(source.getFont)
     if target.getTextFill != source.getTextFill then target.setTextFill(source.getTextFill)
+    // The source's style names its colour over the application's stylesheet (`FxLabels`).
+    if target.getStyle != source.getStyle then target.setStyle(source.getStyle)
     if target.getAlignment != source.getAlignment then target.setAlignment(source.getAlignment)
     if target.getTextAlignment != source.getTextAlignment then
       target.setTextAlignment(source.getTextAlignment)

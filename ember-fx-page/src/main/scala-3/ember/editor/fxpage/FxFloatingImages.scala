@@ -58,7 +58,7 @@ private[fxpage] final class FxFloatingImages(flow: FxViewSupport) extends FxInli
         view
       case None =>
         val label = new Label(if node.alt.nonEmpty then s"[${node.alt}]" else "[image]")
-        label.setTextFill(context.theme.mutedColor)
+        FxLabels.color(label, context.theme.mutedColor)
         label.setBorder(
           new Border(
             new BorderStroke(

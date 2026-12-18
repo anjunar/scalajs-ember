@@ -17,7 +17,7 @@ object FxForeignViews:
 
   private def frame(text: String, style: FxTextStyle, context: FxViewContext): Label =
     val label = new Label(text)
-    label.setTextFill(context.theme.mutedColor)
+    FxLabels.color(label, context.theme.mutedColor)
     label.setFont(context.theme.font(style))
     label.setBorder(
       new Border(

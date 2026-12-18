@@ -11,8 +11,13 @@ import ember.editor.core.*
 import ember.editor.fxtestkit.FxTestRuntime
 import ember.editor.fxtoolbar.FxOpenDialog
 import javafx.event.Event
+import javafx.scene.{Node, Parent}
+import javafx.scene.control.Label
 import javafx.scene.input.{KeyCode, KeyEvent}
+import javafx.scene.text.Text
 import javafx.stage.Stage
+
+import scala.jdk.CollectionConverters.*
 
 // A form over a model binds through the model's description: Reflection's plug-in describes the classes marked so.
 @reflect
@@ -55,6 +60,17 @@ final class FxEditorFixture(markdown: String, configure: FxEditor ?=> Unit = ())
   def text: String = fx {
     session.document.inDocumentOrder.collect { case t: TextNode => t.text }.mkString
   }
+
+  /** The texts and the labels the document view shows; on the JavaFX application thread. */
+  def texts: Vector[Text] = shown.collect { case text: Text if text.getText.trim.nonEmpty => text }
+  def labels: Vector[Label] = shown.collect { case label: Label => label }
+
+  private def shown: Vector[Node] =
+    def within(node: Node): Vector[Node] = node +: (node match
+      case _: Label       => Vector.empty
+      case parent: Parent => parent.getChildrenUnmodifiable.asScala.toVector.flatMap(within)
+      case _              => Vector.empty)
+    within(editor.editorView.get.view.content)
 
   /** Selects `word`, inside one text node. */
   def select(word: String): Unit = fx {

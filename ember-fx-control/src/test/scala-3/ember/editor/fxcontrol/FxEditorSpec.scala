@@ -2,7 +2,9 @@ package ember.editor.fxcontrol
 
 import com.anjunar.scalaee.ui.component.Runtime
 import com.anjunar.scalaee.ui.dsl.DslLayer
+import ember.editor.fx.FxTheme
 import ember.editor.input.EditorMode
+import javafx.scene.paint.Color
 import org.scalatest.funsuite.AnyFunSuite
 
 /** The Ember editor as a form control of Scala EE UI on JavaFX, with Markdown as its value. */
@@ -148,6 +150,76 @@ final class FxEditorSpec extends AnyFunSuite:
       f.fx(f.form.editableProperty.set(true))
       assert(f.fx(f.editor.toolbar.get.node.isVisible) == true)
       assert(f.fx(f.editor.editorView.get.input.mode) == EditorMode.Editable)
+    finally f.dispose()
+  }
+
+  private val night = FxTheme.default.copy(
+    textColor = Color.web("#eeeeee"),
+    mutedColor = Color.web("#999999"),
+    background = Color.web("#101010"),
+    caretColor = Color.web("#eeeeee")
+  )
+
+  test("another theme is shown while one writes, and the value, the history and the focus stay") {
+    val f = new FxEditorFixture("Hello world")
+    try
+      f.caretAtEnd()
+      f.typeText("!")
+      val session   = f.session
+      val selection = f.fx(session.selection)
+      val before    = f.fx(f.editor.editorView.get)
+      f.fx(f.editor.theme = night)
+      f.settle()
+      assert(f.fx(f.editor.theme) == night)
+      assert(f.fx(f.editor.editorView.get) ne before)
+      assert(f.session eq session)
+      assert(f.fx(session.selection) == selection)
+      assert(f.fx(f.editor.editorView.get.view.content.isFocused) == true)
+      assert(f.fx(f.texts.map(_.getFill)) == Vector(night.textColor))
+      assert(f.article.body.get.trim == "Hello world!")
+      // The toolbar is above the view, and it and the keyboard still reach the session.
+      assert(
+        f.fx(
+          f.editor.toolbar.get.node.getParent.getChildrenUnmodifiable.indexOf(
+            f.editor.toolbar.get.node
+          )
+        ) == 0
+      )
+      f.typeText("?")
+      assert(f.article.body.get.trim == "Hello world!?")
+      f.click("undo")
+      assert(f.article.body.get.trim == "Hello world")
+    finally f.dispose()
+  }
+
+  test("a theme set before mounting, and with the source shown, is there once the view is") {
+    val f = new FxEditorFixture("Text", FxEditor.theme = night)
+    try
+      assert(f.fx(f.texts.map(_.getFill)) == Vector(night.textColor))
+      f.fx(f.editor.markdownModeProperty.set(true))
+      f.fx(f.editor.theme = FxTheme.default)
+      assert(f.fx(f.editor.sourceView).isDefined)
+      f.fx(f.editor.markdownModeProperty.set(false))
+      assert(f.fx(f.texts.map(_.getFill)) == Vector(FxTheme.default.textColor))
+    finally f.dispose()
+  }
+
+  test("an application's rule for labels does not colour the document's") {
+    val f = new FxEditorFixture("- one\n\n```scala\nval x = 1\n```\n")
+    try
+      f.fx(
+        f.stage.getScene.getStylesheets.add(
+          "data:text/css," + ".label { -fx-text-fill: red; }".replace(" ", "%20")
+        )
+      )
+      f.settle()
+      def labels = f.fx(f.labels.map(label => label.getText -> label.getTextFill).toMap)
+      assert(
+        labels("•") == FxTheme.default.textColor && labels("scala") == FxTheme.default.mutedColor
+      )
+      f.fx(f.editor.theme = night)
+      f.settle()
+      assert(labels("•") == night.textColor && labels("scala") == night.mutedColor)
     finally f.dispose()
   }
 

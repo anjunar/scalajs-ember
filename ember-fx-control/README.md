@@ -34,6 +34,11 @@ dialogs ([`ember-fx-toolbar`](../ember-fx-toolbar/README.md)). Read-only (`edita
 the toolbar and keeps the document, read-only. Markdown the visual editor cannot show (raw HTML, text marks it does
 not have) is shown as its source in a text area, with the reason; `markdownMode = true` does so on purpose.
 
+`theme` is the fonts and colours the document is shown in (3.5), `FxTheme.default` to begin with: set before the control
+is mounted or at any time after, with the value, the selection, the history and the focus kept. An application that
+follows a light and a dark theme gives it `FxTheme.default.copy(textColor = …, background = …)`; the toolbar, the status
+line and the Markdown source are the application's CSS.
+
 `FxForm` is the smallest JavaFX form: Scala EE UI 1.1 has the forms' model on the JVM but no form component on
 JavaFX (XR-FX4 of the plan). It validates live against the model's constraints; `validate()` shows every control's
 messages and answers whether the model is valid. Submitting is the application's: the model holds the values.
@@ -84,9 +89,10 @@ address. No menu or floating toolbar layout, no icons, no mode links; no placeho
 
 ## Tests
 
-`FxEditorSpec` (11), on the JavaFX application thread in a shown window: a form edits Markdown through the toolbar
+`FxEditorSpec` (14), on the JavaFX application thread in a shown window: a form edits Markdown through the toolbar
 and the keyboard and submits it; the toolbar's commands and labels; plug-ins; the link and image dialogs; a value
-from the model; the source view and its fallback; validation; read-only; unmount; standalone. Cancelled where there
+from the model; the source view and its fallback; validation; read-only; another
+theme; unmount; standalone. Cancelled where there
 is no display.
 
 ## Related modules

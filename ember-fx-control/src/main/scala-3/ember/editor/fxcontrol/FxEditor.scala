@@ -19,6 +19,7 @@ import ember.editor.inputsupport.{StandardInput, TableInput}
 import ember.editor.link.LinkUrlPolicy
 import ember.editor.standard.{StandardHtmlImport, StandardJsonSupport, TableFormats}
 import ember.editor.toolbar.{EditorDialogService, ToolbarGroup}
+import javafx.application.Platform
 import javafx.scene.control as jfxc
 import javafx.scene.layout.Priority
 
@@ -77,6 +78,9 @@ final class FxEditor private[fxcontrol] (
   private var gate: FxCompositionGate              = null
   private var session: EditorSession               = null
   private var editorComponent: FxEditableComponent = null
+  private var clipboard: ClipboardCodec            = null
+  private var themeInUse: FxTheme                  = FxTheme.default
+  private var themeWaits                           = false
   private var toolbarComponent: FxEditorToolbar    = null
   private var sourceArea: TextArea                 = null
   private var statusLabel: jfxc.Label              = null
@@ -88,6 +92,25 @@ final class FxEditor private[fxcontrol] (
   private var applying                             = false
   private var lastMarkdown                         = ""
   private var closed                               = false
+
+  /** The fonts and colours the document is shown in: `FxTheme.default`, unless an application sets
+    * its own.
+    */
+  def theme: FxTheme = themeInUse
+
+  /** Shows the document in other fonts and colours, for an application that follows a light and a
+    * dark theme, before the control is mounted or at any time after. The value does not change, and
+    * the session stays, with its selection and its history, and so do the focus and the place the
+    * view is scrolled to; the editable view is made again over it. While an input method composes
+    * the theme waits until it is done. The toolbar, the status line and the Markdown source are the
+    * application's CSS.
+    */
+  def theme_=(value: FxTheme): Unit =
+    if (value != themeInUse) {
+      themeInUse = value
+      if (editorComponent != null)
+        if (editorComponent.input.composing.isEmpty) showTheme() else themeWaits = true
+    }
 
   /** The editable document view, while the visual editor is shown. */
   def editorView: Option[FxEditableComponent] = Option(editorComponent)
@@ -212,7 +235,7 @@ final class FxEditor private[fxcontrol] (
         identity
       )
     lastMarkdown = value.get
-    val codec = new ClipboardCodec(
+    clipboard = new ClipboardCodec(
       "ui.editor.markdown",
       editing.resolved.schema,
       StandardJsonSupport.everything(media = editing.mediaPolicy) ++ TableFormats.json,
@@ -258,25 +281,8 @@ final class FxEditor private[fxcontrol] (
         () => focusEditor(),
         error => statusProperty.set(error.message)
       )()
-      editorComponent = FxEditableComponent.editor(
-        session,
-        FxStandardViews.support,
-        FxTheme.default,
-        FxViewOptions(),
-        FxInputOptions(
-          keys = StandardInput.everythingKeys ++ TableInput.keys,
-          tabPolicy = TabPolicy.LeavesEditor,
-          history = Some(editing.history),
-          clipboard = Some(codec),
-          composition = gate,
-          mode = if (editableProperty.get) EditorMode.Editable else EditorMode.ReadOnly,
-          errors = message => statusProperty.set(message)
-        )
-      ) {}
     }
-    editorComponent.view.content.focusedProperty.addListener((_, _, focused) =>
-      focusedProperty.set(focused)
-    )
+    mountView()
     commits = session.onCommit { commit =>
       if (!commit.changes.isEmpty) statusProperty.set("")
       if (!applying && !commit.changes.isEmpty)
@@ -290,10 +296,57 @@ final class FxEditor private[fxcontrol] (
                 publishMarkdown(markdown)
               }
           )
+      // Not inside the commit: the view that is to go still hears of it.
+      if (themeWaits) Platform.runLater(() => if (!closed && themeWaits) showTheme())
     }
-    grow()
     updateEditable(editableProperty.get)
   }
+
+  // The editable view over the session, in the theme in use.
+  private def mountView(): Unit = {
+    themeWaits = false
+    DslLayer.renderInto(surface) {
+      editorComponent = FxEditableComponent.editor(
+        session,
+        FxStandardViews.support,
+        themeInUse,
+        FxViewOptions(),
+        FxInputOptions(
+          keys = StandardInput.everythingKeys ++ TableInput.keys,
+          tabPolicy = TabPolicy.LeavesEditor,
+          history = Some(editing.history),
+          clipboard = Some(clipboard),
+          composition = gate,
+          mode = if (editableProperty.get) EditorMode.Editable else EditorMode.ReadOnly,
+          errors = message => statusProperty.set(message)
+        )
+      ) {}
+    }
+    editorComponent.view.content.focusedProperty.addListener((_, _, focused) =>
+      focusedProperty.set(focused)
+    )
+    grow()
+  }
+
+  private def showTheme(): Unit =
+    if (editorComponent != null && editorComponent.input.composing.isEmpty) {
+      val focused = editorComponent.view.content.isFocusWithin
+      val place   = editorComponent.view.scrollPane.getVvalue
+      Runtime.unmount(editorComponent)
+      mountView()
+      val shown              = editorComponent.view
+      def scrollBack(): Unit = {
+        surface.node.layout()
+        shown.scrollPane.setVvalue(place)
+      }
+      // The view's content is in the scene once its scroll pane has a skin.
+      shown.scrollPane.applyCss()
+      scrollBack()
+      if (focused) focusEditor()
+      // The content knows its height at its width only after a second layout, which it asks for in
+      // the first (F-FX1-8).
+      Platform.runLater(() => if (!shown.isDisposed) scrollBack())
+    }
 
   private def grow(): Unit = {
     Option(editorComponent).foreach(c =>
@@ -372,6 +425,8 @@ final class FxEditor private[fxcontrol] (
     toolbarComponent = null
     editorComponent = null
     session = null
+    clipboard = null
+    themeWaits = false
     focusedProperty.set(false)
   }
 
@@ -437,6 +492,10 @@ object FxEditor {
 
   def mediaUrlPolicy_=(policy: MediaUrlPolicy)(using editor: FxEditor): Unit =
     editor.mediaUrlPolicy = policy
+
+  def theme(using editor: FxEditor): FxTheme = editor.theme
+
+  def theme_=(value: FxTheme)(using editor: FxEditor): Unit = editor.theme = value
 
   def markdownMode(using editor: FxEditor): Boolean = editor.markdownModeProperty.get
 
