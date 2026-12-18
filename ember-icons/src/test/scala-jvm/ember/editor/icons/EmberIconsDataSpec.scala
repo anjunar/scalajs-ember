@@ -22,7 +22,7 @@ final class EmberIconsDataSpec extends AnyFunSuite:
     val at   = text.indexOf("\"icons\"")
     val Pair = "\"([a-z0-9_]+)\"\\s*:\\s*\"([Mm][^\"]*)\"".r
     val read = Pair.findAllMatchIn(text.drop(at)).map(m => m.group(1) -> m.group(2)).toMap
-    assert(read.size == 134)
+    assert(read.size == 138)
     assert(read.keySet == EmberIcons.names.toSet)
     read.foreach((name, path) => assert(EmberIcons.shape(name).exists(_.path == path), name))
     assert(text.contains("\"version\": \"0.51.0\"") && text.contains("\"license\": \"Apache-2.0\""))

@@ -3,7 +3,7 @@
 //   node ember-icons/generate.mjs          writes src/main/scala-3/ember/editor/icons/EmberIconPaths.scala
 //   node ember-icons/generate.mjs --check  fails where the source differs from what the data gives
 //
-// icons.json holds the path data of 134 icons of Material Symbols, taken unchanged from the npm package and version it
+// icons.json holds the path data of 138 icons of Material Symbols, taken unchanged from the npm package and version it
 // names; nothing is fetched here. To add an icon, add its path data from the same pinned package and run this script.
 import { readFile, writeFile } from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'

@@ -1,6 +1,6 @@
 # scala-ee-ui-ember-icons
 
-The icons of Ember's ribbon: 134 drawings as path data, the same for the browser and for JavaFX. They are a subset of
+The icons of Ember's ribbon: 138 drawings as path data, the same for the browser and for JavaFX. They are a subset of
 **Material Symbols** (Outlined, weight 400), copyright Google LLC, under the Apache License 2.0, taken unchanged from
 the npm package `@material-symbols/svg-400` 0.51.0. [`NOTICE`](NOTICE) and
 [`LICENSE-Apache-2.0.txt`](LICENSE-Apache-2.0.txt) are in the published jars.

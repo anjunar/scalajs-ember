@@ -7,5 +7,5 @@ import { fileURLToPath } from 'node:url'
 test('EmberIconPaths.scala is generated from icons.json', () => {
   const script = fileURLToPath(new URL('../../ember-icons/generate.mjs', import.meta.url))
   const output = execFileSync(process.execPath, [script, '--check'], { encoding: 'utf8' })
-  assert.match(output, /134 icons/)
+  assert.match(output, /138 icons/)
 })

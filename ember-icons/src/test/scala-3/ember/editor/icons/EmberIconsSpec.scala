@@ -6,8 +6,8 @@ import org.scalatest.funsuite.AnyFunSuite
 /** The set that ships (docs/RIBBON-PLAN.md, 5.7). */
 final class EmberIconsSpec extends AnyFunSuite:
 
-  test("134 drawings, each one path that draws in its view box") {
-    assert(EmberIcons.names.size == 134)
+  test("138 drawings, each one path that draws in its view box") {
+    assert(EmberIcons.names.size == 138)
     EmberIcons.names.foreach { name =>
       val shape = EmberIcons.shape(name).getOrElse(fail(name))
       // A first `m` is absolute as well: SVG starts every path there.
