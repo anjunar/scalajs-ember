@@ -14,9 +14,9 @@ tips, and the whole of it by keyboard. It draws what [`ember-ribbon-core`](../em
 | Scala package | `ember.editor.ribbon` |
 | Production dependencies | `scala-ee-ui-ember-ribbon-core`, `-actions`, `-document-control` |
 
-This is phase RB3 of [the ribbon's plan](../docs/RIBBON-PLAN.md) (sections 7 to 13): the classic ribbon. The single line for
-narrow places and the phone's command sheet are later phases; `RibbonOptions.mode` and `density` name them already,
-and the classic ribbon is drawn for each.
+These are phases RB3 and RB5 of [the ribbon's plan](../docs/RIBBON-PLAN.md) (sections 6.2 and 7 to 13): the classic ribbon
+with its contextual tabs. The single line for narrow places and the phone's command sheet are later phases;
+`RibbonOptions.mode` and `density` name them already, and the classic ribbon is drawn for each.
 
 ## Switching it on
 
@@ -85,8 +85,22 @@ selection stays visible as a painted decoration. `Alt+F10` enters with key tips,
 and status bar, the arrow keys go by what is on the screen, `Enter` runs and gives the focus back, `Escape` goes back one
 step. `Alt`, `F10` and `F6` stay the browser's.
 
+**Contextual tabs.** While the caret is in a table, a picture is selected or a header or footer is edited, a tab for it
+stands after the fixed ones, in the accent until it is selected. Table and Picture take no tab away; a double click on a
+picture opens its tab. Header & Footer is selected on entering, and its Close button, `Escape` in the document and a click
+in the body all lead back to the body and to the tab one came from. A tab that appears is brought into sight in a strip too
+narrow for its tabs, and a screen reader hears of it in one polite line, which stays six seconds. An application's own
+context is a `RibbonContext(id, active, select, leave)` of a tab in a fragment: `leave` names the command that is the
+way out, which `Escape` runs and the panel shows in the accent.
+
 **Popups** are native popovers, in the top layer, placed inside the viewport and never over the control that opened
 them.
+
+**Dialogs.** Insert Link and Edit Link, Picture from Address, Alt Text, Insert Table and Table Properties are forms of
+[`ember-actions`](../ember-actions/README.md), shown as the editor shows its font dialog: a native modal `dialog`, in which
+`Enter` applies, `Escape` cancels, and what cannot be read stays with its reason. The focus goes back to the document, and
+while a dialog is open the document's selection stays painted. Their layout is the document editor's stylesheet's
+(`ember-toolbar.css`, which a page with a document editor links).
 
 **The clipboard's buttons.** Copy and Cut run the browser's own command, so that every format is written. Paste reads the
 asynchronous clipboard: Chromium asks the user once, Firefox and Safari each time, and where it is refused the ribbon
@@ -97,8 +111,10 @@ says which keys paste.
 `ember-integration/browser/test/ribbon.spec.mjs`, in Chromium, Firefox and WebKit, through `RibbonFixtures`: every control
 of every tab met with the arrow keys against the golden list
 (`ember-ribbon-core/src/test/golden/word-ribbon-walk.de.txt`) that the JavaFX ribbon's tests walk too, the layouts at eleven
-widths against the solver, popups at the viewport's corners, the focus, the keys, fields, contexts, the clipboard's
-buttons, forced colours. `EMBER_RIBBON_WIDTHS=1` prints the measured widths.
+widths against the solver for the fixed and the contextual tabs, popups at the viewport's corners, the focus, the keys,
+fields, the contexts' transitions (a header left by its button, by `Escape` and by a click in the body, a table in a
+header, the announcement, a narrow strip), the five dialogs, the clipboard's buttons, forced colours.
+`EMBER_RIBBON_WIDTHS=1` prints the measured widths.
 
 ## Related modules
 

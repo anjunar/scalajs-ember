@@ -83,10 +83,11 @@ sections 5, 6 and 16); [`ember-ribbon`](../ember-ribbon/README.md) and
 | Type | Role |
 | --- | --- |
 | `DocumentRibbon.word`, `.mail` | The definition: Word's seven tabs and the contextual ones as far as the editor's own items go, and the one tab of a mail composer |
+| `DocumentRibbon.FileTab`, `.onFileTab` | The File tab, which Word has before Home and the editor's own definition has not: the first module or application that puts a group on it makes it (the templates and the AutoCorrect options do), the others join by its id, `file` |
 | `RibbonAddition` | What an `EditorAddition` adds to a ribbon: items of its own, their words, a fragment that places items. The page module's and the review's additions are such |
 | `EditorParts` | What such items are made from: the session, the actions, the words, the shell, the profile's link and media policies |
 | `RibbonOptions` | What an application says of its ribbon: icons, fragments, a last word over the definition, the state to start with and to store, the theme |
-| `DocumentActions.ribbonItems` | The 22 items a ribbon has and the toolbar does not, such as Format Painter, Link and Symbol; an application may put one into a toolbar's group of its own |
+| `DocumentActions.ribbonItems` | The 22 items a ribbon has and the toolbar does not, such as Format Painter, Link and Symbol; an application may put one into a toolbar's group of its own. Five open a dialog, a `DialogForm` as the font dialog is: `link` (Insert Link or Edit Link: the address as one types it, `www.` and a mail address get their scheme; at a caret also the text to show, behind which the caret then stands), `picture-url`, `alt-text` (a text of several lines), `insert-table-dialog` and `table-properties` |
 | `EditorShell`, `ShellActions` | The editor around the document as 13 more items see it: its clipboard, pages and zoom, the ruler, printing, choosing a picture file |
 | `RibbonText` | The ribbon's words in English and German: labels, one line of help for each control, fixed key tips |
 | `ShortcutHints` | Which keys do what an item does, as the platform writes them |

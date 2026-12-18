@@ -12,17 +12,21 @@ import ember.editor.fxdocumentcontrol.*
 import ember.editor.fxpage.FxPageViews
 import ember.editor.fxreview.FxReview
 import ember.editor.fxtestkit.FxTestRuntime
+import ember.editor.fxtoolbar.FxFormDialog
 import ember.editor.icons.EmberIcons
 import ember.editor.image.*
+import ember.editor.link.LinkNode
 import ember.editor.pageactions.{HeaderFooterActions, MailingsActions, PageActions, ReferenceActions}
 import ember.editor.review.Review
 import ember.editor.reviewactions.{CompareAddition, DocumentVersions, ProtectAddition}
 import ember.editor.richtext.{Flow, ParagraphNode, RichText}
-import ember.editor.table.{TableCellNode, TableCommands, TableSize}
+import ember.editor.section.HeaderFooterNode
+import ember.editor.table.{TableCellNode, TableCommands, TableNode, TableSize, Tables}
 import ember.editor.templates.TemplateAddition
+import ember.editor.toolbar.FormOption
 import javafx.event.Event
 import javafx.geometry.Bounds
-import javafx.scene.control.ButtonBase
+import javafx.scene.control.{ButtonBase, CheckBox, ComboBox, TextInputControl}
 import javafx.scene.input.{KeyCode, KeyEvent, MouseButton, MouseEvent, PickResult}
 import javafx.scene.{AccessibleRole, Node, Parent, Scene}
 import javafx.stage.{PopupWindow, Stage, Window}
@@ -162,6 +166,161 @@ private[fxribbon] final class FxRibbonFixture(
 
   def picture: ImageNode =
     session.document.inDocumentOrder.collectFirst { case image: ImageNode => image }.get
+
+  /** The id of the selected tab. */
+  def selectedTab: String = fx(ribbon.model.selected.fold("")(_.id))
+
+  /** Whether the caret is in a header or a footer. */
+  def inHeader: Boolean = fx(session.selection.exists {
+    case range: RangeSelection =>
+      val document = session.document
+      document
+        .node(Flow.storyOfPoint(document, range.focus))
+        .exists(_.isInstanceOf[HeaderFooterNode])
+    case _ => false
+  })
+
+  /** A table of two by two at the caret, which is in its first cell then. */
+  def insertTable(): Unit = fx {
+    assert(
+      session
+        .dispatch(TableCommands.InsertTable, TableSize(2, 2, header = false))
+        .exists(_.result == CommandResult.Handled)
+    )
+  }
+
+  /** The links: the address, the screen tip and the text of each. */
+  def links: Vector[String] = fx {
+    val document = session.document
+    document.inDocumentOrder.collect { case link: LinkNode =>
+      val shown = link.children.flatMap(document.node).collect { case run: TextNode => run.text }
+      s"${link.url.value}|${link.title.getOrElse("")}|${shown.mkString}"
+    }.toVector
+  }
+
+  /** The pictures: the alternative text and the address of each. */
+  def pictureTexts: Vector[String] = fx(
+    session.document.inDocumentOrder.collect { case image: ImageNode =>
+      s"${image.alt}|${image.src.value}"
+    }.toVector
+  )
+
+  /** The tables, each as its rows by its columns: the body's, then those of headers and footers. */
+  def shapes: Vector[String] = fx {
+    val document = session.document
+    (document.inDocumentOrder ++ document.inHeadOrder)
+      .collect { case table: TableNode => Tables.grid(document, table.id) }
+      .flatten
+      .map(grid => s"${grid.rowCount}x${grid.columns}")
+      .toVector
+  }
+
+  /** A click on the sentence in the body. */
+  def clickBody(): Unit =
+    val place = fx {
+      val document = session.document
+      val text     = document.inDocumentOrder.collectFirst {
+        case run: TextNode if run.text.startsWith("Ein Satz") => run
+      }.get
+      editor.editor.view.positions.shownBoundsOf(document.parentOf(text.id).get).head
+    }
+    clickOn(place.getMinX + 30, place.getMinY + place.getHeight / 2)
+
+  /** A click on the header the caret is in. */
+  def clickHeader(): Unit =
+    val place = fx {
+      val document = session.document
+      val story    = session.selection.collect { case range: RangeSelection =>
+        Flow.storyOfPoint(document, range.focus)
+      }.get
+      editor.editor.view.positions.shownBoundsOf(document.childrenOf(story).head).head
+    }
+    clickOn(place.getMinX + 5, place.getMinY + place.getHeight / 2)
+
+  /** A click at a point of the document's content on what stands there, as the mouse makes it: the
+    * press goes down to the node under the pointer, past the page view's own filters.
+    */
+  def clickOn(x: Double, y: Double): Unit =
+    val (target, localX, localY) = fx {
+      val at                              = editor.editor.view.content.localToScene(x, y)
+      def under(node: Node): Option[Node] =
+        if !node.isVisible || node.isMouseTransparent then None
+        else
+          val inside = node.contains(node.sceneToLocal(at))
+          node match
+            case parent: Parent =>
+              parent.getChildrenUnmodifiable.asScala.reverseIterator
+                .flatMap(under)
+                .nextOption()
+                .orElse(Option.when(inside)(node))
+            case _ => Option.when(inside)(node)
+      val node  = under(scene.getRoot).getOrElse(editor.editor.view.content)
+      val local = node.sceneToLocal(at)
+      (node, local.getX, local.getY)
+    }
+    clickAt(target, localX, localY)
+
+  // -------------------------------------------------------------------------------------------
+  // The dialogs
+  // -------------------------------------------------------------------------------------------
+
+  /** The dialog that is open. */
+  def dialog: FxFormDialog =
+    settle()
+    fx(editor.openDialog).getOrElse(throw new AssertionError("no dialog is open"))
+
+  def dialogOpen: Boolean =
+    settle()
+    fx(editor.openDialog).isDefined
+
+  /** Whether a field of the open dialog has the focus in it. */
+  def dialogFocusOn(key: String): Boolean =
+    val form = dialog
+    fx(form.control(key).exists(_ eq form.native.getDialogPane.getScene.getFocusOwner))
+
+  /** Types a field's value, chooses a list's entry by its key, or sets a check ("true", "false").
+    */
+  def fill(key: String, value: String): Unit =
+    val form = dialog
+    fx {
+      form.control(key).getOrElse(throw new AssertionError(s"no field $key")) match
+        case text: TextInputControl                 => text.setText(value)
+        case combo: ComboBox[?] if combo.isEditable => combo.getEditor.setText(value)
+        case combo: ComboBox[?]                     =>
+          val options = combo.asInstanceOf[ComboBox[FormOption]]
+          options.setValue(
+            options.getItems.asScala
+              .find(_.value == value)
+              .getOrElse(throw new AssertionError(s"$key has no $value"))
+          )
+        case box: CheckBox =>
+          box.setIndeterminate(false)
+          box.setSelected(value == "true")
+        case other => throw new AssertionError(s"$key: $other")
+    }
+
+  /** A key in the open dialog, sent to what has the focus in it. */
+  def keyInDialog(code: KeyCode): Unit =
+    val form = dialog
+    fx {
+      val scene  = form.native.getDialogPane.getScene
+      val target = Option(scene.getFocusOwner).getOrElse(scene.getRoot)
+      for kind <- Vector(KeyEvent.KEY_PRESSED, KeyEvent.KEY_RELEASED) do
+        Event.fireEvent(target, new KeyEvent(kind, "", "", code, false, false, false, false))
+    }
+    settle()
+
+  /** Presses the dialog's OK. */
+  def applyDialog(): Unit =
+    val form = dialog
+    fx(form.applyNow())
+    settle()
+
+  /** Presses the dialog's Cancel. */
+  def cancelDialog(): Unit =
+    val form = dialog
+    fx(form.cancelNow())
+    settle()
 
   def text: String = fx(session.document.inDocumentOrder.collect { case t: TextNode =>
     t.text

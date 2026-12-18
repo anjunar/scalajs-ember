@@ -121,12 +121,31 @@ final class FormDialog(form: DialogForm, closed: () => Unit) extends ElementComp
           .foreach(box => box.asInstanceOf[scala.scalajs.js.Dynamic].indeterminate = true)
       case _ => ()
     }
+    alignFields(element.asInstanceOf[dom.HTMLElement])
     inputs.headOption
       .flatMap((_, input) => ToolbarField.element[dom.HTMLElement](input))
       .foreach(_.focus())
 
   /** Closes the dialog, as Cancel does. */
   def close(): Unit = finish()
+
+  // The fields of every group in one line: each row is a grid of its own, so the widest label,
+  // measured once the dialog is shown, is the first column of all of them (`--ember-form-label` in
+  // the stylesheet). A check box and a text of several lines have no column for a label.
+  private def alignFields(element: dom.HTMLElement): Unit =
+    val widest = inputs.iterator
+      .collect { case (_: FormField.Text | _: FormField.Choice | _: FormField.Secret, input) =>
+        input
+      }
+      .flatMap(input => ToolbarField.element[dom.HTMLElement](input))
+      .flatMap(control =>
+        Option(control.parentElement).flatMap(row => Option(row.querySelector("span")))
+      )
+      .map(_.getBoundingClientRect().width)
+      .maxOption
+    widest.filter(_ > 0).foreach { width =>
+      element.style.setProperty("--ember-form-label", s"${math.ceil(width)}px")
+    }
 
   private def row(field: FormField): ElementComponent =
     new ElementComponent:

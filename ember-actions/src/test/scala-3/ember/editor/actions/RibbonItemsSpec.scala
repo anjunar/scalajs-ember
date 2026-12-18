@@ -215,6 +215,18 @@ final class RibbonItemsSpec extends AnyFunSuite:
       }
         == Vector("hier")
     )
+    // The caret stands behind the link: what is typed next is no part of it.
+    fixture.session.dispatch(RichText.InsertText, " und dort").fold(e => fail(e.render), identity)
+    assert(fixture.textOf("p0") == "Siehe hier und dort")
+    assert(
+      fixture
+        .nodes[LinkNode]
+        .head
+        .children
+        .flatMap(fixture.session.document.node)
+        .collect { case run: TextNode => run.text } == Vector("hier")
+    )
+    fixture.undo()
     fixture.undo()
     assert(fixture.textOf("p0") == "Siehe ")
     assert(fixture.nodes[LinkNode].isEmpty)

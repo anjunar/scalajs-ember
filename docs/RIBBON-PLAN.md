@@ -2,13 +2,13 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.2 (2026-12-17). **RB1, RB2 and RB3 are built** on the local branch `ribbon`, from `master` at `835e019`; nothing is pushed, merged or released. Appendix E is the build log: what was built, the gates' numbers, the answers to the questions of 19.1 and 19.2, decisions and findings. Where the build proved the text wrong it is corrected and points there; RB4 to RB6 are still a proposal. The visual design is on the design canvas "Ember Ribbon" (section 12). |
-| Subject | the repository `anjunar/scala-ee-ui-ember`, checked out in `scala-ee/scala-ee-ui-ember`, branch `master`, version 3.4.0-SNAPSHOT. Code read at `ed69322` (WL10, mail merge). `master` stood at `cd0ff59` when this draft was finished; a diff showed that the commits between change none of the modules read for it. |
+| Status | Draft 0.3 (2026-12-18). **RB1, RB2, RB3 and RB5 are built, and the ribbon is on `master`**: on 2026-12-18 `master` (WL10, 3.5.0-SNAPSHOT at `9cda7c5`) was merged into the branch `ribbon` and `master` fast-forwarded to the merge, `5d1e102`, locally (E.8). RB5, the contextual tabs' finish and the five dialogs, is on `ribbon` before and after that merge (`fe86bc8`, `fceb120`, E.7); what came after the merge waits for the next one, which is agreed with the Word-level track again. Nothing is pushed or released. Appendix E is the build log: what was built, the gates' numbers, the answers to the questions of 19.1 and 19.2, decisions and findings. Where the build proved the text wrong it is corrected and points there; RB4 and RB6 are still a proposal. One question is new and open with the owner: whether the ribbon's dialogs and popups go onto Scala EE UI's viewport (Q-RB5). The visual design is on the design canvas "Ember Ribbon" (section 12). |
+| Subject | the repository `anjunar/scala-ee-ui-ember`, checked out in `scala-ee/scala-ee-ui-ember`, branch `master`, version 3.4.0-SNAPSHOT when the plan was written and 3.5.0-SNAPSHOT since the merge. Code read at `ed69322` (WL10, mail merge). `master` stood at `cd0ff59` when draft 0.1 was finished; a diff showed that the commits between change none of the modules read for it. |
 | Platform under it | `scala-ee/scala-ee-ui` 1.1: browser, server-side rendering and JavaFX (OpenJFX 25) |
 | Toolchain | Scala 3.9.0, sbt 2.1.2, Scala.js 1.23 |
 | Requested by | Patrick, 2026-12-17: "Bitte einmal die Toolbar in JavaFX und in Javascript konzipieren. […] Wir brauchen ein richtig gutes Design für die Ribbon bar in Java FX und in JavaScript", and the same day: "Was machen wir mit dem Handy? Wie kann man dort eine Toolbar konzipieren?" |
 | Constraints | additive in 3.x (TASTy-MiMa stays clean); one definition for both platforms; headless first; the mail profile pays nothing |
-| Names and IDs | the types, modules and commands of RB1 to RB3 are in the code; those of later phases are proposals. Phases `RB…`, spikes `S-RB…`, decisions taken here `D-RB…`, questions for the owner `Q-RB…`, cross-repository items `XR-RB…`, requests to the Word-level track `XT-RB…` |
+| Names and IDs | the types, modules and commands of RB1 to RB3 and RB5 are in the code; those of RB4 and RB6 are proposals. Phases `RB…`, spikes `S-RB…`, decisions taken here `D-RB…`, questions for the owner `Q-RB…`, cross-repository items `XR-RB…`, requests to the Word-level track `XT-RB…` |
 
 ## Contents
 
@@ -95,7 +95,8 @@ phases, RB0 to RB6, each on both platforms where both apply, and it lands as an 
 **What the owner decides** (section 23): whether a subset of Material Symbols ships as drawings in a module of
 its own (Q-RB1, recommended), what the phone covers (Q-RB2), that the ribbon is opt-in in 3.x (Q-RB3), and
 when the build starts (Q-RB4). For the local build all four were taken as recommended, and the owner has decided
-one thing since: both Word demos show the ribbon only (D-RB23).
+one thing since: both Word demos show the ribbon only (D-RB23). A fifth question came from him on 2026-12-17 and is
+open: whether the ribbon's dialogs and popups go onto Scala EE UI's viewport (Q-RB5).
 
 **Where the phone stands.** Short answer to the owner's second question: a ribbon does not fit a phone, and
 Word does not try either. The phone gets a bar of the commands one needs while typing, docked directly above
@@ -709,6 +710,16 @@ How they behave (the table of `RibbonContexts`, 5.5):
 The fixed tabs never move, the panel never changes height, and a screen reader hears one polite line when a
 contextual tab appears ("Tabelle: Registerkarte verfügbar"), once per appearance.
 
+*Built in RB5 (E.7), with these additions.* A context names its way out: `RibbonContext.leave` is the id of a
+command of its tab, for the header `close-header-footer`. The model answers with the way out of the contexts that hold
+(`RibbonModel.leave`), the renderers run it on `Esc` in the document and draw its control in the accent, so an
+application's context gets all of it by naming one command (D-RB38). `Esc` is the way out only with a caret or a range
+in the document, no popup open, no key tip typed and no word being composed (D-RB39). A tab that waits is in the accent;
+selected, it looks like every selected tab (D-RB40). In a strip too narrow for its tabs the tab that appears is brought
+into sight (D-RB41). Tabs that appear together are told in one line ("Tabelle, Kopf- und Fußzeile: Registerkarten
+verfügbar"), which stands six seconds in the live region and goes (D-RB42); JavaFX has nothing to say it with
+(F-RB7). A click in the body leaves a header on JavaFX too since RB5 (D-RB48).
+
 Table is one tab, not Word's two (Table Design, Layout), because Ember's table commands fill one. It closes
 D-WL56 with `table-properties`, a dialog over `FormatTable` and `SetColumnWidths`, and with the header row and
 the column alignment, for which the commands exist and the toolbar had no item. Header & Footer closes
@@ -716,18 +727,23 @@ D-WL174: the group `header-footer-tools` that is always in the toolbar today bec
 
 ### 6.3 Places kept for the Word-level track
 
-WL10 is being built while this is written. Its commands should arrive as `ToolbarItem`s with stable ids; the
-ribbon keeps places for them and shows them the day they exist, by the rule of 5.1 (XT-RB1). The ids are those of
-`master` at `572048d`; Compare was there when RB2 was built and is placed, the others get their places when the
-branch is merged and show on "More" until then:
+WL10 was built while this was written. Its commands arrived as `ToolbarItem`s with stable ids, as asked (XT-RB1);
+Compare was there when RB2 was built, the others got their places when the branches were merged (E.8), so that the
+Word editor has no tab "More":
 
 | What | Id | Place |
 | --- | --- | --- |
-| compare documents | `compare-documents` | Review, the group *Vergleichen* after `changes` (built) |
-| document protection | `restrict-editing` | Review, a new group *Schützen* |
-| autocorrect options | `autocorrect-options` | an application's File tab, and the spelling context menu |
-| template gallery, a template's styles | `new-from-template`, `template-styles` | an application's File tab |
+| compare documents | `compare-documents` | Review, the group *Vergleichen* after `changes` (built in RB2) |
+| document protection | `restrict-editing` | Review, the group *Schützen* after *Vergleichen* (built at the merge) |
+| autocorrect options | `autocorrect-options` | the File tab, the group *Optionen*, last on it (built at the merge). The spelling context menu does not have it |
+| template gallery, a template's styles | `new-from-template`, `template-styles` | the File tab, the group *Vorlagen*, first on it: a button and a gallery (built at the merge) |
 | ODT import and export | none | an application's File tab (6.5) |
+
+"An application's File tab" was the plan for the last three. A module cannot wait for an application to bring that
+tab, and without one its commands would stand on "More". So the File tab has one id, `file`, and whoever comes first
+makes it, first in the strip as in Word: a module's fragment (`DocumentRibbon.onFileTab`) or the application's own; the
+others join it by the id (D-RB49). A ribbon with a Home tab still starts on Home (D-RB50). An editor without these
+modules and without an application's tab has no File tab, as before.
 
 ### 6.4 The mail ribbon
 
@@ -897,8 +913,15 @@ Inter is a little wider:
 | Layout | 950 | 925 | 924 | 927 | 928 | 879 | 864 | 864 | 866 | 867 |
 | References | 666 | 630 | 630 | 635 | 633 | 447 | 423 | 423 | 427 | 425 |
 | Mailings | 788 | 750 | 750 | 756 | 752 | 655 | 624 | 624 | 630 | 625 |
-| Review, with Compare since WL10 | 753 | 814 | 814 | 814 | 818 | 496 | 569 | 569 | 568 | 571 |
+| Review, with Compare and Protect of WL10 | 753 | 916 | 916 | 918 | 921 | 496 | 671 | 671 | 673 | 674 |
 | View | 551 | 531 | 530 | 531 | 532 | 528 | 509 | 508 | 509 | 510 |
+| Table | 936 | 903 | 903 | 908 | 906 | 686 | 670 | 670 | 674 | 670 |
+| Picture | 547 | 527 | 527 | 529 | 530 | 547 | 527 | 527 | 529 | 530 |
+| Header & Footer | 823 | 779 | 779 | 790 | 781 | 823 | 779 | 779 | 790 | 781 |
+
+The three contextual tabs were measured in RB5, each while its context holds, and Review again after the merge (with
+Compare alone it had been 814 and 569 in Chromium). The File tab of the templates and the options is two small groups and
+always at its widest.
 
 At 1280, 1152, 1024, 960, 800, 720 and 640 px Home has the layouts of the table above on JavaFX and in the three
 engines alike.
@@ -1209,6 +1232,15 @@ A launcher and every entry that ends in an ellipsis open a `DialogForm` through 
 (`FormDialog`, `FxFormDialog`); nothing changes there. The five new dialogs (link, picture from an address,
 alternative text, insert table, table properties) are `DialogForm`s like the others, and link and picture
 go through `EditorDialogService`, which the profile has for them already.
+
+*Built in RB2 and finished in RB5 (E.7).* The five are forms of `ember-actions` (`RibbonForms`) that each platform
+shows as it shows the font dialog; link and picture did not need `EditorDialogService`. A dialog is called by what it
+does: Insert Link, or Edit Link with the caret in a link. An address is read as one types it, as Word reads it:
+`www.example.org` gets `https://`, a mail address `mailto:`, the rest is the profile's link policy's; without an address
+the dialog says so and stays. A link typed by the dialog leaves the caret behind it (D-RB44). A form of one group gives
+the group no name, a text of several lines has its label over it (D-RB43), and the fields of every group stand in one
+line on both platforms (D-RB46). A dialog is the editor's native modal one; whether it becomes a window of Scala EE UI's
+viewport is Q-RB5.
 
 ## 11. Accessibility
 
@@ -1950,7 +1982,8 @@ adds its evidence to this plan as an appendix. Sizes are relative to each other,
 | **RB5** Contextual tabs | Table, Picture, Header & Footer; the five new dialogs | the transitions of 6.2 on both platforms; the announcement spoken once; D-WL56 and D-WL174 marked as closed in the Word-level plan by that track | M |
 | **RB6** The phone | `ember-ribbon-touch` | `TouchSheet.of` by examples; layout in emulated phone viewports. By hand on real phones, because no emulation has a keyboard: the bar follows the keyboard, the sheet takes its place, commands while a word is being composed, the caret in sight, landscape | M |
 
-**Built so far:** RB0's checks of 16.5, RB1, RB2 and RB3 (appendix E). The hand tests of RB3 wait for the owner (E.6).
+**Built so far:** RB0's checks of 16.5, RB1, RB2, RB3 and RB5 (appendix E). The hand tests of RB3 and RB5 wait for the
+owner (E.6). XT-RB5, the marking of D-WL56 and D-WL174 in the Word-level plan, is that track's.
 
 RB4 and RB5 do not depend on each other and may change places; a mail composer wants RB4 first, a document
 editor RB5.
@@ -1965,8 +1998,10 @@ WL10's, RB6 in the one after, or with them if S-RB3 leaves no open end (D-RB20).
 version.
 
 **Where it is built.** On a branch of its own, `ribbon`, in a worktree beside the Word-level track's working tree, from
-`master` in the middle of WL10. The merge into `master` is agreed with that track: what WL10 adds meanwhile gets its place
-then (6.3), and until it has one it shows on the tab "More".
+`master` in the middle of WL10. The merge into `master` is agreed with that track: what WL10 added meanwhile got its place
+then (6.3). The first merge was on 2026-12-18 (E.8): `master` at `9cda7c5` into `ribbon`, the full gate on the merge, and
+`master` fast-forwarded to it. Since then WL11 is built on `master`, and what `ribbon` gains after `5d1e102` waits for the
+next merge, agreed again.
 
 ## 19. Spikes
 
@@ -2065,6 +2100,7 @@ Nothing in another repository has to change for this plan.
 | XR-RB1 | `scala-ee-ui` | optional and later: the split button, the gallery and the ribbon's parts as components of the platform, for both of its targets. Ember builds them locally first, as it did for the toolbar's fields (XR-WL1) |
 | XR-RB2 | `scala-ee-ui` | optional: a browser twin of `ShortcutHint`, which formats a `KeyChord` for display. Ember carries the ten lines until then |
 | XR-RB3 | JMail | takes the mail ribbon and the phone's quick bar when it wants to; its own decision and its own change |
+| XR-RB4 | `scala-ee-ui` | only if the owner answers Q-RB5 that way: what a dialog and a popup of the ribbon need of the viewport and 1.1.0 does not have (F-RB17): a window that is modal, `Escape`, the focus kept inside and given back, an overlay that closes on a press beside it and stays inside the viewport's height |
 
 The documentation page in `scala-ee-docs` waits for the owner's word, as agreed for Ember as a whole; the
 ribbon becomes a chapter of it then.
@@ -2078,7 +2114,9 @@ today:
 | XT-RB2 | the clipboard writes the editor's fragment inside its HTML as well and prefers it when reading (13.6) | RB2 |
 | XT-RB3 | the views draw the selection in an inactive look while the focus is in the editor's chrome (9.1) | RB3 |
 | XT-RB4 | the input controller settles a composition on request (15.6) | RB6 |
-| XT-RB5 | D-WL56 and D-WL174 are marked as answered by this plan in `WORD-LEVEL-PLAN.md` | RB5 |
+| XT-RB5 | D-WL56 and D-WL174 are marked as answered by this plan in `WORD-LEVEL-PLAN.md` | RB5: built, the marking is that track's |
+| XT-RB6 | for that track's knowledge, since WL11 works in the same file: RB5 added to the press filter of `FxPageColumn` that a press beside the live header or footer goes to the body (D-RB48, F-RB20) | the next merge |
+| XT-RB7 | WL11 reuses the ribbon's ids for tables and pictures instead of making new ones; what RB5 changed in their forms is in E.9 | WL11 |
 
 ## 22. Decisions taken here
 
@@ -2110,12 +2148,15 @@ his to decide is in section 23.
 | D-RB22 | Sideways the arrow keys pass over no column of a group | the one control beside a large button was not reached | 9.3, E.2 |
 | D-RB23 | The Word demos show the ribbon only, with no switch back, and where a chrome is in use no toolbar is mounted, hidden or not. The toolbar stays in the library unchanged. **The owner's decision of 2026-12-17: "bitte die alte toolbar rausnehmen"** | his | Q-RB3, E.3 |
 | D-RB24 to D-RB37 | taken while building | | E.3 |
+| D-RB38 to D-RB48 | taken while building RB5 | | E.7 |
+| D-RB49 to D-RB54 | taken at the merge with `master` | | E.8 |
 | D-RB20 | RB1 to RB5 ship together in the minor after WL10's, RB6 in the next or with them | the phone has a spike with open ends and must not hold the desktop back | 18 |
 
 ## 23. Questions for the owner
 
-Four questions. Each has a recommendation, and the plan is written as if all four were answered that way. RB1 to RB3 were
-built on that assumption; before a release the owner may still answer otherwise, but for what D-RB23 settles.
+Five questions. The first four have a recommendation each, and the plan is written as if all four were answered that way.
+RB1 to RB3 and RB5 were built on that assumption; before a release the owner may still answer otherwise, but for what
+D-RB23 settles. The fifth came from the owner himself and is open.
 
 **Q-RB1. Do the icons ship with Ember?**
 A subset of Material Symbols (Outlined, weight 400): 134 drawings as path data in a module of its own,
@@ -2149,6 +2190,17 @@ no file of the Word-level track; S-RB3 when the owner has time for the phone. No
 published without his word, as always.
 The alternatives: wait with everything until WL10 is released, or start RB1 at once in a worktree, which is
 possible because RB1 only adds modules, and costs a merge later.
+
+**Q-RB5. Do the ribbon's dialogs and popups go onto Scala EE UI's viewport?**
+The owner asked on 2026-12-17, in the Word-level thread: "Denkst du daran unter Scala UI Browser den Viewport für die
+Dialoge zu nehmen? und die Popover?" Today a dialog of the ribbon is the editor's native modal `dialog` and a popup a
+native popover, both in the browser's top layer; `ember-toolbar`, `ember-document-control` and `ember-browser-review`
+may not import the viewport by the build's own rule. The viewport of Scala EE UI 1.1.0 was read for the question
+(F-RB17): its windows are not modal and can be dragged, its overlays stand at an anchor and have no light dismissal, no
+`Escape`, no handling of the focus and no limit to the viewport's height, and there is no way from a DOM element to the
+viewport around it. A dialog or a menu of the ribbon needs each of those. Three ways were put to the owner: add what is
+missing to Scala EE UI first and move then (recommended, XR-RB4), build it in Ember alone, or leave the native dialogs
+and popovers. *No answer yet.* Nothing of it is built, the import rule is as it was, and there is no side branch.
 
 ## Appendix A. The items
 
@@ -2389,7 +2441,8 @@ decisions from `docs/WORD-LEVEL-PLAN.md`.
 
 RB1, RB2 and RB3 were built on 2026-12-17 in the worktree `scala-ee-ui-ember-rb` on the local branch `ribbon`, from
 `master` at `835e019` (WL10, Compare). Before anything was built `ember-toolbar-core` (14 tests on each row) and
-`ember-actions` (22) were green there.
+`ember-actions` (22) were green there. RB5 was built there on 2026-12-17 and 2026-12-18, and in its middle the branch was
+merged with `master` (E.8).
 
 | Commit | What |
 | --- | --- |
@@ -2402,6 +2455,10 @@ RB1, RB2 and RB3 were built on 2026-12-17 in the worktree `scala-ee-ui-ember-rb`
 | `6dbb5dd` | RB3: the browser's tests in three engines, the demos' tests in the ribbon |
 | `d18dc56` | RB3: the selection painted while a field has the focus, states over the pointer, READMEs |
 | `4cd4a64` | RB3: `Enter` on a tab goes on into its panel in the browser too; the tests measure |
+| `93ecb1a` | this plan, draft 0.2 |
+| `fe86bc8` | RB5: a context's way out, the announcement in one line, the dialogs' forms |
+| `5d1e102` | the merge of `master` (`9cda7c5`, WL10 and 3.5.0-SNAPSHOT) into `ribbon`, with the places of WL10's commands; `master` was fast-forwarded to it |
+| `fceb120` | RB5: the tests of the transitions and of the five dialogs on both platforms and in both demos, and what they found |
 
 ### E.1 RB1: model and icons
 
@@ -2549,7 +2606,7 @@ Not run: the CI's benchmark steps, which the ribbon's modules are not part of.
 
 ### E.6 Left for a person
 
-Nothing here was ticked off by a machine:
+Nothing here was ticked off by a machine. Items 1 to 6 are RB3's, 7 to 10 RB5's:
 
 1. **The look**, side by side with the canvas, at three widths, on both platforms, and JavaFX at the screen's own scale.
 2. **A screen reader**: NVDA with Firefox and Chrome, NVDA or Narrator with JavaFX. The strip, a tab, the panel, a split button,
@@ -2560,10 +2617,165 @@ Nothing here was ticked off by a machine:
 4. **The browser's own keys** in a real window: `Alt+F10`, `Ctrl+F6`, `Ctrl+F1` in Chrome, Edge and Firefox.
 5. **Paste by the button** in Chrome (asks once), Firefox and Safari (a small "Paste" at the pointer).
 6. **Two screens with different scales**: a popup of the JavaFX ribbon on each.
+7. **The announcement with a screen reader**: NVDA with Firefox and Chrome. The caret into a table: "Tabelle: Registerkarte
+   verfügbar" once, nothing while the caret moves on in the table, the line again after leaving and coming back; into a
+   header: its line, and the tab is the selected one. On JavaFX nothing is said (F-RB7).
+8. **The five dialogs with a screen reader**, in the browser and on JavaFX: the title, each field with its label, the
+   line that says what was wrong after OK, and the focus back in the document after closing.
+9. **`Esc` in a header with a real keyboard and an input method**: while a word is being composed `Esc` must end the
+   composition and stay in the header; pressed again it leaves.
+10. **The look of the contextual tabs**, beside "Kontext-Tabelle" and "Registerkarten" of the canvas, on both platforms: a
+    tab that waits, the selected one, the way out of a header, two contexts at once, a narrow strip. The pictures of this
+    build are in `target\ribbon-pictures` (`rb5-…`).
+
+### E.7 RB5: the contextual tabs and the dialogs
+
+**Built** as 6.2 and 10.7 say, in two commits around the merge (`fe86bc8`, `fceb120`). The three tabs came by their
+predicates since RB3; RB5 is their finish: the ways out of a header, what a tab looks like while it waits and when it is
+selected, the announcement, a strip too narrow for its tabs, the five dialogs, and the tests of all of it on both
+platforms and in both demos. The pictures of both demos were laid beside "Kontext-Tabelle" and "Registerkarten" of the
+canvas and the measures of "Aufbau": groups, layouts and looks of the three tabs are the canvas's. The dialogs have no
+picture there and follow the editor's own.
+
+**Decisions:**
+
+| Id | Decision | Why |
+| --- | --- | --- |
+| D-RB38 | A context names its way out: `RibbonContext.leave`, the id of a command of its tab. `RibbonModel.leave` answers with the way out of the contexts that hold, the last in the strip first, and the control that runs it is marked in the model (`BoundControl.Button.leaves`), not named in a stylesheet | 6.2 gives a header three ways out; a renderer must not know what a header is, and an application's context gets the same by naming one command |
+| D-RB39 | `Esc` is the way out only from the document, with a caret or a range there, no popup open, no key tip typed and no word being composed | `Esc` has older meanings: it closes a popup, ends the key tips and an input method's composition, and a selection of cells steps back to a caret first |
+| D-RB40 | A selected contextual tab looks like every selected tab; the accent marks a tab that waits and the way out | the canvas ("Kontext-Tabelle"). RB3 had drawn the selected one in the accent too, and named the header's Close button in the stylesheet |
+| D-RB41 | In a strip too narrow for its tabs, the tab that appears is brought into sight, after the selected one | a tab nobody sees has no commands |
+| D-RB42 | Tabs that appear together are told in one line; the line stands six seconds in the live region and goes; the same line again is said again, for which the region is empty for a moment | 6.2: once per appearance. A line that stays is read by whoever walks the page later, and a region whose text did not change says nothing |
+| D-RB43 | A form of one group gives the group no name; a text of several lines has its label over it, and the label breaks to the text's width | "Link" as a box around the three fields of "Link einfügen" said nothing; the alternative text's label is a sentence, which made the dialog 969 px wide on JavaFX |
+| D-RB44 | The link's dialog is called Insert Link, or Edit Link in a link. An address is read as one types it: `www.` gets `https://`, a mail address `mailto:`, what names its scheme and everything else is left to the profile's link policy. Without an address the dialogs for a link and a picture say so. A link typed by the dialog leaves the caret behind it | Word's dialog, and what one types into it. The typed link had stayed selected: the next key replaced it (F-RB21) |
+| D-RB45 | Insert Table has Word's heading for its two numbers, "Tabellengröße" | the one form of one group whose group says more than the title |
+| D-RB46 | The fields of every group of a dialog stand in one line. JavaFX has one grid for all groups; in the browser the dialog measures its widest label when it opens and gives it to its rows (`--ember-form-label`) | each row is a grid of its own, so a label longer than the stylesheet's eight rem moved its field (F-RB22). `subgrid` was tried and does not reach through a `fieldset` |
+| D-RB47 | The ribbon's page of the browser harness links the document editor's stylesheet | an application with a document editor links it; the ribbon's dialogs are the editor's, and were tested bare |
+| D-RB48 | On JavaFX a press beside the live header or footer goes to the body: the page view puts the caret there before the press is read | 6.2's third way out, which the browser's page view had and JavaFX's had not (F-RB20) |
+
+**Findings:**
+
+| Id | Finding | What became of it |
+| --- | --- | --- |
+| F-RB15 | `Ctrl+Home` in a header goes to the start of the body, and so leaves the header | the Word-level track's keys; reported to it, not changed |
+| F-RB16 | The 134 drawings have no lock | Restrict Editing wears `preview` (E.8). A new drawing needs the pinned package, which this build may not fetch |
+| F-RB17 | The viewport of Scala EE UI 1.1.0 has windows that are not modal, overlays without light dismissal, `Escape`, focus handling or a limit to the viewport's height, and no way from an element to its viewport | Q-RB5, XR-RB4. Nothing of it is built, and there is no side branch |
+| F-RB18 | The phone panels of `NativeEditorToolbar` are native popovers too | for the same question |
+| F-RB19 | WL10's AutoCorrect takes a second capital back while one types in a word | a demo test that typed "Danach" into a word types lower case now |
+| F-RB20 | On JavaFX every press on the page of a live header went to the header: the hit test asks the live story first, wherever on its page the point is | D-RB48. A press on the header itself stays in it; the test presses both |
+| F-RB21 | A link typed by its dialog stayed selected, so that the next key replaced it | the caret stands behind the link (D-RB44) |
+| F-RB22 | At the system's font the fields of Table Properties stood at two edges, 22 px apart, and those of the link's dialog 9 px, in the three engines | D-RB46 |
+| F-RB23 | The strip of tabs shows nothing of the tabs it has scrolled away when it is narrow; they are reached by the keys or the wheel | left for RB4, whose single line is what a narrow place gets |
+| F-RB24 | `FxStandardViewsSpec`, a test of FX3 that waits ten seconds for a picture loaded in the background, timed out once in the gate's full run, while another thread's build ran beside it | not touched here; the full run was repeated (below). Reported to the Word-level track |
+
+**Gate.** In the clean clone of E.8, at `fceb120`:
+
+| Step | Result |
+| --- | --- |
+| `compile`, `Test/compile`, `ember-fx-spike/compile`, `scalafmtCheckAll` | no error |
+| `test`, every module on both rows, the JavaFX suites among them | 438 suites, 5,355 tests (2,666 on Scala.js, 2,689 on the JVM). The first full run had one failure, F-RB24; the second, from an empty cache again, none. One is cancelled as before |
+| against the merge's gate | no suite gone and none with fewer tests; 2 new (`FxRibbonContextSpec` 3, `FxRibbonDialogSpec` 5), 1 larger (`FxDemoSpec` 5) |
+| of these, RB5's own | `RibbonModelSpec` 6, `RibbonItemsSpec` 26 and `WordRibbonSpec` 12 on each row; `FxEditorRibbonSpec` 24, `FxRibbonContextSpec` 3, `FxRibbonDialogSpec` 5, `FxDemoSpec` 5 |
+| the full link, `editorMetadata`, `publishLocal`; the DOCX corpus and the schema check | no error; 1,647 of 1,647 files equal after the round trip |
+| the tools' tests, the boundaries of 111 resolved projects, 11 corpus cases, the server import | pass |
+| the browser suite in Chromium (472), Firefox (458, the installed one) and WebKit (458) | 1,388 tests: 1,386 passed and 2 expected failures as before, none unexpected, flaky or skipped. `ribbon.spec.mjs` is 86 of them, 30 in Chromium and 28 in each of the others (59 before RB5) |
+| the CI's benchmarks | pass |
+| the Pages build and its tests; the demo's tests | 23 pass; 20 pass |
+| TASTy-MiMa 1.4.1 against 3.0.0, 3.1.0, 3.2.0, 3.3.0 and 3.4.0 | as at the merge: 437 comparisons; no problem against 3.3.0 and 3.4.0; against 3.0.0 to 3.2.0 the 17 known ones of `ember-docx` and nothing else |
+| the content profiles' bundles, bytes (gzip) | text 2,328,634 (327,255), markdown 2,950,440 (412,707), standard 3,349,225 (463,540): the bytes they had |
+
+**What a ribbon costs**, the applications of E.5 again, `fullLinkJS`, bytes with gzip in brackets:
+
+| Bundle | `4cd4a64`, RB3 | `fe86bc8`, RB5's first commit | `5d1e102`, the merge | `fceb120`, RB5 |
+| --- | --- | --- | --- | --- |
+| a mail composer, the toolbar | 6,012,870 (819,623) | 6,012,927 (819,626) | 6,015,229 (819,877) | 6,019,980 (820,584) |
+| a Word editor with pages and the six additions the demos had then, the toolbar | 8,430,634 (1,159,497) | 8,430,692 (1,159,534) | 8,540,754 (1,178,598) | 8,543,811 (1,179,109) |
+| the same with the ribbon's model and no renderer | 8,996,227 (1,242,809) | 8,999,892 (1,243,498) | 9,110,890 (1,262,707) | 9,116,464 (1,263,472) |
+| the same under the ribbon, without drawings | 9,530,239 (1,326,448) | 9,538,680 (1,327,973) | 9,650,971 (1,346,732) | 9,656,545 (1,347,560) |
+| the same under the ribbon with `EmberIcons` | 9,570,666 (1,340,247) | 9,579,107 (1,341,757) | 9,691,398 (1,360,453) | 9,696,972 (1,361,316) |
+| a Word editor with the nine additions the demos have since the merge, the toolbar | | | 8,666,203 (1,196,443) | 8,669,367 (1,196,961) |
+| the same under the ribbon with `EmberIcons` | | | 9,824,744 (1,379,575) | 9,830,424 (1,380,289) |
+
+RB5 costs the ribbon 14.0 kB, 2.4 kB compressed: 8.4 kB its first commit (the way out, the announcement, the forms), which an
+editor without a ribbon does not see (58 bytes), and 5.6 kB its second. Of the second an editor without a ribbon has 3.1 kB
+(0.5 kB compressed) and a mail composer 4.8 kB (0.7 kB): the dialog that measures its labels, which is the document editor's
+and not the ribbon's. The 110 kB between the two middle columns are WL10's own, which the merge brought: what `master` gained
+after `835e019`. The ribbon costs a Word editor 1.15 MB, 182 kB compressed, 15.5 %, as it did (E.5); with the nine additions
+of today's demos it is 1.16 MB and 183 kB. The content profiles have the bytes they had.
+
+### E.8 The merge with `master`
+
+On 2026-12-18, in the middle of RB5 and on the coordinator's word: `master` at `9cda7c5` (WL10 complete, 3.5.0-SNAPSHOT,
+3.4.0's base `12dee94` behind it) was merged into `ribbon` in the worktree (`5d1e102`), the full gate was run on the
+merge in a clean clone, and `master` was fast-forwarded to it. Nothing was pushed or tagged, and no commit was rewritten:
+the release bases `de88925`, `74af581`, `0d3a927`, `78a883d` and `12dee94` are ancestors of `5d1e102` as they were.
+
+**Conflicts.** Five files, each because both sides had added to the same list: the README's module line, three module
+lists of `build.sbt`, the additions of the two Word demos, and the JavaFX demo's test. Both sides are kept, and the demos
+still show the ribbon alone.
+
+**WL10's commands** got the places of 6.3, and the Word editor has no tab "More". **WL10's tests** of the demos pressed
+the commands in the toolbar, which the demos no longer have: its three tests of the browser demo and its checks in
+`FxDemoSpec` press them in the ribbon, with every check they had.
+
+**Decisions:**
+
+| Id | Decision | Why |
+| --- | --- | --- |
+| D-RB49 | The File tab has one id, `file`, and whoever comes first makes it, first in the strip: a module (`DocumentRibbon.onFileTab`) or an application. Templates stand first on it, the options last, an application's groups between | 6.3 had "an application's File tab" for three of WL10's commands. A module cannot wait for an application to bring the tab, and its commands would stand on "More" |
+| D-RB50 | A ribbon with a fixed tab `home` starts on it when nothing is remembered, though File stands before it | Word starts on Home; the first tab of the strip was the start before there was a File tab |
+| D-RB51 | Restrict Editing is a large toggle in a group *Schützen* on Review after *Vergleichen*, with the drawing `preview`; New from Template is a button (`description`), Styles from Template a gallery (`style`), AutoCorrect Options a button (`tune`) | 6.3 and Word; drawings of the set that ships (F-RB16) |
+| D-RB52 | `ember-autocorrect` and `ember-templates` depend on `ember-ribbon-core`, and their additions and `ProtectAddition` are `RibbonAddition`s | a module's place on the ribbon is its own (D-RB25); the module is headless and small |
+| D-RB53 | A label's soft hyphen after a real hyphen shows no second one | "AutoKorrektur-Optionen" breaks after its hyphen |
+| D-RB54 | The viewport stays out of the ribbon until the owner has answered Q-RB5 | his question, and a change of the build's import rule |
+
+**The gate at `5d1e102`**, in a clean clone with an empty build cache of its own and a private Ivy home, the load steps
+under the lock the threads share:
+
+| Step | Result |
+| --- | --- |
+| `compile`, `Test/compile`, `ember-fx-spike/compile`, `scalafmtCheckAll` | no error |
+| `test`, every module on both rows, the JavaFX suites among them | 436 suites, 5,346 tests (2,666 on Scala.js, 2,680 on the JVM), none failed. One is cancelled as before: the page timing run, which wants its switch |
+| against WL10's gate (395 suites, 5,027 tests) and RB3's (418, 5,208) | no suite gone and none with fewer tests against either: 41 new and 2 larger against the first, 18 new and 8 larger against the second |
+| the full link, `editorMetadata`, `publishLocal`; the DOCX corpus and the schema check | no error; 1,647 of 1,647 files equal after the round trip, every line as in WL10's gate |
+| the tools' tests, the boundaries of 111 resolved projects, 11 corpus cases, the server import | pass |
+| the browser suite in Chromium (463), Firefox (449, the installed one) and WebKit (449) | 1,361 tests: 1,359 passed and 2 expected failures as on `master`, none unexpected, flaky or skipped |
+| the CI's benchmarks (`run.mjs`, 15 in the browser, the large move in three engines) | pass |
+| the Pages build and its tests; the demo's tests | 22 pass; 19 pass |
+| TASTy-MiMa 1.4.1, 3.5.0-SNAPSHOT against 3.0.0, 3.1.0, 3.2.0, 3.3.0 and 3.4.0 (`12dee94`, published from a clone at that commit) | 437 comparisons of artifacts on both rows. Against 3.3.0 (89) and 3.4.0 (97): no problem. Against 3.0.0 to 3.2.0 only `ember-docx`, with the 17 known problems of WL10's own gate in package-private types, the same list line for line |
+| the content profiles' bundles, bytes (gzip) | text 2,328,634 (327,255), markdown 2,950,440 (412,708), standard 3,349,225 (463,540): the bytes of WL10's gate, gzip within 8 bytes |
+
+**The fast-forward.** The main working tree was on `master` at exactly `9cda7c5` and clean but for an untracked copy of
+this plan's draft 0.1 (sha256 `6372a2b7…af13`), which was moved to
+`scala-ee-ui-ember-ribbon-handoff\RIBBON-PLAN-0.1-main-tree-copy.md`; then `git merge --ff-only ribbon`. From then on that
+tree is the Word-level track's again, which builds WL11 there.
+
+### E.9 For the Word-level track: the items WL11 reuses
+
+WL11 (pictures, the handles of tables, a context menu) uses these items instead of making new ones. RB5 changed no id
+and no key of a field; what it changed in what an item does or shows is in the last column.
+
+| Id | Kind | Keys of its form's fields | Changed in RB5 |
+| --- | --- | --- | --- |
+| `table-properties` | dialog | `table-width`, `table-place`, `table-indent`, `table-header`, `row-height`, `row-rule`, `row-break`, `column-width`, `cell-vertical` | nothing |
+| `insert-table-dialog` | dialog | `table-columns`, `table-rows` | its group is called "Tabellengröße"; the title is the label without its ellipsis |
+| `table-grid` | `ToolbarGrid` | | nothing |
+| `alt-text` | dialog | `picture-alt`, a text of several lines | four rows of 44 columns for three of 40; the title without the ellipsis |
+| `picture-url` | dialog | `picture-address`, `picture-alt` | without an address it says so and stays |
+| `picture-file`, `replace-picture` | actions over the shell's file chooser | | nothing |
+| `picture-width`, `picture-height` | `ToolbarNumber` | | nothing |
+| `header-row` | toggle | | nothing |
+| `column-alignment` | `ToolbarChoice` | | nothing |
+| `insert-row-above`, `insert-row-below`, `insert-column-left`, `insert-column-right`, `delete-row`, `delete-column`, `delete-table`, `merge-cells`, `split-cell`, `table-style` | the toolbar's own | | nothing |
+| `link`, not on WL11's list | dialog | `link-address`, `link-text` (only at a caret outside a link), `link-title` | called Insert Link or Edit Link; the address read as typed; the caret behind a typed link (D-RB44) |
+
+Every dialog of the editor, WL's among them, has its fields in one line since RB5 (D-RB46): `FormDialog` sets
+`--ember-form-label` on itself when it is shown, and the stylesheets of `ember-toolbar` and of the demo read it.
 
 ## Drafts
 
 | Draft | Date | What |
 | --- | --- | --- |
+| 0.3 | 2026-12-18 | RB5 built and the branch merged with `master`: 6.2, 6.3, 7.5 and 10.7 as built, E.7 to E.9 with the gates, D-RB38 to D-RB54, F-RB15 to F-RB24, the hand tests of RB5 in E.6, Q-RB5 (the viewport) open with the owner |
 | 0.2 | 2026-12-17 | RB1 to RB3 built: appendix E with the gates, the answers to 19.1 and 19.2, D-RB21 to D-RB37 and F-RB2 to F-RB14; the widths of 7.5 measured on the build; the text corrected in 5, 9 to 11, 13, 14, 16 to 19, 22 and 23 |
 | 0.1 | 2026-12-17 | the first version: concept, design canvas, measured mock-ups; nothing built |

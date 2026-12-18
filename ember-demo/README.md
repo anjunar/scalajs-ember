@@ -51,8 +51,10 @@ Reload the page after a Scala build; CSS is served directly from the repository 
   changes with the reviewing pane, and a section of its own with line numbers, a floating picture
   (`dev/landscape.svg`), a text box and automatic hyphenation. The JavaFX demo shows the same
   document (`shared/scala-3`, `WordSample`). Its commands are in the ribbon ([`ember-ribbon`](../ember-ribbon/README.md)), and only
-  there: with the mouse, or with `Alt+F10` and the key tips. **Datei** is a tab of the demo's own, as an application would add one:
-  it opens and saves DOCX files, which stay on the computer, and prints (`WordFile`). The page is mounted in the browser after hydration, so the Pages build renders
+  there: with the mouse, or with `Alt+F10` and the key tips. **Datei** holds the demo's own groups, as an application would add
+  them: it opens and saves DOCX files, which stay on the computer, and prints (`WordFile`); the templates and the AutoCorrect
+  options stand on the same tab. The caret in a table, a click on a picture or a header one edits bring their tabs, and
+  Insert Link, Picture from Address, Alt Text, Insert Table and Table Properties are dialogs of the ribbon. The page is mounted in the browser after hydration, so the Pages build renders
   its heading and not the editor; leaving the page keeps its document and view, not its history.
 
 Navigation uses hash-route links, including browser back/forward. Each example keeps its

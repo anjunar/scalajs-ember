@@ -133,10 +133,10 @@ test('every control of every tab is met with the arrow keys, and is what the gol
 })
 
 test('the layouts follow the width as the solver says for the measured widths', async ({ page }, testInfo) => {
-  test.setTimeout(120_000)
+  test.setTimeout(180_000)
   const errors = await open(page)
   const measured = []
-  for (const id of await call(page, 'tabs')) {
+  const measure = async id => {
     // Every layout of the tab is built, measured and chosen in one go (S-RB2).
     const took = await page.evaluate(id => {
       const from = performance.now()
@@ -174,7 +174,20 @@ test('the layouts follow the width as the solver says for the measured widths', 
       // From 960 pixels on no tab collapses a group (7.5).
       if (width >= 960) expect(layouts, `${id} ${width}`).not.toContain(-1)
     }
+    await resize(page, 1500)
   }
+  for (const id of await call(page, 'tabs')) await measure(id)
+  // The contextual tabs, each while its context holds (6.2).
+  await call(page, 'focus')
+  await call(page, 'caretInTable')
+  await measure('table')
+  await call(page, 'selectPicture')
+  await measure('picture')
+  await call(page, 'caret', 0, 0)
+  await call(page, 'selectTab', 'insert')
+  await command(page, 'header').click()
+  await measure('header-footer')
+  await command(page, 'close-header-footer').click()
   // What a change of the selection costs: the states of the visible tab, read again.
   await resize(page, 1500)
   await call(page, 'selectTab', 'home')
@@ -608,6 +621,380 @@ test('the tabs of a table, a picture and a header come and go with the selection
   expect(await call(page, 'selectedTab')).toBe('header-footer')
   await command(page, 'close-header-footer').click()
   await expect(tab(page, 'header-footer')).toHaveCount(0)
+})
+
+// The ribbon's accent where it stands, as the browser computes it.
+const accent = page => ribbon(page).evaluate(element => {
+  const probe = element.appendChild(document.createElement('span'))
+  probe.style.color = 'var(--ember-ribbon-accent)'
+  const colour = getComputedStyle(probe).color
+  probe.remove()
+  return colour
+})
+const colourOf = locator => locator.evaluate(element => getComputedStyle(element).color)
+const body = page => page.locator(surface).getByText('Ein Satz hier.').first()
+
+test('a header is left by its button, by Escape and by a click in the body, back to the tab one came from', async ({ page }) => {
+  await open(page)
+  await call(page, 'focus')
+  await call(page, 'caret', 0, 0)
+  const enter = async () => {
+    await call(page, 'selectTab', 'insert')
+    await command(page, 'header').click()
+    await expect(tab(page, 'header-footer')).toHaveAttribute('aria-selected', 'true')
+    expect(await call(page, 'inHeader')).toBe(true)
+    expect(await inDocument(page)).toBe(true)
+  }
+  const left = async how => {
+    await expect(tab(page, 'header-footer'), how).toHaveCount(0)
+    expect(await call(page, 'selectedTab'), how).toBe('insert')
+    expect(await call(page, 'inHeader'), how).toBe(false)
+    expect(await inDocument(page), how).toBe(true)
+  }
+  await enter()
+  // Selected, the tab is in the ink of every selected tab; the way out is in the accent (the canvas, "Kontext-Tabelle").
+  const ink = await colourOf(tab(page, 'header-footer'))
+  expect(await colourOf(command(page, 'close-header-footer'))).toBe(await accent(page))
+  expect(await colourOf(command(page, 'remove-header-footer'))).not.toBe(await accent(page))
+  await command(page, 'close-header-footer').click()
+  await left('its button')
+  expect(await colourOf(tab(page, 'insert'))).toBe(ink)
+  await enter()
+  await page.keyboard.press('Escape')
+  await left('Escape')
+  // With no header to leave, Escape is the document's again.
+  await page.keyboard.press('Escape')
+  expect(await call(page, 'selectedTab')).toBe('insert')
+  await enter()
+  await body(page).click()
+  await left('a click in the body')
+})
+
+test('a table in a header shows both tabs, and leaving the header takes both', async ({ page }) => {
+  await open(page)
+  await call(page, 'focus')
+  await call(page, 'caret', 0, 0)
+  await call(page, 'selectTab', 'insert')
+  await command(page, 'header').click()
+  expect(await call(page, 'insertTable')).toBe(true)
+  // Both, in the definition's order; entering the header chose its tab, and a table takes no tab away (6.2).
+  expect((await call(page, 'tabs')).slice(-2)).toEqual(['table', 'header-footer'])
+  await expect(ribbon(page).getByRole('tab')).toHaveText([/./, /./, /./, /./, /./, /./, /./, /./, 'Tabelle', 'Kopf- und Fußzeile'])
+  expect(await call(page, 'selectedTab')).toBe('header-footer')
+  // Until it is selected a contextual tab is in the accent.
+  expect(await colourOf(tab(page, 'table'))).toBe(await accent(page))
+  await tab(page, 'table').click()
+  expect(await colourOf(tab(page, 'table'))).not.toBe(await accent(page))
+  // Its commands are about the table in the header.
+  await command(page, 'insert-row-below').click()
+  expect(await call(page, 'shapes')).toContain('3x2')
+  expect(await call(page, 'inHeader')).toBe(true)
+  // Escape is the way out of the header, whatever tab is selected: both tabs go, and the tab one came from is back.
+  await page.keyboard.press('Escape')
+  expect(await call(page, 'inHeader')).toBe(false)
+  expect(await call(page, 'tabs')).toEqual(['file', 'home', 'insert', 'layout', 'references', 'mailings', 'review', 'view'])
+  expect(await call(page, 'selectedTab')).toBe('insert')
+})
+
+test('a contextual tab is announced when it appears, once, and again when it comes again', async ({ page }) => {
+  await open(page)
+  await call(page, 'focus')
+  await call(page, 'caret', 0, 0)
+  const live = page.locator('.ember-ribbon [role="status"]')
+  await expect(live).toHaveAttribute('aria-live', 'polite')
+  // Every line the region gets, as a screen reader is told of them.
+  await live.evaluate(region => {
+    window.said = []
+    new MutationObserver(() => { if (region.textContent !== '') window.said.push(region.textContent) })
+      .observe(region, { childList: true, characterData: true, subtree: true })
+  })
+  const said = () => page.evaluate(() => window.said)
+  await call(page, 'caretInTable')
+  await expect.poll(said).toEqual(['Tabelle: Registerkarte verfügbar'])
+  // The caret goes on in the table and the states are read again: nothing more is said.
+  await page.keyboard.press('Tab')
+  await call(page, 'refresh', 3)
+  await page.waitForTimeout(150)
+  expect(await said()).toHaveLength(1)
+  // Gone and back, the same line is said again, though the region still had it.
+  await call(page, 'caret', 0, 0)
+  await call(page, 'caretInTable')
+  await expect.poll(said).toEqual(['Tabelle: Registerkarte verfügbar', 'Tabelle: Registerkarte verfügbar'])
+  // A tab that is selected as it appears is told the same way.
+  await call(page, 'caret', 0, 0)
+  await call(page, 'selectTab', 'insert')
+  await command(page, 'header').click()
+  await expect.poll(async () => (await said()).at(-1)).toBe('Kopf- und Fußzeile: Registerkarte verfügbar')
+  // The line does not stay for one who reads the page later.
+  await expect(live).toHaveText('', { timeout: 8000 })
+  expect(await said()).toHaveLength(3)
+})
+
+test('in a strip too narrow for its tabs the tab that appears is in sight', async ({ page }) => {
+  await open(page, { width: 430 })
+  const strip = page.locator('.ember-ribbon__tabs')
+  const inSight = async id => {
+    const [box, around] = [await tab(page, id).boundingBox(), await strip.boundingBox()]
+    return box.x >= around.x - 0.5 && box.x + box.width <= around.x + around.width + 0.5
+  }
+  expect(await strip.evaluate(tabs => tabs.scrollWidth > tabs.clientWidth)).toBe(true)
+  expect(await inSight('home')).toBe(true)
+  await call(page, 'focus')
+  await call(page, 'caretInTable')
+  await expect(tab(page, 'table')).toBeVisible()
+  expect(await inSight('table')).toBe(true)
+  // The tab one works in is still the selected one; the new one is a click away.
+  expect(await call(page, 'selectedTab')).toBe('home')
+  await tab(page, 'table').click()
+  expect(await call(page, 'selectedTab')).toBe('table')
+  expect(await inSight('table')).toBe(true)
+  await call(page, 'caret', 0, 0)
+  expect(await inSight('home')).toBe(true)
+})
+
+// ---------------------------------------------------------------------------------------------------------------------
+// The dialogs (10.7)
+// ---------------------------------------------------------------------------------------------------------------------
+
+const dialog = page => page.locator('dialog.ember-form-dialog[open]')
+const field = (page, name) => dialog(page).locator(`[name="${name}"]`)
+const refusal = page => dialog(page).locator('.ember-dialog-error')
+const ok = page => dialog(page).getByRole('button', { name: 'OK' })
+const painted = page => page.evaluate(() => [...CSS.highlights.values()].flatMap(highlight => [...highlight].map(range => range.toString())))
+// Where the fields of the open dialog begin, each beside its label: one place for all of them, whatever group they
+// are in.
+const fieldEdges = page => dialog(page).evaluate(element => [...new Set(
+  [...element.querySelectorAll('input:not([type="checkbox"]), select')].map(control => {
+    const [field, label] = [control.getBoundingClientRect(), control.closest('label').querySelector('span').getBoundingClientRect()]
+    return label.right <= field.left && label.top < field.bottom && label.bottom > field.top ? Math.round(field.left) : 'apart'
+  }))])
+// The grey pixel of the fixture's picture.
+const pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYGD4DwABBAEAX+XDSwAAAABJRU5ErkJggg=='
+
+test('the link dialog links a text of its own, reads an address as one types it, and edits the link the caret is in', async ({ page }) => {
+  await open(page)
+  await call(page, 'focus')
+  await call(page, 'caret', 14, 14)
+  await call(page, 'selectTab', 'insert')
+  await command(page, 'link').click()
+  await expect(dialog(page)).toHaveAttribute('aria-label', 'Link einfügen')
+  await expect(dialog(page).getByRole('heading')).toHaveText('Link einfügen')
+  // One group of fields needs no name beside the title.
+  await expect(dialog(page).locator('legend')).toHaveCount(0)
+  await expect(dialog(page).locator('label')).toHaveText(['Adresse', 'Anzuzeigender Text', 'QuickInfo'])
+  expect(await fieldEdges(page)).toEqual([expect.any(Number)])
+  await expect(field(page, 'link-address')).toBeFocused()
+  // Without an address it says what is missing, and stays.
+  await page.keyboard.press('Enter')
+  await expect(refusal(page)).toHaveText('Geben Sie eine Adresse ein.')
+  // What a browser would run is no address.
+  await field(page, 'link-address').fill('javascript:alert(1)')
+  await page.keyboard.press('Enter')
+  await expect(refusal(page)).toContainText('javascript:alert(1)')
+  expect(await call(page, 'links')).toEqual([])
+  await field(page, 'link-address').fill('www.example.org')
+  await field(page, 'link-text').fill('Beispiel')
+  await field(page, 'link-title').fill('Ein Beispiel')
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toHaveCount(0)
+  expect(await call(page, 'links')).toEqual(['https://www.example.org|Ein Beispiel|Beispiel'])
+  expect(await call(page, 'text')).toMatch(/^Ein Satz hier\.Beispiel/)
+  expect(await inDocument(page)).toBe(true)
+  // In the link the dialog edits it: its address is there, and there is no text to type.
+  await page.keyboard.press('ArrowLeft')
+  await command(page, 'link').click()
+  await expect(dialog(page)).toHaveAttribute('aria-label', 'Link bearbeiten')
+  await expect(field(page, 'link-address')).toHaveValue('https://www.example.org')
+  await expect(field(page, 'link-title')).toHaveValue('Ein Beispiel')
+  await expect(field(page, 'link-text')).toHaveCount(0)
+  await field(page, 'link-address').fill('name@example.org')
+  await ok(page).click()
+  await expect(dialog(page)).toHaveCount(0)
+  expect(await call(page, 'links')).toEqual(['mailto:name@example.org|Ein Beispiel|Beispiel'])
+  // Escape leaves the link as it is and gives the focus back.
+  await command(page, 'link').click()
+  await field(page, 'link-address').fill('https://example.org/anders')
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  expect(await call(page, 'links')).toEqual(['mailto:name@example.org|Ein Beispiel|Beispiel'])
+  expect(await inDocument(page)).toBe(true)
+  // The arrow beside the button takes the link away.
+  await menu(page, 'link').click()
+  await page.locator('.ember-ribbon [data-command="remove-link"]').click()
+  expect(await call(page, 'links')).toEqual([])
+  // A selected text is linked as it is; it stays painted while the dialog has the page's one selection.
+  await call(page, 'caret', 0, 3)
+  await command(page, 'link').click()
+  await expect(field(page, 'link-text')).toHaveCount(0)
+  expect(await painted(page)).toEqual(['Ein'])
+  await field(page, 'link-address').fill('https://example.org/ein')
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toHaveCount(0)
+  expect(await call(page, 'links')).toEqual(['https://example.org/ein||Ein'])
+  expect(await painted(page)).toEqual([])
+  // And it was one step.
+  await page.keyboard.press('ControlOrMeta+z')
+  expect(await call(page, 'links')).toEqual([])
+})
+
+test('a picture comes by its address with its alternative text, and the selected one shows its own', async ({ page }) => {
+  await open(page)
+  await call(page, 'focus')
+  await call(page, 'caret', 14, 14)
+  await call(page, 'selectTab', 'insert')
+  const ask = async () => {
+    await menu(page, 'picture').click()
+    await page.locator('.ember-ribbon [data-command="picture-url"]').click()
+    await expect(dialog(page)).toHaveAttribute('aria-label', 'Bild aus Adresse')
+  }
+  await ask()
+  await expect(dialog(page).locator('legend')).toHaveCount(0)
+  await expect(dialog(page).locator('label')).toHaveText(['Adresse', 'Alternativtext'])
+  await expect(field(page, 'picture-address')).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(refusal(page)).toHaveText('Geben Sie eine Adresse ein.')
+  // The profile takes pictures over https and as data, and nothing else.
+  await field(page, 'picture-address').fill('ftp://example.org/bild.png')
+  await page.keyboard.press('Enter')
+  await expect(refusal(page)).toContainText('ftp://example.org/bild.png')
+  expect(await call(page, 'pictures')).toBe(1)
+  await field(page, 'picture-address').fill(pixel)
+  await field(page, 'picture-alt').fill('Ein Punkt')
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toHaveCount(0)
+  expect(await call(page, 'pictureTexts')).toEqual([`Ein Punkt|${pixel}`, `Ein Bild|${pixel}`])
+  expect(await inDocument(page)).toBe(true)
+  // With a picture selected the dialog is about that one.
+  await call(page, 'selectPicture')
+  await ask()
+  await expect(field(page, 'picture-address')).toHaveValue(pixel)
+  await expect(field(page, 'picture-alt')).toHaveValue('Ein Punkt')
+  await field(page, 'picture-alt').fill('Ein grauer Punkt')
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toHaveCount(0)
+  expect(await call(page, 'pictureTexts')).toEqual([`Ein grauer Punkt|${pixel}`, `Ein Bild|${pixel}`])
+})
+
+test('the alternative text is a text of several lines under the line that says what to write', async ({ page }) => {
+  await open(page)
+  await call(page, 'focus')
+  await call(page, 'selectPicture')
+  await call(page, 'selectTab', 'picture')
+  await command(page, 'alt-text').click()
+  await expect(dialog(page)).toHaveAttribute('aria-label', 'Alternativtext')
+  const text = field(page, 'picture-alt')
+  await expect(text).toBeFocused()
+  await expect(text).toHaveValue('Ein Bild')
+  expect(await text.evaluate(area => area.tagName)).toBe('TEXTAREA')
+  // The label is a sentence: it stands over the text and is as wide, and the dialog stays a dialog.
+  const [label, area, box] = [await dialog(page).locator('label > span').boundingBox(), await text.boundingBox(), await dialog(page).boundingBox()]
+  expect(label.y + label.height).toBeLessThanOrEqual(area.y + 0.5)
+  expect(Math.abs(label.x - area.x)).toBeLessThan(2)
+  expect(label.width).toBeLessThanOrEqual(area.width + 1)
+  expect(box.width).toBeLessThan(520)
+  // Enter makes a line here; the lines are one text to a screen reader.
+  await text.fill('')
+  await page.keyboard.type('Ein grauer Punkt')
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('auf weißem Grund')
+  await expect(dialog(page)).toHaveCount(1)
+  await ok(page).click()
+  await expect(dialog(page)).toHaveCount(0)
+  expect(await call(page, 'pictureTexts')).toEqual([`Ein grauer Punkt auf weißem Grund|${pixel}`])
+  await expect(page.locator(`${surface} img[alt="Ein grauer Punkt auf weißem Grund"]`)).toHaveCount(1)
+  // The picture is still the selection, and its tab the selected one.
+  expect(await call(page, 'selected')).toBe('picture')
+  expect(await call(page, 'selectedTab')).toBe('picture')
+  // A picture that only decorates has none.
+  await command(page, 'alt-text').click()
+  await field(page, 'picture-alt').fill('')
+  await ok(page).click()
+  await expect(dialog(page)).toHaveCount(0)
+  expect(await call(page, 'pictureTexts')).toEqual([`|${pixel}`])
+})
+
+test('Insert Table asks for the size, and says what a size may be', async ({ page }) => {
+  await open(page)
+  await call(page, 'focus')
+  await call(page, 'caret', 14, 14)
+  await call(page, 'selectTab', 'insert')
+  await menu(page, 'table-grid').click()
+  await page.locator('.ember-ribbon [data-command="insert-table-dialog"]').click()
+  await expect(dialog(page)).toHaveAttribute('aria-label', 'Tabelle einfügen')
+  await expect(dialog(page).locator('legend')).toHaveText(['Tabellengröße'])
+  await expect(dialog(page).locator('label')).toHaveText(['Spaltenanzahl', 'Zeilenanzahl'])
+  await expect(field(page, 'table-columns')).toHaveValue('5')
+  await expect(field(page, 'table-rows')).toHaveValue('2')
+  await expect(field(page, 'table-columns')).toBeFocused()
+  await field(page, 'table-columns').fill('64')
+  await page.keyboard.press('Enter')
+  await expect(refusal(page)).toContainText('63')
+  await field(page, 'table-columns').fill('3')
+  await field(page, 'table-rows').fill('vier')
+  await page.keyboard.press('Enter')
+  await expect(refusal(page)).toContainText('500')
+  expect(await call(page, 'shapes')).toEqual(['2x2'])
+  await field(page, 'table-rows').fill('4')
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toHaveCount(0)
+  expect(await call(page, 'shapes')).toEqual(['4x3', '2x2'])
+  expect(await inDocument(page)).toBe(true)
+})
+
+test('Table Properties shows what the table has and changes what was changed, in one step', async ({ page }) => {
+  await open(page)
+  await call(page, 'focus')
+  await call(page, 'caretInTable')
+  await tab(page, 'table').click()
+  const ask = async () => {
+    await command(page, 'table-properties').click()
+    await expect(dialog(page)).toHaveAttribute('aria-label', 'Tabelleneigenschaften')
+  }
+  const values = () => dialog(page).evaluate(element => Object.fromEntries([...element.querySelectorAll('[name]')]
+    .map(input => [input.name, input.type === 'checkbox' ? (input.indeterminate ? '' : String(input.checked)) : input.value])))
+  await ask()
+  await expect(dialog(page).locator('legend')).toHaveText(['Tabelle', 'Zeile', 'Spalte', 'Zelle'])
+  // Four groups, and their fields in one line.
+  expect(await fieldEdges(page)).toEqual([expect.any(Number)])
+  const before = await values()
+  expect(before).toEqual({
+    'table-width': '', 'table-place': 'start', 'table-indent': '0 cm', 'table-header': 'false',
+    'row-height': '', 'row-rule': 'at-least', 'row-break': 'true', 'column-width': '', 'cell-vertical': 'top',
+  })
+  // Nothing changed, nothing done: no step for undo.
+  const json = await call(page, 'json')
+  await ok(page).click()
+  await expect(dialog(page)).toHaveCount(0)
+  expect(await call(page, 'json')).toBe(json)
+  await ask()
+  await field(page, 'row-height').fill('hoch')
+  await page.keyboard.press('Enter')
+  await expect(refusal(page)).toHaveText('Höhe: keine gültige Maßangabe')
+  expect(await call(page, 'json')).toBe(json)
+  await field(page, 'table-width').fill('50 %')
+  await field(page, 'table-place').selectOption('center')
+  await field(page, 'table-header').check()
+  await field(page, 'row-height').fill('1 cm')
+  await field(page, 'row-rule').selectOption('exactly')
+  await field(page, 'row-break').uncheck()
+  await field(page, 'column-width').fill('3 cm')
+  await field(page, 'cell-vertical').selectOption('center')
+  await ok(page).click()
+  await expect(dialog(page)).toHaveCount(0)
+  expect(await inDocument(page)).toBe(true)
+  // The ribbon's own check for the header row follows.
+  await expect(command(page, 'header-row')).toHaveAttribute('aria-checked', 'true')
+  await ask()
+  expect(await values()).toEqual({
+    ...before,
+    'table-width': '50 %', 'table-place': 'center', 'table-header': 'true',
+    'row-height': '1 cm', 'row-rule': 'exactly', 'row-break': 'false', 'column-width': '3 cm', 'cell-vertical': 'center',
+  })
+  await page.keyboard.press('Escape')
+  await expect(dialog(page)).toHaveCount(0)
+  // All of it was one step.
+  await page.keyboard.press('ControlOrMeta+z')
+  expect(await call(page, 'json')).toBe(json)
 })
 
 // ---------------------------------------------------------------------------------------------------------------------

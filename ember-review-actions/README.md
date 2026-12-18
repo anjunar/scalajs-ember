@@ -32,8 +32,9 @@ This is part of phase WL8 of [the Word-level plan](../docs/WORD-LEVEL-PLAN.md) (
 The display is a view option, no edit: it changes neither the document nor its history. The pane's times are
 written in UTC (`Timestamp.iso`); an application that wants local times draws its own pane over `ReviewPane`.
 
-`ReviewAddition` and `CompareAddition` are `RibbonAddition`s too: in an editor with a ribbon their items stand on its
-Review tab, the reviewing pane on the View tab as well.
+`ReviewAddition`, `CompareAddition` and `ProtectAddition` are `RibbonAddition`s too: in an editor with a ribbon their
+items stand on its Review tab (Compare and Protect in groups of their own after the changes), the reviewing pane on the
+View tab as well.
 
 ## Installation
 

@@ -330,6 +330,61 @@ test('the Word page shows the sample\'s header, footer, contents, notes, review 
   expect(errors).toEqual([])
 })
 
+// The contextual tabs (docs/RIBBON-PLAN.md, 6.2) over the sample: the table's tab comes with the caret and takes no
+// tab away, the picture's with a click and is opened by a double click, the header's is selected on entering and
+// left with Escape; and the ribbon's dialogs (10.7) change the document.
+test('the sample\'s table, picture and header have their tabs, and the ribbon\'s dialogs change it', async ({ page }) => {
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await open(page)
+  const strip = page.locator('.word-host .ember-ribbon').getByRole('tab')
+  const dialog = page.locator('dialog.ember-form-dialog[open]')
+  await expect(strip).toHaveCount(8)
+  await sheets(page).locator('td').first().click()
+  await expect(strip.last()).toHaveText('Tabelle')
+  await expect(tab(page, 'Start')).toHaveAttribute('aria-selected', 'true')
+  await tab(page, 'Tabelle').click()
+  await command(page, 'table-properties').click()
+  await expect(dialog).toHaveAttribute('aria-label', 'Tabelleneigenschaften')
+  await dialog.locator('select[name="table-place"]').selectOption('center')
+  await dialog.getByRole('button', { name: 'OK' }).click()
+  await expect(dialog).toHaveCount(0)
+  await command(page, 'table-properties').click()
+  await expect(dialog.locator('select[name="table-place"]')).toHaveValue('center')
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  // The picture.
+  const picture = sheets(page).locator('img[alt="Abstrakte Landschaft in warmen Abendfarben"]')
+  await picture.click()
+  await expect(strip.last()).toHaveText('Bild')
+  await expect(tab(page, 'Bild')).toHaveAttribute('aria-selected', 'false')
+  await picture.dblclick()
+  await expect(tab(page, 'Bild')).toHaveAttribute('aria-selected', 'true')
+  await command(page, 'alt-text').click()
+  await expect(dialog).toHaveAttribute('aria-label', 'Alternativtext')
+  await dialog.locator('textarea[name="picture-alt"]').fill('Eine Landschaft am Abend')
+  await dialog.getByRole('button', { name: 'OK' }).click()
+  await expect(sheets(page).locator('img[alt="Eine Landschaft am Abend"]')).toBeVisible()
+  // The header, from Insert and back to it.
+  await firstPage(page).click({ position: { x: 300, y: 160 } })
+  await tab(page, 'Einfügen').click()
+  await command(page, 'header').click()
+  await expect(tab(page, 'Kopf- und Fußzeile')).toHaveAttribute('aria-selected', 'true')
+  await page.keyboard.press('Escape')
+  await expect(tab(page, 'Kopf- und Fußzeile')).toHaveCount(0)
+  await expect(tab(page, 'Einfügen')).toHaveAttribute('aria-selected', 'true')
+  // A link by its dialog, at the caret.
+  await firstPage(page).click({ position: { x: 300, y: 160 } })
+  await command(page, 'link').click()
+  await expect(dialog).toHaveAttribute('aria-label', 'Link einfügen')
+  await dialog.locator('input[name="link-address"]').fill('www.example.org')
+  await dialog.locator('input[name="link-text"]').fill('Beispiel')
+  await page.keyboard.press('Enter')
+  await expect(dialog).toHaveCount(0)
+  await expect(sheets(page).locator('a[href="https://www.example.org"]')).toHaveText('Beispiel')
+  expect(errors).toEqual([])
+})
+
 // The File tab is the demo's own (docs/RIBBON-PLAN.md, 6.5): it writes the document as a DOCX file, a download, and
 // opens one from the disk. Nothing leaves the browser.
 test('the File tab saves the document as DOCX and opens it again', async ({ page }) => {

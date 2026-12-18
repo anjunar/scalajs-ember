@@ -3,7 +3,8 @@
 Word's AutoCorrect and AutoFormat As You Type for the document editors: what typing a space, a punctuation mark, a
 quote or Enter corrects in the text before it, each correction a step of the history of its own that undo takes back
 while the typing stays, as in Word. With tracked changes on, the corrections go through the review's commands and
-are tracked. The options dialog is an editor addition, drawn by the browser's and the JavaFX toolbar alike.
+are tracked. The options dialog is an editor addition, drawn by the browser's and the JavaFX toolbar alike; in an
+editor with a ribbon it stands on the File tab, in a group Options, where Word has it under File, Options, Proofing.
 
 | | |
 | --- | --- |
@@ -51,7 +52,7 @@ val autoCorrect = new AutoCorrect(
   AutoCorrectSettings(entries = AutoCorrectSettings.symbols :+ AutoCorrectEntry("mfg", "Mit freundlichen Grüßen"))
 )
 val profile = new DocumentProfile(additions = Vector(autoCorrect.addition))
-// The editor's toolbar: `additions = Vector(new AutoCorrectAddition(autoCorrect))` in its options.
+// The editor's toolbar or ribbon: `additions = Vector(new AutoCorrectAddition(autoCorrect))` in its options.
 ```
 
 ## What it leaves out, by decision

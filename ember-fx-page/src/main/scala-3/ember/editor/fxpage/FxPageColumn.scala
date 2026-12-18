@@ -1076,12 +1076,25 @@ final class FxPageColumn(
       pane.layout()
 
   // A press on a header or footer: a double click makes it live and puts the caret at the point; a
-  // press on a page's copy of the story the selection is in moves the live one there first.
+  // press on a page's copy of the story the selection is in moves the live one there first. A press
+  // beside the live one is the body's, as in the browser's page view: the caret goes there before
+  // the press is read, and that is the pointer's way out of a header (docs/RIBBON-PLAN.md, 6.2).
   private val pressed: EventHandler[MouseEvent] = event =>
     if view != null && event.getButton == MouseButton.PRIMARY then
       val content = view.content.sceneToLocal(event.getSceneX, event.getSceneY)
       val inPane  = pane.sceneToLocal(event.getSceneX, event.getSceneY)
-      storyAt(inPane.getX, inPane.getY).foreach { (story, index) =>
+      val onStory = storyAt(inPane.getX, inPane.getY)
+      if onStory.isEmpty && activeStory.isDefined &&
+        inTextBox(content.getX, content.getY).isEmpty
+      then
+        inBody(content.getX, content.getY).foreach { fragment =>
+          val origin     = view.positions.origin(fragment)
+          val (point, _) = fragment.hit(content.getX - origin.getX, content.getY - origin.getY)
+          view.positions.pointAt(FxLocation(fragment.block.nodeId, point)).foreach { at =>
+            view.session.update(_.select(RangeSelection(at, at)): Unit)
+          }
+        }
+      onStory.foreach { (story, index) =>
         val active = activeStory.contains(story)
         if active || event.getClickCount >= 2 then
           activate(story, index)

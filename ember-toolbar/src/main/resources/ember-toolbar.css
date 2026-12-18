@@ -36,10 +36,13 @@ span.ember-toolbar-field { padding: 0; border: 0; }
 .ember-ribbon-group__controls { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; }
 .ember-form-dialog { max-width: min(36rem, calc(100vw - 4rem)); }
 .ember-form-dialog fieldset { margin: 0 0 1rem; border: 1px solid currentColor; }
-.ember-form-dialog .ember-form-row { display: grid; grid-template-columns: minmax(8rem, auto) 1fr; align-items: center; gap: .5rem; margin-block: .5rem; }
+/* The dialog measures its widest label when it opens, so that the fields of every group stand in one line. */
+.ember-form-dialog .ember-form-row { display: grid; grid-template-columns: var(--ember-form-label, minmax(8rem, auto)) 1fr; align-items: center; gap: .5rem; margin-block: .5rem; }
 .ember-form-dialog .ember-form-row:has(input[type="checkbox"]) { grid-template-columns: auto 1fr; }
 /* A text of several lines has its label over it: the label may be a sentence. */
 .ember-form-dialog .ember-form-row:has(textarea) { grid-template-columns: 1fr; }
+/* The text gives the row its width, and the label breaks to it. */
+.ember-form-dialog .ember-form-row:has(textarea) > span { width: 0; min-width: 100%; }
 .ember-form-dialog textarea { box-sizing: border-box; width: 100%; font: inherit; padding: .5rem; resize: vertical; }
 .ember-form-dialog input[type="checkbox"] { width: auto; }
 .ember-form-dialog select { font: inherit; padding: .4rem; }
