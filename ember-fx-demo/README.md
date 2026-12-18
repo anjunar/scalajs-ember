@@ -25,8 +25,10 @@ section with line numbers, a floating picture and a text box (the hyphenation it
 the demo draws into a folder of its own at start (`WordPictures`), its profile accepting `file:` sources; the folder goes with the program.
 
 Its commands are in the ribbon ([`ember-fx-ribbon`](../ember-fx-ribbon/README.md)), and only there: with the mouse, or with `Alt` or
-`F10` and the key tips. **Datei** is a tab of the demo's own, as an application would add one: it opens and saves DOCX files and
-prints. A click on a picture, or the caret in a table or a header, brings their tabs. The demo
+`F10` and the key tips. **Datei** holds the demo's own groups, as an application would add them: it opens and saves DOCX files and
+prints; the templates and the AutoCorrect options stand on the same tab. A click on a picture, or the caret in a table or a
+header, brings their tabs, and Insert Link, Picture from Address, Alt Text, Insert Table and Table Properties are dialogs
+of the ribbon. The demo
 ships no dictionary, so its spell check knows only the sample's two typos; an application hands the Hunspell checker
 of [`ember-fx-spelling`](../ember-fx-spelling/README.md) instead.
 

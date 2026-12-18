@@ -2,16 +2,18 @@ package ember.editor.fxdemo
 
 import com.anjunar.scalaee.ui.component.Runtime
 import com.anjunar.scalaee.ui.javafx.component.FxRuntime
-import ember.editor.core.TextNode
+import ember.editor.core.{NodeSelection, RangeSelection, TextNode}
 import ember.editor.demo.word.WordSample
 import ember.editor.field.{FieldNode, TocNode}
 import ember.editor.image.ImageNode
+import ember.editor.link.LinkNode
 import ember.editor.note.NoteNode
 import ember.editor.actions.ActionText
 import ember.editor.review.{CommentNode, ReviewCommands, ReviewOverview}
 import ember.editor.reviewactions.{CompareActions, DocumentVersion, DocumentVersions}
-import ember.editor.richtext.RichText
+import ember.editor.richtext.{Flow, RichText}
 import ember.editor.section.{HeaderFooterNode, SectionNode, TextBoxNode}
+import ember.editor.table.TableCellNode
 import ember.editor.fxribbon.FxEditorRibbon
 import ember.editor.fxtestkit.FxTestRuntime
 import ember.editor.history.HistoryCommands
@@ -313,6 +315,110 @@ final class FxDemoSpec extends AnyFunSuite:
         case _                    => false
       }
       assert(on)
+    finally fx { if root != null then Runtime.unmount(root); if stage != null then stage.close() }
+  }
+
+  test(
+    "the sample's table, picture and header have their tabs, and the ribbon's dialogs change it"
+  ) {
+    var stage: Stage                                             = null
+    var root: com.anjunar.scalaee.ui.component.AbstractComponent = null
+    val window                                                   = fx(new DemoWindow)
+    try
+      fx {
+        stage = new Stage()
+        root = FxRuntime.mountRootStage(stage, "Ember on JavaFX", 1280, 900)(window)
+      }
+      val editor            = fx(window.word.editor)
+      val ribbon            = fx(FxEditorRibbon.of(editor).get)
+      def settle(): Unit    = fx(FxTestRuntime.forceCssAndLayout(stage.getScene.getRoot))
+      def strip             = fx(ribbon.model.strip.map(_.id))
+      def selected          = fx(ribbon.model.selected.map(_.id))
+      def show(tab: String) =
+        fx(ribbon.select(tab))
+        settle()
+      def dialog =
+        settle()
+        fx(editor.openDialog).getOrElse(fail("no dialog"))
+      // The caret in the sample's table: its tab comes, and Home stays the one to work in.
+      fx {
+        val document = editor.session.document
+        val cell = document.inDocumentOrder.collectFirst { case cell: TableCellNode => cell.id }.get
+        val caret = Flow.firstCaret(document, document.childrenOf(cell).head).get
+        editor.session.update(_.select(RangeSelection.caret(caret)): Unit)
+      }
+      settle()
+      assert(strip.lastOption.contains("table") && selected.contains("home"))
+      show("table")
+      press(ribbon, "table-properties")
+      assert(fx(dialog.title) == "Tabelleneigenschaften")
+      fx {
+        val place = dialog
+          .control("table-place")
+          .get
+          .asInstanceOf[javafx.scene.control.ComboBox[FormOption]]
+        place.setValue(place.getItems.asScala.find(_.value == "center").get)
+        dialog.applyNow()
+      }
+      settle()
+      assert(fx(editor.openDialog).isEmpty)
+      press(ribbon, "table-properties")
+      assert(fx(dialog.values("table-place")) == "center")
+      fx(dialog.cancelNow())
+      // The picture: selected, it has its tab; its alternative text is a dialog of the ribbon.
+      def picture =
+        fx(editor.session.document.inDocumentOrder.collectFirst { case image: ImageNode =>
+          image
+        }.get)
+      fx(editor.session.update(_.select(NodeSelection(Set(picture.id))): Unit))
+      settle()
+      assert(strip.lastOption.contains("picture"))
+      show("picture")
+      press(ribbon, "alt-text")
+      assert(fx(dialog.title) == "Alternativtext")
+      fx {
+        dialog
+          .control("picture-alt")
+          .get
+          .asInstanceOf[javafx.scene.control.TextArea]
+          .setText("Eine Landschaft am Abend")
+        dialog.applyNow()
+      }
+      settle()
+      assert(picture.alt == "Eine Landschaft am Abend")
+      // The header: Insert's button goes into it and selects its tab; its own button goes back to the
+      // body and to Insert.
+      fx(editor.session.update(_.select(RichText.caretAtStart(editor.session.document).get): Unit))
+      show("insert")
+      press(ribbon, "header")
+      settle()
+      assert(selected.contains("header-footer") && strip.lastOption.contains("header-footer"))
+      press(ribbon, "close-header-footer")
+      settle()
+      assert(selected.contains("insert") && !strip.contains("header-footer"))
+      // A link by its dialog, at the caret.
+      press(ribbon, "link")
+      assert(fx(dialog.title) == "Link einfügen")
+      fx {
+        def field(key: String) =
+          dialog.control(key).get.asInstanceOf[javafx.scene.control.TextField]
+        field("link-address").setText("www.example.org")
+        field("link-text").setText("Beispiel")
+        dialog.applyNow()
+      }
+      settle()
+      val links = fx {
+        val document = editor.session.document
+        document.inDocumentOrder.collect { case link: LinkNode =>
+          link.url.value -> link.children
+            .flatMap(document.node)
+            .collect { case run: TextNode =>
+              run.text
+            }
+            .mkString
+        }.toVector
+      }
+      assert(links.contains("https://www.example.org" -> "Beispiel"), links)
     finally fx { if root != null then Runtime.unmount(root); if stage != null then stage.close() }
   }
 

@@ -2,7 +2,8 @@
 
 The template gallery of the Word profile: a template is a document; a new document is made from one, and a
 document takes the styles of one. Ember brings four templates of its own, in English and German, and an
-application adds its own. The Templates group puts both in the toolbar of the browser and of JavaFX.
+application adds its own. The Templates group puts both in the toolbar of the browser and of JavaFX, and in an editor
+with a ribbon on its File tab: New from Template as a button, Styles from Template as a gallery.
 
 | | |
 | --- | --- |

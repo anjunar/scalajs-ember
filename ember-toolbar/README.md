@@ -90,7 +90,9 @@ keys in rows marked `data-field`, a check box `indeterminate` for a mixed value,
 `data-dialog="apply"` and `data-dialog="cancel"`. A refused form stays open with the reason in its `role="alert"`
 region. Closing it gives the focus back to the editor with its selection. After a field or a dialog has done its
 work the focus goes back to the editor too. The stylesheet has the rules for fields, the ribbon's controls, the
-form dialog and `DocumentEditor`'s frame.
+form dialog and `DocumentEditor`'s frame. The fields of every section stand in one line: the dialog measures its widest
+label when it opens and sets it as `--ember-form-label`, the first column of each row; a section without a name has no
+`<legend>`, and a text of several lines has its label over it.
 
 ## Dialog contract
 

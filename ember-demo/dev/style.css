@@ -264,9 +264,10 @@ a { color: var(--accent); text-underline-offset: 3px; }
 .ember-dialog [role="alert"]:empty { display: none; }
 .ember-form-dialog { max-width: min(36rem, calc(100vw - 4rem)); }
 .ember-form-dialog fieldset { margin: 0 0 1rem; border: 1px solid var(--line); border-radius: 6px; }
-.ember-form-dialog .ember-form-row { display: grid; grid-template-columns: minmax(8rem, auto) 1fr; align-items: center; gap: .5rem; margin-block: .5rem; }
+.ember-form-dialog .ember-form-row { display: grid; grid-template-columns: var(--ember-form-label, minmax(8rem, auto)) 1fr; align-items: center; gap: .5rem; margin-block: .5rem; }
 .ember-form-dialog .ember-form-row:has(input[type="checkbox"]) { grid-template-columns: auto 1fr; }
 .ember-form-dialog .ember-form-row:has(textarea) { grid-template-columns: 1fr; }
+.ember-form-dialog .ember-form-row:has(textarea) > span { width: 0; min-width: 100%; }
 .ember-form-dialog textarea { box-sizing: border-box; width: 100%; font: inherit; line-height: 1.45; padding: .5rem; resize: vertical; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; }
 .ember-form-dialog input[type="checkbox"] { width: auto; }
 .ember-form-dialog select { font: inherit; padding: .4rem; color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 5px; }

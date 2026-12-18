@@ -14,7 +14,8 @@ same control.
 | Scala package | `ember.editor.fxribbon` |
 | Production dependencies | the JVM rows of `scala-ee-ui-ember-ribbon-core` and `-actions`, `-fx-document-control`, `-fx-input` |
 
-This is phase RB3 of [the ribbon's plan](../docs/RIBBON-PLAN.md) (sections 7 to 12 and 14): the classic ribbon.
+These are phases RB3 and RB5 of [the ribbon's plan](../docs/RIBBON-PLAN.md) (sections 6.2, 7 to 12 and 14): the classic
+ribbon with its contextual tabs.
 
 ## Switching it on
 
@@ -72,8 +73,18 @@ grow.
 `Alt+Shift`, `Alt+Tab` and a character typed by its number, and waits for nothing while an input method composes; in a
 window with a `MenuBar`, plain `Alt` and `F10` stay the menu bar's.
 
+**Contextual tabs.** As in the browser: Table, Picture and Header & Footer stand after the fixed tabs while their
+context holds, in the accent until selected; Header & Footer is selected on entering, and its Close button, `Escape` in
+the document and a click in the body lead back to the body and to the tab one came from. A tab that appears is brought
+into sight in a narrow strip. JavaFX has nothing that makes a screen reader speak by itself, so a tab appears silently
+here.
+
 **Popups** are JavaFX popups with the ribbon's own look, placed inside the screen by the browser's rule and never over the
 control that opened them. A press beside one closes it and reaches what it is on.
+
+**Dialogs.** Insert Link and Edit Link, Picture from Address, Alt Text, Insert Table and Table Properties are forms of
+[`ember-actions`](../ember-actions/README.md), shown by the editor as its font dialog is (`FxFormDialog`): window-modal,
+`Enter` applies, `Escape` cancels, what cannot be read stays with its reason, and the focus goes back to the document.
 
 A control that cannot be used stays in the order of the arrow keys and tells assistive technology that it is disabled;
 it is not a disabled node of JavaFX, which would take no focus.
@@ -82,8 +93,11 @@ it is not a disabled node of JavaFX, which would take no focus.
 
 `FxEditorRibbonSpec` (24, in a shown window, over a real editor): every control of every tab met with the arrow keys
 against the golden list (`ember-ribbon-core/src/test/golden/word-ribbon-walk.de.txt`) that the browser's tests walk too,
-the layouts at eleven widths against the solver, popups at the screen's corners, the focus, the keys with the sequences
-of `AltGr`, `Alt+Shift` and `Alt+Tab`, fields, contexts, a dark window. Cancelled where there is no display.
+the layouts at eleven widths against the solver for the fixed and the contextual tabs, popups at the screen's corners,
+the focus, the keys with the sequences of `AltGr`, `Alt+Shift` and `Alt+Tab`, fields, contexts, a dark window.
+`FxRibbonContextSpec` (3): a header left by its button, by `Escape` and by a click in the body, a table in a header, a
+narrow strip. `FxRibbonDialogSpec` (5): the five dialogs, as the browser's tests do them. Cancelled where there is no
+display.
 
 ## Related modules
 

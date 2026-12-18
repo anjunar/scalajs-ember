@@ -45,7 +45,8 @@ not split (WL9), and a control or picture in a later part is a snapshot.
 
 Every page shows the header and footer its section gives it. A story is mounted once (`FxDocumentView.mountStory`)
 and stands live on one page; the other pages show `FxContainerMirror` copies whose page fields show their own page's
-number. A double click on a copy makes the story live there; while the selection is outside it, it is drawn faint.
+number. A double click on a copy makes the story live there; while the selection is outside it, it is drawn faint. A
+press on the live story stays in it, and a press beside it goes to the body, as in the browser.
 The chrome of a page (`FxPageBox.showChrome`) holds these areas, the short line above the notes of a column and the
 lines between columns where a section wants them; assistive technology reads the live areas only. A footnote stands
 at the foot of the column its reference is on, numbered, and moves with it; endnotes follow the last block; the

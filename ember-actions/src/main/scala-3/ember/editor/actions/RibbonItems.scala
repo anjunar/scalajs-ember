@@ -249,11 +249,13 @@ private[actions] final class RibbonItems(
       .flatMap(Links.linkAt(session.document, _))
 
   /** Links the selection, or retargets the link the caret is in. At a caret outside a link, `shown`
-    * is typed first and linked, as Word's dialog does with its text to display.
+    * is typed first and linked, as Word's dialog does with its text to display; the caret stands
+    * behind the new link then, so that what is typed next is no part of it.
     */
   def setLink(url: LinkUrl, title: Option[String], shown: String): Either[EditorError, Unit] =
     run("link") { tx =>
-      val typed = tx.selection match
+      // Whether the link's text was typed here; none where that failed.
+      val typed: Option[Boolean] = tx.selection match
         case Some(range: RangeSelection) if range.isCollapsed && linkAt.isEmpty && shown.nonEmpty =>
           tx.dispatch(RichText.InsertText, shown)
           (range.focus, tx.selection) match
@@ -261,16 +263,33 @@ private[actions] final class RibbonItems(
               after.focus match
                 case Point.Text(run, end, _) =>
                   val start = end - shown.length
-                  start >= 0 && tx
-                    .select(
-                      RangeSelection(Point.textBefore(run, start), Point.textBefore(run, end))
-                    )
-                    .isRight
-                case _ => false
-            case _ => false
-        case _ => true
-      typed && tx.dispatch(LinkCommands.SetLink, LinkTarget(url, title)) == CommandResult.Handled
+                  Option.when(
+                    start >= 0 && tx
+                      .select(
+                        RangeSelection(Point.textBefore(run, start), Point.textBefore(run, end))
+                      )
+                      .isRight
+                  )(true)
+                case _ => None
+            case _ => None
+        case _ => Some(false)
+      typed.exists { own =>
+        tx.dispatch(LinkCommands.SetLink, LinkTarget(url, title)) == CommandResult.Handled &&
+        (!own || behindLink(tx))
+      }
     }
+
+  // The caret behind the link the selection ends in, where the paragraph goes on.
+  private def behindLink(tx: Transaction): Boolean =
+    val document = tx.document
+    val behind   =
+      for
+        focus  <- tx.selection.collect { case range: RangeSelection => range.focus }
+        link   <- Links.linkAt(document, focus)
+        parent <- document.parentOf(link.id)
+        at     <- document.indexOfChild(link.id)
+      yield Point.childrenBefore(parent, at + 1)
+    behind.forall(point => tx.select(RangeSelection.caret(point)).isRight)
 
   // ---------------------------------------------------------------------------------------------
   // The paragraph

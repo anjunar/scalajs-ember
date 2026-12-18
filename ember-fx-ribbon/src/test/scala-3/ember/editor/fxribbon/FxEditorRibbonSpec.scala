@@ -96,8 +96,8 @@ final class FxEditorRibbonSpec extends AnyFunSuite:
 
   test("The layouts follow the width as the solver says for the measured widths"):
     FxRibbonFixture(new FxRibbonFixture()) { f =>
-      val shown = Vector.newBuilder[String]
-      for tab <- f.tabs do
+      val shown                      = Vector.newBuilder[String]
+      def measure(tab: String): Unit =
         // Every layout of the tab is built, measured and chosen in one go (S-RB1).
         val took = fx {
           val from = System.nanoTime
@@ -143,6 +143,21 @@ final class FxEditorRibbonSpec extends AnyFunSuite:
             )
             val widths = f.ribbon.widths.map(_.map(_.round).mkString("/")).mkString(" ")
             shown += s"$tab: widest from $widest, none collapsed from $open; $widths"
+          // From 960 pixels on no tab collapses a group (7.5).
+          if width >= 960 then assert(!f.ribbon.layouts.exists(_._2 < 0), s"$tab $width")
+        f.resize(1500)
+      f.tabs.foreach(measure)
+      // The contextual tabs, each while its context holds (6.2).
+      f.caretInTable()
+      measure("table")
+      fx(f.session.update(_.select(NodeSelection(Set(f.picture.id))): Unit))
+      measure("picture")
+      f.caret(0)
+      fx(f.ribbon.select("insert"))
+      f.settle()
+      f.click(f.command("header"))
+      measure("header-footer")
+      f.click(f.command("close-header-footer"))
       // What a change of the selection costs: the states of the visible tab, read again.
       fx(f.ribbon.select("home"))
       f.caret(0, 3)
