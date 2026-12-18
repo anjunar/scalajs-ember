@@ -277,6 +277,57 @@ final class FxDocumentViewsSpec extends AnyFlatSpec with Matchers:
     finally f.dispose()
   }
 
+  "A dark page" should "show automatic colours as the theme's and the document's so that they read" in {
+    val dark = FxDocumentViews.theme.copy(
+      textColor = FxColor.web("#e6e7ec"),
+      background = FxColor.web("#1b1c22")
+    )
+    val auto = Border(BorderStyle.Single, pt(1))
+    val blue = Border(BorderStyle.Single, pt(1), Color.rgb(0x2f5496))
+    val f    = FxDocumentFixture.of(
+      Vector("p", "t"),
+      paragraph(
+        "p",
+        FormatSet.of(BorderTop(auto), BorderBottom(blue), Shading(Color.rgb(0xd9e2f3))),
+        ("plain", "schlicht", MarkSet.empty),
+        ("black", "schwarz", MarkSet.of(TextColor(Color.rgb(0)))),
+        ("blue", "blau", MarkSet.of(TextColor(Color.rgb(0x2f5496)))),
+        ("mark", "gelb", MarkSet.of(Highlight(Color.rgb(0xffff00))))
+      ) ++ Vector(
+        TableNode(NodeId("t"), Vector(NodeId("row")), header = false),
+        TableRowNode(NodeId("row"), Vector(NodeId("c"))),
+        TableCellNode(
+          NodeId("c"),
+          Vector(NodeId("cp")),
+          format = FormatSet.of(CellShading(Color.rgb(0xd9e2f3)))
+        )
+      ) ++ plain("cp", "Zelle"),
+      theme = dark
+    )
+    try
+      val named             = FxColor.rgb(0x2f, 0x54, 0x96)
+      val shading           = FxColor.rgb(0xd9, 0xe2, 0xf3)
+      val frame             = f.frame("p").asInstanceOf[Region]
+      val cell              = f.fx(f.view.viewFor(NodeId("c")).get.asInstanceOf[FxBlocks].box)
+      def fill(box: Region) = f.fx(box.getBackground.getFills.get(0).getFill)
+      f.fx(f.textOf("p", "schlicht").getFill) shouldBe dark.textColor
+      f.fx(f.textOf("p", "schwarz").getFill) shouldBe dark.ink(FxColor.BLACK)
+      f.fx(f.textOf("p", "blau").getFill) shouldBe dark.ink(named)
+      dark.ink(named) should not be named
+      val stroke = f.fx(frame.getBorder.getStrokes.get(0))
+      stroke.getTopStroke shouldBe dark.textColor
+      stroke.getBottomStroke shouldBe dark.ink(named)
+      fill(frame) shouldBe dark.fill(shading)
+      fill(cell) shouldBe dark.fill(shading)
+      dark.fill(shading).getBrightness should be < 0.5
+      f.fx(layers(f, "p")._1.map(_.getFill)) shouldBe Vector(dark.fill(FxColor.rgb(0xff, 0xff, 0)))
+      // The document keeps the colours it names.
+      f.session.document.node(NodeId("black")).collect { case run: TextNode =>
+        run.marks
+      } shouldBe Some(MarkSet.of(TextColor(Color.rgb(0))))
+    finally f.dispose()
+  }
+
   /** A table of three rows and three columns, `a` merged over two rows and two columns. */
   private def merged(format: FormatSet = FormatSet.empty): FxDocumentFixture =
     def cell(name: String, spans: FormatSet = FormatSet.empty): Vector[EditorNode] =

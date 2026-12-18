@@ -81,7 +81,7 @@ On the JavaFX application thread, in a forked JVM, in a window; cancelled withou
 
 `FxDocumentViewsSpec` checks each property the flow view shows: alignment, indents, space before and after, first
 line and hanging indent, line spacing, borders and shading, tab stops, contextual spacing and border groups between
-neighbours, every character property, a table cell, and a style change that redraws every paragraph it reaches. The
+neighbours, every character property, a table cell, a dark page, and a style change that redraws every paragraph it reaches. The
 emulations are checked by their geometry and by the pixels of a snapshot.
 
 ## Related modules

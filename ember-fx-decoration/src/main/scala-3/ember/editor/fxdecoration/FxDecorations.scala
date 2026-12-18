@@ -136,7 +136,7 @@ final class FxDecorations private (
       Option.when(shape.nonEmpty)(filled(FxPositionMap.translate(shape, dx, dy), color))
     }
     val under = style.underline.toVector.flatMap { line =>
-      val color = line.color.map(FxDecorations.color).getOrElse(Color.BLACK)
+      val color = line.color.map(FxDecorations.color).getOrElse(lineColor)
       FxTextBlock.rectangles(fragment.underlineShape(start, end)).flatMap {
         case (left, top, right, bottom) =>
           FxTextBlock.stroke(
@@ -147,13 +147,17 @@ final class FxDecorations private (
       }
     }
     val strike = Option.when(style.strike)(()).toVector.flatMap { _ =>
-      val color = style.color.map(FxDecorations.color).getOrElse(Color.BLACK)
+      val color = style.color.map(FxDecorations.color).getOrElse(lineColor)
       FxTextBlock.rectangles(fragment.strikeShape(start, end)).flatMap {
         case (left, top, right, bottom) =>
           FxTextBlock.stroke(FxStroke.Single, (left + dx, top + dy, right + dx, bottom + dy), color)
       }
     }
     back ++ under ++ strike
+
+  // A line that names no colour: black, on a dark page the text's.
+  private def lineColor: Color =
+    if view.theme.isDark then view.theme.textColor else Color.BLACK
 
   private def filled(elements: Vector[PathElement], color: DecorationColor): Path =
     val path = new Path(elements*)

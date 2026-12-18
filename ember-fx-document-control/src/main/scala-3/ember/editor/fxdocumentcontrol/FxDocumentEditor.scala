@@ -9,7 +9,7 @@ import ember.editor.clipboard.{ClipboardCodec, ClipboardExtension}
 import ember.editor.core.*
 import ember.editor.decoration.{DecorationLayer, SpellChecker, SpellingDecorations}
 import ember.editor.document.{DocumentProfile, DocumentSpelling}
-import ember.editor.fx.FxViewOptions
+import ember.editor.fx.{FxTheme, FxViewOptions}
 import ember.editor.fxdecoration.FxDecorations
 import ember.editor.fxdocument.{FxDocumentPages, FxDocumentViews, FxPagedView}
 import ember.editor.fxstandard.FxTableColumnResize
@@ -114,6 +114,8 @@ final class FxDocumentEditor private (
   private var rulerBar: Option[FxDocumentRuler]    = None
   private var rulerWatch: Subscription             = Subscription.cancelled
   private var zoomLevel                            = 1.0
+  private var themeInUse: FxTheme                  = FxDocumentViews.theme
+  private var themeWaits                           = false
   private var laidOut: Subscription                = Subscription.cancelled
   // The flow view's notes after the body, while the continuous view is shown (WL6).
   private var flowFollow: Subscription = Subscription.cancelled
@@ -405,6 +407,8 @@ final class FxDocumentEditor private (
         report("")
         if changes.nonEmpty then changePause.playFromStart()
       refreshStatus(wordsNow = false)
+      // Not inside the commit: the view that is to go still hears of it.
+      if themeWaits then Platform.runLater(() => if !isDisposed && themeWaits then showTheme())
     }
     refreshStatus(wordsNow = true)
 
@@ -441,7 +445,7 @@ final class FxDocumentEditor private (
       editorComponent = FxEditableComponent.editor(
         session,
         support,
-        FxDocumentViews.theme,
+        themeInUse,
         FxViewOptions(),
         inputOptions
       ) {}
@@ -536,18 +540,62 @@ final class FxDocumentEditor private (
     if editorComponent != null && on != showsPages && pageSupport.isDefined &&
       editorComponent.input.composing.isEmpty
     then
-      val focused = hasFocus
-      unmountView()
-      mountView(on)
-      if focused then
-        // The view's content is in the scene once its scroll pane has a skin.
-        editorComponent.node.applyCss()
-        editorComponent.view.content.requestFocus()
-        if !hasFocus then Platform.runLater(() => if !isDisposed then focus())
-      refreshCommands()
-      refreshStatus(wordsNow = false)
+      remountView(on)
       switched.foreach(_(on))
     showsPages
+
+  // The editable view made again over the session: with the focus if the editor had it, and
+  // read-only if it was.
+  private def remountView(pages: Boolean): Unit =
+    val focused = hasFocus
+    val mode    = editorComponent.input.mode
+    unmountView()
+    mountView(pages)
+    if mode != editorComponent.input.mode then editorComponent.input.mode = mode
+    themeWaits = false
+    if focused then
+      // The view's content is in the scene once its scroll pane has a skin.
+      editorComponent.node.applyCss()
+      editorComponent.view.content.requestFocus()
+      if !hasFocus then Platform.runLater(() => if !isDisposed then focus())
+    refreshCommands()
+    refreshStatus(wordsNow = false)
+
+  /** The fonts and colours the document is shown in: a Word document's, `FxDocumentViews.theme`,
+    * unless an application sets its own.
+    */
+  def theme: FxTheme = themeInUse
+
+  /** Shows the document in other fonts and colours, for an application that follows a light and a
+    * dark theme: `editor.theme = FxDocumentViews.theme.copy(background = ..., textColor = ...)`,
+    * before the editor is mounted or at any time after. The document does not change. On a dark
+    * page it is drawn with the colours it names as `FxTheme.ink` and `FxTheme.fill` show them; its
+    * automatic colours are the theme's.
+    *
+    * The session stays, with its document, its selection and its history, and so does the place the
+    * view is scrolled to; the editable view is made again over it. While an input method composes
+    * the theme waits until it is done. The sheets of the pages have colours of their own
+    * (`FxPageOptions` of `ember-fx-page`).
+    */
+  def theme_=(value: FxTheme): Unit =
+    if value != themeInUse then
+      themeInUse = value
+      if editorComponent != null then
+        if editorComponent.input.composing.isEmpty then showTheme() else themeWaits = true
+
+  private def showTheme(): Unit =
+    if editorComponent.input.composing.isEmpty then
+      val place = editorComponent.view.scrollPane.getVvalue
+      remountView(showsPages)
+      val shown              = editorComponent.view
+      def scrollBack(): Unit =
+        holder.node.layout()
+        shown.scrollPane.setVvalue(place)
+      shown.scrollPane.applyCss()
+      scrollBack()
+      // The content knows its height at its width only after a second layout, which it asks for in
+      // the first (F-FX1-8).
+      Platform.runLater(() => if !shown.isDisposed then scrollBack())
 
   /** Whether the focus is in the editable view: its scene's focus owner is the view or in it. */
   def hasFocus: Boolean =

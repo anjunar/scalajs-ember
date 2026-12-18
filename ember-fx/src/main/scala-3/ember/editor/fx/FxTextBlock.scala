@@ -258,7 +258,7 @@ final class FxTextBlock(
           .map(color =>
             new Background(
               new BackgroundFill(
-                color,
+                context.theme.fill(color),
                 if next.corner > 0 then new CornerRadii(next.corner) else CornerRadii.EMPTY,
                 null
               )
@@ -634,12 +634,13 @@ final class FxTextBlock(
       val to   = displayIndex(end)
       style.background.foreach { color =>
         val path = new Path(flow.getRangeShape(from, to, false)*)
-        path.setFill(color)
+        path.setFill(context.theme.fill(color))
         path.setStroke(null)
         back += path
       }
       style.decoration.foreach { decoration =>
-        val color = decoration.color.getOrElse(style.color.in(context.theme))
+        val color =
+          decoration.color.fold(style.color.in(context.theme))(context.theme.ink)
         FxTextBlock.rectangles(flow.getUnderlineShape(from, to).toVector).foreach { line =>
           front ++= FxTextBlock.stroke(decoration.stroke, line, color)
         }

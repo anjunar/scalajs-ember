@@ -31,7 +31,7 @@ text blocks' order (`textBlockIndex`).
 | `FxBlocks`, `FxPaneView`, `FxLeafView` | Containers of blocks, a container with its own layout, a block without children |
 | `FxPositionMap`, `FxLocation`, `FxTextFragment` | Model points to flow indices and back, shapes for caret and ranges, hit tests; the picture or field under a point (`atomAt`) and where it is drawn (`atomBoundsOf`), a page view's floating pictures among them |
 | `FxViewportCull`, `FxBlockCull`, `FxBand` | Which blocks are visible: only those near the viewport |
-| `FxTheme`, `FxTextStyle`, `FxTextColor`, `FxBlockStyle` | Fonts, colours and spacing, without CSS |
+| `FxTheme`, `FxTextStyle`, `FxTextColor`, `FxBlockStyle` | Fonts, colours and spacing, without CSS. A theme whose text is lighter than its background is a dark one (`isDark`, 3.5): on it a colour the document names is shown lighter (`ink`, for text and lines) or darker (`fill`, for shadings and highlights) in its hue where it could not be read, with a contrast of 4.5 to 1 at least; the document keeps its colours |
 | `FxImages` | The image cache of inline images |
 | `FxLoading` | A node that shows a stand-in until what it shows has loaded, and says when it is there: a view that keeps measures, as the page view does, measures its block again (3.5, F-WL11-2) |
 

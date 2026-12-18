@@ -5,6 +5,7 @@ import ember.editor.fxtestkit.FxTestRuntime
 import ember.editor.richtext.*
 import javafx.scene.Node
 import javafx.scene.layout.Region
+import javafx.scene.paint.Color
 import javafx.scene.text.Text
 import org.scalatest.flatspec.AnyFlatSpec
 import org.scalatest.matchers.should.Matchers
@@ -37,6 +38,61 @@ final class FxCoreSpec extends AnyFlatSpec with Matchers {
       text.getFill shouldBe theme.linkColor
     }
   }
+
+  "A light theme" should "show the colours a document names as they are" in {
+    val blue = Color.web("#2f5496")
+    Seq(Color.BLACK, Color.WHITE, Color.YELLOW, blue).foreach { color =>
+      theme.ink(color) shouldBe color
+      theme.fill(color) shouldBe color
+    }
+    theme.isDark shouldBe false
+  }
+
+  "A dark theme" should "lighten what could not be read, darken light surfaces and keep the rest" in {
+    val dark = theme.copy(textColor = Color.web("#e6e7ec"), background = Color.web("#1b1c22"))
+    dark.isDark shouldBe true
+    // Black is the text's colour, white on a surface the page's.
+    near(dark.ink(Color.BLACK), dark.textColor)
+    near(dark.fill(Color.WHITE), dark.background)
+    // A colour keeps its hue and can be read: a heading's dark blue, a highlight's yellow.
+    val blue = Color.web("#2f5496")
+    dark.ink(blue).getHue shouldBe blue.getHue +- 2.0
+    contrast(dark.ink(blue), dark.background) should be >= 4.5
+    contrast(blue, dark.background) should be < 4.5
+    dark.fill(Color.YELLOW).getHue shouldBe Color.YELLOW.getHue +- 2.0
+    contrast(dark.textColor, dark.fill(Color.YELLOW)) should be >= 4.5
+    // What reads already stays: light text, a dark surface under it.
+    dark.ink(Color.YELLOW) shouldBe Color.YELLOW
+    dark.fill(blue) shouldBe blue
+    // Every colour of the cube can be read as text, and text on it as a surface.
+    for
+      r <- 0 to 4
+      g <- 0 to 4
+      b <- 0 to 4
+    do
+      val color = Color.color(r / 4.0, g / 4.0, b / 4.0)
+      withClue(color) {
+        contrast(dark.ink(color), dark.background) should be >= 4.49
+        contrast(dark.textColor, dark.fill(color)) should be >= 4.49
+      }
+    // A translucent colour stays one.
+    dark.ink(Color.rgb(0, 0, 0, 0.5)).getOpacity shouldBe 0.5 +- 0.01
+  }
+
+  private def near(one: Color, other: Color): Unit =
+    one.getRed shouldBe other.getRed +- 0.05
+    one.getGreen shouldBe other.getGreen +- 0.05
+    one.getBlue shouldBe other.getBlue +- 0.05
+
+  /** The contrast ratio of WCAG 2.2. */
+  private def contrast(one: Color, other: Color): Double =
+    def luminance(color: Color): Double =
+      def linear(part: Double): Double =
+        if part <= 0.04045 then part / 12.92 else math.pow((part + 0.055) / 1.055, 2.4)
+      0.2126 * linear(color.getRed) + 0.7152 * linear(color.getGreen) +
+        0.0722 * linear(color.getBlue)
+    val all = Seq(luminance(one), luminance(other))
+    (all.max + 0.05) / (all.min + 0.05)
 
   "The keyed placement" should "move only what moved, and leave a list in order" in {
     fx {

@@ -35,6 +35,7 @@ the view buttons and the zoom, as the browser's does.
 | `session`, `history`, `actions`, `toolbar`, `editor` | The parts, for an application's own menus and commands |
 | `decorations`, `find`, `spelling`, `spellingMenu` | The decoration layer, the search of the Find and Replace dialog, the spell check if the options give a dictionary, its menu while it shows |
 | `status` | The status line's text |
+| `theme`, `theme_=` | The fonts and colours the document is shown in (3.5), `FxDocumentViews.theme` to begin with: set before the editor is mounted or at any time after, with the session, the selection, the focus, read-only and the place scrolled to kept. While an input method composes it waits |
 | `pages`, `showsPages`, `canShowPages`, `showPages(on)`, `onViewSwitch` | Pages or the continuous view, switched with the selection, the focus and the history kept |
 | `zoom`, `setZoom(value)`, `documentStatus`, `statusBarComponent` | The pages' scale (10 % to 500 %, kept over a switch), what the status bar shows, the bar |
 | `ruler` | The ruler, where an addition gives one: it shows while the editor shows pages |
@@ -47,6 +48,22 @@ Ctrl+F and Ctrl+H open the Find and Replace dialog, which stays open beside the 
 again. JavaFX has no spell checker of its own: with a dictionary (`FxDocumentEditorOptions(spelling = Some(checker))`,
 Hunspell's through [`ember-fx-spelling`](../ember-fx-spelling/README.md)) misspelt words get a wavy line, and the context menu over one offers its
 suggestions and Ignore All.
+
+### A dark page
+
+An application that follows a light and a dark theme gives the editor its colours; the document does not change:
+
+```scala
+editor.theme = FxDocumentViews.theme.copy(
+  textColor = Color.web("#e6e7ec"),
+  background = Color.web("#1b1c22"),
+  caretColor = Color.web("#e6e7ec")
+)
+```
+
+Text, lines and borders whose colour is automatic take the theme's; what the document colours itself stays readable
+(`FxTheme.ink` and `FxTheme.fill` of [`ember-fx`](../ember-fx/README.md)). The command surface is the application's CSS.
+The sheets of the pages have their own colours (`FxPageOptions` of [`ember-fx-page`](../ember-fx-page/README.md)).
 
 ### Another command surface
 
@@ -84,9 +101,9 @@ Not released yet (WL2 of the word-processor plan).
 
 ## Tests
 
-`FxDocumentEditorSpec` (14, in a shown window): the toolbar's groups and fields with the state of the selection, a tab
+`FxDocumentEditorSpec` (16, in a shown window): the toolbar's groups and fields with the state of the selection, a tab
 and bold, the size box, the gallery and alignment, the font dialog applied and refused, the paragraph dialog with a
-hanging indent, Word's keys, undo, the JSON and read-only, a table, Find and Replace, spelling with a word list; with
+hanging indent, Word's keys, undo, the JSON and read-only, another theme, a table, Find and Replace, spelling with a word list; with
 pages (WL5) the switch to the flow view and back, the continuous view only, the status bar and the zoom, the Layout
 group and Page Setup, the ruler. Cancelled where there is no display.
 

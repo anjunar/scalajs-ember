@@ -105,7 +105,11 @@ object FxFormatting:
 
   /** The border of a box: one stroke per side, none where a side has no border. */
   def border(box: BlockBox): Option[javafx.scene.layout.Border] =
-    sides(box.top, box.start, box.bottom, box.end)
+    border(box, FxDocumentViews.theme)
+
+  /** The border of a box on a theme's page. */
+  def border(box: BlockBox, theme: FxTheme): Option[javafx.scene.layout.Border] =
+    sides(box.top, box.start, box.bottom, box.end, theme)
 
   /** A border of four sides: one stroke per side, none where a side has no border. */
   def sides(
@@ -114,12 +118,24 @@ object FxFormatting:
       bottom: Option[Border],
       end: Option[Border]
   ): Option[javafx.scene.layout.Border] =
+    sides(top, start, bottom, end, FxDocumentViews.theme)
+
+  /** A border of four sides on a theme's page: a side whose colour is automatic is black, on a dark
+    * page in the colour of the text.
+    */
+  def sides(
+      top: Option[Border],
+      start: Option[Border],
+      bottom: Option[Border],
+      end: Option[Border],
+      theme: FxTheme
+  ): Option[javafx.scene.layout.Border] =
     if top.isEmpty && bottom.isEmpty && start.isEmpty && end.isEmpty then None
     else
       def paint(side: Option[Border]): FxColor = side.fold(FxColor.TRANSPARENT)(found =>
         found.color match
-          case rgb: Color.Rgb => color(rgb)
-          case Color.Auto     => FxColor.BLACK
+          case rgb: Color.Rgb => theme.ink(color(rgb))
+          case Color.Auto     => if theme.isDark then theme.textColor else FxColor.BLACK
       )
       def style(side: Option[Border]): BorderStrokeStyle =
         side.fold(BorderStrokeStyle.NONE)(found =>
@@ -278,7 +294,7 @@ object FxFormatting:
       alignment = alignment(format.alignment),
       lineSpacing = spacing,
       margin = new Insets(px(box.spaceBefore), px(box.marginEnd), px(box.spaceAfter), start),
-      border = border(box),
+      border = border(box, theme),
       firstLine = px(box.firstLine),
       tabs = tabs(
         format.tabStops.filterNot(_.align == TabAlign.Bar).map(_.position),

@@ -169,10 +169,15 @@ final class FxDocumentViews(
     ): Unit =
       FxTableCellView.update(view, node, context)
       view match
-        case shown: FxTableCellView if !node.covered => look(shown, node, document)
+        case shown: FxTableCellView if !node.covered => look(shown, node, document, context.theme)
         case _                                       => ()
 
-  private def look(view: FxTableCellView, node: TableCellNode, document: DocumentRead): Unit =
+  private def look(
+      view: FxTableCellView,
+      node: TableCellNode,
+      document: DocumentRead,
+      theme: FxTheme
+  ): Unit =
     val context = contextOf(document)
     val placed  = Tables.contextOfCell(document, node.id)
     val table = placed.fold(FormatSet.empty)(at => context.table(document, at.grid.table.id).format)
@@ -194,13 +199,14 @@ final class FxDocumentViews(
         top.filter(_ => first || own.exists(_.top.isDefined)),
         start.filter(_ => leftmost || own.exists(_.start.isDefined)),
         bottom,
-        end
+        end,
+        theme
       )
     }
     val space = TableLooks.margins(table, format)
     view.frame(
       format.get(CellShading).map(_.fill).collect { case rgb: Color.Rgb =>
-        FxFormatting.color(rgb)
+        theme.fill(FxFormatting.color(rgb))
       },
       border,
       new Insets(
@@ -342,7 +348,8 @@ final class FxDocumentViews(
 object FxDocumentViews:
 
   /** The theme of a Word document: text black where its colour is automatic, as Word draws it, and
-    * the default template's font where a run names none.
+    * the default template's font where a run names none. An application's own page, a dark one for
+    * instance, is this theme with other colours (`FxDocumentViews.theme.copy(...)`).
     */
   val theme: FxTheme = FxTheme(
     fontFamily = "Calibri",

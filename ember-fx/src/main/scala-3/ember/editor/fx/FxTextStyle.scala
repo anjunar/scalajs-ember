@@ -13,13 +13,13 @@ enum FxTextColor:
   case Muted
   case Custom(color: Color)
 
-  /** The colour in a theme. */
+  /** The colour in a theme: one of its own as the theme's page can show it ([[FxTheme.ink]]). */
   def in(theme: FxTheme): Color = this match
     case FxTextColor.Text          => theme.textColor
     case FxTextColor.Link          => theme.linkColor
     case FxTextColor.Code          => theme.codeColor
     case FxTextColor.Muted         => theme.mutedColor
-    case FxTextColor.Custom(color) => color
+    case FxTextColor.Custom(color) => theme.ink(color)
 
 /** How a line under text is drawn where JavaFX's own underline, single and in the text's colour, is
   * not enough (docs/WORD-LEVEL-PLAN.md, section 8).

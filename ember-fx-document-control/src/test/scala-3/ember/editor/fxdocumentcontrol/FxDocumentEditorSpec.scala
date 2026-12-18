@@ -10,6 +10,7 @@ import ember.editor.format.*
 import ember.editor.fxpage.FxPageViews
 import ember.editor.pageactions.PageActions
 import ember.editor.fx.FxPositionMap
+import ember.editor.fxdocument.FxDocumentViews
 import ember.editor.fxtestkit.FxTestRuntime
 import ember.editor.section.{SectionCommands, SectionNode, SectionStart}
 import ember.editor.fxtoolbar.FxEditorToolbar
@@ -18,6 +19,8 @@ import ember.editor.toolbar.FormOption
 import javafx.event.Event
 import javafx.scene.control as jfxc
 import javafx.scene.input.{KeyCode, KeyEvent, MouseButton, MouseEvent}
+import javafx.scene.paint.Color
+import javafx.scene.text.Text
 import javafx.stage.Stage
 import org.scalatest.funsuite.AnyFunSuite
 
@@ -262,6 +265,70 @@ final class FxDocumentEditorSpec extends AnyFunSuite:
       assert(f.fx(f.field[String]("font-size").isDisable))
       assert(f.fx(f.button("font-dialog").isDisable))
     }
+
+  test("Another theme: the document in its colours, the session, the focus and the place kept"):
+    withFixture() { f =>
+      val dark = FxDocumentViews.theme.copy(
+        textColor = Color.web("#e6e7ec"),
+        background = Color.web("#1b1c22"),
+        caretColor = Color.web("#e6e7ec")
+      )
+      assert(f.fx(f.editor.theme) == FxDocumentViews.theme)
+      f.select(0, 0, 0)
+      (0 until 60).foreach { at =>
+        f.typeText(s"Zeile $at")
+        f.fx(f.session.dispatch(RichText.InsertParagraph, ()))
+      }
+      f.select(30, 0, 5)
+      f.fx(f.editor.focus())
+      f.settle()
+      f.fx(f.editor.editor.view.scrollPane.setVvalue(0.5))
+      val json     = f.fx(f.editor.json)
+      val selected = f.fx(f.session.selection)
+      val before   = f.fx(f.editor.editor.view)
+
+      f.fx(f.editor.theme = dark)
+      f.settle()
+      val view = f.fx(f.editor.editor.view)
+      assert((view ne before) && view.theme == dark && before.isDisposed)
+      val text = f.fx(view.textBlock(f.session.document.childrenOf(f.session.document.rootId)(30)))
+      val fill = f.fx {
+        text.get.flow.getChildren.toArray.collectFirst { case run: Text => run.getFill }
+      }
+      assert(fill.contains(dark.textColor))
+      assert(f.fx(f.editor.json) == json)
+      assert(f.fx(f.session.selection) == selected)
+      val focused = f.fx(f.editor.hasFocus)
+      assert(focused)
+      assert(math.abs(f.fx(view.scrollPane.getVvalue) - 0.5) < 0.05)
+      // It goes on: typing, the history from before the switch.
+      f.typeText("Reihe")
+      assert(f.textOf(30) == "Reihe 30")
+      f.fx(f.editor.history.undo()): Unit
+      f.fx(f.editor.history.undo()): Unit
+      assert(f.textOf(30) == "Zeile 30")
+
+      // The same theme again makes nothing anew; read-only stays so.
+      f.fx(f.editor.theme = dark)
+      assert(f.fx(f.editor.editor.view) eq view)
+      f.fx(f.editor.editable = false)
+      f.fx(f.editor.theme = FxDocumentViews.theme)
+      f.settle()
+      val editable = f.fx(f.editor.editable)
+      assert(!editable && f.fx(f.button("bold").isDisable))
+    }
+
+  test("A theme set before the editor is mounted is the one it opens in"):
+    val editor = FxTestRuntime.runOnFxAndWait()(
+      FxDocumentEditor.create().fold(error => throw new AssertionError(error), identity)
+    )
+    val green = FxDocumentViews.theme.copy(background = Color.web("#e8f5e9"))
+    FxTestRuntime.runOnFxAndWait() {
+      editor.theme = green
+      FxRuntime.mountRoot(editor): Unit
+    }
+    try assert(FxTestRuntime.runOnFxAndWait()(editor.editor.view.theme) == green)
+    finally FxTestRuntime.runOnFxAndWait()(Runtime.unmount(editor))
 
   test(
     "The table group inserts a table the view draws, merges its cells and gives it a style (WL3)"
