@@ -1,7 +1,7 @@
 package ember.editor.docx
 
 import ember.editor.core.*
-import ember.editor.document.{ForeignDisplay, ForeignInlineNode}
+import ember.editor.document.{ForeignDisplay, ForeignInlineNode, PictureCrop, PictureRotation}
 import ember.editor.image.{ImageNode, MediaReference, PositivePixels}
 import ember.editor.richtext.{ParagraphNode, StandardMarks}
 import org.scalatest.flatspec.AsyncFlatSpec
@@ -118,6 +118,86 @@ final class DocxPictureSpec extends AsyncFlatSpec with Matchers:
       // What Ember does not map stays: the crop, the name, the attribute order.
       main should include("<a:srcRect l=\"1000\" t=\"2000\"/>")
       main should include("<wp:docPr id=\"1\" name=\"Bild 1\" descr=\"Zwei Hunde\"/>")
+  }
+
+  it should "read a picture's crop and turn and write changed ones into its drawing (WL11)" in {
+    val media = DocxMediaStore.inMemory()
+    for
+      first <- read(pictures(), media)
+      before  = imagesOf(first.document).head
+      changed = replaced(first.document) {
+        case image: ImageNode if image.title.contains("Bello") =>
+          image.copy(format =
+            image.format + PictureRotation(5400000) + PictureCrop(5000, 0, 10000, 0)
+          )
+      }
+      bytes  <- write(changed, media)
+      main   <- part(bytes, "/word/document.xml")
+      second <- read(bytes, DocxMediaStore.inMemory())
+    yield
+      before.format.get(PictureCrop) shouldBe Some(PictureCrop(1000, 2000, 0, 0))
+      before.format.get(PictureRotation) shouldBe None
+      val image = imagesOf(second.document).head
+      image.format.get(PictureRotation) shouldBe Some(PictureRotation(5400000))
+      image.format.get(PictureCrop) shouldBe Some(PictureCrop(5000, 0, 10000, 0))
+      main should include("<a:srcRect l=\"5000\" r=\"10000\"/><a:stretch>")
+      main should include("<a:xfrm rot=\"5400000\">")
+      // Turned a quarter, the picture of 100 by 50 pixels reaches 25 pixels above and below its box;
+      // it reaches less far sideways, which takes no room.
+      main should include("<wp:effectExtent l=\"0\" t=\"238125\" r=\"0\" b=\"238125\"/>")
+      // The floating picture is as it was.
+      imagesOf(second.document)(1).format.get(PictureRotation) shouldBe None
+  }
+
+  it should "take a crop and a turn off a picture" in {
+    val media = DocxMediaStore.inMemory()
+    for
+      first <- read(pictures(), media)
+      turned = replaced(first.document) {
+        case image: ImageNode if image.title.contains("Bello") =>
+          image.copy(format = image.format + PictureRotation(2700000))
+      }
+      once <- write(turned, media).flatMap(read(_, media))
+      plain = replaced(once.document) {
+        case image: ImageNode if image.title.contains("Bello") =>
+          image.copy(format = image.format - PictureRotation.propertyId - PictureCrop.propertyId)
+      }
+      bytes  <- write(plain, media)
+      main   <- part(bytes, "/word/document.xml")
+      second <- read(bytes, DocxMediaStore.inMemory())
+    yield
+      val image = imagesOf(second.document).head
+      image.format.get(PictureRotation) shouldBe None
+      image.format.get(PictureCrop) shouldBe None
+      // The first picture's drawing; the EMF picture further on keeps its crop as a foreign object.
+      val drawn = main.substring(0, main.indexOf("Bild 2"))
+      drawn should not include "srcRect"
+      drawn should not include "rot="
+      drawn should include("<wp:effectExtent l=\"0\" t=\"0\" r=\"0\" b=\"0\"/>")
+  }
+
+  it should "write the turn and crop of a picture made in Ember" in {
+    val media = DocxMediaStore.inMemory()
+    for
+      first  <- read(pictures(), media)
+      stored <- media.store(png(32, 16), "image/png", "neu.png")(using executionContext)
+      source = stored.fold(e => fail(e.kind), identity)
+      made   = ImageNode(
+        NodeId("made"),
+        source,
+        alt = "Neu",
+        format = FormatSet.of(PictureRotation(10800000), PictureCrop(0, 25000, 0, 0))
+      )
+      document = added(first.document, made)
+      bytes  <- write(document, media)
+      main   <- part(bytes, "/word/document.xml")
+      second <- read(bytes, DocxMediaStore.inMemory())
+    yield
+      val image = imagesOf(second.document).find(_.alt == "Neu").get
+      image.format.get(PictureRotation) shouldBe Some(PictureRotation(10800000))
+      image.format.get(PictureCrop) shouldBe Some(PictureCrop(0, 25000, 0, 0))
+      main should include("<a:srcRect t=\"25000\"/>")
+      main should include("rot=\"10800000\"")
   }
 
   it should "write a picture made in Ember into a part of its own, at the size its bytes say" in {

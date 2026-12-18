@@ -55,7 +55,8 @@ final class DocumentProfile(
       ImageExtension(generator, media),
       TableExtension(generator),
       TableFormatExtension(),
-      ForeignObjectExtension()
+      ForeignObjectExtension(),
+      PictureExtension()
     ) ++ additions.flatMap(_.extensions(generator))
 
   /** A new document: one empty paragraph and the default template in the head. */
@@ -75,9 +76,13 @@ final class DocumentProfile(
   /** The shapes of formatted text. */
   val semantics: DocumentSemantics = new DocumentSemantics(resolver, labels)
 
-  /** The HTML of every node of the profile, formatted text first. */
+  /** The HTML of every node of the profile, formatted text first, pictures turned and cropped as
+    * their format says (WL11).
+    */
   val html: HtmlSupport =
-    additions.foldLeft(semantics.everything ++ ForeignObjects.html)(_ ++ _.html)
+    additions
+      .foldLeft(semantics.everything ++ ForeignObjects.html)(_ ++ _.html)
+      .refinedBy(Pictures.refinement)
 
   /** The import of HTML, Word's dialect and presentation included. */
   val htmlImport: HtmlImportSupport = DocumentHtmlImport.everything(links, media)

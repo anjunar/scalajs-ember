@@ -791,7 +791,7 @@ private[docx] object Blocks:
             read.title,
             read.width,
             read.height,
-            FormatSet.from(Vector(DocxDrawing(drawing)) ++ read.floating),
+            FormatSet.from(Vector(DocxDrawing(drawing)) ++ read.floating ++ read.look),
             marks
           )
           id

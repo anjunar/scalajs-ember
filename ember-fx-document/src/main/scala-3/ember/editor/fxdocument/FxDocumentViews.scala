@@ -329,9 +329,14 @@ final class FxDocumentViews(
 
     def update(view: FxView, node: ListItemNode, context: FxViewContext): Unit = ()
 
-  /** The Word profile's views ahead of the standard ones, which show everything else. */
+  /** The Word profile's views ahead of the standard ones, which show everything else; pictures
+    * turned or cropped as their format says (WL11).
+    */
   val support: FxViewSupport =
-    FxViewSupport(blocks = Seq(root, paragraph, heading, list, item, table, row, cell)) ++
+    FxViewSupport(
+      blocks = Seq(root, paragraph, heading, list, item, table, row, cell),
+      inlines = Seq(FxPictures.inline)
+    ) ++
       FxForeignViews.support ++ FxStandardViews.support
 
 object FxDocumentViews:

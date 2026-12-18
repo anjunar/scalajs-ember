@@ -2,6 +2,7 @@ package ember.editor.fxpage
 
 import ember.editor.core.*
 import ember.editor.fx.*
+import ember.editor.fxdocument.{FxPicture, FxPictures}
 import ember.editor.image.ImageNode
 import ember.editor.layout.Floats
 import javafx.scene.Node
@@ -39,12 +40,14 @@ private[fxpage] final class FxFloatingImages(flow: FxViewSupport) extends FxInli
     if Floats.of(node).isEmpty then flow.atomOf(node, style, context)
     else FxInline.Embedded(new FxFloatingPicture(node.id, picture(node, context)))
 
-  // The picture at the node's size, filling it as the composer keeps it free; its alternative text
-  // while there is none, or for good if it fails.
+  // The picture at the node's size, filling it as the composer keeps it free, turned and cropped as
+  // its format says (WL11); its alternative text while there is none, or for good if it fails.
   private def picture(node: ImageNode, context: FxViewContext): Node =
     val width  = node.width.fold(0.0)(_.value.toDouble)
     val height = node.height.fold(0.0)(_.value.toDouble)
     val shown  = context.images(node.src.value).filterNot(_.isError) match
+      case Some(image) if FxPictures.changed(node) && image.getProgress >= 1.0 =>
+        new FxPicture(node, image, inLine = false)
       case Some(image) =>
         val view = new ImageView(image)
         view.setPreserveRatio(false)
