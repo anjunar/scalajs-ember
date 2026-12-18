@@ -80,14 +80,18 @@ final class FxPicture(val image: ImageNode, picture: Image, inLine: Boolean) ext
   * listener is held as there (`listening`).
   */
 final class FxLoadingPicture(image: Image, draw: Image => Node, placeholder: Node)
-    extends StackPane:
+    extends StackPane
+    with FxLoading:
 
   getChildren.add(placeholder)
+
+  private val listeners = new FxLoading.Listeners
 
   private val settled: InvalidationListener = _ =>
     if image.isError then ()
     else if image.getProgress >= 1.0 && (getChildren.get(0) eq placeholder) then
       getChildren.setAll(draw(image))
+      listeners.fire()
 
   private val weak = new WeakInvalidationListener(settled)
   image.progressProperty.addListener(weak)
@@ -98,6 +102,9 @@ final class FxLoadingPicture(image: Image, draw: Image => Node, placeholder: Nod
 
   /** Whether the picture is shown. */
   def loaded: Boolean = getChildren.get(0) ne placeholder
+
+  def onLoaded(listener: () => Unit): Subscription =
+    if loaded || image.isError then Subscription.cancelled else listeners.add(listener)
 
 /** The pictures of the Word profile on JavaFX (WL11). */
 object FxPictures:

@@ -106,7 +106,8 @@ object FxPageCheck:
       session,
       editor.pages.paged(editor.views.support),
       FxDocumentViews.theme,
-      FxViewOptions(cull = false, blink = false)
+      // The editor's images, loaded as they are there (F-WL11-2).
+      FxViewOptions(cull = false, blink = false, images = editor.view.options.images)
     )
     val column = FxPageViews.column(view).get
     val follow = column.attach(view)

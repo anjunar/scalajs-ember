@@ -12,7 +12,7 @@ import ember.editor.fxdocumentcontrol.{FxDocumentEditor, FxDocumentEditorOptions
 import ember.editor.fxpage.FxPageViews
 import ember.editor.fxtestkit.FxTestRuntime
 import ember.editor.handles.MenuEntry
-import ember.editor.image.{ImageNode, MediaReference, MediaUrlPolicy, PositivePixels}
+import ember.editor.image.{ImageNode, MediaReference, MediaUrl, MediaUrlPolicy, PositivePixels}
 import ember.editor.json.DocumentJson
 import ember.editor.pageactions.PageActions
 import ember.editor.richtext.ParagraphNode
@@ -27,6 +27,9 @@ import javafx.stage.{Stage, Window}
 import org.scalatest.funsuite.AnyFunSuite
 import org.scalatest.matchers.should.Matchers
 
+import java.awt.image.BufferedImage
+import java.nio.file.Files
+import javax.imageio.ImageIO
 import scala.jdk.CollectionConverters.*
 
 /** The handles of pictures and tables in the JavaFX document editor (WL11): the twin of the
@@ -89,6 +92,7 @@ final class FxHandlesSpec extends AnyFunSuite with Matchers:
       f.drag(turn, cx + 80 - turn._1, cy - turn._2 + 3, shift = true)
       f.degrees("inline") shouldBe 90.0
       f.find("ember-handle-rotate") shouldBe defined
+      f.drawn("inline").map(_._1) shouldBe Some(90.0)
     }
   }
 
@@ -115,9 +119,28 @@ final class FxHandlesSpec extends AnyFunSuite with Matchers:
       f.drag(f.handle("ember-handle-crop-end"), -30, 0)
       f.size("inline") shouldBe (90, 80)
       f.crop("inline").map(_(2)).getOrElse(0.0) should be > 0.0
+      f.drawn("inline").map(_._2) shouldBe Some(true)
       f.key(KeyCode.ENTER)
       f.find("ember-handle-crop-end") shouldBe None
       f.find("ember-handle-resize-end") shouldBe defined
+    }
+  }
+
+  test("Reset Picture and Size takes the turn and the crop off and gives the image's own size") {
+    Fixture() { f =>
+      f.click(f.middleOf("inline"))
+      f.key(KeyCode.RIGHT, alt = true)
+      f.fx(f.editor.toolbar.button("image-crop").get.fire())
+      f.settle()
+      f.drag(f.handle("ember-handle-crop-end"), -20, 0)
+      f.key(KeyCode.ENTER)
+      f.degrees("inline") shouldBe 15.0
+      f.crop("inline") shouldBe defined
+      f.fx(f.editor.toolbar.button("image-reset-size").get.fire())
+      f.settle()
+      f.size("inline") shouldBe (240, 160)
+      f.degrees("inline") shouldBe 0.0
+      f.crop("inline") shouldBe None
     }
   }
 
@@ -253,7 +276,10 @@ object FxHandlesSpec:
         .resolve(used.extensions(NodeIdGenerator.sequential("s")))
         .fold(error => throw new AssertionError(error.map(_.render)), identity)
       val json = DocumentJson
-        .encodeToString(document(resolved.schema), used.json)
+        .encodeToString(
+          document(resolved.schema, media.parse(FxHandlesSpec.picture).toOption.get),
+          used.json
+        )
         .fold(error => throw new AssertionError(error.toString), identity)
       editor = FxDocumentEditor
         .create(Some(json), options)
@@ -263,6 +289,27 @@ object FxHandlesSpec:
       stage.show()
     }
     settle()
+    loaded()
+
+    // The picture loads in the background, as the editor's image loader does; its box is sized by the
+    // node, the drawing waits for it.
+    private def loaded(): Unit =
+      val until = System.currentTimeMillis + 10000
+      while !fx(view.options.images(FxHandlesSpec.picture).exists(_.getProgress >= 1.0)) &&
+        System.currentTimeMillis < until
+      do Thread.sleep(20)
+      settle()
+
+    /** The picture as JavaFX draws it: its turn and the part of its image that shows. */
+    def drawn(id: String): Option[(Double, Boolean)] = fx {
+      stage.getScene.getRoot
+        .lookupAll("*")
+        .asScala
+        .collectFirst {
+          case found: ember.editor.fxdocument.FxPicture if found.image.id.value == id => found
+        }
+        .map(found => (found.degrees, found.shown.isDefined))
+    }
 
     def settle(): Unit =
       fx(FxTestRuntime.forceCssAndLayout(stage.getScene.getRoot))
@@ -456,19 +503,32 @@ object FxHandlesSpec:
       try body(made)
       finally made.dispose()
 
+  /** A picture of 240 by 160 pixels in a file of its own: JavaFX loads `file:` sources. */
+  lazy val picture: String =
+    val folder = Files.createTempDirectory("ember-fx-handles")
+    val file   = folder.resolve("picture.png")
+    val image  = new BufferedImage(240, 160, BufferedImage.TYPE_INT_RGB)
+    val pen    = image.createGraphics()
+    pen.setColor(new java.awt.Color(0x2b579a))
+    pen.fillRect(0, 0, 240, 160)
+    pen.setColor(java.awt.Color.ORANGE)
+    pen.fillOval(150, 20, 60, 60)
+    pen.dispose()
+    ImageIO.write(image, "png", file.toFile)
+    file.toFile.deleteOnExit()
+    folder.toFile.deleteOnExit()
+    file.toUri.toString
+
   private def px(value: Double): Length = Length.ofUnits(value, Length.PerPixel).get
 
   /** The document of the browser's tests: a floating picture, an inline one, a table of two by two.
     */
-  def document(schema: Schema): Document =
+  def document(schema: Schema, source: MediaUrl): Document =
     val root                                                            = NodeId("root")
     val head                                                            = NodeId("head")
     def picture(id: String, width: Int, height: Int, format: FormatSet) = ImageNode(
       NodeId(id),
-      MediaReference(
-        MediaUrlPolicy.default.parse("https://example.invalid/fixture.png").toOption.get,
-        None
-      ),
+      MediaReference(source, None),
       s"Bild $id",
       None,
       PositivePixels.parse(width),

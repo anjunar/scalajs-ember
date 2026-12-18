@@ -381,6 +381,24 @@ final class FxPageColumn(
   private val containers = mutable.HashMap.empty[NodeId, OtherMeasure]
   private var unsettled  = Set.empty[NodeId]
 
+  // F-WL11-2. A picture of a line that loads after its block was measured changes the block's size and
+  // no commit says so: the block is measured again when it is there.
+  private val loading = mutable.HashMap.empty[NodeId, Vector[Subscription]]
+
+  private def watchLoading(block: NodeId, node: Node): Unit =
+    loading.remove(block).foreach(_.foreach(_.dispose()))
+    val waiting = FxLoading.waitingIn(node)
+    if waiting.nonEmpty then
+      loading.update(
+        block,
+        waiting.map(_.onLoaded { () =>
+          loading.remove(block).foreach(_.foreach(_.dispose()))
+          texts.remove(block)
+          touch(block)
+          invalidateLayout()
+        })
+      )
+
   private def marginOf(node: Node): Insets = Option(VBox.getMargin(node)).getOrElse(Insets.EMPTY)
 
   private def inner(node: Node, width: Double): Double =
@@ -420,6 +438,7 @@ final class FxPageColumn(
         null
       )
       texts.update(block.nodeId, value)
+      watchLoading(block.nodeId, block.node)
       value
     }
 
@@ -478,6 +497,7 @@ final class FxPageColumn(
           BlockExtent(margin.getTop + height + margin.getBottom, margin.getTop, margin.getBottom)
         )
         if ready then containers.update(unit.nodeId, value) else unsettled += unit.nodeId
+        watchLoading(unit.nodeId, node)
         value
 
   /** Where a page may break a block that is no text block: between the lines of a list's or a
