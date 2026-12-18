@@ -61,7 +61,8 @@ object WordHandcheck:
           "07-fussnoten.docx"                  -> notes,
           "08-verzeichnis.docx"                -> contents,
           "09-kommentare-und-aenderungen.docx" -> review,
-          "10-objekte-und-zeilen.docx"         -> objects(media)
+          "10-objekte-und-zeilen.docx"         -> objects(media),
+          "11-bilder-gedreht.docx"             -> turned(media)
         ).foreach((name, document) => keep(folder.resolve(name), document, media))
 
   // -------------------------------------------------------------------------------------------
@@ -472,6 +473,81 @@ object WordHandcheck:
           b.text("Das zweite Bild ist dasselbe in halber Größe, mitten im Text: vorher "),
           half,
           b.text(" nachher. Die Zeile wird so hoch wie das Bild.")
+        ),
+        b.para("Ende der Datei.")
+      )
+    )
+
+  /** Pictures turned and cropped (WL11): a quarter of the picture cut away on the right, the
+    * picture turned by 30 degrees in its line, turned a quarter and cropped, and one floating
+    * beside the text, turned by 15 degrees.
+    */
+  def turned(media: DocxMediaStore): Document =
+    import ember.editor.document.{PictureCrop, PictureRotation}
+    import ember.editor.section.*
+    val b      = new Blocks
+    val stored = await(media.store(png(), "image/png", "ember-testbild.png"))
+      .fold(error => throw new IllegalStateException(error.kind), identity)
+    def picture(width: Int, height: Int, alt: String, format: FormatProperty*): NodeId =
+      b.add(
+        ImageNode(
+          b.id(),
+          stored,
+          alt = alt,
+          width = Some(PositivePixels(width)),
+          height = Some(PositivePixels(height)),
+          format = FormatSet.of(format*)
+        )
+      )
+    val cropped = picture(120, 80, "beschnitten", PictureCrop(0, 0, 25000, 0))
+    val turned  = picture(160, 80, "gedreht", PictureRotation(30 * PictureRotation.PerDegree))
+    val both    = picture(
+      90,
+      80,
+      "gedreht und beschnitten",
+      PictureRotation(90 * PictureRotation.PerDegree),
+      PictureCrop(10000, 0, 30000, 0)
+    )
+    val floating = picture(
+      160,
+      80,
+      "schwebend und gedreht",
+      PictureRotation(15 * PictureRotation.PerDegree),
+      Floating(
+        FloatAxis(FloatFrom.Margin, align = Some(FloatAlign.End)),
+        FloatAxis(FloatFrom.Paragraph, Length.zero),
+        FloatWrap.Square,
+        FloatDistances()
+      )
+    )
+    b.document(
+      Vector(
+        b.heading(HeadingLevel.H1, "Bilder, gedreht und beschnitten"),
+        b.paragraph(
+          FormatSet.empty,
+          b.text("Beschnitten: rechts ein Viertel weg, 120 × 80 Pixel: "),
+          cropped,
+          b.text(" Ende.")
+        ),
+        b.paragraph(
+          FormatSet.empty,
+          b.text("Um 30 Grad gedreht, 160 × 80 Pixel, die Zeile hält Abstand: "),
+          turned,
+          b.text(" Ende.")
+        ),
+        b.paragraph(
+          FormatSet.empty,
+          b.text("Um 90 Grad gedreht und links 10 %, rechts 30 % beschnitten: "),
+          both,
+          b.text(" Ende.")
+        ),
+        b.paragraph(
+          FormatSet.empty,
+          floating,
+          b.text(
+            "Rechts am Rand schwebt das Bild, um 15 Grad gedreht, und der Text fließt links daran " +
+              "vorbei. " + filler
+          )
         ),
         b.para("Ende der Datei.")
       )

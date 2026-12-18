@@ -196,14 +196,20 @@ object FxImageView extends FxInlineView[ImageNode]:
   * constructor (`listening`): a `private val` used only in the constructor is compiled to a local,
   * and the weak listener alone would let the collector take it.
   */
-final class FxLoadingImage(image: Image, picture: ImageView, placeholder: Label) extends StackPane:
+final class FxLoadingImage(image: Image, picture: ImageView, placeholder: Label)
+    extends StackPane
+    with FxLoading:
 
   getChildren.add(placeholder)
+
+  private val listeners = new FxLoading.Listeners
 
   private val settled: InvalidationListener = _ =>
     if image.isError then ()
     else if image.getProgress >= 1.0 then
-      if getChildren.get(0) ne picture then getChildren.setAll(picture)
+      if getChildren.get(0) ne picture then
+        getChildren.setAll(picture)
+        listeners.fire()
 
   private val weak = new WeakInvalidationListener(settled)
   image.progressProperty.addListener(weak)
@@ -214,3 +220,6 @@ final class FxLoadingImage(image: Image, picture: ImageView, placeholder: Label)
 
   /** Whether the picture is shown. */
   def loaded: Boolean = getChildren.get(0) eq picture
+
+  def onLoaded(listener: () => Unit): Subscription =
+    if loaded || image.isError then Subscription.cancelled else listeners.add(listener)

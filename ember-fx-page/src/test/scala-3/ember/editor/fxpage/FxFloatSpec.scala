@@ -136,3 +136,59 @@ final class FxFloatSpec extends AnyFunSuite:
       assert(f.sound().isEmpty, f.sound())
     }
   }
+
+  test("a picture of a line that loads after the layout moves the blocks below it (F-WL11-2)") {
+    // A large picture shown small, so that it loads after the first layout: the line has its
+    // stand-in first, the picture's height then.
+    val folder = java.nio.file.Files.createTempDirectory("ember-fx-page")
+    val file   = folder.resolve("late.png")
+    val source =
+      new java.awt.image.BufferedImage(2400, 1600, java.awt.image.BufferedImage.TYPE_INT_RGB)
+    val pen = source.createGraphics()
+    pen.setColor(java.awt.Color.ORANGE)
+    pen.fillRect(0, 0, 2400, 1600)
+    pen.dispose()
+    javax.imageio.ImageIO.write(source, "png", file.toFile)
+    val url = file.toUri.toString
+    try
+      using(new FxPageFixture(1)) { f =>
+        val (paragraph, run) = firstParagraph(f)
+        val next             = f.fx {
+          val body = f.editor.session.document.childrenOf(f.editor.session.document.rootId)
+          body(body.indexOf(paragraph) + 1)
+        }
+        f.fx(
+          f.editor.session.update(_.select(RangeSelection.caret(Point.textBefore(run, 0)))): Unit
+        )
+        f.dispatch(
+          ImageCommands.InsertImage,
+          ImageNode(
+            NodeId("late"),
+            MediaReference(MediaUrlPolicy(schemes = Set("file")).parse(url).toOption.get, None),
+            "Bild",
+            None,
+            PositivePixels.parse(240),
+            PositivePixels.parse(160)
+          )
+        )
+        f.settle()
+        val until = System.currentTimeMillis + 10000
+        while !f.fx(f.editor.view.options.images(url).exists(_.getProgress >= 1.0)) &&
+          System.currentTimeMillis < until
+        do Thread.sleep(20)
+        f.settle()
+        f.fx {
+          def shown(block: NodeId) =
+            val box = f.column.boxOf(block, 0).get
+            box.localToScene(box.getBoundsInLocal)
+          val picture = shown(paragraph)
+          val below   = shown(next)
+          assert(picture.getHeight >= 160, s"$picture")
+          assert(below.getMinY >= picture.getMaxY - 0.5, s"$below against $picture")
+        }
+        assert(f.sound().isEmpty, f.sound())
+      }
+    finally
+      java.nio.file.Files.deleteIfExists(file)
+      java.nio.file.Files.deleteIfExists(folder)
+  }

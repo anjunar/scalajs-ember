@@ -173,8 +173,11 @@ test('the layouts follow the width as the solver says for the measured widths', 
       // The document under it stands still, and the ribbon does not grow to the side.
       expect(shown.height).toBe(146)
       expect(shown.ribbon).toBeLessThanOrEqual(width)
-      // From 960 pixels on no tab collapses a group (7.5).
-      if (width >= 960) expect(layouts, `${id} ${width}`).not.toContain(-1)
+      // From 960 pixels on no tab collapses a group (7.5), under the plan's font, Segoe UI on Windows. The CI's Linux
+      // sets the ribbon in DejaVu Sans, whose labels are wider: Insert keeps every group from 988 px on there, not
+      // from 913, so there it is held from 1,024 px (F-WL11-5 of docs/WORD-LEVEL-PLAN.md).
+      if (width >= (id === 'insert' && process.platform !== 'win32' ? 1024 : 960))
+        expect(layouts, `${id} ${width}`).not.toContain(-1)
     }
     await resize(page, 1500)
   }
@@ -893,7 +896,18 @@ test('the alternative text is a text of several lines under the line that says w
   expect(label.y + label.height).toBeLessThanOrEqual(area.y + 0.5)
   expect(Math.abs(label.x - area.x)).toBeLessThan(2)
   expect(label.width).toBeLessThanOrEqual(area.width + 1)
-  expect(box.width).toBeLessThan(520)
+  // The text is as wide as its columns ask in the page's font, not as its sentence, and the dialog is the text and its
+  // frame (F-WL11-6: a width in pixels held only for Segoe UI).
+  const asked = await text.evaluate(area => {
+    const alone = area.cloneNode()
+    alone.style.cssText = 'position: absolute; width: auto; visibility: hidden'
+    area.after(alone)
+    const wide = alone.getBoundingClientRect().width
+    alone.remove()
+    return wide
+  })
+  expect(area.width).toBeLessThanOrEqual(asked + 1)
+  expect(box.width).toBeLessThan(asked + 100)
   // Enter makes a line here; the lines are one text to a screen reader.
   await text.fill('')
   await page.keyboard.type('Ein grauer Punkt')

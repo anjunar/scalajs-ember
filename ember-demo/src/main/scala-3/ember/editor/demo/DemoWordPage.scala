@@ -10,6 +10,7 @@ import com.anjunar.scalaee.ui.html.TextComponent.text
 import com.anjunar.scalaee.ui.html.{ElementComponent, TextComponent}
 import ember.editor.actions.{ActionText, DocumentViewOption, RibbonOptions}
 import ember.editor.demo.word.{WordFile, WordSample}
+import ember.editor.browserhandles.BrowserHandles
 import ember.editor.browserreview.BrowserReview
 import ember.editor.documentcontrol.{DocumentEditor, DocumentEditorOptions}
 import ember.editor.page.{PageOptions, PageViews}
@@ -156,6 +157,8 @@ object DemoWordPage:
       new ProtectAddition(),
       new AutoCorrectAddition(WordSample.autoCorrect),
       new TemplateAddition(),
+      // The handles of pictures and tables, and their context menus (WL11).
+      new BrowserHandles(),
       EditorRibbon.addition(
         // The File tab stands first, and one starts writing on the next, as in Word.
         RibbonOptions().withIcons(WordFile.icons).withState(new RibbonState(tab = Some("home")))

@@ -53,6 +53,10 @@ object CssProperty:
   val Height          = new CssProperty("height")
   val BorderCollapse  = new CssProperty("border-collapse")
   val TableLayout     = new CssProperty("table-layout")
+  // WL11: how a picture is turned and cropped in its box (docs/WORD-LEVEL-PLAN.md, 5.14).
+  val TransformOrigin = new CssProperty("transform-origin")
+  val Transform       = new CssProperty("transform")
+  val ClipPath        = new CssProperty("clip-path")
 
   /** Every property, in the order a declaration list is written. */
   val all: Vector[CssProperty] = Vector(
@@ -90,7 +94,10 @@ object CssProperty:
     Width,
     Height,
     BorderCollapse,
-    TableLayout
+    TableLayout,
+    TransformOrigin,
+    Transform,
+    ClipPath
   )
 
   private val byName: Map[String, CssProperty] =
@@ -469,6 +476,65 @@ object Css:
       if start then CssProperty.MarginLeft else CssProperty.MarginRight,
       "auto",
       CssValue.Layout("auto")
+    )
+
+  // A number as CSS writes it, the same on every platform: at most four decimals, no exponent.
+  private def decimal(value: Double): String =
+    val scaled   = math.round(math.abs(value) * 10000)
+    val whole    = scaled / 10000
+    val digits   = ("000" + (scaled % 10000).toString).takeRight(4)
+    val fraction = digits.reverse.dropWhile(_ == '0').reverse
+    val sign     = if value < 0 && scaled != 0 then "-" else ""
+    if fraction.isEmpty then sign + whole.toString else s"$sign$whole.$fraction"
+
+  /** How a picture is drawn in its box (WL11, docs/WORD-LEVEL-PLAN.md 5.14): the whole picture
+    * behind the part that shows, `scaleX` and `scaleY` times the box and moved by `shiftX` and
+    * `shiftY` percent of it, then turned clockwise by `degrees` about the box's centre. Lengths are
+    * shares of the box, so that the box may have any size: `transform-origin: 0 0` and one
+    * `transform`. Nothing for a picture neither turned nor cropped.
+    */
+  def picture(
+      degrees: Double,
+      shiftX: Double,
+      shiftY: Double,
+      scaleX: Double,
+      scaleY: Double
+  ): Vector[CssDeclaration] =
+    val turned  = math.abs(degrees) > 1e-9
+    val shifted = math.abs(shiftX) > 1e-9 || math.abs(shiftY) > 1e-9
+    val scaled  = math.abs(scaleX - 1) > 1e-9 || math.abs(scaleY - 1) > 1e-9
+    if !turned && !shifted && !scaled then Vector.empty
+    else
+      val steps =
+        Vector(
+          Option.when(turned)(
+            s"translate(50%, 50%) rotate(${decimal(degrees)}deg) translate(-50%, -50%)"
+          ),
+          Option.when(shifted)(s"translate(${decimal(shiftX)}%, ${decimal(shiftY)}%)"),
+          Option.when(scaled)(s"scale(${decimal(scaleX)}, ${decimal(scaleY)})")
+        ).flatten.mkString(" ")
+      Vector(
+        declare(CssProperty.TransformOrigin, "0 0", CssValue.Layout("0 0")),
+        declare(CssProperty.Transform, steps, CssValue.Layout(steps))
+      )
+
+  /** `clip-path: inset(…)`: what shows of an element, its sides cut in by shares of its box in
+    * percent; a negative share shows space beside it. Nothing where no side is cut.
+    */
+  def clipInset(top: Double, right: Double, bottom: Double, left: Double): Option[CssDeclaration] =
+    if Vector(top, right, bottom, left).forall(side => math.abs(side) < 1e-9) then None
+    else
+      val value =
+        s"inset(${decimal(top)}% ${decimal(right)}% ${decimal(bottom)}% ${decimal(left)}%)"
+      Some(declare(CssProperty.ClipPath, value, CssValue.Layout(value)))
+
+  /** A margin in CSS pixels: the room a turned picture takes beside its box in its line. */
+  def marginPixels(side: CssProperty, pixels: Double): CssDeclaration =
+    val value = if math.abs(pixels) < 1e-9 then "0" else decimal(pixels) + "px"
+    declare(
+      side,
+      value,
+      CssValue.Size(Length.ofUnits(pixels, Length.PerPixel).getOrElse(Length.zero))
     )
 
   /** `break-before`: `page` to start a block on a new page, `auto` for no break. */

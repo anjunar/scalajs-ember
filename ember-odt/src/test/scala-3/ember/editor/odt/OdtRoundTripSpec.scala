@@ -4,7 +4,8 @@ import ember.editor.core.*
 import ember.editor.docx.*
 import ember.editor.field.{FieldKind, FieldNode, TocNode}
 import ember.editor.format.*
-import ember.editor.image.ImageNode
+import ember.editor.document.{PictureCrop, PictureRotation}
+import ember.editor.image.{ImageNode, PositivePixels}
 import ember.editor.link.LinkNode
 import ember.editor.list.{ListKind, ListNode, ListNumbering}
 import ember.editor.note.{NoteKind, NoteNode}
@@ -258,6 +259,56 @@ final class OdtRoundTripSpec extends AsyncFlatSpec with Matchers:
       }
       blocks
         .map(_.format.get(PageBreakBefore).exists(_.on)) shouldBe Vector(false, true, false, true)
+  }
+
+  it should "write a picture's turn and crop as LibreOffice does and read them back (WL11)" in {
+    val media = DocxMediaStore.inMemory()
+    for
+      stored <- media.store(header(400, 200), "image/png", "Pictures/2.png").map(_.toOption.get)
+      source = {
+        val b     = new Blocks
+        val image = b.add(
+          ImageNode(
+            b.id(),
+            stored,
+            alt = "gedreht",
+            width = PositivePixels.parse(200),
+            height = PositivePixels.parse(100),
+            format = FormatSet.of(
+              PictureRotation(30 * PictureRotation.PerDegree),
+              PictureCrop(10000, 0, 25000, 5000)
+            )
+          )
+        )
+        b.document(Vector(b.paragraph(FormatSet.empty, b.text("Bild "), image)))
+      }
+      written  <- write(source, media)
+      content  <- part(written.bytes, "content.xml")
+      imported <- read(written.bytes, media)
+    yield
+      written.losses shouldBe empty
+      // The crop in lengths of the picture of 400 by 200 pixels, the turn counterclockwise.
+      content should include("""fo:clip="rect(0cm, 75pt, 7.5pt, 30pt)"""")
+      content should include("""draw:transform="rotate (-0.5235987755983) translate (37.5pt """)
+      val image = nodesOf(imported.document) { case image: ImageNode => image }.head
+      image.format.get(PictureRotation) shouldBe Some(PictureRotation(1800000))
+      image.format.get(PictureCrop) shouldBe Some(PictureCrop(10000, 0, 25000, 5000))
+      (image.width.map(_.value), image.height.map(_.value)) shouldBe (Some(200), Some(100))
+  }
+
+  it should "report a crop it cannot write, where the bytes do not say the picture's size" in {
+    val media = DocxMediaStore.inMemory()
+    for
+      stored <- media.store(png, "image/png", "Pictures/3.png").map(_.toOption.get)
+      source = {
+        val b     = new Blocks
+        val image = b.add(
+          ImageNode(b.id(), stored, format = FormatSet.of(PictureCrop(-10000, 0, 0, 0)))
+        )
+        b.document(Vector(b.paragraph(FormatSet.empty, image)))
+      }
+      written <- write(source, media)
+    yield written.losses.map(_.kind) should contain(DocxLossKind.DroppedProperty)
   }
 
   it should "base pictures on LibreOffice's graphic style, so that it reads them as pictures" in {

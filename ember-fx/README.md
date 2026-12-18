@@ -33,6 +33,7 @@ text blocks' order (`textBlockIndex`).
 | `FxViewportCull`, `FxBlockCull`, `FxBand` | Which blocks are visible: only those near the viewport |
 | `FxTheme`, `FxTextStyle`, `FxTextColor`, `FxBlockStyle` | Fonts, colours and spacing, without CSS |
 | `FxImages` | The image cache of inline images |
+| `FxLoading` | A node that shows a stand-in until what it shows has loaded, and says when it is there: a view that keeps measures, as the page view does, measures its block again (3.5, F-WL11-2) |
 
 ### How a document is drawn
 

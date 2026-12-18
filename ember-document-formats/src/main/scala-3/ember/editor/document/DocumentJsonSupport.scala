@@ -18,10 +18,12 @@ object DocumentJsonSupport:
   /** The marks: the rich-text profile's five and `ember-format`'s. */
   val marks: MarkSupport = StandardJsonSupport.marks ++ FormatJsonCodecs.marks
 
-  /** The block properties: `ember-format`'s, the cell spans of tables and the numbering of lists.
+  /** The block properties: `ember-format`'s, the cell spans of tables, the numbering of lists and
+    * the turn and crop of pictures.
     */
   val properties: PropertySupport =
-    FormatJsonCodecs.properties ++ TableFormats.properties ++ NumberingJsonCodecs.properties
+    FormatJsonCodecs.properties ++ TableFormats.properties ++ NumberingJsonCodecs.properties ++
+      PictureJsonCodecs.properties
 
   /** Everything the Word profile writes. The policies have no defaults that trust more than the
     * standard profile's: a payload is as untrusted as a dialog.
@@ -33,4 +35,6 @@ object DocumentJsonSupport:
     (StandardJsonSupport.everything(links, media) ++ TableFormats.json ++ StyleJsonCodecs.json ++
       NumberingJsonCodecs.json)
       .withMarks(FormatJsonCodecs.marks)
-      .withProperties(FormatJsonCodecs.properties ++ NumberingJsonCodecs.properties)
+      .withProperties(
+        FormatJsonCodecs.properties ++ NumberingJsonCodecs.properties ++ PictureJsonCodecs.properties
+      )

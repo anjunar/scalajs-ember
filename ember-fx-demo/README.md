@@ -28,7 +28,10 @@ Its commands are in the ribbon ([`ember-fx-ribbon`](../ember-fx-ribbon/README.md
 `F10` and the key tips. **Datei** holds the demo's own groups, as an application would add them: it opens and saves DOCX files and
 prints; the templates and the AutoCorrect options stand on the same tab. A click on a picture, or the caret in a table or a
 header, brings their tabs, and Insert Link, Picture from Address, Alt Text, Insert Table and Table Properties are dialogs
-of the ribbon. The demo
+of the ribbon. A selected picture has its frame with handles to size, turn and crop it, a floating one is dragged over
+the page, a table under the pointer has its move, resize, row and insert handles, and both have a context menu
+([`ember-fx-handles`](../ember-fx-handles/README.md)); the sample has a picture turned and cropped. The five commands of the
+handles wait on the tab **Weitere** for their place in the ribbon. The demo
 ships no dictionary, so its spell check knows only the sample's two typos; an application hands the Hunspell checker
 of [`ember-fx-spelling`](../ember-fx-spelling/README.md) instead.
 

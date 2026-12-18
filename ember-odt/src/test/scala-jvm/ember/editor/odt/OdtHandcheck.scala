@@ -2,6 +2,8 @@ package ember.editor.odt
 
 import ember.editor.core.*
 import ember.editor.docx.*
+import ember.editor.document.{PictureCrop, PictureRotation}
+import ember.editor.image.ImageNode
 import ember.editor.list.ListNode
 import ember.editor.section.{FirstSectionNode, HeaderFooterNode, SectionNode, Sections}
 import ember.editor.table.TableNode
@@ -209,5 +211,29 @@ object OdtHandcheck:
                   .diff(wanted)
                   .take(5)
                   .foreach(text => println(s"      only after:  ${text.take(80)}"))
+              // The pictures: their size, turn in degrees and crop in percent (WL11).
+              val (shown, read) = (pictures(before), pictures(document))
+              if shown == read then
+                println(s"    pictures as in ${original.getFileName}: ${shown.length}")
+              else
+                println(s"    pictures differ from ${original.getFileName}:")
+                println(s"      before: ${shown.mkString("; ")}")
+                println(s"      after:  ${read.mkString("; ")}")
             }
+    }
+
+  private def pictures(document: DocumentRead): Vector[String] =
+    document.subtreeOf(document.rootId).flatMap(document.node).toVector.collect {
+      case image: ImageNode =>
+        val turn = image.format
+          .get(PictureRotation)
+          .fold("")(found => s" turned ${math.round(found.degrees)}")
+        val crop = image.format
+          .get(PictureCrop)
+          .fold("")(found =>
+            " cropped " + Vector(found.left, found.top, found.right, found.bottom)
+              .map(side => math.round(side / 1000.0))
+              .mkString("/")
+          )
+        s"${image.width.fold("?")(_.value.toString)}x${image.height.fold("?")(_.value.toString)}$turn$crop"
     }

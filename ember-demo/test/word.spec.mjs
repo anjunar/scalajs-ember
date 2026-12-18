@@ -43,9 +43,10 @@ test('the Word page shows the sample on pages, in German, and switches to the fl
   // The ribbon is the only command surface; the caret is in the document, so it works.
   await expect(page.locator('.word-host .ember-toolbar')).toHaveCount(0)
   await expect(tab(page, 'Start')).toHaveAttribute('aria-selected', 'true')
-  // Every command has its place, WL10's among them: there is no tab "Weitere".
+  // Every command has its place, WL10's among them. The five commands of WL11's handles wait on the tab
+  // "Weitere" for theirs, which the ribbon gives them (XT-RB8).
   await expect(page.locator('.word-host .ember-ribbon').getByRole('tab'))
-    .toHaveText(['Datei', 'Start', 'Einfügen', 'Layout', 'Referenzen', 'Sendungen', 'Überprüfen', 'Ansicht'])
+    .toHaveText(['Datei', 'Start', 'Einfügen', 'Layout', 'Referenzen', 'Sendungen', 'Überprüfen', 'Ansicht', 'Weitere'])
   await tab(page, 'Datei').click()
   await expect(page.locator('.word-host .ember-ribbon__label')).toHaveText(['Vorlagen', 'Dokument', 'Ausgabe', 'Optionen'])
   await tab(page, 'Start').click()
@@ -339,7 +340,8 @@ test('the sample\'s table, picture and header have their tabs, and the ribbon\'s
   await open(page)
   const strip = page.locator('.word-host .ember-ribbon').getByRole('tab')
   const dialog = page.locator('dialog.ember-form-dialog[open]')
-  await expect(strip).toHaveCount(8)
+  // With the tab "Weitere" of WL11's commands (XT-RB8).
+  await expect(strip).toHaveCount(9)
   await sheets(page).locator('td').first().click()
   await expect(strip.last()).toHaveText('Tabelle')
   await expect(tab(page, 'Start')).toHaveAttribute('aria-selected', 'true')

@@ -6,6 +6,7 @@ import com.anjunar.scalaee.ui.javafx.layout.VBox
 import ember.editor.actions.{ActionText, DocumentViewOption, RibbonOptions}
 import ember.editor.demo.word.{WordFile, WordSample}
 import ember.editor.fxdocumentcontrol.{FxDocumentEditor, FxDocumentEditorOptions}
+import ember.editor.fxhandles.FxHandles
 import ember.editor.fxpage.{FxPageOptions, FxPageViews}
 import ember.editor.fxreview.FxReview
 import ember.editor.fxribbon.FxEditorRibbon
@@ -139,6 +140,8 @@ object WordView {
       new ProtectAddition(),
       new AutoCorrectAddition(WordSample.autoCorrect),
       new TemplateAddition(),
+      // The handles of pictures and tables, and their context menus (WL11).
+      new FxHandles(),
       FxEditorRibbon.addition(
         // The File tab stands first, and one starts writing on the next, as in Word.
         RibbonOptions()

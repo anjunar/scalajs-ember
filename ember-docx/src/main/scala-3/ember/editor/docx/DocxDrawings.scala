@@ -1,15 +1,15 @@
 package ember.editor.docx
 
 import ember.editor.core.*
-import ember.editor.document.ForeignDisplay
+import ember.editor.document.{ForeignDisplay, PictureCrop, PictureRotation, Pictures}
 import ember.editor.image.{ImageNode, MediaReference, PositivePixels}
 import ember.editor.section.*
 
 /** A picture's drawing as the file wrote it (docs/WORD-LEVEL-PLAN.md, appendix B; D-WL153): the
   * `w:drawing` with its frame, `wp:inline` or `wp:anchor`, its graphic and the picture's own
   * properties. Ember maps the picture's source, size, alternative text and title into the
-  * `ImageNode` that carries this; the export writes those into it and the rest back as it came:
-  * crop, rotation, effects, borders, and the anchor of a floating picture (D-WL154).
+  * `ImageNode` that carries this, its place where it floats (WL9) and its turn and crop (WL11); the
+  * export writes those into it and the rest back as it came: effects, borders, flips (D-WL154).
   */
 final case class DocxDrawing(xml: String) extends FormatProperty:
   def propertyId: PropertyId = DocxDrawing.propertyId
@@ -29,7 +29,8 @@ private[docx] final case class PictureRead(
     width: Option[PositivePixels],
     height: Option[PositivePixels],
     anchored: Boolean,
-    floating: Option[Floating] = None
+    floating: Option[Floating] = None,
+    look: Vector[FormatProperty] = Vector.empty
 )
 
 /** Drawings, pictures and the pictures foreign objects show (D-WL153 to D-WL158). */
@@ -101,6 +102,43 @@ private[editor] object Drawings:
       extent.flatMap(emu(_, "cy")).flatMap(pixels)
     )
 
+  private def spPrOf(frame: XElem): Option[XElem] = picOf(frame).flatMap(_.child(pic("spPr")))
+
+  private def srcRectOf(frame: XElem): Option[XElem] =
+    picOf(frame).flatMap(_.child(pic("blipFill"))).flatMap(_.child(a("srcRect")))
+
+  /** The turn a frame's picture is drawn with (WL11): `a:xfrm`'s `rot`, brought into one turn. */
+  def turnOf(frame: XElem): Option[PictureRotation] =
+    spPrOf(frame)
+      .flatMap(_.child(a("xfrm")))
+      .flatMap(_.attr(plain("rot")))
+      .flatMap(_.trim.toLongOption)
+      .flatMap(PictureRotation.normalized)
+
+  /** The crop of a frame's picture (WL11): `a:srcRect`, in thousandths of a percent, or in percent
+    * where a value ends in `%` (the strict schema); none for a crop that cuts nothing or leaves
+    * nothing, which the file keeps as it wrote it.
+    */
+  def cropOf(frame: XElem): Option[PictureCrop] =
+    srcRectOf(frame).flatMap { rect =>
+      def side(name: String): Option[Int] = rect.attr(plain(name)).map(_.trim) match
+        case None                               => Some(0)
+        case Some(value) if value.endsWith("%") =>
+          value
+            .dropRight(1)
+            .toDoubleOption
+            .filter(_.abs < 1000)
+            .map(share => math.round(share * 1000).toInt)
+        case Some(value) => value.toIntOption
+      for
+        left   <- side("l")
+        top    <- side("t")
+        right  <- side("r")
+        bottom <- side("b")
+        crop   <- PictureCrop.of(left, top, right, bottom)
+      yield crop
+    }
+
   /** A drawing as a picture Ember maps (D-WL153, D-WL154): a picture whose blip embeds a part of a
     * type Ember shows. `media` are the parts in the media store by the id of the relationship that
     * names them, with their content types.
@@ -117,7 +155,15 @@ private[editor] object Drawings:
       if isShown(contentType)
     yield
       val (alt, title, width, height) = said(frame)
-      PictureRead(source, alt, title, width, height, frame.name == wp("anchor"))
+      PictureRead(
+        source,
+        alt,
+        title,
+        width,
+        height,
+        frame.name == wp("anchor"),
+        look = turnOf(frame).toVector ++ cropOf(frame).toVector
+      )
 
   // -------------------------------------------------------------------------------------------
   // What a foreign object shows (D-WL157, D-WL158)
@@ -416,11 +462,131 @@ private[editor] object Drawings:
           }
         )
       )
+      val looked = drawn(
+        newFrame,
+        image,
+        (turnOf(frame), cropOf(frame)),
+        resized = sizeX.isDefined || sizeY.isDefined,
+        sizeX.orElse(cx),
+        sizeY.orElse(cy)
+      )
       drawing.copy(children = drawing.children.map {
-        case element: XElem if element eq frame => newFrame
+        case element: XElem if element eq frame => looked
         case other                              => other
       })
     }
+
+  // The picture of a frame, changed by `change`.
+  private def inPicture(frame: XElem)(change: XElem => XElem): XElem =
+    within(frame, a("graphic"))(graphic =>
+      within(graphic, a("graphicData"))(data => within(data, pic("pic"))(change))
+    )
+
+  /** `frame` with the picture's turn and crop written where they differ from what the file said
+    * (WL11), and where the turn changed, or the size of a turned picture, the room the turned
+    * picture takes beside its extent: `wp:effectExtent`, never less than none, as Word keeps a
+    * turned picture's line clear of it.
+    */
+  private def drawn(
+      frame: XElem,
+      image: ImageNode,
+      said: (Option[PictureRotation], Option[PictureCrop]),
+      resized: Boolean,
+      width: Option[Long],
+      height: Option[Long]
+  ): XElem =
+    val (turn, cut) = said
+    val wantedTurn  = image.format.get(PictureRotation)
+    val wantedCut   = image.format.get(PictureCrop)
+    val turned      =
+      if wantedTurn == turn then frame
+      else
+        inPicture(frame)(picture =>
+          within(picture, pic("spPr"))(rotated(_, wantedTurn, width, height))
+        )
+    val cropped =
+      if wantedCut == cut then turned
+      else inPicture(turned)(picture => within(picture, pic("blipFill"))(clipped(_, wantedCut)))
+    if wantedTurn != turn || (resized && wantedTurn.isDefined) then
+      extended(cropped, wantedTurn, width, height)
+    else cropped
+
+  private def rotated(
+      shape: XElem,
+      turn: Option[PictureRotation],
+      width: Option[Long],
+      height: Option[Long]
+  ): XElem =
+    shape.child(a("xfrm")) match
+      case Some(_) =>
+        within(shape, a("xfrm"))(xfrm =>
+          turn.fold(xfrm.withoutAttribute(plain("rot")))(found =>
+            set(xfrm, plain("rot"), found.angle.toString)
+          )
+        )
+      case None =>
+        turn.fold(shape) { found =>
+          val xfrm = XElem.of(a("xfrm"), plain("rot") -> found.angle.toString)(
+            XElem.of(a("off"), plain("x") -> "0", plain("y") -> "0")(),
+            XElem.of(
+              a("ext"),
+              plain("cx") -> width.getOrElse(0L).toString,
+              plain("cy") -> height.getOrElse(0L).toString
+            )()
+          )
+          shape.copy(children = xfrm +: shape.children)
+        }
+
+  // The fill without its crop, and with the new one after the blip, before its tile or stretch.
+  private def clipped(fill: XElem, crop: Option[PictureCrop]): XElem =
+    val without = fill.copy(children = fill.children.filter {
+      case element: XElem => element.name != a("srcRect")
+      case _              => true
+    })
+    crop.fold(without) { found =>
+      val sides = Vector(
+        "l" -> found.left,
+        "t" -> found.top,
+        "r" -> found.right,
+        "b" -> found.bottom
+      ).collect { case (name, side) if side != 0 => plain(name) -> side.toString }
+      val rect = XElem.of(a("srcRect"), sides*)()
+      val blip = without.children.indexWhere {
+        case element: XElem => element.name == a("blip")
+        case _              => false
+      }
+      without.copy(children = without.children.patch(blip + 1, Vector(rect), 0))
+    }
+
+  // The frame with the room its turned picture takes beside its extent, after the extent.
+  private def extended(
+      frame: XElem,
+      turn: Option[PictureRotation],
+      width: Option[Long],
+      height: Option[Long]
+  ): XElem =
+    val (across, down) = (turn, width, height) match
+      case (Some(found), Some(w), Some(h)) =>
+        val (turnedWidth, turnedHeight) = Pictures.turned(w.toDouble, h.toDouble, found.degrees)
+        (
+          math.max(0L, math.round((turnedWidth - w) / 2)),
+          math.max(0L, math.round((turnedHeight - h) / 2))
+        )
+      case _ => (0L, 0L)
+    val room = XElem.of(
+      wp("effectExtent"),
+      plain("l") -> across.toString,
+      plain("t") -> down.toString,
+      plain("r") -> across.toString,
+      plain("b") -> down.toString
+    )()
+    if frame.child(wp("effectExtent")).isDefined then within(frame, wp("effectExtent"))(_ => room)
+    else
+      val extent = frame.children.indexWhere {
+        case element: XElem => element.name == wp("extent")
+        case _              => false
+      }
+      frame.copy(children = frame.children.patch(extent + 1, Vector(room), 0))
 
   // -------------------------------------------------------------------------------------------
   // Floating pictures (WL9, D-WL223)

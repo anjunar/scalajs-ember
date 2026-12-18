@@ -331,7 +331,17 @@ object SchemaCheck:
         .fold(e => throw new IllegalStateException(e.kind), identity)
     val withPicture = DocxPictureSpec.added(
       empty,
-      ember.editor.image.ImageNode(NodeId("picture"), stored, alt = "Neu", title = Some("Titel"))
+      ember.editor.image.ImageNode(
+        NodeId("picture"),
+        stored,
+        alt = "Neu",
+        title = Some("Titel"),
+        // Turned and cropped (WL11): `rot`, `a:srcRect` and `wp:effectExtent` where the schema has them.
+        format = FormatSet.of(
+          ember.editor.document.PictureRotation(1800000),
+          ember.editor.document.PictureCrop(1000, 0, 2000, 3000)
+        )
+      )
     )
     val pictured = await(DocxExport.write(withPicture, pictureMedia))
       .fold(e => throw new IllegalStateException(e.kind), _.bytes)

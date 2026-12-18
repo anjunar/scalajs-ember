@@ -83,6 +83,16 @@ ${pagesFontFiles.length > 0 ? "await Promise.all([...document.fonts].map((face) 
 window.ready = true
 </script></body></html>`
 
+// WL11: the handles of pictures and tables, on the Word editor's pages, with the page font. `?zoom=1.5` mounts at once
+// at that zoom, for a hand test.
+const handlesHtml = `<!doctype html><html lang="de"><head><meta charset="utf-8"><style>body {font-family: ${pagesFont}; font-size: 16px; line-height: 1.4; margin: 0} p {margin: 0 0 .5em}</style></head><body><div id="root"></div><script type="module">
+import { handleFixtures } from '/main.js'
+window.handles = handleFixtures
+const query = new URLSearchParams(location.search)
+if (query.has('zoom')) handleFixtures.mount(document.getElementById('root'), query.get('lang') ?? 'de', Number(query.get('zoom')))
+window.ready = true
+</script></body></html>`
+
 // UI8: the editor control of ember-control on the page scalajs-ui 1.1.7's editor fixture had. Its stylesheets are in ui/:
 // the component CSS of that version, whose markup the control keeps; the icons are the application's font, as there.
 const editorHtml = `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/ui-css/index.css"><style>@font-face {font-family: 'Material Icons'; src: url('/material.ttf')} .scalajs-ui-editor__surface {min-height: 6rem}</style></head><body><div id="root"></div><script type="module">
@@ -242,6 +252,11 @@ const server = createServer(async (request, response) => {
   if (pagesFontDir && path.startsWith('/pages-fonts/') && pagesFontFiles.includes(path.slice('/pages-fonts/'.length))) {
     response.writeHead(200, { 'content-type': 'font/ttf' })
     response.end(readFileSync(join(pagesFontDir, path.slice('/pages-fonts/'.length))))
+    return
+  }
+  if (path === '/handles') {
+    response.writeHead(200, { 'content-type': 'text/html; charset=utf-8' })
+    response.end(handlesHtml)
     return
   }
   if (path === '/pages') {

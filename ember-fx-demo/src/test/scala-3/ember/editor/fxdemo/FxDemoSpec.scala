@@ -291,12 +291,24 @@ final class FxDemoSpec extends AnyFunSuite:
           "references",
           "mailings",
           "review",
-          "view"
+          "view",
+          "more"
         )
       )
       assert(fx(ribbon.model.selected.map(_.id)).contains("home"))
-      // Every item has its place, WL10's among them: nothing is reported, and no tab More is needed.
+      // Every item has its place, WL10's among them: nothing is reported. The five commands of WL11's
+      // handles wait on the tab More for theirs, which the ribbon gives them (XT-RB8).
       assert(fx(ribbon.model.ribbon.reports).isEmpty)
+      assert(
+        fx(ribbon.model.ribbon.tab("more").get.groups.flatMap(_.items)) ==
+          Vector(
+            "image-crop",
+            "image-rotate-right",
+            "image-rotate-left",
+            "image-reset-size",
+            "table-select"
+          )
+      )
       // The File tab: the templates, the demo's own groups, the options.
       assert(
         fx(ribbon.model.ribbon.tab("file").get.groups.map(_.id)) ==
