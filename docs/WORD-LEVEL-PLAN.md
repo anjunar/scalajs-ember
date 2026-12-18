@@ -2,7 +2,7 @@
 
 | | |
 | --- | --- |
-| Status | Draft 0.25 (2026-12-18). **WL11, direct manipulation of pictures and tables, is planned** (5.14, Q-WL14): on the owner's decision card of 2026-12-17 ("Ja, nach dem Ribbon-Merge") a phase of its own after the ribbon's merge, pictures first. Nothing of it is built. The CI at `63156c8` failed 7 page tests of Chromium on Linux, in the tests only (F-WL10-10, F-WL10-11, fixed in `812f74a`); 3.4.0's base stays `12dee94`, and its release branch takes that fix, as 3.3.0's takes it with `e9552a1` ([RELEASE-3.4.0.md](RELEASE-3.4.0.md), [RELEASE-3.3.0.md](RELEASE-3.3.0.md)). `master` is 3.5.0-SNAPSHOT.  Draft 0.24 (2026-12-17). **WL10 is done on `master` as far as it can be without Word, and with it the plan's last phase; locally, but for its first commits up to `63156c8`, pushed on the owner's word** (appendix W): mail merge with Word's Mailings group, compare documents as tracked changes, AutoCorrect as the user types, Word's Restrict Editing with its password hash, ODT import and export, and a template gallery with four templates of Ember's own in English and German and `.dotx` files, each headless with specs on both rows and in the toolbars of both platforms (5.13). LibreOffice opens Ember's ODT and its templates without repair, and Ember reads LibreOffice's ODT back (F-WL10-3 to F-WL10-9, fixed on the way); the caret keys in a cell a page cuts go on in the cell as in Word (F-WL10-1, which the CI found at `78a883d`). D-WL227 to D-WL261 and C-WL20 were taken by recommendation on the way. The gate at `090b276` (W.9) was green in every step but the format of two test programs, fixed in `572048d`: 5,027 sbt tests in 395 suites, 1,302 browser tests in three engines with none skipped, 1,647 public test files the same after the round trip, the content-profile bundles at most 7.90 % above 2.1.0 with nothing of WL10 in them but a method of the core, and TASTy-MiMa without a problem against 3.3.0; 3.4 adds to 3.3 and breaks nothing an application calls ([MIGRATION-3.4.md](MIGRATION-3.4.md)). With WL10 the scope of 3.4 is on `master` (section 9); [RELEASE-3.4.0.md](RELEASE-3.4.0.md) has its checklist, for after 3.0.0 to 3.3.0. On the owner's word `master` was pushed up to `78a883d`, 3.3.0's base, on 2026-12-17; its CI failed in tests only, which [RELEASE-3.3.0.md](RELEASE-3.3.0.md) records with the way to release it; on his word again `master` went up to `63156c8`, with the fixes of those tests. 
+| Status | Draft 0.26 (2026-12-18). **WL11, direct manipulation of pictures and tables, is built on `master`, locally and not pushed** (appendix X): a picture is selected as an object with a frame, eight handles and a rotate handle, resized (the corners keeping the ratio, Shift freeing it), turned and cropped, a floating one dragged over the pages with its anchor and snapping to the margins; a table has its move and resize handles, its rows' edges and "+" between rows and between columns; both have context menus behind a seam for the open Viewport decision (Q-RB5), every gesture has its keys and is one step of history, on both platforms, on pages and on the continuous surface. A picture's turn and crop are carried by DOCX, ODT and HTML, and LibreOffice opens Ember's files with them. The ribbon's RB5 was merged at a green point (`ca68b83`). The gate passed at `d4ce7bb` (X.9): 445 suites with 5,430 tests, 1,424 browser tests in three engines, the corpus 1,647 of 1,647, the bundles as at WL10, TASTy-MiMa against 3.3.0 and 3.4.0 additive but for a package-private case class of `ember-docx`. Open: the review records no picture size (F-WL11-1), the ribbon's places and three icons for WL11's five commands (XT-RB8, F-WL11-4). Draft 0.25 (2026-12-18). **WL11, direct manipulation of pictures and tables, is planned** (5.14, Q-WL14): on the owner's decision card of 2026-12-17 ("Ja, nach dem Ribbon-Merge") a phase of its own after the ribbon's merge, pictures first. Nothing of it is built. The CI at `63156c8` failed 7 page tests of Chromium on Linux, in the tests only (F-WL10-10, F-WL10-11, fixed in `812f74a`); 3.4.0's base stays `12dee94`, and its release branch takes that fix, as 3.3.0's takes it with `e9552a1` ([RELEASE-3.4.0.md](RELEASE-3.4.0.md), [RELEASE-3.3.0.md](RELEASE-3.3.0.md)). `master` is 3.5.0-SNAPSHOT.  Draft 0.24 (2026-12-17). **WL10 is done on `master` as far as it can be without Word, and with it the plan's last phase; locally, but for its first commits up to `63156c8`, pushed on the owner's word** (appendix W): mail merge with Word's Mailings group, compare documents as tracked changes, AutoCorrect as the user types, Word's Restrict Editing with its password hash, ODT import and export, and a template gallery with four templates of Ember's own in English and German and `.dotx` files, each headless with specs on both rows and in the toolbars of both platforms (5.13). LibreOffice opens Ember's ODT and its templates without repair, and Ember reads LibreOffice's ODT back (F-WL10-3 to F-WL10-9, fixed on the way); the caret keys in a cell a page cuts go on in the cell as in Word (F-WL10-1, which the CI found at `78a883d`). D-WL227 to D-WL261 and C-WL20 were taken by recommendation on the way. The gate at `090b276` (W.9) was green in every step but the format of two test programs, fixed in `572048d`: 5,027 sbt tests in 395 suites, 1,302 browser tests in three engines with none skipped, 1,647 public test files the same after the round trip, the content-profile bundles at most 7.90 % above 2.1.0 with nothing of WL10 in them but a method of the core, and TASTy-MiMa without a problem against 3.3.0; 3.4 adds to 3.3 and breaks nothing an application calls ([MIGRATION-3.4.md](MIGRATION-3.4.md)). With WL10 the scope of 3.4 is on `master` (section 9); [RELEASE-3.4.0.md](RELEASE-3.4.0.md) has its checklist, for after 3.0.0 to 3.3.0. On the owner's word `master` was pushed up to `78a883d`, 3.3.0's base, on 2026-12-17; its CI failed in tests only, which [RELEASE-3.3.0.md](RELEASE-3.3.0.md) records with the way to release it; on his word again `master` went up to `63156c8`, with the fixes of those tests. 
  Draft 0.23 (2026-12-17). **WL9 is done on `master` as far as it can be without Word, locally and not pushed** (appendix V): line numbers of a section with paragraphs that leave themselves out, hyphenation of the document in the browser's page view, floating pictures with Word's Wrap Text and Position, text boxes edited where they stand, and table rows that break across pages between the lines of their cells, on the pages of both platforms (JavaFX without hyphenation), in Word's Layout group and in DOCX (5.7.10). Over 1,647 public test files the model is the same after one export and the carriers from the second on, 198 text boxes in 109 files mapped; LibreOffice opens 286 of the 287 exports with WL9's content without repair (F-DX3-2) and Ember reads its DOCX back with the same carriers. D-WL215 to D-WL226 were taken by recommendation on the way. The gate at `dd17a13` (V.4) was green in every step but TASTy-MiMa, which found a constructor of `ember-page` missing (F-WL9-3), fixed in `86f41d6`: 4,809 sbt tests in 365 suites, 1,278 browser tests in three engines with none skipped, the content-profile bundles at most 7.89 % above 2.1.0 with nothing of WL9 in them; 3.3 adds to 3.2 and breaks nothing an application calls ([MIGRATION-3.3.md](MIGRATION-3.3.md)). With WL9 the scope of 3.3 is on `master` (section 9); [RELEASE-3.3.0.md](RELEASE-3.3.0.md) has its checklist, for after 3.0.0 to 3.2.0. On the owner's word `master` was pushed up to `0d3a927`, 3.2.0's base, on 2026-12-17, and the CI was green in every job. WL10 follows. Draft 0.22 (2026-12-17). **WL8 and DX4 are done on `master` as far as they can be without Word, locally and not pushed** (appendix U): `ember-review` holds the review of the Word profile, tracked changes of text, formatting, paragraph marks and table rows through an interceptor around every command (C-WL17) with a safety net, accept and reject of one change, a range or all, comment threads with replies, resolved and open, and Word's four displays with the authors' colours, change bars and a reviewing pane, in both editors and in Word's Review group (`ember-review-actions`, `ember-browser-review`, `ember-fx-review`); `ember-docx` reads and writes all of it with Track Changes. Over 1,647 public test files the model is the same after one export and the carriers from the second on, with the review as without it; no export has a kind of schema error its original had not; LibreOffice opens the 112 exports and documents with comments or changes without repair and Ember reads its DOCX back the same, and in 97 of the 109 public files LibreOffice counts the same as in their originals, the other 12 for causes F-DX4-6 names. D-WL190 to D-WL214 were taken by recommendation on the way. The gate is green at `28bc6fc` (U.5), after sbt was given 8 GiB (F-WL8-3): 4,672 sbt tests in 347 suites, 1,242 browser tests in three engines with none skipped, the content-profile bundles at most 7.88 % above 2.1.0 with no module of the review in them, and TASTy-MiMa reports against 3.1.0 only the constructors of two package-private types of `ember-docx` (D-WL189): 3.2 adds to 3.1 and breaks nothing an application calls ([MIGRATION-3.2.md](MIGRATION-3.2.md)). With WL8 and DX4 the scope of 3.2 is on `master` (section 9); [RELEASE-3.2.0.md](RELEASE-3.2.0.md) has its checklist, for after 3.0.0 and 3.1.0. On the owner's word `master` was pushed up to `74af581`, 3.1.0's base, on 2026-12-17, and the CI was green in every job. WL9 and WL10 follow on the coordinator's brief of 2026-12-17, which read the owner's "Dann zieh mal bis ende durch" as the end of this plan. Draft 0.21 (2026-12-17). **DX3 is done on `master` as far as it can be without Word, locally and not pushed** (appendix T): `ember-docx` reads and writes sections with their page setup and breaks, headers and footers with their variants, the fields Ember computes, cross-references to bookmarks, other plain fields with their result, Word's table of contents, and footnotes and endnotes as the nodes of WL5 and WL6, and keeps the rest where it stands. Over 1,647 public test files and the owner's two documents the model is the same after one export and the carriers from the second on; no export has a kind of schema error its original had not; LibreOffice opens 540 of the 541 exports with DX3 content without repair (F-DX3-2), and Ember reads its 540 DOCX back without a difference; fuzz tests of sections, fields and notes found six causes, fixed. D-WL179 to D-WL189 were taken by recommendation on the way. The gate is green at `3e98fd7` (T.4): 4,523 sbt tests in 332 suites, 1,224 browser tests in three engines with none skipped, the content-profile bundles as after WL6, and TASTy-MiMa reports 9 package-private members of `ember-docx` on each platform and nothing else (D-WL189): 3.1 still breaks nothing an application calls. With WL6 and DX3 the scope of 3.1 is on `master` (section 9); [RELEASE-3.1.0.md](RELEASE-3.1.0.md) has its checklist, for after 3.0.0, and what only Word can confirm. Draft 0.20 (2026-12-17). **WL6 is built on `master`, locally and not pushed** (appendix S): headers and footers with their variants as stories of the sections, footnotes and endnotes (`ember-note`), fields, the table of contents, captions and cross-references (`ember-field`), all of them on the pages of both platforms, where a footnote moves with its reference, a header edited on any page shows on every page with each page's number, and the table of contents follows its headings; lines between columns; Word's Header & Footer and References groups in both editors (`ember-page-actions`). D-WL161 to D-WL178 were taken by recommendation on the way. F-WL5P-15 is fixed (D-WL177), F-WL6-1 is open. The gate is green at `f52b483` (S.4): 4,471 sbt tests in 326 suites, 1,224 browser tests in three engines with none skipped, the content-profile bundles at most 7.47 % above 2.1.0 with no page module in them, and TASTy-MiMa finds no problem in any of the 79 artifacts of 3.0.0: 3.1 adds to 3.0 and breaks nothing ([MIGRATION-3.1.md](MIGRATION-3.1.md)). 3.0.0 is `de88925`, released from `release/3.0.x` ([RELEASE-3.0.0.md](RELEASE-3.0.0.md)); `master` is 3.1.0-SNAPSHOT. Draft 0.19 (2026-12-16): **LibreOffice has opened Ember's exports** (appendix R). On the owner's word `master` was pushed up to `10aea2b` on 2026-12-16, and the CI was green in every job (run 49898658057: 1,191 browser tests, none failed, the seven page tests of F-WL5P-11 and F-WL5P-13 among them), with the Word page deployed. The owner then installed LibreOffice 26.8.3: the five hand-check files and 85 corpus exports open in it without repair and are written as PDF and DOCX, Ember reads LibreOffice's DOCX back without loss, the hand-check files look as in Ember's page view except where sections wait for DX3, and LibreOffice decides seven of the nine points of H.2, every one for the other reading. Ember had the literal one at two of them and follows LibreOffice there since D-WL160, a commit of its own. Word is still to check (Q-WL5, R.6). **DX2 is done on `master` as far as it can be without Word** (appendix Q): `ember-docx` maps tables with their grid, merged cells and table styles, numbering with lists where numbered paragraphs nest cleanly, and pictures in the line and floating ones (in the line until WL9); charts, shapes, text boxes, equations, embedded objects and alternative content show the picture their file has for them, and everything Ember does not map stays where it stands. Over 1,647 public test files and the owner's two documents the model is the same after one export and the carriers from the second on, and no export has a kind of schema error its original had not, but one its original hid (F-DX2-6). D-WL139 to D-WL158 were taken by recommendation on the way. With DX2 the scope of 3.0 is on `master`, WL1 to WL5 with DX1 and DX2 (section 9), and the gate is green at `cbac380`: 4,328 sbt tests in 313 suites, 1,185 browser tests in three engines with none skipped, the content-profile bundles at most 6.98 % above 2.1.0, TASTy-MiMa line for line as after WL5 (Q.6). The owner decided on 2026-12-16 that WL5 ships with 3.0 (Q-WL13). [RELEASE-3.0.0.md](RELEASE-3.0.0.md) has the release's checklist and two questions the owner decides first: the four page tests the CI's Linux fails (F-WL5P-11, F-WL5P-12), and the hand checks in Word (Q-WL5). On the owner's word `master` was pushed up to `a8be7a0` on 2026-12-16, DX2 with it; the CI's Linux then failed seven page tests, of two causes that are fixed after it, locally: the input's last read of a composition laid out before the view had put back what the browser wrote (F-WL5P-13), and Firefox's ArrowDown a page too far (F-WL5P-11), whose step the view now takes itself (D-WL159). A heading left at a page's foot (F-WL5P-14) was found on the way and fixed; F-WL5P-15 is open (appendix O.8). **DX1 is done on `master` as far as it can be without Word** (appendix P): `ember-docx` imports and exports DOCX on both platforms, maps text, run and paragraph formatting, styles with the theme, links and document properties, and keeps everything else where it stands. Over 1,647 public test files and the owner's two documents, the Ember model is the same after one export and the carriers from the second on; no export has a kind of schema error its original had not; fuzz tests on both platforms end in a document or a named error. D-WL130 to D-WL138 were taken by recommendation on the way. Opening the exports in Word and LibreOffice is still to do (Q-WL5). On the owner's word `master` was pushed up to `184fac1` on 2026-12-16, DX1 with it; the CI's Linux then failed the same four page tests (F-WL5P-12). **WL5 is done on `master`** (section 9, appendix O): sections and the page vocabulary (`ember-section`), the page composer with keep rules, widow and orphan control, columns and sections (`ember-layout`), the page views on both platforms (`ember-page`, `ember-fx-page`) with input over page edges, zoom and print, and the shell: both editors switch between pages and the flow without losing selection or history, with a status bar, Word's Layout group and Page Setup dialog (`ember-page-actions`) and a ruler. Typing in 300 pages stays within a frame: Chromium 6.9 to 9.5 ms a key, Firefox 9 ms, WebKit 15 ms of the key's task, JavaFX 2.2 to 2.7 ms of work (5.7.9). Both demos open the Word editor with pages (D-WL123), the browser demo's in its own light and dark theme with the pages as white paper (D-WL127). D-WL77 to D-WL129 were taken by recommendation on the way. The case spike S-WL2 left open, an input method over a selection on pages off screen in Chromium, is closed (D-WL128). The gate is green at `0cbbbae`: 4,096 sbt tests in 293 suites, 1,182 browser tests in three engines with none skipped, and the demos' and the Pages build's tests (appendix O). The owner did the input-method hand test at a page edge on 2026-12-16 and reported no fault (O.3). WL5 was built before DX1 and DX2, which 3.0 needs; the plan had it in 3.1, and the owner decided that it ships with 3.0 (Q-WL13). On the owner's word `master` was pushed up to `55f25eb` on 2026-12-16, WL1 to WL5; the CI's Linux then found F-WL5P-11 (O.8). **WL4 is done on `master`** (section 9, appendix N): a decoration layer with painters on both platforms (the Custom Highlight API in the browser, paths in the view's overlay on JavaFX), code highlighting and the table selection moved onto it, find and replace over every story in a modeless dialog on both platforms, and spelling: the browser's own check in the language `lang` says, or a `SpellChecker` with Ember's lines and menu on both platforms, Hunspell dictionaries through `ember-fx-spelling` over Apache Lucene 10.6.1 (loaded on the owner's "ja, laden"; the dictionaries are the application's); D-WL58 to D-WL76 were taken by recommendation on the way. Its gate passed in a clean clone at `10cb3bb`: 272 suites with 3,887 tests and 993 browser tests; in a first run at `e462b0c` three suites ran but were not counted (F-WL4-1). TASTy-MiMa against 2.1.0 shows the lines of WL3 and two more, `TableSelectionView.attach` with a new defaulted parameter and a package-private object that moved. The content-profile bundles have WL3's bytes, the text profile at +5.75 % against 2.1.0. F-WL3-15 is scheduled as the first item of DX2. Pushed with WL5. **WL3 is done on `master`**
  (section 9, appendix M): numbering definitions with their labels on both platforms, multilevel lists and numbered headings, merged cells with merge and split, table, row and cell formatting with table styles, column edges dragged on both platforms, and Word's lists and tables pasted; D-WL47 to D-WL57 were taken by recommendation on the way. Its gate passed in its second run, in a clean clone at `9e448ad`, after the first had run out of sbt's heap of 4 GiB in the tests; the CI's test step, replayed on four processors, ran out of it too, and the repository gives sbt 6 GiB since `be13237` (F-WL3-14). TASTy-MiMa against 2.1.0 shows exactly the lines of WL2. The content-profile bundles are nearly where WL2 left them (the standard profile 348 bytes more), the text profile at +5.75 % against 2.1.0, within the 10 % the owner allowed for the 3.0 line on 2026-12-15 (6.2). Pushed with WL5. **WL2 is done on `master`** (section 9, appendix L): formatting and styles with their resolver, both flow views with one look, the toolbar with its dialogs, HTML with presentation and Word's paste, and the beginning of `DocumentEditor` on both platforms; D-WL28 to D-WL46 were taken by recommendation on the way. Its gate passed in its third run, in a clean clone at `a64b900`, after the tab elements had been taken out of the content profile's link path (F-WL2-1); the text profile then had 0.25 % of the budget of 6 % left. **WL1 is done on `master`** (section 9): on 2026-12-15 at 14:54 local time the owner wrote "Bitte WL1 starten, wir warten nicht auf den maven release". It was begun on the local branch `wl1` in a worktree, cut from `master` at `7114c2a` (the release commit of 2.1.0), as 3.0.0-SNAPSHOT; after the release the owner allowed the merge at 16:08 ("Ja, nach master übernehmen"), and `master` was fast-forwarded to it. This file on `master` is the authoritative copy of the plan. C-WL1 to C-WL9, C-WL12, C-WL13, C-WL16 and XT-WL1 are built, with [MIGRATION-3.0.md](MIGRATION-3.0.md) and a TASTy-MiMa run against 2.1.0 that shows exactly its breaks (appendix K). The names of 3.0 are decided and applied: at 17:29 the owner wrote "mach mal die artefakte scala-ee-ui-ember-*" (Q-WL12); the artifacts are `com.anjunar:scala-ee-ui-ember-<module>`, `ember-input` is in `ember.editor.input` (C-WL15, 6.3). The gate passed on 2026-12-15 (appendix K.8): WL1 is done, on `master`. WL0 is complete: the five spikes have run, and the owner did both hand tests, of S-WL2 and of S-WL3, and reported no fault (appendices F and I). What WL0 leaves open are the nine resolution questions that need Word (appendix H.2), which wait for WL2 and DX1. The results of the spikes, as draft 0.8 summed them up: **Spike S-WL1 is done (appendix E): the head as a second root and stories read through `Flow` hold in the code, D-WL4 and D-WL5 are confirmed, and the break list of the foundation is exact (6.1.1). Spike S-WL2 is done (appendix F): the page view of fragments, option P3, holds in Chromium, Firefox and WebKit; D-WL12 is confirmed for the browser, the fallback P2 is needed in no engine, and 5.7.3 and 5.7.4 carry the rules the spike found.** The owner's hand test of it (dead keys, a Japanese input method and the spell check at a paragraph on two pages) found no fault (appendix F). **Spike S-WL4 is done (appendix G): the container, package and XML readers of `ember-docx` work from one source on the JVM and on Scala.js and refuse every hostile file they were given, and a census over the owner's two documents and 1,648 public test documents of Apache POI and LibreOffice has set the order inside DX1 to DX4. The public sets show which constructs exist, not how often people use them (Q-WL11, decided).** **Spike S-WL5 is done as far as it can be without Word (appendix H): a prototype of `FormatResolver` over prototypes of `FormatSet` and `MarkOff` resolves 83 cases derived from ECMA-376 on Scala.js and on the JVM. D-WL1 and D-WL2 are confirmed with additions, the place of numbering in 5.3.5 is corrected, and nine points of resolution stay open with both readings written down, because the standard is silent or Word differs from it and neither Word nor LibreOffice is here to check.** **Spike S-WL3 is done, the owner's hand test included (appendix I): on JavaFX 25 a paragraph on two pages is two `TextFlow`s with the same content, clipped and shifted, and caret, hit, selection, typing, Enter, undo, the mouse, copy and a composition hold across the edge through FX4's input unchanged; after every edit the pages equal a fresh layout. D-WL12 is confirmed for JavaFX. Of the twelve features of section 8 it checked, two are native, five emulations hold, four hold with limits, and character spacing waits, as expected. One page and three pages were printed through `PrinterJob` to the PDF printer without a dialog, and a 300-page document types within a frame.** Patrick added a requirement on 2026-12-15: a mode without visible pages, one continuous surface, for a mail composer (5.7.1, 5.12, 5.3.6); S-WL3 shows that the flow view and the page view swap over one session on JavaFX without losing the selection or the history. No code of the main working tree was changed for the spikes: they live in a git worktree on the branch `wl-spikes`, which is never merged. Patrick decided all questions of section 14 on 2026-12-15 as recommended, ruled out co-editing, and doubled the bundle budget of the foundation to 6 % (6.2). All five spikes have run. The JavaFX track has made the release commit of 2.1.0 ([JAVAFX-PLAN.md](JAVAFX-PLAN.md)). Section 13 lists the design decisions this plan takes by recommendation. |
 | Subject | the repository `anjunar/scala-ee-ui-ember` (called `scalajs-ember` until 2026-12-15, 6.3), checked out in `scala-ee/scala-ee-ui-ember` (until then `scala-ee/scalajs-ember`). WL1: on `master` since the fast-forward to `ee37a1d`, begun on the branch `wl1` from `7114c2a` (2.1.0), version 3.0.0-SNAPSHOT. Before WL1: branch `master`, 2.1.0-SNAPSHOT. Code read at `ad2848d`; `30567b2` (a fix in the spike) followed the same day. FX0, FX1, FX2a and FX2 are done, FX3 is in progress in the working tree. S-WL3 read and merged `master` at `a32f549`, with FX0 to FX6 done (section 12 states the cross-track requests against that code) |
@@ -1169,10 +1169,11 @@ templates' styles, no building blocks; placeholders are text in brackets, not Wo
 
 WL11 was not in this plan's scope (section 2). On 2026-12-17 the owner asked what Ember does with tables and pictures
 under the mouse ("Was ist eigentlich mit inline Editing? Also Tabellen und Bilder?") and chose on a decision card the
-same night to build it as a phase of its own after the ribbon is merged into `master` (Q-WL14). Nothing of it is
-built: WL11 starts once the ribbon's branch is merged.
+same night to build it as a phase of its own after the ribbon is merged into `master` (Q-WL14). It was built on
+2026-12-18 after the ribbon's merge (appendix X); what each item below became is in X.8, the decisions are D-WL262 to
+D-WL280.
 
-**What there is**, read from the code on 2026-12-17 and not run. With the mouse both platforms drag a column's edge
+**What there was** before WL11, read from the code on 2026-12-17 and not run. With the mouse both platforms drag a column's edge
 (D-WL57; on JavaFX only in the first part of a table a page cuts) and select cells by a drag. Everything else goes
 through the toolbar or is missing. Word's editors cannot insert a picture or edit its address and alternative text:
 the dialogs exist in `ember-toolbar` and `ember-fx-toolbar` but no action of the Word editors opens them. A click on
@@ -1463,7 +1464,7 @@ done on one platform only, except where section 8 says "waits".
 | **WL8** Review | `ember-review`: comments, tracked changes, display modes, accept and reject, panes | a tracked twin test for every editing command; accepting all changes yields the document that editing without tracking yields, rejecting all yields the original (property test); DOCX round trip of comments and revisions | L |
 | **WL9** Advanced layout | floating pictures with wrap, text boxes, table rows that split across pages, balanced columns, hyphenation, line numbers | per feature, with composer golden tests | L to XL |
 | **WL10** Long tail | mail merge, compare documents, autocorrect, document protection, ODT, template gallery | per feature | per feature |
-| **WL11** Direct manipulation | pictures in the Word editor, selected as objects with handles for size, rotation and cropping; floating pictures dragged; row heights, the table's handle and "+" between rows and columns; context menus for tables and pictures (5.14). Starts after the ribbon's merge (Q-WL14) | per item (5.14) | L |
+| **WL11** Direct manipulation | pictures in the Word editor, selected as objects with handles for size, rotation and cropping; floating pictures dragged; row heights, the table's handle and "+" between rows and columns; context menus for tables and pictures (5.14). Started after the ribbon's merge (Q-WL14); built on 2026-12-18 (appendix X) | per item (5.14; X.8) | L |
 
 Sizes are relative to the JavaFX track: FX2 (29 files moved into `ember-input`) is an S, FX0 an M.
 
@@ -1471,7 +1472,8 @@ Sizes are relative to the JavaFX track: FX2 (29 files moved into `ember-input`) 
 with DX4. WL9 and WL10 follow in later 3.x releases, on demand: 3.3 is WL9, 3.4 is WL10. The plan first put WL5
 into 3.1; it was built before DX1 and DX2, and the owner decided on 2026-12-16 that it ships with 3.0 as `master` has
 it (Q-WL13). WL11 was added on the owner's decision of 2026-12-17 (Q-WL14); it follows the ribbon's merge, in a later
-3.x release.
+3.x release. Both are on `master` (3.5.0-SNAPSHOT) since 2026-12-18, locally; which release takes them is the owner's
+to say.
 
 **Dependencies on the JavaFX track.** WL1 needs 2.1.0 released (FX6), because it breaks APIs the track builds
 on. Every later phase assumes the JavaFX modules of FX3 to FX6. Only spikes run earlier (Q-WL10), in a git
@@ -1615,6 +1617,7 @@ something Word level has to tear down. This plan itself touches none of those fi
 | XT-RB5 | D-WL56 and D-WL174 are marked as answered by the ribbon | **done** (section 13): the contextual tabs Table and Header & Footer answer both. Known from the ribbon's RB5, not changed: `Ctrl+Home` in a header goes to the start of the body, and so leaves the header (F-RB15); Word stays in the header |
 | XT-RB6 | RB5 added to the press filter of `FxPageColumn` that a press beside the live header or footer goes to the body (D-RB48) | merged without a conflict; WL11's JavaFX handles listen on the view's content and leave that filter alone |
 | XT-RB7 | WL11 reuses the ribbon's ids for tables and pictures instead of making new ones; what RB5 changed in their forms is in the ribbon plan's E.9 | WL11 does (appendix X). Since RB5 every dialog of the editor, the Word level's among them, has its fields in one line (D-RB46); the browser and JavaFX suites of those dialogs are green after the merge |
+| XT-RB8 | WL11's five new commands (`image-crop`, `image-rotate-right`, `image-rotate-left`, `image-reset-size`, `table-select`) get their places in the ribbon's tabs by id; until then they stand on its tab More, as XT-RB1 has it, and both demos' tests expect that tab for them | open, for the ribbon (X.6): the suggested places, labels and icons are in X.6; three of the icons are not in `ember-icons` (F-WL11-4) |
 
 ## 13. Decisions taken by recommendation (D-WL)
 
@@ -1623,7 +1626,7 @@ records; a word overturns any of them. The ones marked ◆ shape the 3.0 break; 
 2026-12-15, subject to what spike S-WL1 finds in the code. S-WL1 has run (appendix E) and confirms the two it
 could test, D-WL4 and D-WL5; D-WL1 and D-WL2 were not part of it. S-WL2 has run (appendix F) and confirms the
 browser's half of D-WL12. S-WL5 has run (appendix H) and confirms D-WL1 and D-WL2, on prototypes of its own.
-S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-WL46 were taken while WL2 was built (appendix L), D-WL47 to D-WL57 while WL3 was (appendix M), D-WL58 to D-WL76 while WL4 was (appendix N), D-WL77 to D-WL129 while WL5 was (appendix O), D-WL130 to D-WL138 while DX1 was (appendix P), D-WL139 to D-WL158 while DX2 was (appendix Q), D-WL159 after its push (appendix O.8), D-WL160 after the check in LibreOffice (appendix R), D-WL161 to D-WL178 while WL6 was (appendix S), D-WL179 to D-WL189 while DX3 was (appendix T), D-WL190 to D-WL202 while WL8 was and D-WL203 to D-WL214 while DX4 was (appendix U).
+S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-WL46 were taken while WL2 was built (appendix L), D-WL47 to D-WL57 while WL3 was (appendix M), D-WL58 to D-WL76 while WL4 was (appendix N), D-WL77 to D-WL129 while WL5 was (appendix O), D-WL130 to D-WL138 while DX1 was (appendix P), D-WL139 to D-WL158 while DX2 was (appendix Q), D-WL159 after its push (appendix O.8), D-WL160 after the check in LibreOffice (appendix R), D-WL161 to D-WL178 while WL6 was (appendix S), D-WL179 to D-WL189 while DX3 was (appendix T), D-WL190 to D-WL202 while WL8 was and D-WL203 to D-WL214 while DX4 was (appendix U), D-WL215 to D-WL226 while WL9 was (appendix V), D-WL227 to D-WL261 while WL10 was (appendix W) and D-WL262 to D-WL280 while WL11 was (appendix X).
 
 | ID | Decision | Instead of | Section |
 | --- | --- | --- | --- |
@@ -1888,6 +1891,25 @@ S-WL3 has run (appendix I) and confirms the JavaFX half of D-WL12. D-WL28 to D-W
 | D-WL259 | The Templates group (`TemplateAddition`, `TemplateActions`): New from Template, a dialog with the gallery's templates and their descriptions; the new document goes to the application (`NewDocument`), whose default makes it the editor's as one step undo takes back, as Finish & Merge and Compare do; an application with several editors opens it in another, as Word opens a window. Styles from Template, a gallery of the templates in their first heading's font, size and colour, gives the editor's document the styles of the one chosen as one step undo takes back, and shows the template whose styles the document has. Toolbar ids `new-from-template` and `template-styles` | Word's File, New with pictures of the first page; the Design tab's style sets apart from the templates | 5.13 |
 | D-WL260 | Ember's templates are its own, not Microsoft's (whose designs and texts are theirs): a blank document with the default template, a letter in Cambria with sender line, address, date, subject and closing as styles of its own, a report in teal with a title rule, headings, lists and a Grid Table 4, and meeting minutes in Arial with dark heading bars and two tables. Their text is English or German by the toolbar's language, and so is the language of their document defaults; placeholders stand in square brackets. They use the nodes every document of the Word profile has and no field, section or note, so that the profile with pages and the one without both take them | templates with page numbers and a header, which the profile without pages cannot hold; one language | 5.13 |
 | D-WL261 | DOCX: a `.dotx` (and `.dotm`, its macros never carried) is read as a document whose main part keeps the template's type, so that the export writes a template back as one, as the import did before WL10. `DocxTemplates.isTemplate` tells one, `asDocument` gives the document a template starts, which the export writes as `.docx`, and `write` writes any document as a template. ODT: an `.ott` is read as a document (D-WL248), and none is written | a template flag in the model; templates written only from templates | 5.13 |
+| D-WL262 | A picture's turn and crop are format properties of the Word profile, `PictureRotation` (clockwise, in 60,000ths of a degree) and `PictureCrop` (the shares cut away on each side, in thousandths of a per cent), DrawingML's own units, in `ember-document-formats`, whose extension every `DocumentProfile` has; `ImageNode` keeps its fields and its JSON, and a DOCX drawing that did not change is written as read | fields of `ImageNode`, which would break its API and every picture of a profile without them | 5.14 |
+| D-WL263 | A picture's box, `ImageNode.width` and `height`, is what it shows: cropped, the part that is left, the whole picture larger behind it; turned, the box before the turn, and the line makes room for the turned bounds (`wp:effectExtent` in DOCX, margins in HTML), as Word does | the whole picture's size with the crop inside it, which would make a crop change the size the text sees | 5.14 |
+| D-WL264 | The keys of a selected picture: Shift+arrows resize by 8 pixels from the end side or the bottom keeping the ratio, with Alt as well one side only; Alt+Left and Alt+Right turn by 15 degrees, as Word does; the arrows move a floating picture by 8 pixels and leave an inline one to the caret; in crop mode the arrows move the start side and the top, Shift+arrows the end side and the bottom, Enter or Escape end it; Escape leaves the picture, the caret after it; Ctrl makes each step 1 pixel or 1 degree. The frame names the keys to the screen reader | handles only for a pointer | 5.14 |
+| D-WL265 | A corner keeps the ratio by the pointer's way along the box's diagonal and Shift frees it, as in Word; a side's handle changes that side only; the keys keep the ratio unless Alt is held; nothing gets smaller than 8 pixels, and the side not dragged stays where it was on the screen, also when the picture is turned | the ratio from the larger of the two movements, which jumps when the pointer crosses the diagonal | 5.14 |
+| D-WL266 | Crop mode shows the whole picture faintly around the part shown and eight crop handles, no rotate handle; a crop handle moves its side over the picture, which keeps its place and size, inwards until 8 pixels are left and outwards to the picture's edge, no farther; a crop past the edge from a file (Word allows one, as a margin) may be taken back, not made larger | Word's outward crop, a frame around the picture, which no other gesture of the editor makes | 5.14 |
+| D-WL267 | A floating picture dropped on a page keeps what each of its axes is measured from (the page, the margin, the column or its paragraph); an alignment it had becomes the distance the drop gives, unless the drop lands within 6 pixels of a margin's edge or middle, where it is aligned to that margin, as Word's alignment guides do. The keys move it without snapping | snapping to other pictures and to paragraphs, which Word does too: left for later | 5.14 |
+| D-WL268 | A dropped floating picture's paragraph becomes the one its top stands beside on the page it is dropped on, moved there in the same step; a picture placed down from its paragraph is then measured from that paragraph's top, as Word moves the anchor with the picture | the old anchor kept, which leaves a picture far from the paragraph that holds it | 5.14 |
+| D-WL269 | While the review records, a drop that would move the picture to another paragraph (a move of content, which it cannot record) keeps the picture in its paragraph, its place measured from it, and the place is recorded as formatting | refusing the drag | 5.14 |
+| D-WL270 | Each gesture is one transaction and one step of history, labelled (`picture-resize`, `picture-rotate`, `picture-crop`, `picture-move`, `picture-reset`, `table-row-height`, `table-resize`, `table-move`), through the picture's own command `ImageCommands.UpdateImage` or the table's commands, so that the review sees it as it sees the same change from a dialog, and document protection judges it as any edit; the picture is selected by the transaction | changes written into the document past the commands | 5.14 |
+| D-WL271 | The handles' commands, `image-crop`, `image-rotate-right`, `image-rotate-left`, `image-reset-size` and `table-select`, are a toolbar group of `HandleAddition`, which the platforms' additions extend; the ribbon places them by id (XT-RB1), and until it does they stand on its tab More | a ribbon fragment of WL11's own, which the ribbon's plan keeps for the ribbon's thread | 5.14 |
+| D-WL272 | The table's gestures go through the table's commands: a row's lower edge sets its height as at least that much (`RowHeight`, `AtLeast`); the corner gives the columns the new width in the ratio they are shown and each row its share of the new height; the move handle selects the table by a click and moves a table of the body by a drag (`ClipboardCommands.Move` to before the block under the drop); a "+" appears where the pointer comes within 28 pixels beside or above the table and 6 pixels of an edge between two rows or two columns, and inserts one there | handles of their own on every row and column | 5.14 |
+| D-WL273 | The context menus of a picture and a table are lists of the editor's item ids in Word's order (`ContextMenus`), each entry the item of that id among the toolbar's, the ribbon's and the shell's, a dialog opened as its button opens it, an id the editor lacks left out; a host draws them, `MenuHost` in the browser (a popup of the page's own) and `FxMenuHost` on JavaFX (its `ContextMenu`), so that the owner's decision on the Viewport (Q-RB5) changes only the host. A choice is a group of radio entries in the browser and a submenu of radio items on JavaFX. The right button, Shift+F10 and the Menu key open it; spelling's menu keeps a misspelt word, and in the browser the right button with Shift gives the browser's own menu | menus of their own commands, which would drift from the ribbon's; the Viewport of `scala-ee-ui`, which the owner has not decided | 5.14 |
+| D-WL274 | The browser draws the handles in a fixed layer outside the editor's DOM, placed from the page's rectangles, so that the editable surface never holds them and the browser's selection is written back from the model; JavaFX draws them in the view's overlay in the content's coordinates, which takes no pointer, and finds a handle by its geometry in event filters on the content, before the editor's input and the page view; `FxPageColumn`'s press filter is left alone. Every handle has a name for the screen reader | handles inside the editable DOM, which the browser's editing would move and select | 5.14 |
+| D-WL275 | WL11.1 (insert and edit a picture, its alternative text, its size in a dialog) is the ribbon's since RB5: `picture-file`, `picture-url`, `replace-picture`, `alt-text`, `picture-width` and `picture-height` of `ShellActions`, in both editors; WL11 builds none of it again | a second set of picture dialogs | 5.14 |
+| D-WL276 | No Layout Options button beside a selected picture: the wrap is in the picture's context menu and, with the position, in the ribbon's Arrange group, as the same lists (D-WL224); Word's button is a shortcut to them. The context menu has no Position, which the browser's menu would show as nine more lines | the button, a third place for one list | 5.14 |
+| D-WL277 | Dragging a floating picture is a gesture of the pages: on the continuous surface, which has no page, a floating picture is selected, resized, turned and cropped as one in its line | a place on the continuous surface that the pages would not show | 5.14 |
+| D-WL278 | Reset Picture and Size takes the turn and the crop away and gives the picture the image's own size, as loaded; before the image has loaded, the size it had whole | Word's two commands Reset Picture and Reset Picture and Size; Ember has one | 5.14 |
+| D-WL279 | A picture's size stays `ImageNode`'s whole pixels (`PositivePixels`), not a `Length` as 5.14 asked: it is what the model and its JSON have had since 1.x, DOCX's EMU and ODT's lengths convert at 96 pixels to the inch, and gestures end on whole pixels; a `Length` would break the API for less than a pixel | a `Length` | 5.14 |
+| D-WL280 | F-WL11-2: a node of `ember-fx` that waits for what it shows (`FxLoading`) says when it is there; `FxLoadingImage` and `FxLoadingPicture` are ones, and the JavaFX page column measures a block again when one of its waiting nodes has loaded | measuring every picture's block at every layout, or a commit for a loaded picture, which would enter the history | X.10 |
 
 ## 14. Questions and decisions
 
@@ -6394,3 +6416,248 @@ What each feature does not do by decision is in 5.13, after its row. Beside it:
 * The template gallery's New from Template replaces the editor's document in the demos (an application with more
   than one editor opens another, D-WL259).
 * F-WL10-2 (W.10).
+
+## Appendix X. WL11: evidence
+
+WL11 was built on 2026-12-18, locally on `master` after `9cda7c5`, on the owner's decision card of 2026-12-17 ("Ja, nach
+dem Ribbon-Merge", Q-WL14) and his standing "Dann zieh mal bis ende durch", in the order 5.14 gives: pictures first,
+then tables, then the context menus, each headless first and then on both platforms. The ribbon's branch had been
+merged into `master` before (`5d1e102`); its RB5 came in at a green point of WL11 (`ca68b83`, section 12). Ordinary
+design questions were decided by recommendation and recorded: D-WL262 to D-WL280 (section 13). Findings are numbered
+F-WL11-1 on. Nothing of WL11 is pushed: `origin/master` is `9cda7c5`, and everything after it, the ribbon's merged commits among
+them, is local.
+
+### X.1 Pictures turned and cropped
+
+A picture's turn and crop are format properties of the Word profile, `PictureRotation` (clockwise, in 60,000ths of a
+degree, DrawingML's `rot`) and `PictureCrop` (the shares cut away on each side, in thousandths of a per cent,
+DrawingML's `a:srcRect`), in `ember-document-formats` beside `Pictures`, and every `DocumentProfile` has their
+extension (D-WL262). `ImageNode` keeps its fields and its JSON; a picture's box, its `width` and `height`, is what it
+shows: cropped, the part that is left; turned, the box before the turn (D-WL263). The browser draws them through an
+HTML refinement of the picture (a transform in shares of the box, a `clip-path`, and margins that give a picture
+turned in its line the room of its turned bounds), and the HTML export writes the same; JavaFX draws them with
+`FxPicture` (the image's viewport, the box turned). DOCX reads `rot` and `srcRect` into the model and writes changed
+ones back, a turned picture with `wp:effectExtent` as Word does; a drawing that did not change is written as the
+file had it. ODT writes the crop as `fo:clip` in lengths of the picture at 96 pixels to the inch and the turn as
+`draw:transform` on a frame with a drawing's style, as LibreOffice writes a turned picture, and reads both from
+Ember's files and from LibreOffice's; a crop of a picture whose bytes do not say its size is reported as a loss.
+`DocumentPictureSpec`, `DocxPictureSpec` (3 new), `OdtRoundTripSpec` (2 new); `WordHandcheck` has
+`11-bilder-gedreht.docx` (a crop, a turn of 30 degrees in the line, a quarter turn with a crop, a floating picture
+turned by 15 degrees).
+
+**LibreOffice** (26.8, headless, `tools/libreoffice/lo_check.py` with a profile of its own and no repair handler)
+opened `11-bilder-gedreht.docx` and its ODT from `OdtHandcheck --write` without a repair, drew all four pictures
+turned and cropped as Ember does (in the ODT the floating one in its line, as ODT writes floating pictures, D-WL251),
+and wrote them back; Ember read LibreOffice's ODT back to the same pictures
+(`OdtHandcheck --read`). The gate did it again with its clone's exports (X.9).
+
+### X.2 The handles, headless: `ember-handles`
+
+`ember-handles` (JVM and Scala.js) holds what a gesture does, so that both platforms only draw and point:
+
+* `PictureFrame`: a selected picture's box, turn and crop; where its eight handles and its rotate handle stand,
+  turned with it; `resized` (a corner keeps the ratio by the pointer's way along the diagonal, Shift frees it, a
+  side's handle changes that side; never below 8 pixels, D-WL265), `turnedTowards` (Shift in steps of 15 degrees),
+  `cropped` (a side over the picture and back to its edge, D-WL266). Each gives the new frame and how far the box's
+  corner moved, so that a floating picture keeps its far side where it was.
+* `FloatPlacement`: where a dropped floating picture goes (D-WL267 to D-WL269), with `Floats.anchors` of
+  `ember-layout` for the paragraphs that begin on a page.
+* `PictureEdits` and `TableEdits`: the gestures as edits, each one transaction and one labelled step of history
+  through the picture's or the table's own commands (D-WL270, D-WL272).
+* `HandleKeys`: the keys that do every gesture without a pointer (D-WL264).
+* `HandleAddition` and `HandleActions`: the commands `image-crop`, `image-rotate-right`, `image-rotate-left`,
+  `image-reset-size` and `table-select` as a toolbar group (D-WL271); `HandleState` says which picture is in crop
+  mode and knows the pictures' own sizes for Reset Picture and Size (D-WL278).
+* `ContextMenus` and `MenuEntry`: the menus of a picture and of a table as ids of the editor's items (D-WL273).
+* `HandleText`: the labels and the screen reader's names in English and German, under the editor's `ActionText`.
+
+`PictureFrameSpec` (7) and `HandleEditsSpec` (10), on both rows.
+
+### X.3 The handles in the browser: `ember-browser-handles`
+
+`BrowserHandles`, an addition of the document editor, draws a selected picture's frame with its eight handles and
+its rotate handle, crop mode (the whole picture faint around the part shown, eight crop handles, no rotate handle),
+a ghost while a floating picture is dragged, and a table's move handle (✥, above its start corner), resize handle
+(its end corner), the row pointer over a row's lower edge and the "+" beside an edge between two rows or above an edge
+between two columns. They stand in a fixed layer outside the editor's DOM, placed from the page's own rectangles, so
+that the editable surface never holds them (D-WL274); each handle is a button with a name (`aria-label`), the frame
+names the picture and the keys. A click on a picture selects it as a node, floating ones too. The context menus show
+through `MenuHost`, by default a popup of the page's own (`role="menu"`, arrow keys, Escape, focus back), opened by
+the right button, Shift+F10 or the Menu key (D-WL273). The harness has `/handles` and `handles.spec.mjs`: 12 tests in
+three engines, at 100 % and 150 % zoom, on pages and on the continuous surface.
+
+### X.4 The handles on JavaFX: `ember-fx-handles`
+
+`FxHandles` is the twin over the same `ember-handles`: the frame, handles, crop mode, ghosts and table handles in the
+view's overlay, in the content's coordinates, so that the zoom scales them; the overlay takes no pointer, and the
+layer's event filters on the content find a handle by its geometry before the editor's input and the page view see
+the press. `FxPageColumn`'s press filter (with RB5's press beside a live header, XT-RB6) is left alone (D-WL274). A
+click on a picture selects it. The context menus show through `FxMenuHost`, by default JavaFX's own `ContextMenu`
+with a choice as a submenu of radio items. `FxHandlesSpec`: 12 tests over the browser suite's document with a real
+picture from a file, the pointer's events fired at the content, at 100 % and 150 % zoom, on pages and on the
+continuous surface, and the native menu host.
+
+**F-WL11-2** came up here: with a picture that really loads (the first version of the suite had one that never did),
+7 of its tests failed, as the page view had placed the table over the picture's paragraph (X.10).
+
+### X.5 Both demos
+
+Both Word pages add the handles (`BrowserHandles`, `FxHandles`) before the ribbon. The sample's section of objects
+gained a picture turned by 6 degrees and cropped to its middle, and a paragraph on the table's handles and the keys.
+`word.spec.mjs` and `FxDemoSpec` pass with them; the demo shows the frame and the handles on the turned picture and
+the table's handles (screenshots in the session, not kept).
+
+### X.6 The ribbon
+
+WL11 reuses the ribbon's ids (XT-RB7): the context menus run `cut`, `copy`, `paste`, `wrap-text`, `alt-text`,
+`replace-picture`, `insert-row-above`, `insert-row-below`, `insert-column-left`, `insert-column-right`, `delete-row`,
+`delete-column`, `delete-table`, `merge-cells`, `split-cell` and `table-properties` as the ribbon's buttons do.
+WL11.1's insert and edit picture, alternative text and size fields are the ribbon's own since RB5 (`picture-file`,
+`picture-url`, `replace-picture`, `alt-text`, `picture-width`, `picture-height`, D-WL275). Five commands are new:
+
+| Id | English | German | Icon (suggested) | Place (suggested) |
+| --- | --- | --- | --- | --- |
+| `image-crop` | Crop | Zuschneiden | `crop` | Picture Format › Size, before the width and height |
+| `image-rotate-right` | Rotate right 90° | Rechts drehen 90° | `rotate_right` | Picture Format › Arrange, a Rotate menu |
+| `image-rotate-left` | Rotate left 90° | Links drehen 90° | `rotate_left` | Picture Format › Arrange, the same menu |
+| `image-reset-size` | Reset picture and size | Bild und Größe zurücksetzen | `restart_alt` | Picture Format › Adjust, beside Change Picture |
+| `table-select` | Select table | Tabelle auswählen | `select_all` | Table Layout › Table, a Select menu |
+
+Until the ribbon places them they stand on its tab More ("Weitere"), one group "Picture and table", as XT-RB1 has it;
+both demos' tests expect that tab (XT-RB8). `crop`, `rotate_right` and `rotate_left` are not in `ember-icons`' set
+(F-WL11-4).
+
+### X.7 The commits
+
+| Commit | What |
+| --- | --- |
+| `7dc9004` | pictures turned and cropped: the model, the browser, HTML, JavaFX and DOCX (D-WL262, D-WL263) |
+| `72711f3` | ODT writes and reads a turn and a crop as LibreOffice does |
+| `4c13c60` | `ember-handles`, `ember-browser-handles`, `Floats.anchors`, the harness's `/handles` (D-WL264 to D-WL274) |
+| `ca68b83` | the merge of the ribbon's RB5 (`1500cf8`), without a conflict |
+| `d2f5aa9` | this plan: XT-RB5, D-WL56 and D-WL174 answered by the ribbon |
+| `51ff88e` | `ember-fx-handles` |
+| `b5af147` | the handles in both demos, a turned and cropped picture in the sample (XT-RB8) |
+| `2c125e7` | F-WL11-2: the JavaFX page view measures a block again when its picture has loaded; `FxHandlesSpec` with a real picture |
+| `6855a3d` | the handles on the continuous surface, tested on both platforms (D-WL277) |
+| `d4ce7bb` | F-WL11-2: the page column drops its watches when it is detached; the gate ran here (X.9) |
+| `aa011a9` | in the browser the right button with Shift gives the browser's own menu (D-WL273) |
+| this commit | this appendix, the status line, sections 9, 12 and 13, the READMEs |
+
+### X.8 The acceptance of WL11
+
+The row of WL11 in section 9 asks "per item (5.14)", and 5.14's acceptance: per item specs on both rows for the
+commands, Playwright tests in three engines and JavaFX suites for the mouse (press, drag and release, undo as one
+step, on pages and in the flow), the DOCX round trip of what the model gains, the bundles, TASTy-MiMa.
+
+| Item | Headless, JVM and Scala.js | Browser (three engines) | JavaFX | Files |
+| --- | --- | --- | --- | --- |
+| WL11.1 Pictures in the Word editor | the ribbon's (RB5, D-WL275) | the ribbon's suites | the ribbon's suites | |
+| WL11.2 The picture as an object | `HandleEditsSpec` (Escape leaves, the caret after the picture) | a click selects: the frame, eight named handles and the rotate handle; on pages and in the flow | the same in `FxHandlesSpec`, and Escape leaves | |
+| WL11.3 Size | `PictureFrameSpec` (ratio, sides, smallest, turned axes), `HandleEditsSpec` (one step, far side kept) | corner with and without Shift, side, undo per drag, the keys, zoom 150 %, in the flow | the same | `DocxPictureSpec`, the corpus round trip (sizes were carried before) |
+| WL11.4 Floating pictures | `HandleEditsSpec` (keys, snap, new paragraph in one step, under the review) | drag to the margin snaps, undo | drag over the page, undo; not in the flow (D-WL277) | carried since WL9 (D-WL224) |
+| WL11.5 Rotate and crop | `PictureFrameSpec`, `HandleEditsSpec`, `DocumentPictureSpec` | rotate handle with Shift, crop mode from the menu and by the keys | rotate handle, crop mode from the command, Reset Picture and Size, drawn turn and crop | `DocxPictureSpec`, `OdtRoundTripSpec`, LibreOffice (X.1) |
+| WL11.6 Tables under the mouse | `HandleEditsSpec` (row height, resize, insert, select, move, review) | move handle selects, resize handle, row edge as one step, "+" for a row and a column, in the flow | the same | row heights carried since DX2 |
+| WL11.7 Context menus | `HandleEditsSpec` (entries by id, missing ids left out, choices) | the table's menu runs its commands, Shift+F10; the picture's starts crop mode | both menus by the pointer and Shift+F10; JavaFX's own menu | |
+
+### X.9 The gate
+
+The gate ran at `d4ce7bb` as WL10's did (W.9): in a clean clone of its own with an empty sbt disk cache of its own,
+published only into a private Ivy home that holds 3.0.0 to 3.3.0 and now 3.4.0 for TASTy-MiMa (3.4.0 published there
+from `12dee94`, with its version set to 3.4.0 in that clone only: 97 artifacts). The Ribbon thread held
+`LOADRUN.lock` when the gate began, so the compile and the tests ran on the efficiency cores; the gate took the lock
+when it was free and held it over the browser suite and the benchmarks, on the performance cores. Every step passed
+in its first run. `aa011a9` followed it (the right button with Shift in the browser, D-WL273): `handles.spec.mjs`
+passed again there, 36 in three engines.
+
+| Step | Result |
+| --- | --- |
+| `compile`, `Test/compile`, `ember-fx-spike/compile`, `scalafmtCheckAll` | no error, all 115 projects |
+| `test` | 445 suites with 5,430 tests, all passed: Scala.js 213 suites and 2,697 tests, JVM 232 and 2,733; none skipped, and the 300 pages' timing test of `FxPageTimingSpec`, which runs only with `-Dember.timing=true`, cancelled itself as at every gate; 315 s. In the run of all of them the 7 tests of `HunspellSpellCheckerSpec` began and neither sbt nor its JUnit report counted them (444 suites, 5,423 tests, no failure); `ember-fx-spelling/testFull` in the same clone then ran both of its suites, 8 tests, all passed, with their reports, which the sums include |
+| ... against WL10 (W.9) | each of WL10's 395 suites is there: 388 with the same number of tests, 7 with more, none with fewer: `DocxPictureSpec` 10 → 13 and `OdtRoundTripSpec` 10 → 12 on both rows, `FxFloatSpec` 4 → 5 (WL11), `FxDemoSpec` 2 → 5 and `ClipboardSpec` 17 → 18 of Scala.js (the ribbon's). New: WL11's `DocumentPictureSpec` (9), `PictureFrameSpec` (7) and `HandleEditsSpec` (10) on both rows and `FxHandlesSpec` (12); the ribbon's 21 suites of `ember-ribbon-core`, `ember-icons`, `ember-actions`, `ember-clipboard`, `ember-review-actions`, `ember-fx-document-control` and `ember-fx-ribbon` |
+| `fullLinkJS` of the integration and the three profiles, `editorMetadata`, `publishLocal` | no error; 107 artifacts into the private Ivy home, the 97 of 3.4 and `-handles` in both rows, `-browser-handles`, `-fx-handles`, and the ribbon's `-ribbon-core` and `-icons` in both rows, `-ribbon` and `-fx-ribbon`; none into `~/.ivy2` |
+| the corpus round trip, from the clone | without the review and with it, 1,647 of 1,647 the same model after one export and the same carriers from the second |
+| the schema check, from the clone | with the review: 15,075 of 15,373 exported parts valid, 1,375 of 1,647 files with every checked part valid, as at W.9; the two files with an error their original had not are those of DX3 (F-DX2-6, F-DX3-1) |
+| LibreOffice, from the clone | `WordHandcheck` and `OdtHandcheck --write` in the clone; `04-bilder`, `10-objekte-und-zeilen` and `11-bilder-gedreht` as DOCX and as ODT, all six loaded without a repair and drawn as X.1 says |
+| the browser suite, with the CI's JSON report | 1,424 tests: WL10's 1,302, WL11's 36 (`handles.spec.mjs`, 12 in three engines) and the ribbon's 86. 1,422 passed; the other two are the `test.fail` of WebKit on Windows (clipboard), as since 2.1.0. No flaky test, none skipped; 6.5 minutes |
+| the other steps of `verify.yml` | the tests of the tools, the boundaries (115 projects without cycles or forbidden dependencies and imports), the versioned corpora (11 cases), the server import, `benchmarks/run.mjs`, `test:bench` (15), `test:bench:stress` (3: a block of 100,001 nodes moved in 109, 120 and 132 ms in the three engines), the evidence summary, the demo's GitHub Pages build with its test (23) and the demo's tests (20) |
+| the benchmarks | at 100,001 paragraphs an edit took 0.019 ms in the core and 0.026 ms with the history (p50), the string form 241 ms (W.9: 0.032, 0.024 and 261 ms). WL11 changes nothing a benchmark runs |
+| TASTy-MiMa against 3.3.0 and 3.4.0 | in each row one problem, three times: `PictureRead` of `ember-docx`, which is `private[docx]`, gained a field (X.11); nothing else in any of the 89 artifacts of 3.3.0 and the 97 of 3.4.0 |
+
+
+### X.10 Findings
+
+* **F-WL11-1, the review records no picture size** (open). While the review records (its strict policy), a new
+  size of a picture is refused with its message, and so is a crop or Reset Picture and Size where they change the
+  size; a turn and a floating picture's place are recorded as formatting, and a dropped floating picture keeps its
+  paragraph (D-WL269); a table's move is refused, as `ClipboardCommands.Move` is (D-WL193's list). Word records a
+  picture's new size as a formatting change; the review would need a change of an atom's size to do it.
+* **F-WL11-2, the JavaFX page view and a picture that loads late** (fixed, `2c125e7` and `d4ce7bb`). A picture of a
+  line loads in the background and shows its alternative text until then. The page view keeps each block's measure
+  until a commit names the block, so a picture that loaded after the first layout made its paragraph taller with
+  nothing below it moved: the next blocks overlapped it, and a hit test there found the table under the picture.
+  Older than WL11 (a picture from a file or the web in the JavaFX page view), found by its handles. `FxLoading` in
+  `ember-fx` is a node that waits for what it shows and says when it is there; `FxLoadingImage` and
+  `FxLoadingPicture` are ones, and the page column measures a block again when one of its waiting nodes has loaded
+  (D-WL280). `FxFloatSpec` (a large picture shown small) and the page check's fresh layout with the editor's loaded
+  images. The browser's page view hears a picture's new size through its `ResizeObserver` and had no such fault.
+* **F-WL11-3, Firefox's measure over WebDriver BiDi** (tests only). Playwright's own box of an element on a scrolled
+  page can differ from the page's `getBoundingClientRect` in Firefox driven over WebDriver BiDi
+  (`EMBER_FIREFOX_CHANNEL=moz-firefox`), and the mouse goes where the page says: `handles.spec.mjs` measures with the
+  page's rectangles and moves the mouse by whole pixels, as F-WL10-11 has it.
+* **F-WL11-4, three icons the set lacks** (open, for the ribbon). `ember-icons` has no `crop`, `rotate_right` or
+  `rotate_left`. The browser's ribbon draws a missing icon as a ligature of the icon font, which the demo loads, so the
+  tab More shows them; the JavaFX ribbon draws none. The set's source package (`@material-symbols/svg-400`) is not on
+  this machine; adding the three is `icons.json` and `generate.mjs` with it.
+
+### X.11 Bundles and API
+
+**Bundles.** The three content-profile bundles against release 2.1.0 (K.7), in the gate's clone:
+
+| Profile | Bytes | gzip | Brotli |
+| --- | --- | --- | --- |
+| text | 2,160,274 → 2,328,634 (+7.79 %) | 303,283 → 327,255 (+7.90 %) | 214,240 → 230,409 (+7.55 %) |
+| markdown | 2,779,316 → 2,950,440 (+6.16 %) | 388,191 → 412,709 (+6.32 %) | 274,437 → 290,696 (+5.92 %) |
+| standard | 3,156,531 → 3,349,225 (+6.10 %) | 435,900 → 463,540 (+6.34 %) | 303,211 → 321,790 (+6.13 %) |
+
+Each has as many bytes as at WL10's gate (W.11); compressed they differ from it by 6 to 67 bytes. No module of WL11
+(`ember-handles`, `ember-browser-handles`, `ember-fx-handles`) and none of the ribbon's is in a content profile (the
+boundaries); what WL11 changed in modules the profiles have (`ember-document-formats` and `ember-html` for the turn
+and the crop) is in the Word profile's parts, which the content profiles do not link. The text profile has 2.21 % of
+the budget of 10 % left.
+
+**API.** TASTy-MiMa 1.4.1 with tasty-query 1.10.0 compared every 3.3.0 and 3.4.0 artifact with its 3.5.0-SNAPSHOT
+counterpart from the gate: 46 Scala.js and 43 JVM artifacts of 3.3.0, 50 and 47 of 3.4.0. In each row one problem,
+three times, and no other: `PictureRead` of `ember-docx`, a `private[docx]` case class (D-WL153), gained the field
+`look` (the turn and the crop the import read), so its constructor, `apply` and `copy` of the old shape are gone;
+package-private, as D-WL189's were, nothing outside `ember-docx` can have used them. The new modules have no
+counterpart: WL11's `ember-handles` (both rows), `ember-browser-handles` and `ember-fx-handles`, the ribbon's
+`ember-ribbon-core` and `ember-icons` (both rows), `ember-ribbon` and `ember-fx-ribbon`. New of WL11 in modules that
+were there: `PictureRotation`, `PictureCrop`, `PictureExtension` and `Pictures` (`ember-document-formats`),
+`Floats.anchors` (`ember-layout`), `FxLoading` (`ember-fx`), which `FxLoadingImage` (`ember-fx-standard`) and the new
+`FxPicture` and `FxLoadingPicture` (`ember-fx-document`) extend. WL11 adds to 3.4 and breaks nothing an application
+calls.
+
+
+### X.12 Not done, not verified
+
+* Word, which is not on this machine (Q-WL5): whether Word shows Ember's turned and cropped pictures as LibreOffice
+  does, and Word's own crop of a turned picture against Ember's.
+* A Layout Options button beside a selected picture (5.14's WL11.4): not built, D-WL276; wrap and position are in the
+  ribbon's Arrange group, wrap also in the context menu.
+* A picture's size as a `Length` (5.14's WL11.3): kept in whole pixels, D-WL279.
+* Touch: the handles take the mouse's events; a pen or a finger on a touch screen was not tried.
+* A real right click and a real drag on JavaFX: `FxHandlesSpec` fires the events at the content, as the page suites
+  of JavaFX do; the native `ContextMenu` is shown and chosen from in a test of its own.
+* The Viewport decision (Q-RB5) is the owner's: the context menus wait behind `MenuHost` and `FxMenuHost` for it
+  (D-WL273).
+
+### X.13 Known limits
+
+* A floating picture is dragged only on the pages; on the continuous surface it is resized, turned and cropped as
+  one in its line (D-WL277).
+* A table is moved by its handle only where it stands in the body: one in a cell, a text box, a header or a note is
+  selected by it, not moved.
+* Under the review: F-WL11-1.
+* The context menu of a picture has no Position and no Size and Position dialog: Position is in the ribbon's Arrange
+  group, the size in its Size group (D-WL276).
